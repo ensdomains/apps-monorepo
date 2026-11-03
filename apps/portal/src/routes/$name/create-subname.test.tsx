@@ -64,6 +64,13 @@ vi.mock('@/features/transfer/v1/getV1NameState', () => ({
     queryFn: () => v1State,
   }),
 }))
+let wrapperAccess = { canModifyName: false, canModifyParent: false }
+vi.mock('@/features/transfer/v1/getV1WrapperAccess', () => ({
+  getV1WrapperAccessQueryOptions: () => ({
+    queryKey: ['v1WrapperAccess', NAME],
+    queryFn: () => wrapperAccess,
+  }),
+}))
 
 const isRegistryPendingUpgrade = vi.hoisted(() => vi.fn(() => false))
 vi.mock('@/features/registry/queries/getIsRegistryPendingUpgrade', () => ({
@@ -196,6 +203,7 @@ const v1 = (overrides: Record<string, unknown> = {}) => {
 beforeEach(() => {
   protocolVersion = 'ENSv1'
   v1State = null
+  wrapperAccess = { canModifyName: false, canModifyParent: false }
   labelLookup = 'pending'
   labelLookupCalls.mockReset()
   rootRoles = []
@@ -290,6 +298,28 @@ describe('create subname under a V1 parent', () => {
 
     expect(await screen.findByText(title)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /create subname/i })).toBeNull()
+  })
+
+  it('offers the form to the wrapped holder’s NameWrapper operator', async () => {
+    wrapperAccess = { canModifyName: true, canModifyParent: false }
+    v1({
+      subject: {
+        kind: 'v1-wrapped',
+        owner: OTHER,
+        fuses: {
+          cannotTransfer: false,
+          cannotSetResolver: false,
+          cannotUnwrap: false,
+          cannotCreateSubdomain: false,
+          parentCannotControl: false,
+        },
+        expiry: null,
+      },
+    })
+    renderRoute()
+
+    await screen.findByLabelText('Subname')
+    expect(screen.queryByText('Only its owner can create subnames')).toBeNull()
   })
 
   // Protocol terminology: the V1 registry and NameWrapper both call it owner.
