@@ -18,7 +18,8 @@
   },
   "devDependencies": {
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "graphql": "^17.0.2"
   },
   "keywords": [],
   "dependencies": {
@@ -26,5 +27,13 @@
     "@ens-apps/utils": "workspace:*",
     "neverthrow": "^8.2.0",
     "@ensdomains/ensjs": "catalog:"
+  },
+  "peerDependencies": {
+    "graphql": "^16.0.0 || ^17.0.0"
+  },
+  "peerDependenciesMeta": {
+    "graphql": {
+      "optional": true
+    }
   }
 }
