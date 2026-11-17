@@ -196,7 +196,9 @@ export const fetchSweep = ResultFn(async function* (ctx: {
     )
     if (!read) continue
     let page = pageForWindow(window, read)
-    if (page.hasMore && page.cursorEnd === window.cursor) {
+    const firstExpiryDate = read.rows[0]?.expiryDate ?? window.cursor
+    // Rows before this window consumed part of its budget, or it was not reached.
+    if (page.hasMore && firstExpiryDate <= window.cursor) {
       const dedicated = yield* readIntervals({
         env: ctx.env,
         intervals: [{ from: window.cursor, to: window.upperBound }],

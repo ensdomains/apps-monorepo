@@ -130,13 +130,16 @@ describe('runExpiryDiscoveryCron', () => {
     vi.setSystemTime(new Date(NOW * 1000))
   })
 
-  const useRealSweep = async (mode: 'current' | 'stale' | 'error') => {
+  const useRealSweep = async (
+    mode: 'current' | 'stale' | 'error',
+    crowdOffset = 1,
+  ) => {
     const actual =
       await vi.importActual<typeof import('./page.js')>('./page.js')
     vi.mocked(fetchSweep).mockImplementation(actual.fetchSweep)
     const lower = getLowerBoundForStage(stage('expiry-30d'), NOW)
     const crowd = Array.from({ length: 1500 }, (_, index) =>
-      stageName(`crowd-${index}.eth`, lower + 1),
+      stageName(`crowd-${index}.eth`, lower + crowdOffset),
     )
     const earlier = Array.from({ length: 1000 }, (_, index) =>
       stageName(`early-${index}.eth`, lower - 100),
@@ -174,7 +177,7 @@ describe('runExpiryDiscoveryCron', () => {
   it.each(['stale', 'error'] as const)(
     'publishes nothing and holds all cursors when a fallback is %s',
     async (mode) => {
-      const { cursors } = await useRealSweep(mode)
+      const { cursors } = await useRealSweep(mode, 50)
       const kv = new MockKV()
       kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
       const sendBatch = vi.fn(
@@ -192,45 +195,48 @@ describe('runExpiryDiscoveryCron', () => {
     },
   )
 
-  it('delivers the stalled crowd before the moving clamp excludes it and resumes from persisted cursors', async () => {
-    const { cursors, crowd } = await useRealSweep('current')
-    const kv = new MockKV()
-    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
-    const sendBatch = vi.fn(
-      async (_messages: Array<{ body: unknown }>) => undefined,
-    )
-    const env = makeEnv(kv, sendBatch)
+  it.each([1, 50])(
+    'delivers the crowd at cursor + %i before the moving clamp excludes it and resumes from persisted cursors',
+    async (crowdOffset) => {
+      const { cursors, crowd } = await useRealSweep('current', crowdOffset)
+      const kv = new MockKV()
+      kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+      const sendBatch = vi.fn(
+        async (_messages: Array<{ body: unknown }>) => undefined,
+      )
+      const env = makeEnv(kv, sendBatch)
 
-    expect(
-      (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
-    ).toBe(2500)
-    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
-      getUpperBoundForStage(stage('expiry-30d'), NOW),
-    )
-    vi.setSystemTime((NOW + 3600) * 1000)
-    vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW + 3600))
-    expect(
-      (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
-    ).toBe(1500)
+      expect(
+        (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
+      ).toBe(2500)
+      expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+        getUpperBoundForStage(stage('expiry-30d'), NOW),
+      )
+      vi.setSystemTime((NOW + 3600) * 1000)
+      vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW + 3600))
+      expect(
+        (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
+      ).toBe(1500)
 
-    const reminders = sendBatch.mock.calls
-      .flatMap(([messages]) => messages.map(({ body }) => body))
-      .filter((body) => (body as { stage: string }).stage === 'expiry-30d')
-    expect(reminders).toHaveLength(crowd.length)
-    expect(reminders).toEqual(
-      crowd.map(({ name, expiryDate }) => ({
-        type: 'name_expiring',
-        name,
-        expiryDate,
-        stage: 'expiry-30d',
-        owner: undefined,
-        includeFavorites: false,
-      })),
-    )
-    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
-      getUpperBoundForStage(stage('expiry-30d'), NOW + 3600),
-    )
-  })
+      const reminders = sendBatch.mock.calls
+        .flatMap(([messages]) => messages.map(({ body }) => body))
+        .filter((body) => (body as { stage: string }).stage === 'expiry-30d')
+      expect(reminders).toHaveLength(crowd.length)
+      expect(reminders).toEqual(
+        crowd.map(({ name, expiryDate }) => ({
+          type: 'name_expiring',
+          name,
+          expiryDate,
+          stage: 'expiry-30d',
+          owner: undefined,
+          includeFavorites: false,
+        })),
+      )
+      expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+        getUpperBoundForStage(stage('expiry-30d'), NOW + 3600),
+      )
+    },
+  )
 
   it('emits a staged lifecycle event from the clamped window', async () => {
     const kv = new MockKV()
