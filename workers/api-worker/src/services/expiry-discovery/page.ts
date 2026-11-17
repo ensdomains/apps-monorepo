@@ -137,7 +137,7 @@ const pageForWindow = (
     }
   }
   // `stopAt` is this window's first second. Unless it alone filled the budget,
-  // earlier rows used part of it, so it is read again next run.
+  // earlier rows used part of it, so it still needs a dedicated walk.
   if (read.rows[0]?.expiryDate !== stopAt) {
     return { domains: [], cursorEnd: window.cursor, hasMore: true }
   }
@@ -186,20 +186,28 @@ export const fetchSweep = ResultFn(async function* (ctx: {
     reads = [...reads, read]
   }
 
-  const pages = new Map(
-    ctx.windows.flatMap((window) => {
-      const read = reads.find((candidate) =>
-        candidate.intervals.some(
-          ({ from, to }) => from <= window.cursor && window.upperBound <= to,
-        ),
-      )
-      return read
-        ? [[window.stage.id, pageForWindow(window, read)] as const]
-        : []
-    }),
-  )
+  let pages: readonly (readonly [ExpiryStageId, ProcessableExpiryPage])[] = []
+  let indexedAtSec = Math.min(...reads.map((read) => read.indexedAtSec))
+  for (const window of ctx.windows) {
+    const read = reads.find((candidate) =>
+      candidate.intervals.some(
+        ({ from, to }) => from <= window.cursor && window.upperBound <= to,
+      ),
+    )
+    if (!read) continue
+    let page = pageForWindow(window, read)
+    if (page.hasMore && page.cursorEnd === window.cursor) {
+      const dedicated = yield* readIntervals({
+        env: ctx.env,
+        intervals: [{ from: window.cursor, to: window.upperBound }],
+      })
+      page = pageForWindow(window, dedicated)
+      indexedAtSec = Math.min(indexedAtSec, dedicated.indexedAtSec)
+    }
+    pages = [...pages, [window.stage.id, page]]
+  }
   return ok<ExpirySweep>({
-    pages,
-    indexedAtSec: Math.min(...reads.map((read) => read.indexedAtSec)),
+    pages: new Map(pages),
+    indexedAtSec,
   })
 })
