@@ -56,6 +56,8 @@ export type Subname = Readonly<{
     parentCannotControl: boolean
     expiresAt: Date | null
   }> | null
+  /** ENSv1 only: its record is only in the 2017 registry, which the ENSv1 registry reads through. */
+  isInOldRegistry: boolean
   /** Only with `includeCounts`. */
   subnameCount?: number
 }>
