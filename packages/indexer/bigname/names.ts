@@ -9,6 +9,7 @@ import {
   toExpiresAt,
   toProtocol,
 } from './adapters'
+import { WRAPPED_STATES } from './namesForAddress'
 import type {
   AddressName,
   Subname as BignameSubname,
@@ -44,6 +45,7 @@ export const toSubname = (row: BignameSubname): Subname => ({
   registrationStatus: row.status,
   expiresAt: toExpiresAt(row),
   wrapper: row.authority === 'ens_v2' ? null : toWrapper(row.ens_v1),
+  isInOldRegistry: row.authority === 'ens_v0',
   ...(row.subname_count !== undefined && { subnameCount: row.subname_count }),
 })
 
@@ -56,8 +58,9 @@ export const toGraceSummary = (row: AddressName): NameSummary => ({
   relations: [],
   isPrimary: row.is_primary,
   isMigrated: row.migrated_at !== undefined,
+  isWrapped: WRAPPED_STATES.includes(row.ens_v1?.wrapper_state),
   registrationStatus: row.status,
-  expiresAt: toDate(row.expires_at),
+  expiresAt: toExpiresAt(row),
   servedExpiry: toExactSeconds(row.expires_at),
   graceEndsAt: toDate(row.grace_ends_at),
   registeredAt: toDate(row.registered_at),

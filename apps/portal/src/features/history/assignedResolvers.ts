@@ -1,16 +1,18 @@
 import {
-  type BignameError,
-  type EventRow,
-  MAX_PAGE_SIZE,
-  type NameHistoryRow,
-  readAllCollectionPages,
-} from '@ens-apps/indexer/bigname'
+  type HistoryEvent,
+  type IndexerReadError,
+  readAllItems,
+} from '@ens-apps/indexer/reads'
 import { okAsync, ResultAsync } from 'neverthrow'
-import { bigname } from '@/lib/bigname'
+import { indexer } from '@/lib/indexer'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
 import { addressesOf } from './historyTokenId'
+import { requireIndexed } from './requireIndexed'
 
-type HistoryRow = EventRow | NameHistoryRow
+type HistoryRow = HistoryEvent
+
+/** The indexer's largest history page. */
+const MAX_PAGE_SIZE = 200
 
 /** The ENSv1 contracts that write or echo a name's resolver pointer. */
 const ENS_V1_SOURCES: ReadonlySet<string> = new Set([
@@ -42,7 +44,7 @@ export type ResolverTimeline = Readonly<{
 }>
 
 const positionOf = (row: HistoryRow): Position | null =>
-  row.block_number === null ? null : [row.block_number, row.log_index ?? -1]
+  row.blockNumber === null ? null : [row.blockNumber, row.logIndex ?? -1]
 
 const isAtOrBefore = (a: Position, b: Position) =>
   a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1])
@@ -53,7 +55,7 @@ const byPosition = (
 ) => a.position[0] - b.position[0] || a.position[1] - b.position[1]
 
 const sourceOf = (row: HistoryRow) =>
-  row.contract_address?.toLowerCase() ?? 'state'
+  row.contractAddress?.toLowerCase() ?? 'state'
 
 /** ENSv2 registration rows carry a token id; ENSv1 ones don't. */
 const isV2Registration = (row: HistoryRow) =>
@@ -118,8 +120,8 @@ const governsAt = (timeline: ResolverTimeline, position: Position) => {
 
 /**
  * Whether a record write landed on the resolver the name pointed at when it
- * was written. Any contract can emit a record event for any node, and bigname
- * attributes it to the name, so a write is kept only from that resolver. A
+ * was written. Any contract can emit a record event for any node, and the
+ * indexer attributes it to the name, so a write is kept only from that resolver. A
  * row it cannot place is dropped.
  */
 export const isAssignedRecord = (
@@ -129,7 +131,7 @@ export const isAssignedRecord = (
   if (row.type !== 'record') return true
   const position = positionOf(row)
   const resolver = (
-    row.data?.resolver?.address ?? row.contract_address
+    row.data?.resolver?.address ?? row.contractAddress
   )?.toLowerCase()
   if (!position || !resolver) return false
   const governs = governsAt(timeline, position)
@@ -142,20 +144,20 @@ export const isAssignedRecord = (
 
 /** Every resolver pointer change and registration of one name, oldest first. */
 const readResolverTimeline = (name: string, signal?: AbortSignal) =>
-  readAllCollectionPages<NameHistoryRow>(
+  readAllItems(
     (cursor, pageSignal) =>
-      bigname.nameHistory(
-        normalizeOrLower(name),
-        {
-          namespace: 'ens',
-          type: ['resolver', 'registration', 'reservation'],
-          include: ['data'],
-          order: 'asc',
-          page_size: MAX_PAGE_SIZE,
-          ...(cursor && { cursor }),
-        },
-        { signal: pageSignal },
-      ),
+      indexer
+        .getNameHistory(
+          {
+            name: normalizeOrLower(name),
+            types: ['resolver', 'registration', 'reservation'],
+            order: 'asc',
+            pageSize: MAX_PAGE_SIZE,
+            ...(cursor && { cursor }),
+          },
+          { signal: pageSignal },
+        )
+        .andThen(requireIndexed(name)),
     { signal },
   ).map(toResolverTimeline)
 
@@ -166,7 +168,7 @@ const readResolverTimeline = (name: string, signal?: AbortSignal) =>
 export const dropUnassignedRecords = <Row extends HistoryRow>(
   rows: readonly Row[],
   signal?: AbortSignal,
-): ResultAsync<Row[], BignameError> => {
+): ResultAsync<Row[], IndexerReadError> => {
   const names = [
     ...new Set(
       rows.flatMap((row) =>

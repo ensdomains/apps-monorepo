@@ -156,6 +156,7 @@ const SUMMARY: NameSummary = {
   relations: ['owner'],
   isPrimary: false,
   isMigrated: false,
+  isWrapped: false,
   registrationStatus: 'active',
   expiresAt: null,
   servedExpiry: null,

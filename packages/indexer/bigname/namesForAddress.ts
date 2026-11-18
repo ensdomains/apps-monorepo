@@ -7,6 +7,7 @@ import {
   toDate,
   toExactSeconds,
   toExpiresAt,
+  toNextCursor,
   toProtocol,
   toReadError,
   toRelations,
@@ -28,7 +29,7 @@ const SORT_FIELDS = {
 } as const
 
 // The live NameWrapper states; `lapsed`, `unwrapped` and `unknown` are not wrapped.
-const WRAPPED_STATES: readonly EnsV1Facts['wrapper_state'][] = [
+export const WRAPPED_STATES: readonly EnsV1Facts['wrapper_state'][] = [
   'wrapped',
   'emancipated',
   'locked',
@@ -127,7 +128,7 @@ export const readNamesForAddress =
       .addressNames(query.address, toQuery(query), options)
       .map(({ data, page }) => ({
         items: data.map((row) => toNameSummary(row, query.address)),
-        nextCursor: page?.next_cursor ?? null,
+        nextCursor: toNextCursor(page),
         totalCount: page?.total_count ?? null,
       }))
       .mapErr(toReadError)
