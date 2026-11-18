@@ -98,6 +98,7 @@ export const toV2NameSummary = (
   relations: toV2Relations(domain, context),
   isPrimary: false,
   isMigrated: domain.isMigrated,
+  isWrapped: false,
   registrationStatus: toStatus(domain, context.now),
   expiresAt: secondsToDate(domain.expiryDate),
   servedExpiry: secondsToBigint(domain.expiryDate),
@@ -181,5 +182,6 @@ export const toV2Subname = (
   registrationStatus: toStatus(domain, now),
   expiresAt: secondsToDate(domain.expiryDate),
   wrapper: null,
+  isInOldRegistry: false,
   ...(includeCounts && { subnameCount: domain.subdomainCount }),
 })

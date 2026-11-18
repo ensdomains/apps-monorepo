@@ -1,12 +1,12 @@
-import type { NameHistoryRow } from '@ens-apps/indexer/bigname'
+import type { HistoryEvent } from '@ens-apps/indexer/reads'
 import { ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getNameHistory = vi.fn()
-vi.mock('@/lib/bigname', () => ({
-  bigname: {
-    nameHistory: (...args: unknown[]) =>
+vi.mock('@/lib/indexer', () => ({
+  indexer: {
+    getNameHistory: (...args: unknown[]) =>
       ResultAsync.fromPromise(getNameHistory(...args), (e) => e),
   },
 }))
@@ -26,10 +26,10 @@ const FORGER: Address = '0xd04773f7dfecc572a12f492e37942bfb03eb624a'
 const base = {
   id: 'a'.repeat(64),
   name: 'alice.eth',
-  namespace: 'ens',
-  registration_id: null,
-  timestamp: '1700000000',
-  transaction_hash: '0xabc',
+  registrationId: null,
+  timestamp: new Date(1_700_000_000_000),
+  transactionHash: '0xabc',
+  kind: null,
 } as const
 
 const pointedAt = (
@@ -37,12 +37,12 @@ const pointedAt = (
   block: number,
   logIndex = 0,
   registry: Address = V1_REGISTRY,
-): NameHistoryRow => ({
+): HistoryEvent => ({
   ...base,
   type: 'resolver',
-  block_number: block,
-  log_index: logIndex,
-  contract_address: registry,
+  blockNumber: block,
+  logIndex,
+  contractAddress: registry,
   data: {
     action: 'resolver_changed',
     ...(resolver && { resolver: { chain_id: 11155111, address: resolver } }),
@@ -52,10 +52,10 @@ const pointedAt = (
 const fromState = (
   resolver: Address | null,
   block: number,
-): NameHistoryRow => ({
+): HistoryEvent => ({
   ...pointedAt(resolver, block),
-  log_index: null,
-  contract_address: null,
+  logIndex: null,
+  contractAddress: null,
 })
 
 const recordFrom = (
@@ -63,13 +63,13 @@ const recordFrom = (
   block: number | null,
   logIndex = 0,
   name = 'alice.eth',
-): NameHistoryRow => ({
+): HistoryEvent => ({
   ...base,
   name,
   type: 'record',
-  block_number: block,
-  log_index: logIndex,
-  contract_address: resolver,
+  blockNumber: block,
+  logIndex,
+  contractAddress: resolver,
   data: {
     action: 'record_changed',
     key: 'addr:60',
@@ -80,27 +80,27 @@ const recordFrom = (
 const inV2 = (
   type: 'registration' | 'reservation',
   block: number,
-): NameHistoryRow => ({
+): HistoryEvent => ({
   ...base,
   type,
-  block_number: block,
-  log_index: 0,
-  contract_address: V2_REGISTRY,
+  blockNumber: block,
+  logIndex: 0,
+  contractAddress: V2_REGISTRY,
   data: { token_id: '1' },
 })
 
-const reachableAgain = (block: number): NameHistoryRow => ({
+const reachableAgain = (block: number): HistoryEvent => ({
   ...base,
   type: 'registration',
-  block_number: block,
-  log_index: 0,
-  contract_address: PARENT_REGISTRY,
+  blockNumber: block,
+  logIndex: 0,
+  contractAddress: PARENT_REGISTRY,
   data: { token_id: '1', action_role: 'reachable' },
 })
 
 const isKept = (
-  record: NameHistoryRow,
-  assignments: readonly NameHistoryRow[],
+  record: HistoryEvent,
+  assignments: readonly HistoryEvent[],
 ) => isAssignedRecord(record, toResolverTimeline(assignments))
 
 describe('isAssignedRecord', () => {
@@ -228,12 +228,12 @@ describe('isAssignedRecord', () => {
   })
 
   it('takes a resolver from a registration that names one', () => {
-    const registered: NameHistoryRow = {
+    const registered: HistoryEvent = {
       ...base,
       type: 'registration',
-      block_number: 10,
-      log_index: 0,
-      contract_address: V2_REGISTRY,
+      blockNumber: 10,
+      logIndex: 0,
+      contractAddress: V2_REGISTRY,
       data: {
         action: 'registration_granted',
         resolver: { chain_id: 11155111, address: PUBLIC_RESOLVER },
@@ -269,21 +269,16 @@ describe('dropUnassignedRecords', () => {
   beforeEach(() => {
     getNameHistory.mockReset()
     getNameHistory.mockResolvedValue({
-      data: [pointedAt(PUBLIC_RESOLVER, 10)],
-      page: {
-        cursor: null,
-        next_cursor: null,
-        page_size: 200,
-        has_more: false,
-      },
-      meta: { as_of: {} },
+      items: [pointedAt(PUBLIC_RESOLVER, 10)],
+      nextCursor: null,
+      totalCount: null,
     })
   })
 
   it("hides a forged address and url from the name's history", async () => {
     const real = recordFrom(PUBLIC_RESOLVER, 11)
     const forged = recordFrom(FORGER, 20)
-    const transfer: NameHistoryRow = {
+    const transfer: HistoryEvent = {
       ...pointedAt(null, 21),
       type: 'transfer',
       data: { action: 'token_transferred' },
@@ -294,13 +289,11 @@ describe('dropUnassignedRecords', () => {
     expect(result._unsafeUnwrap()).toEqual([transfer, real])
     expect(getNameHistory).toHaveBeenCalledOnce()
     expect(getNameHistory).toHaveBeenCalledWith(
-      'alice.eth',
       {
-        namespace: 'ens',
-        type: ['resolver', 'registration', 'reservation'],
-        include: ['data'],
+        name: 'alice.eth',
+        types: ['resolver', 'registration', 'reservation'],
         order: 'asc',
-        page_size: 200,
+        pageSize: 200,
       },
       expect.anything(),
     )
@@ -313,7 +306,7 @@ describe('dropUnassignedRecords', () => {
       recordFrom(PUBLIC_RESOLVER, 13, 0, 'bob.eth'),
     ])
 
-    expect(getNameHistory.mock.calls.map(([name]) => name)).toEqual([
+    expect(getNameHistory.mock.calls.map(([{ name }]) => name)).toEqual([
       'alice.eth',
       'bob.eth',
     ])
@@ -334,5 +327,15 @@ describe('dropUnassignedRecords', () => {
     ])
 
     expect(result.isErr()).toBe(true)
+  })
+
+  it('fails when the name is not indexed, rather than dropping its writes', async () => {
+    getNameHistory.mockResolvedValue(null)
+
+    const result = await dropUnassignedRecords([
+      recordFrom(PUBLIC_RESOLVER, 11),
+    ])
+
+    expect(result._unsafeUnwrapErr().kind).toBe('unavailable')
   })
 })
