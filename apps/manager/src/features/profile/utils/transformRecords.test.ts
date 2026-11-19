@@ -3,6 +3,7 @@ import { MAX_PROFILE_LINKS_RECORD_BYTES } from './linkLimits'
 import {
   newEmptyProfileRecords,
   normalizeProfileRecords,
+  toConfirmedProfileRecordsResult,
   transformProfileRecords,
   transformToServiceFormat,
 } from './transformRecords'
@@ -488,6 +489,32 @@ describe('profile transformRecords utils', () => {
       const result = transformToServiceFormat(records)
 
       expect(result.coins).toHaveLength(1)
+    })
+  })
+
+  describe('toConfirmedProfileRecordsResult', () => {
+    it('keeps the agent-registration records the save left untouched', () => {
+      const agentKey =
+        'agent-registration[0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432][19151]'
+      const shown = transformProfileRecords({
+        texts: [{ key: agentKey, value: '1' }],
+        coins: [],
+      })
+      const confirmed = {
+        texts: [{ key: 'com.instagram', value: 'ig' }],
+        coins: [{ coinType: 60, value: '0x1' }],
+      }
+
+      const result = toConfirmedProfileRecordsResult(shown, confirmed)
+
+      expect(result.texts).toEqual([
+        { key: 'com.instagram', value: 'ig' },
+        { key: agentKey, value: '1' },
+      ])
+      expect(result.coins).toEqual(confirmed.coins)
+      expect(transformProfileRecords(result).agentRegistrations).toEqual(
+        shown.agentRegistrations,
+      )
     })
   })
 

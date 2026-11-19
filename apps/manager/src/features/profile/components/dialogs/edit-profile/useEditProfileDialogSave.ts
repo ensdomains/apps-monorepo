@@ -21,10 +21,7 @@ import {
   type PreparedProfileImageUpload,
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
-import {
-  type ProfileRecordsResult,
-  profileRecordsQuery,
-} from '@/features/profile/service/profileRecords'
+import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
 import {
   getConfirmedRecords,
   type SaveRecordsParams,
@@ -50,7 +47,10 @@ import {
   setupControlledResolver,
 } from '@/features/profile/service/setupControlledResolver'
 import type { ProfileRecords } from '@/features/profile/types'
-import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
+import {
+  toConfirmedProfileRecordsResult,
+  transformToServiceFormat,
+} from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
@@ -329,11 +329,13 @@ export const useEditProfileDialogSave = ({
       // The write is confirmed: show what it left on chain, not only the keys bigname has indexed.
       const { queryKey } = profileRecordsQuery(variables.name)
       await queryClient.cancelQueries({ queryKey })
-      const confirmed: ProfileRecordsResult = {
-        ...getConfirmedRecords(variables.before, variables.after),
-        resolverAddress: variables.currentRecords.resolverAddress,
-      }
-      queryClient.setQueryData(queryKey, confirmed)
+      queryClient.setQueryData(
+        queryKey,
+        toConfirmedProfileRecordsResult(
+          variables.currentRecords,
+          getConfirmedRecords(variables.before, variables.after),
+        ),
+      )
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,
