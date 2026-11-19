@@ -3,7 +3,6 @@ import { MAX_PROFILE_LINKS_RECORD_BYTES } from './linkLimits'
 import {
   newEmptyProfileRecords,
   normalizeProfileRecords,
-  toSavedProfileRecordsResult,
   transformProfileRecords,
   transformToServiceFormat,
 } from './transformRecords'
@@ -489,61 +488,6 @@ describe('profile transformRecords utils', () => {
       const result = transformToServiceFormat(records)
 
       expect(result.coins).toHaveLength(1)
-    })
-  })
-
-  describe('toSavedProfileRecordsResult', () => {
-    it('shows every saved record and drops the cleared ones', () => {
-      const saved = {
-        ...newEmptyProfileRecords(),
-        base: { description: 'Saved bio', location: '' },
-        social: [{ key: 'com.discord', value: 'saved' }],
-        addresses: [
-          { coinType: 60, value: '0x1111111111111111111111111111111111111111' },
-          { coinType: 2147483785, value: '' },
-        ],
-        unknown: [{ key: 'org.example', value: 'custom' }],
-        contentHash: '',
-        resolverAddress: '0x2222222222222222222222222222222222222222' as const,
-      }
-
-      const result = toSavedProfileRecordsResult(saved)
-
-      expect(result).toEqual({
-        texts: [
-          { key: 'com.discord', value: 'saved' },
-          { key: 'description', value: 'Saved bio' },
-          { key: 'org.example', value: 'custom' },
-        ],
-        coins: [
-          { coinType: 60, value: '0x1111111111111111111111111111111111111111' },
-        ],
-        contentHash: undefined,
-        abi: undefined,
-        resolverAddress: '0x2222222222222222222222222222222222222222',
-      })
-      expect(transformProfileRecords(result)).toEqual({
-        ...saved,
-        base: { description: 'Saved bio' },
-        addresses: [saved.addresses[0]],
-        contentHash: undefined,
-      })
-    })
-
-    it('keeps the agent-registration records the save left untouched', () => {
-      const agentKey =
-        'agent-registration[0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432][19151]'
-      const shown = transformProfileRecords({
-        texts: [{ key: agentKey, value: '1' }],
-        coins: [],
-      })
-
-      const result = toSavedProfileRecordsResult(shown)
-
-      expect(result.texts).toEqual([{ key: agentKey, value: '1' }])
-      expect(transformProfileRecords(result).agentRegistrations).toEqual(
-        shown.agentRegistrations,
-      )
     })
   })
 

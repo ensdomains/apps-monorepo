@@ -21,8 +21,12 @@ import {
   type PreparedProfileImageUpload,
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
-import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
 import {
+  type ProfileRecordsResult,
+  profileRecordsQuery,
+} from '@/features/profile/service/profileRecords'
+import {
+  getConfirmedRecords,
   type SaveRecordsParams,
   saveRecords,
 } from '@/features/profile/service/profileRecordTransactions'
@@ -46,10 +50,7 @@ import {
   setupControlledResolver,
 } from '@/features/profile/service/setupControlledResolver'
 import type { ProfileRecords } from '@/features/profile/types'
-import {
-  toSavedProfileRecordsResult,
-  transformToServiceFormat,
-} from '@/features/profile/utils/transformRecords'
+import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
@@ -179,11 +180,6 @@ const useCloseProfileDialogOnSuccessfulSave = ({
         queryClient,
       })
       if (cancelled) return
-      // The save is confirmed: show every saved record, not only the ones bigname has indexed.
-      queryClient.setQueryData(
-        profileRecordsQuery(name).queryKey,
-        toSavedProfileRecordsResult(savedRecords),
-      )
       form.reset(savedRecords)
       await onUpdated?.()
       onPreparedImageUploadsSaved()
@@ -329,7 +325,15 @@ export const useEditProfileDialogSave = ({
       currentRecords: _currentRecords,
       ...params
     }: SaveRecordsMutationVariables) => saveRecords(params),
-    onSuccess: (_data, variables) => {
+    onSuccess: async (_data, variables) => {
+      // The write is confirmed: show what it left on chain, not only the keys bigname has indexed.
+      const { queryKey } = profileRecordsQuery(variables.name)
+      await queryClient.cancelQueries({ queryKey })
+      const confirmed: ProfileRecordsResult = {
+        ...getConfirmedRecords(variables.before, variables.after),
+        resolverAddress: variables.currentRecords.resolverAddress,
+      }
+      queryClient.setQueryData(queryKey, confirmed)
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,
