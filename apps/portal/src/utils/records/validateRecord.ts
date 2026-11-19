@@ -1,3 +1,4 @@
+import { getAddressRecord } from '@ens-apps/record-catalog'
 import { getTextRecordDescriptor } from '@ens-apps/record-catalog/text'
 import {
   coinNameToTypeMap,
@@ -125,6 +126,10 @@ function validateCryptoAddress(
     .match(() => null, toAddressErrorMessage)
 }
 
+/** A coin picked from the catalog keeps its exact coin type; its name may be shared, as with Sepolia chains. */
+const isCatalogCoinName = (coinType: number, key: string): boolean =>
+  getAddressRecord(coinType)?.name === key
+
 /**
  * Validates an address record. Rejects an out-of-range EVM coin type before it
  * aliases the chain it wraps (WEB-1447).
@@ -133,7 +138,7 @@ function validateAddressRecord(
   record: Extract<EditableRecord, { type: 'address' }>,
 ): string | null {
   const { id: coinType, key, value } = record
-  if (record.isNew || !key.trim()) {
+  if ((record.isNew || !key.trim()) && !isCatalogCoinName(coinType, key)) {
     const selectedCoinType = getAddressRecordCoinType(key)
     if (selectedCoinType.isErr()) return selectedCoinType.error.message
     if (selectedCoinType.value !== coinType)
