@@ -224,8 +224,13 @@ export const toSavedProfileRecordsResult = (
   records: ProfileRecords,
 ): ProfileRecordsResult => {
   const { texts, coins, contentHash, abi } = transformToServiceFormat(records)
+  // The save never writes agent-registration records, so they stay on chain.
+  const agentTexts = records.agentRegistrations.map(({ key, value }) => ({
+    key,
+    value,
+  }))
   return {
-    texts: texts.filter(({ value }) => value !== ''),
+    texts: [...texts, ...agentTexts].filter(({ value }) => value !== ''),
     coins,
     contentHash: contentHash || undefined,
     abi: abi || undefined,
