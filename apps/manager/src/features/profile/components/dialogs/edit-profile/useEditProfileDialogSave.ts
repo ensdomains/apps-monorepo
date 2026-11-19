@@ -179,8 +179,7 @@ const useCloseProfileDialogOnSuccessfulSave = ({
         queryClient,
       })
       if (cancelled) return
-      // The transaction is confirmed, so show every saved record now; the next
-      // read keeps their keys until bigname indexes them.
+      // The save is confirmed: show every saved record, not only the ones bigname has indexed.
       queryClient.setQueryData(
         profileRecordsQuery(name).queryKey,
         toSavedProfileRecordsResult(savedRecords),
