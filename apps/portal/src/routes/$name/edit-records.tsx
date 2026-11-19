@@ -33,7 +33,10 @@ import {
   TextRecordPicker,
 } from '@/features/records/components/RecordCatalogPicker'
 import { RecordImageUploadDialog } from '@/features/records/components/RecordImageUploadDialog'
-import { getNewRecordKey } from '@/features/records/helpers/newRecordKey'
+import {
+  getNewRecordConflict,
+  getNewRecordKey,
+} from '@/features/records/helpers/newRecordKey'
 import {
   getEditableCoin,
   searchEditableAddressRecords,
@@ -409,12 +412,22 @@ const EditRecordsContent = ({
   const addRecordErrorId = useId()
 
   const newRecordKey = getNewRecordKey(selectedType, keyInput, selectedCoin)
+  const newRecordConflict = getNewRecordConflict(records, newRecordKey)
+  // A taken slot is reported at once; other invalid input waits until the value field is left.
+  const addRecordDisabledReason = newRecordConflict ?? disabledReason
+  const addRecordError = newRecordConflict ?? visibleAddRecordError
 
   const addImageKind = getRecordImageKind({ type: selectedType, key: keyInput })
   const addImageChoice = getImageChoice(addImageKind)
 
   const handleAddRecord = () => {
-    if (operation.current || !newRecordKey || !canAddNewRecord) return
+    if (
+      operation.current ||
+      !newRecordKey ||
+      !canAddNewRecord ||
+      newRecordConflict
+    )
+      return
 
     // Address records keep the exact coin type picked, not one looked up from a name.
     match(newRecordKey)
@@ -611,10 +624,8 @@ const EditRecordsContent = ({
               value={valueInput}
               onChange={(e) => setValueInput(e.target.value)}
               onBlur={() => setIsValueTouched(true)}
-              aria-invalid={visibleAddRecordError ? true : undefined}
-              aria-describedby={
-                visibleAddRecordError ? addRecordErrorId : undefined
-              }
+              aria-invalid={addRecordError ? true : undefined}
+              aria-describedby={addRecordError ? addRecordErrorId : undefined}
               placeholder=""
               className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
             />
@@ -631,12 +642,12 @@ const EditRecordsContent = ({
               </Button>
             )}
             <AddRecordButton
-              disabledReason={disabledReason}
+              disabledReason={addRecordDisabledReason}
               onClick={handleAddRecord}
             />
           </div>
         </div>
-        {visibleAddRecordError && (
+        {addRecordError && (
           <Alert
             id={addRecordErrorId}
             variant="destructive"
@@ -644,7 +655,7 @@ const EditRecordsContent = ({
           >
             <AlertCircle />
             <AlertDescription className="min-w-0 wrap-anywhere">
-              {visibleAddRecordError}
+              {addRecordError}
             </AlertDescription>
           </Alert>
         )}
