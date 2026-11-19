@@ -219,6 +219,20 @@ export const transformToServiceFormat = (
   return { texts, coins, contentHash: records.contentHash, abi: records.abi }
 }
 
+/** The records a confirmed save wrote, in the shape the profile read returns. */
+export const toSavedProfileRecordsResult = (
+  records: ProfileRecords,
+): ProfileRecordsResult => {
+  const { texts, coins, contentHash, abi } = transformToServiceFormat(records)
+  return {
+    texts: texts.filter(({ value }) => value !== ''),
+    coins,
+    contentHash: contentHash || undefined,
+    abi: abi || undefined,
+    resolverAddress: records.resolverAddress,
+  }
+}
+
 /**
  * Debug utility to log the structure of service records
  * Useful for troubleshooting data transformation issues

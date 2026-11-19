@@ -21,6 +21,7 @@ import {
   type PreparedProfileImageUpload,
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
+import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
 import {
   type SaveRecordsParams,
   saveRecords,
@@ -45,7 +46,10 @@ import {
   setupControlledResolver,
 } from '@/features/profile/service/setupControlledResolver'
 import type { ProfileRecords } from '@/features/profile/types'
-import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
+import {
+  toSavedProfileRecordsResult,
+  transformToServiceFormat,
+} from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
@@ -175,6 +179,12 @@ const useCloseProfileDialogOnSuccessfulSave = ({
         queryClient,
       })
       if (cancelled) return
+      // The transaction is confirmed, so show every saved record now; the next
+      // read keeps their keys until bigname indexes them.
+      queryClient.setQueryData(
+        profileRecordsQuery(name).queryKey,
+        toSavedProfileRecordsResult(savedRecords),
+      )
       form.reset(savedRecords)
       await onUpdated?.()
       onPreparedImageUploadsSaved()

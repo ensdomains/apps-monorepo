@@ -43,4 +43,13 @@ describe('selectProfileRecordKeys', () => {
       )
     },
   )
+
+  it('keeps reading the keys already shown, before bigname indexes them', () => {
+    const keys = selectProfileRecordKeys(undefined, {
+      texts: [{ key: 'org.example' }, { key: 'avatar' }],
+      coins: [{ coinType: 2147483785 }, { coinType: 60 }],
+    })
+    expect(keys.texts).toEqual([...mainProfileRecords.texts, 'org.example'])
+    expect(keys.coins).toEqual([...mainProfileRecords.coins, 2147483785])
+  })
 })

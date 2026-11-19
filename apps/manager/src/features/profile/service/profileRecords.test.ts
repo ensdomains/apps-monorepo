@@ -7,6 +7,7 @@ import {
   publicResolverSingleAddrSnippet,
   publicResolverTextSnippet,
 } from '@ensdomains/ensjs-abi/v1/publicResolver'
+import { QueryClient } from '@tanstack/react-query'
 import { errAsync, okAsync } from 'neverthrow'
 import {
   BaseError,
@@ -73,7 +74,7 @@ vi.mock('../data/records', () => ({
 }))
 
 import { NameRegistryNotFoundError } from './changeResolver'
-import { getProfileRecords } from './profileRecords'
+import { getProfileRecords, profileRecordsQuery } from './profileRecords'
 
 const resolverAddress = '0x2222222222222222222222222222222222222222'
 const ethAddress = '0x1111111111111111111111111111111111111111'
@@ -396,6 +397,25 @@ describe('profile records', () => {
     expect(
       requestedCalls().filter((call) => call.functionName === 'addr'),
     ).toHaveLength(3)
+  })
+
+  it('reads a key the cached profile shows before bigname indexes it', async () => {
+    const queryClient = new QueryClient()
+    const query = profileRecordsQuery('saved.eth')
+    queryClient.setQueryData(query.queryKey, {
+      texts: [{ key: 'com.discord', value: 'saved' }],
+      coins: [],
+    })
+    mocks.resolveNameData.mockResolvedValue(null)
+
+    await queryClient.fetchQuery(query)
+
+    expect(requestedTextKeys()).toEqual([
+      'avatar',
+      'theme',
+      'links',
+      'com.discord',
+    ])
   })
 
   const gatewayError = (status: number) => ({

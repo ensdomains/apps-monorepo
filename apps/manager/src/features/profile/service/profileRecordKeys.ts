@@ -8,6 +8,11 @@ type ProfileRecordKeys = {
   readonly coins: readonly number[]
 }
 
+export type ShownProfileRecords = {
+  readonly texts: readonly { readonly key: string }[]
+  readonly coins: readonly { readonly coinType: number }[]
+}
+
 const parseKnownKeys = (keys: readonly string[]) => ({
   texts: keys.flatMap((key) =>
     key.startsWith('text:') ? [key.slice('text:'.length)] : [],
@@ -27,16 +32,26 @@ const safeGetCoderFromCoin = fromThrowable(getCoderFromCoin, () => undefined)
 const isSupportedCoinType = (coinType: number): boolean =>
   safeGetCoderFromCoin(coinType).isOk()
 
-/** The main profile keys, plus the keys bigname vouches for. */
+/** The main profile keys, the keys bigname vouches for, and the keys already shown. */
 export const selectProfileRecordKeys = (
   inventory: RecordInventory | undefined,
+  shown?: ShownProfileRecords,
 ): ProfileRecordKeys => {
   // bigname leaves known_keys empty when it can't vouch for the resolver's keys.
   const knownKeys = parseKnownKeys(inventory?.known_keys ?? [])
+  // A key just saved stays read from the chain until bigname indexes it.
+  const shownTexts = shown?.texts.map(({ key }) => key) ?? []
+  const shownCoins = shown?.coins.map(({ coinType }) => coinType) ?? []
   return {
-    texts: unique([...mainProfileRecords.texts, ...knownKeys.texts]),
-    coins: unique([...mainProfileRecords.coins, ...knownKeys.coins]).filter(
-      isSupportedCoinType,
-    ),
+    texts: unique([
+      ...mainProfileRecords.texts,
+      ...knownKeys.texts,
+      ...shownTexts,
+    ]),
+    coins: unique([
+      ...mainProfileRecords.coins,
+      ...knownKeys.coins,
+      ...shownCoins,
+    ]).filter(isSupportedCoinType),
   }
 }
