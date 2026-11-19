@@ -107,6 +107,32 @@ test.describe('ENS profile', () => {
     console.log(`[profile] ✅ Add lots of records succeeded for ${name}`)
   })
 
+  test('records saved together all show right after publishing', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    wallet,
+  }) => {
+    const name = await makeV2Name({ label: 'profiletogether' })
+
+    await goToEditProfile(page, name)
+    await page.getByRole('tab', { name: 'Contact' }).click()
+    // Twitter is read on every profile load; Instagram only once indexed.
+    await page.getByLabel('Twitter', { exact: true }).fill('together_x')
+    await page
+      .getByRole('button', { name: 'Instagram' })
+      .and(page.locator(':not([aria-pressed])'))
+      .click()
+    await page.getByLabel('Instagram', { exact: true }).fill('together_ig')
+
+    await saveProfileChanges(page, wallet)
+    await waitForProfileUpdated(page)
+
+    await expect(page.getByText('together_x')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('together_ig')).toBeVisible({
+      timeout: 10_000,
+    })
+  })
+
   test('remove records from profile', async ({
     profileConnectedPage: page,
     makeV2Name,
