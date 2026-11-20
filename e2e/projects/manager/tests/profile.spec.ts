@@ -1,6 +1,9 @@
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { permissionedRegistryGetExpirySnippet } from '@ensdomains/ensjs-abi/v2'
-import type { Web3ProviderBackend } from '@ensdomains/headless-web3-provider'
+import {
+  type Web3ProviderBackend,
+  Web3RequestKind,
+} from '@ensdomains/headless-web3-provider'
 import { expect, type Page } from '@playwright/test'
 import {
   type Address,
@@ -26,6 +29,7 @@ import {
   walletClient,
 } from '../../../helpers/anvil-client.js'
 import { waitForBignameBlock } from '../../../helpers/bigname-sync.js'
+import { preserveWalletRpcErrors } from '../../../helpers/headless-wallet-errors.js'
 import {
   authorizeTransactionsWhile,
   clickThroughEnableSessions,
@@ -111,6 +115,8 @@ test.describe('ENS profile', () => {
     profileConnectedPage: page,
     makeV2Name,
     wallet,
+    accounts,
+    mockBigname,
   }) => {
     const name = await makeV2Name({ label: 'profiletogether' })
 
@@ -131,6 +137,66 @@ test.describe('ENS profile', () => {
     await expect(page.getByText('together_ig')).toBeVisible({
       timeout: 10_000,
     })
+
+    // bigname catches up: a fresh load, with no cache, reads both from the index.
+    if (mockBigname.enabled) {
+      mockBigname.removeName(name)
+      mockBigname.addName({
+        name,
+        owner: accounts.getAddress('user'),
+        records: [
+          { key: 'com.twitter', value: 'together_x' },
+          { key: 'com.instagram', value: 'together_ig' },
+        ],
+      })
+    }
+    await goToProfile(page, name)
+    await expect(page.getByText('together_x')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('together_ig')).toBeVisible({
+      timeout: 10_000,
+    })
+  })
+
+  test('a rejected save leaves the saved records as they were', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    wallet,
+  }) => {
+    preserveWalletRpcErrors(wallet)
+    const name = await makeV2Name({
+      label: 'profilereject',
+      records: [{ key: 'com.instagram', value: 'kept_ig' }],
+    })
+
+    await goToEditProfile(page, name)
+    await page.getByRole('tab', { name: 'Contact' }).click()
+    await page.getByLabel('Instagram', { exact: true }).fill('rejected_ig')
+    await page.getByRole('button', { name: 'Preview' }).click()
+    await page.getByRole('button', { name: 'Publish changes' }).click()
+    await expect
+      .poll(
+        () => wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThanOrEqual(1)
+    await wallet.reject(Web3RequestKind.SendTransaction)
+
+    await expect(page.getByText('Cannot save profile')).toBeVisible({
+      timeout: 15_000,
+    })
+    // The draft stays so the owner can publish again.
+    await expect(
+      page.getByRole('button', { name: 'Publish changes' }),
+    ).toBeVisible()
+
+    // Discarding shows the cached profile, which the rejected save never touched.
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByText('kept_ig')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('rejected_ig')).toHaveCount(0)
+
+    await goToProfile(page, name)
+    await expect(page.getByText('kept_ig')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('rejected_ig')).toHaveCount(0)
   })
 
   test('remove records from profile', async ({
