@@ -87,7 +87,7 @@ const getRecordKeys = (name: string, shown?: ShownProfileRecords) =>
 
 export const getProfileRecords = ResultFn(async function* (
   name: string,
-  shown?: ShownProfileRecords,
+  shown?: Pick<ProfileRecordsResult, 'texts' | 'coins'>,
 ) {
   const debugProfiles = isMaybeDebugName(name)
     ? await loadDebugProfiles?.()
@@ -202,13 +202,26 @@ export const getProfileRecords = ResultFn(async function* (
     const item = resolution?.resolvedData[index]
     return item?.success ? item.returnData : undefined
   }
+  // A failed read is not an empty record: keep what the profile already shows.
+  const isFailedRead = (index: number) => {
+    const item = resolution?.resolvedData[index]
+    return Boolean(item && !item.success && !isNameRejection(item.returnData))
+  }
   const result: ProfileRecordsResult = {
     texts: texts.flatMap((key, index) => {
+      const shownText = isFailedRead(index)
+        ? shown?.texts.find((text) => text.key === key)
+        : undefined
+      if (shownText) return [shownText]
       const data = rawResult(index)
       const value = data ? decodeTextResult(data, { strict: false }) : null
       return value ? [{ key, value }] : []
     }),
     coins: coins.flatMap((coin, index) => {
+      const shownCoin = isFailedRead(texts.length + index)
+        ? shown?.coins.find(({ coinType }) => coinType === coin)
+        : undefined
+      if (shownCoin) return [shownCoin]
       const data = rawResult(texts.length + index)
       const record = data ? decodeCoinResult(coin, data) : null
       return record ? [record] : []

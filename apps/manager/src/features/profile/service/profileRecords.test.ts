@@ -418,6 +418,50 @@ describe('profile records', () => {
     ])
   })
 
+  it.each([
+    { read: 'fails', isKept: true },
+    { read: 'returns an empty value', isKept: false },
+  ])(
+    'keeps a shown record whose read $read: $isKept',
+    async ({ read, isKept }) => {
+      const shown = {
+        texts: [{ key: 'com.instagram', value: 'saved' }],
+        coins: [],
+      }
+      const failed = {
+        success: false,
+        returnData: encodeErrorResult({
+          abi: parseAbi(['error Error(string)']),
+          errorName: 'Error',
+          args: ['temporary RPC failure'],
+        }),
+      }
+      const empty = {
+        success: true,
+        returnData: encodeAbiParameters([{ type: 'string' }], ['']),
+      }
+      const resolution = profileResolution()
+      mocks.resolveNameData.mockResolvedValue({
+        ...resolution,
+        resolvedData: [
+          ...resolution.resolvedData.slice(0, 3),
+          read === 'fails' ? failed : empty,
+          ...resolution.resolvedData.slice(3),
+        ],
+      })
+
+      const profile = (
+        await getProfileRecords('saved.eth', shown)
+      )._unsafeUnwrap()
+
+      expect(requestedTextKeys()).toContain('com.instagram')
+      expect(profile.texts).toEqual([
+        { key: 'theme', value: '#123456' },
+        ...(isKept ? shown.texts : []),
+      ])
+    },
+  )
+
   const gatewayError = (status: number) => ({
     success: false,
     returnData: encodeErrorResult({
