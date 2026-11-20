@@ -161,10 +161,12 @@ interface UnsupportedSigner {
 
 // --- Internal helpers ---
 
-type RecordValues = Pick<
-  ServiceRecordSnapshot,
-  'texts' | 'coins' | 'contentHash' | 'abi'
->
+type RecordValues = {
+  readonly texts: readonly ServiceTextRecord[]
+  readonly coins: readonly ServiceCoinRecord[]
+  readonly contentHash?: string
+  readonly abi?: string
+}
 
 const computeRecordChanges = (
   before: RecordValues,

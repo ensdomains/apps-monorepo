@@ -222,7 +222,12 @@ export const transformToServiceFormat = (
 /** The profile read's result after a confirmed write left `confirmed` on chain. */
 export const toConfirmedProfileRecordsResult = (
   records: ProfileRecords,
-  confirmed: ServiceProfileRecords,
+  confirmed: Readonly<{
+    texts: readonly TextRecordInput[]
+    coins: readonly AddressRecordInput[]
+    contentHash?: string
+    abi?: string
+  }>,
 ): ProfileRecordsResult => {
   // The save never writes agent-registration records, so they stay on chain.
   const agentTexts = records.agentRegistrations
