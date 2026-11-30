@@ -1,7 +1,10 @@
 import type { RecordInventory } from '@ens-apps/indexer/bigname'
 import { describe, expect, it } from 'vitest'
 import { mainProfileRecords } from '../data/records'
-import { selectProfileRecordKeys } from './profileRecordKeys'
+import {
+  selectProfileRecordKeys,
+  withSavedCustomTexts,
+} from './profileRecordKeys'
 
 const inventory = (
   overrides: Partial<RecordInventory> = {},
@@ -45,11 +48,46 @@ describe('selectProfileRecordKeys', () => {
   )
 
   it('keeps reading the keys already shown, before bigname indexes them', () => {
-    const keys = selectProfileRecordKeys(undefined, {
-      texts: [{ key: 'org.example' }, { key: 'avatar' }],
-      coins: [{ coinType: 2147483785 }, { coinType: 60 }],
-    })
+    const keys = selectProfileRecordKeys(
+      undefined,
+      ['org.example', 'avatar'],
+      [2147483785, 60],
+    )
     expect(keys.texts).toEqual([...mainProfileRecords.texts, 'org.example'])
     expect(keys.coins).toEqual([...mainProfileRecords.coins, 2147483785])
+  })
+
+  it('keeps reading a custom key the last fetch held before the index lists it', () => {
+    const keys = selectProfileRecordKeys(inventory({ known_keys: [] }), [
+      'inphinity.symbol',
+      'description',
+    ])
+
+    expect(keys.texts).toEqual([
+      ...mainProfileRecords.texts,
+      'inphinity.symbol',
+    ])
+  })
+})
+
+describe('withSavedCustomTexts', () => {
+  it('holds saved custom records, replacing old values and skipping blank rows', () => {
+    const texts = [
+      { key: 'description', value: 'Keep this' },
+      { key: 'inphinity.symbol', value: 'OLD' },
+    ]
+
+    expect(
+      withSavedCustomTexts(texts, [
+        { key: 'inphinity.symbol', value: 'AIBLD' },
+        { key: 'inphinity.index', value: '2' },
+        { key: ' ', value: 'no key yet' },
+        { key: 'inphinity.fee', value: '' },
+      ]),
+    ).toEqual([
+      { key: 'description', value: 'Keep this' },
+      { key: 'inphinity.symbol', value: 'AIBLD' },
+      { key: 'inphinity.index', value: '2' },
+    ])
   })
 })

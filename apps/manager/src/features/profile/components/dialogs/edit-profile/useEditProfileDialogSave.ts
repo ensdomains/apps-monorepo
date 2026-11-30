@@ -21,6 +21,7 @@ import {
   type PreparedProfileImageUpload,
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
+import { withSavedCustomTexts } from '@/features/profile/service/profileRecordKeys'
 import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
 import {
   getConfirmedRecords,
@@ -379,7 +380,18 @@ export const useEditProfileDialogSave = ({
         ethAddressChanged: pendingSave.ethAddressChanged,
       }
     },
-    onSuccess: ({ currentRecords, ethAddressChanged: ethChanged }) => {
+    onSuccess: async ({ currentRecords, ethAddressChanged: ethChanged }) => {
+      // The index lists a new custom key some time after the save confirms.
+      const { queryKey } = profileRecordsQuery(name)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(
+        queryKey,
+        (previous) =>
+          previous && {
+            ...previous,
+            texts: withSavedCustomTexts(previous.texts, currentRecords.unknown),
+          },
+      )
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords,

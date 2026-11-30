@@ -36,10 +36,7 @@ import {
   resolveNameRegistry,
 } from './changeResolver'
 import { decodeCoinResult } from './decodeCoinRecord'
-import {
-  type ShownProfileRecords,
-  selectProfileRecordKeys,
-} from './profileRecordKeys'
+import { selectProfileRecordKeys } from './profileRecordKeys'
 import { readResolverRecords } from './resolverImport'
 
 class GetProfileRecordsError extends TaggedError('GetProfileRecordsError')<{
@@ -77,17 +74,26 @@ const isNameRejection = (returnData: Hex): boolean =>
     .map(({ args: [status] }) => UNKNOWN_NAME_STATUSES.has(status))
     .unwrapOr(false)
 
+type HeldProfileRecords = Pick<ProfileRecordsResult, 'texts' | 'coins'>
+
 // Viewing/editing commonly used fields remains possible while the index
 // is unavailable. Resolver replacement performs a separate warned import.
-const getRecordKeys = (name: string, shown?: ShownProfileRecords) =>
-  bigname
+const getRecordKeys = (name: string, held?: HeldProfileRecords) => {
+  const heldTextKeys = held?.texts.map(({ key }) => key) ?? []
+  const heldCoins = held?.coins.map(({ coinType }) => coinType) ?? []
+  return bigname
     .nameRecords(name, { namespace: 'ens', include: ['inventory'] })
-    .map(({ data }) => selectProfileRecordKeys(data.inventory, shown))
-    .orElse(() => okAsync(selectProfileRecordKeys(undefined, shown)))
+    .map(({ data }) =>
+      selectProfileRecordKeys(data.inventory, heldTextKeys, heldCoins),
+    )
+    .orElse(() =>
+      okAsync(selectProfileRecordKeys(undefined, heldTextKeys, heldCoins)),
+    )
+}
 
 export const getProfileRecords = ResultFn(async function* (
   name: string,
-  shown?: Pick<ProfileRecordsResult, 'texts' | 'coins'>,
+  shown?: HeldProfileRecords,
 ) {
   const debugProfiles = isMaybeDebugName(name)
     ? await loadDebugProfiles?.()
@@ -266,6 +272,9 @@ export type ProfileRecordsResult = {
 export const profileRecordsQuery = (name: string) =>
   resultQueryOptions({
     queryKey: qk('profile', 'get_records', { name }),
-    queryFn: ({ queryKey, client }) =>
-      getProfileRecords(queryKey[0].name, client.getQueryData(queryKey)),
+    queryFn: ({ client, queryKey }) =>
+      getProfileRecords(
+        queryKey[0].name,
+        client.getQueryData<ProfileRecordsResult>(queryKey),
+      ),
   })

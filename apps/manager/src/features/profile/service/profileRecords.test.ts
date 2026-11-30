@@ -378,6 +378,25 @@ describe('profile records', () => {
     ).toHaveLength(4)
   })
 
+  it('keeps reading a cached custom key that bigname has not indexed yet', async () => {
+    mocks.resolveNameData.mockResolvedValue(null)
+    const queryClient = new QueryClient()
+    const query = profileRecordsQuery('saved.eth')
+    queryClient.setQueryData(query.queryKey, {
+      texts: [{ key: 'inphinity.symbol', value: 'AIBLD' }],
+      coins: [],
+    })
+
+    await queryClient.fetchQuery(query)
+
+    expect(requestedTextKeys()).toEqual([
+      'avatar',
+      'theme',
+      'links',
+      'inphinity.symbol',
+    ])
+  })
+
   it('reads the main keys for a name bigname has not indexed', async () => {
     mocks.nameRecords.mockReturnValue(
       errAsync(

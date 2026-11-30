@@ -8,11 +8,6 @@ type ProfileRecordKeys = {
   readonly coins: readonly number[]
 }
 
-export type ShownProfileRecords = {
-  readonly texts: readonly { readonly key: string }[]
-  readonly coins: readonly { readonly coinType: number }[]
-}
-
 const parseKnownKeys = (keys: readonly string[]) => ({
   texts: keys.flatMap((key) =>
     key.startsWith('text:') ? [key.slice('text:'.length)] : [],
@@ -32,26 +27,39 @@ const safeGetCoderFromCoin = fromThrowable(getCoderFromCoin, () => undefined)
 const isSupportedCoinType = (coinType: number): boolean =>
   safeGetCoderFromCoin(coinType).isOk()
 
-/** The main profile keys, the keys bigname vouches for, and the keys already shown. */
+/** The main profile keys, the keys bigname vouches for, and the keys already held. */
 export const selectProfileRecordKeys = (
   inventory: RecordInventory | undefined,
-  shown?: ShownProfileRecords,
+  heldTextKeys: readonly string[] = [],
+  heldCoins: readonly number[] = [],
 ): ProfileRecordKeys => {
   // bigname leaves known_keys empty when it can't vouch for the resolver's keys.
   const knownKeys = parseKnownKeys(inventory?.known_keys ?? [])
-  // A key just saved stays read from the chain until bigname indexes it.
-  const shownTexts = shown?.texts.map(({ key }) => key) ?? []
-  const shownCoins = shown?.coins.map(({ coinType }) => coinType) ?? []
   return {
+    // Held keys cover a just-saved key the index hasn't caught up with yet.
     texts: unique([
       ...mainProfileRecords.texts,
       ...knownKeys.texts,
-      ...shownTexts,
+      ...heldTextKeys,
     ]),
     coins: unique([
       ...mainProfileRecords.coins,
       ...knownKeys.coins,
-      ...shownCoins,
+      ...heldCoins,
     ]).filter(isSupportedCoinType),
   }
+}
+
+type TextRecord = { readonly key: string; readonly value: string }
+
+/** Cached texts with the saved custom records in place, so the next read holds their keys. */
+export const withSavedCustomTexts = (
+  texts: readonly TextRecord[],
+  customRecords: readonly TextRecord[],
+): TextRecord[] => {
+  const saved = customRecords.filter(
+    ({ key, value }) => key.trim() !== '' && value.trim() !== '',
+  )
+  const savedKeys = new Set(saved.map(({ key }) => key))
+  return [...texts.filter(({ key }) => !savedKeys.has(key)), ...saved]
 }
