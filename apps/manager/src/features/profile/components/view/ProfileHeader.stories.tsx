@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
+import { expect, within } from 'storybook/test'
 import { newEmptyProfileRecords } from '@/features/profile/utils/transformRecords'
 import { cn } from '@/lib/utils'
 import {
@@ -69,6 +70,25 @@ export const LongEnsName: Story = {
 /** A subname shows its parent, linked, beside the owner. */
 export const Subname: Story = {
   args: { name: 'cats.example.eth' },
+}
+
+/** The design's own example (6714:73076): owner and immediate parent by name, both links, no icons. */
+export const SubnameWithOwnerName: Story = {
+  args: {
+    expiryDate: new Date('2029-11-29T12:00:00Z'),
+    name: 'cats.jringenberg.eth',
+    ownerReverseName: 'joooe.eth',
+    registrationDate: 1632744000,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'joooe.eth' }),
+    ).toHaveAttribute('href', `/${OWNER}`)
+    await expect(
+      canvas.getByRole('link', { name: 'jringenberg.eth' }),
+    ).toHaveAttribute('href', '/jringenberg.eth')
+  },
 }
 
 // Stands in for the visitor actions at their real widths, without their data

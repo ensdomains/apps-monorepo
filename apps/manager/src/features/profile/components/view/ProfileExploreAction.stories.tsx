@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
+import { expect, screen, userEvent, within } from 'storybook/test'
 import { type MaterialSymbol, MSymbol } from '@/components/ui/material-symbol'
 import { cn } from '@/lib/utils'
 import {
@@ -29,13 +30,40 @@ type Story = StoryObj<typeof meta>
 
 const padded: Story['decorators'] = [
   (Story) => (
-    <div className="p-10">
+    <div className="p-16 pt-20">
       <Story />
     </div>
   ),
 ]
 
 export const Name: Story = { decorators: padded }
+
+/** A visitor learns what Explorer has for any name: its details and history. */
+export const ViewerHover: Story = {
+  decorators: padded,
+  play: async ({ canvasElement }) => {
+    await userEvent.hover(
+      within(canvasElement).getByRole('link', { name: 'Explore' }),
+    )
+    await expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'View details and history in ENS Explorer',
+    )
+  },
+}
+
+/** The owner is sent there to manage what Manager doesn't. */
+export const OwnerHover: Story = {
+  args: { isOwner: true },
+  decorators: padded,
+  play: async ({ canvasElement }) => {
+    await userEvent.hover(
+      within(canvasElement).getByRole('link', { name: 'Explore' }),
+    )
+    await expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Manage advanced settings in ENS Explorer',
+    )
+  },
+}
 
 const IconAction = ({
   className,

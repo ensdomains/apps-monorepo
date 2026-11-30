@@ -1,6 +1,6 @@
 import { Trans } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { LinkButton } from '@/components/ui/button'
+import { ActionLink } from '@/components/ui/action-link'
 import {
   Tooltip,
   TooltipContent,
@@ -102,13 +102,14 @@ export const ProfileRenewAction = ({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <LinkButton
+        {/* not LinkButton: its default variant fixes the width at 191px */}
+        <ActionLink
           className={className}
           params={{ name }}
           to={getRenewalRoute(resolvedProtocol)}
         >
           {buttonContent}
-        </LinkButton>
+        </ActionLink>
       </TooltipTrigger>
       {tooltip}
     </Tooltip>

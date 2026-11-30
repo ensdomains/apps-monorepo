@@ -37,10 +37,13 @@ export const EditProfileDialogFooter = ({
     type: 'conjunction',
   }).format(errorTabLabels)
   const disabledReason = match({ hasChanges, hasErrors })
-    .with(
-      { hasErrors: true },
-      () => t`Resolve errors before previewing changes.`,
-    )
+    // broken where the design breaks it, like the other action tooltips
+    .with({ hasErrors: true }, () => (
+      <Trans>
+        Resolve errors before <br />
+        previewing changes
+      </Trans>
+    ))
     .with(
       { hasChanges: false },
       () =>

@@ -2889,8 +2889,8 @@ msgid "Resetting access…"
 msgstr "Resetting access…"
 
 #: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
-msgid "Resolve errors before previewing changes."
-msgstr "Resolve errors before previewing changes."
+msgid "Resolve errors before <0/>previewing changes"
+msgstr "Resolve errors before <0/>previewing changes"
 
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Resolve your earlier USDC approval"
