@@ -154,7 +154,9 @@ export const ExploreAndRenew: Story = {
   render: () => (
     <Board columns={3}>
       <span />
-      <span className="font-mono text-sm uppercase tracking-widest">Viewer</span>
+      <span className="font-mono text-sm uppercase tracking-widest">
+        Viewer
+      </span>
       <span className="font-mono text-sm uppercase tracking-widest">Owner</span>
       <span className="font-mono text-sm uppercase tracking-widest">
         Secondary
