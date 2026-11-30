@@ -4,8 +4,9 @@ pnpm monorepo: apps in `apps/`, shared code in `packages/` (used by every app), 
 
 ## Start a ticket
 - Read skill `pr-workflow` before locating code or creating a branch.
+- At session start, record `git rev-parse HEAD` as the session base unless the prompt supplies another commit; do not infer it from `origin/main`.
 - If already on a ticket branch, keep it; if on `main` or detached, create `linear/<ticket-id>` before the first edit.
-- Product map: Manager → `apps/manager`, Explorer/Portal → `apps/portal`, API Worker → `workers/api-worker`. The ens.domains Website or Public Website is outside this repo in `ensdomains/ens.domains`. Treat the ticket's Project and labels as scope signals before searching.
+- Product map: Manager → `apps/manager`, Explorer/Portal → `apps/portal`, API Worker → `workers/api-worker`. The ens.domains Website or Public Website is outside this repo in `ensdomains/ens.domains`. Treat the ticket's Project and labels as scope signals before searching. Explicit requested scope wins over labels; an app cited as an example does not expand the scope by itself.
 - If the cited file or service is absent after one repo search, do not guess a similar feature. Report that the ticket belongs elsewhere and name the likely repository if you can verify it.
 - If a ticket is marked Needs Design, lacks a desired outcome, or depends on code that is absent from the session's starting base, verify that once and stop for a decision. Do not invent the design or prerequisite, and do not change the supplied base without approval.
 
