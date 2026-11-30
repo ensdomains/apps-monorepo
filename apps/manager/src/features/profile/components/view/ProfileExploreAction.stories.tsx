@@ -63,12 +63,7 @@ export const InOwnerBar: Story = {
             <Story />
             <span className={renewActionClassName}>
               <span className={iconActionInnerClassName}>
-                <span className={cn(actionLabelClassName, 'xl:hidden')}>
-                  Renew
-                </span>
-                <span className={cn(actionLabelClassName, 'hidden xl:inline')}>
-                  Renew Name
-                </span>
+                <span className={actionLabelClassName}>Renew</span>
               </span>
             </span>
           </div>

@@ -7,9 +7,9 @@ export const iconActionClassName = cn(
   'overflow-hidden',
 )
 
-// With the 2px outer padding this gives the bar's 14px (12px on desktop) inset
+// With the 2px outer padding this gives Figma's 12px inset at every width (6714:72931)
 export const iconActionInnerClassName =
-  'flex h-full items-center justify-center gap-2.5 rounded-[10px] px-3 max-xs:px-2 xl:px-2.5'
+  'flex h-full items-center justify-center gap-2.5 rounded-[10px] px-2.5'
 
 export const iconActionIconInnerClassName =
   'flex size-full items-center justify-center rounded-[10px]'

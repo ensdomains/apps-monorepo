@@ -19,7 +19,6 @@ import {
   type RenewalProtocol,
 } from '@/features/renew/utils/renewalProtocol'
 import { shouldShowThirdPartyRenewalWarning } from '@/features/renew/utils/thirdPartyRenewalWarning'
-import { cn } from '@/lib/utils'
 import {
   actionLabelClassName,
   actionTooltipClassName,
@@ -58,12 +57,8 @@ export const ProfileRenewAction = ({
 
   const buttonContent = (
     <span className={iconActionInnerClassName}>
-      {/* Below xl the action bars are capped at 390px, so the label shortens */}
-      <span className={cn(actionLabelClassName, 'xl:hidden')}>
+      <span className={actionLabelClassName}>
         <Trans>Renew</Trans>
-      </span>
-      <span className={cn(actionLabelClassName, 'hidden xl:inline')}>
-        <Trans>Renew Name</Trans>
       </span>
     </span>
   )

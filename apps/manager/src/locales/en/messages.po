@@ -2748,10 +2748,6 @@ msgstr "Renew"
 msgid "Renew name"
 msgstr "Renew name"
 
-#: src/features/profile/components/view/ProfileRenewAction.tsx
-msgid "Renew Name"
-msgstr "Renew Name"
-
 #: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
 msgid "Renew names"
 msgstr "Renew names"
