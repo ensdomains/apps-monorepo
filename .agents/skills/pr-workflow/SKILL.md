@@ -10,7 +10,7 @@ Map product names before searching for code:
 - Manager → `apps/manager/`
 - Explorer or Portal → `apps/portal/`
 - API Worker → `workers/api-worker/`
-- ens.domains Website or Public Website → outside this repo, `ensdomains/ens.domains`
+- ens.domains Website or Public Website → outside this repo, `ensdomains/ensdomains-landing`
 
 Treat the ticket's Project and labels as scope signals before searching. Explicit requested scope wins over labels, and an app cited as an example does not expand the scope by itself. Only modify files in that area unless the change genuinely needs shared code (`packages/`). If a cited file or service is absent after one repo search, do not guess a similarly named feature. Report that the ticket belongs to another repository and name it only when you can verify the owner.
 
