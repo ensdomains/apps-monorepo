@@ -104,7 +104,12 @@ export const InOwnerBar: Story = {
               )}
             >
               <MSymbol className={barEditActionSymbolClassName} symbol="edit" />
-              <span className={actionLabelClassName}>Edit</span>
+              <span className={cn(actionLabelClassName, 'xl:hidden')}>
+                Edit
+              </span>
+              <span className={cn(actionLabelClassName, 'hidden xl:inline')}>
+                Edit Profile
+              </span>
             </span>
           </div>
         </div>
@@ -114,5 +119,14 @@ export const InOwnerBar: Story = {
   parameters: {
     layout: 'fullscreen',
     viewport: { defaultViewport: 'mobile1' },
+  },
+}
+
+/** The same bar on desktop (Figma 6720:97604): the actions on the left, Edit Profile with its icon on the right. */
+export const InOwnerBarDesktop: Story = {
+  ...InOwnerBar,
+  parameters: {
+    layout: 'fullscreen',
+    viewport: { defaultViewport: 'desktop' },
   },
 }
