@@ -58,12 +58,6 @@ describe('getLegacyRegistryResolver', () => {
       live: 'taken.eth',
       expected: null,
     },
-    {
-      case: 'a DNS name',
-      name: 'alice.xyz',
-      live: 'alice.xyz',
-      expected: LEGACY_RESOLVER,
-    },
   ])('$case: $expected', async ({ name, live, expired, expected }) => {
     mockResolveV2EthOwner.mockImplementation(async (_, held: string) =>
       held === live

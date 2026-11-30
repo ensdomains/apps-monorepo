@@ -9,7 +9,7 @@ import {
   getExpiredV2Token,
   resolveV2EthOwner,
 } from '@/utils/ens/resolveEnsOwner'
-import { getEth2LDAncestor, isRegistrable } from '@/utils/ens/tldHelpers'
+import { getEth2LD } from '@/utils/ens/tldHelpers'
 
 /**
  * The resolver on a name's own slot in the legacy registry.
@@ -26,7 +26,7 @@ export const getLegacyRegistryResolver = async (
   client: Client<Transport, EnsChain>,
   name: string,
 ): Promise<Address | null> => {
-  const ethName = isRegistrable(name) ? name : getEth2LDAncestor(name)
+  const ethName = getEth2LD(name)
   if (ethName) {
     const isHeldInV2 =
       !!(await resolveV2EthOwner(client, ethName)) ||
