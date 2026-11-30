@@ -37,6 +37,19 @@ describe('NameRow', () => {
     )
   })
 
+  it.each([
+    ['links a known name to its profile', 'ucles.eth', true],
+    [
+      'shows a name with an unknown label as text, since its profile cannot load',
+      `[${'ab'.repeat(32)}].ucles.eth`,
+      false,
+    ],
+  ])('%s', (_, label, isLinked) => {
+    const { getByText } = render(<NameRow label={label} />)
+
+    expect(getByText(label).closest('a') !== null).toBe(isLinked)
+  })
+
   it('renders each supplied name role', () => {
     const { getByText } = render(
       <NameRow label="wrapped.eth" nameRoles={['owner', 'manager']} />,
@@ -77,6 +90,24 @@ describe('NameRow', () => {
     const managerBadge = getByText('Manager').closest('span')
 
     expect(managerBadge).toHaveClass(ownerBadge?.className ?? '')
+  })
+
+  it('shows when a name in grace expired, and under it when grace ends', () => {
+    const { getByText } = render(
+      <NameRow
+        expiryLabel="August 29, 2026"
+        graceEndLabel="November 27, 2026"
+        isInGrace
+        label="banana.eth"
+      />,
+    )
+
+    expect(getByText('Expires on').nextElementSibling).toHaveTextContent(
+      'August 29, 2026',
+    )
+    expect(getByText('Grace period ends').nextElementSibling).toHaveTextContent(
+      'November 27, 2026',
+    )
   })
 
   it('shows non-expiring names without the expires-on prefix', () => {
