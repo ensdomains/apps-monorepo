@@ -387,10 +387,6 @@ msgstr "Addresses"
 msgid "Advanced"
 msgstr "Advanced"
 
-#: src/features/wallet/components/EnableSessionModal.tsx
-msgid "After signing, your ENS operations (registrations, renewals, etc.) won't require additional wallet signatures."
-msgstr "After signing, your ENS operations (registrations, renewals, etc.) won't require additional wallet signatures."
-
 #: src/features/profile/components/view/AgentRecordCard.tsx
 msgid "Agent ID"
 msgstr "Agent ID"
@@ -502,6 +498,10 @@ msgstr "Approve this name in your wallet"
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Approve USDC"
 msgstr "Approve USDC"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Approve USDC for your registration?"
+msgstr "Approve USDC for your registration?"
 
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Approve USDC for your renewal?"
@@ -772,6 +772,10 @@ msgstr "Checking whether a payment approval is needed"
 msgid "Checking whether your resolver is already deployed"
 msgstr "Checking whether your resolver is already deployed"
 
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Checking which names can be upgraded"
+msgstr "Checking which names can be upgraded"
+
 #: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
 msgid "Checking your account…"
 msgstr "Checking your account…"
@@ -872,6 +876,10 @@ msgstr "Confirm the renewal in your wallet."
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
 msgid "Confirm the swap in your wallet, then wait for it to complete"
 msgstr "Confirm the swap in your wallet, then wait for it to complete"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Confirm the USDC approval transaction in your wallet. Registration will continue after it confirms."
+msgstr "Confirm the USDC approval transaction in your wallet. Registration will continue after it confirms."
 
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Confirm the USDC approval transaction in your wallet. The renewal will continue after it confirms."
@@ -1062,6 +1070,11 @@ msgstr "Copy to clipboard"
 msgid "Copy wallet address"
 msgstr "Copy wallet address"
 
+#. placeholder {0}: error.message
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Could not check copy readiness: {0}. Try again."
+msgstr "Could not check copy readiness: {0}. Try again."
+
 #: src/features/notifications/settings/contact-methods/telegram.tsx
 msgid "Could not connect Telegram. Please try again and allow the bot to send messages."
 msgstr "Could not connect Telegram. Please try again and allow the bot to send messages."
@@ -1129,6 +1142,14 @@ msgstr "Couldn't restore your upgrade progress. Reload to check the latest state
 #: src/lib/smart-account/SmartAccountContext.tsx
 msgid "Couldn't revoke sessions. Please try again."
 msgstr "Couldn't revoke sessions. Please try again."
+
+#: src/features/migration/service/migrationRecipientError.ts
+msgid "Couldn't verify whether {recipient} can receive upgraded names. Try again before changing your wallet settings."
+msgstr "Couldn't verify whether {recipient} can receive upgraded names. Try again before changing your wallet settings."
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't verify whether your wallet can receive upgraded names. Please try again."
+msgstr "Couldn't verify whether your wallet can receive upgraded names. Please try again."
 
 #: src/features/migration/service/migrationPreparationError.ts
 msgid "Couldn't verify your name records. Please try again."
@@ -1415,11 +1436,6 @@ msgstr "Error loading names"
 msgid "Est. fee: {0}"
 msgstr "Est. fee: {0}"
 
-#. placeholder {0}: formatUsd(networkFee ?? Number.NaN)
-#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
-msgid "Est. fee: ~{0}"
-msgstr "Est. fee: ~{0}"
-
 #: src/features/migration/components/WalletConfirmationStepsDialog.tsx
 #: src/features/register-v2/workflow/pricing/components/NetworkFeeLabel.tsx
 msgid "Estimated network fee"
@@ -1445,7 +1461,7 @@ msgstr "Existing balance"
 msgid "Expires"
 msgstr "Expires"
 
-#: src/features/dashboard/components/DashboardPills.tsx
+#: src/features/dashboard/components/NameRow.tsx
 msgid "Expires in {days} days"
 msgstr "Expires in {days} days"
 
@@ -1642,6 +1658,12 @@ msgstr "Go to slide {0}"
 msgid "Grace period"
 msgstr "Grace period"
 
+#: src/features/dashboard/components/NameRow.tsx
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Grace period ends"
+msgstr "Grace period ends"
+
 #: src/features/weave-registration/lib/weaveSteps.ts
 msgid "Growing your corner of the decentralized web"
 msgstr "Growing your corner of the decentralized web"
@@ -1774,8 +1796,8 @@ msgid "Keep renewal"
 msgstr "Keep renewal"
 
 #: src/features/register-v2/workflow/registering/lib/keepBrowserOpen.ts
-msgid "Keep this browser open while your name is registered"
-msgstr "Keep this browser open while your name is registered"
+msgid "Keep this browser open while your name is being registered"
+msgstr "Keep this browser open while your name is being registered"
 
 #: src/features/migration/components/MigrationSuccessDialog.tsx
 msgid "Keep this window open while the transaction confirms."
@@ -1850,6 +1872,7 @@ msgstr "Loading NFT artwork…"
 
 #: src/components/atoms/ImageFallback/ImageFallback.tsx
 #: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+#: src/features/dashboard/components/FavoritesList.tsx
 #: src/features/dashboard/components/PrimaryNameCard.tsx
 #: src/features/notifications/inbox/list.tsx
 #: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
@@ -2139,6 +2162,10 @@ msgstr "No thanks"
 msgid "No upgrade access to remove"
 msgstr "No upgrade access to remove"
 
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Not enough ETH for approval"
+msgstr "Not enough ETH for approval"
+
 #: src/features/migration/components/SelectNamesStepFooter.tsx
 msgid "Not enough ETH for gas. Top up before you start, or some names will be left mid-upgrade."
 msgstr "Not enough ETH for gas. Top up before you start, or some names will be left mid-upgrade."
@@ -2266,6 +2293,10 @@ msgstr "Open Safari to finish connecting Telegram, then return here. Keep ENS Ma
 msgid "OpenSea"
 msgstr "OpenSea"
 
+#: src/features/profile/components/view/ProfileOtherRecordsSection.tsx
+msgid "Other records"
+msgstr "Other records"
+
 #: src/features/dashboard/components/NamesTable.tsx
 #: src/features/profile/components/view/AddressProfileNamesList.tsx
 msgid "Owned"
@@ -2291,6 +2322,10 @@ msgstr "Pay with ETH"
 #: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
 msgid "Paying from {chainName} isn't available right now."
 msgstr "Paying from {chainName} isn't available right now."
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Paying from {chainName} the first time needs a little ETH there to approve USDC."
+msgstr "Paying from {chainName} the first time needs a little ETH there to approve USDC."
 
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
 msgid "Paying from {l2ChainName}"
@@ -2797,6 +2832,10 @@ msgstr "Replace & Save"
 msgid "Replace resolver"
 msgstr "Replace resolver"
 
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Replace this name’s resolver?"
+msgstr "Replace this name’s resolver?"
+
 #: src/features/notifications/settings/contact-methods/email.tsx
 msgid "Resend in {resendWait}s"
 msgstr "Resend in {resendWait}s"
@@ -3142,12 +3181,8 @@ msgid "Sign in with Wallet"
 msgstr "Sign in with Wallet"
 
 #: src/features/wallet/components/EnableSessionModal.tsx
-msgid "Sign once to enable gasless transactions for your ENS operations."
-msgstr "Sign once to enable gasless transactions for your ENS operations."
-
-#: src/features/wallet/components/EnableSessionModal.tsx
-msgid "Sign once to enable seamless transactions."
-msgstr "Sign once to enable seamless transactions."
+msgid "Sign once to skip wallet prompts for registrations and renewals.<0/>It's free and costs no gas."
+msgstr "Sign once to skip wallet prompts for registrations and renewals.<0/>It's free and costs no gas."
 
 #: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Sign payment approval"
@@ -3234,6 +3269,7 @@ msgstr "Some names are more in-demand than others — the stats below can help y
 msgid "Some names are more in-demand than others."
 msgstr "Some names are more in-demand than others."
 
+#: src/features/dashboard/components/FavoritesList.tsx
 #: src/features/dashboard/components/MyNamesList.tsx
 msgid "Some names could not be loaded"
 msgstr "Some names could not be loaded"
@@ -3578,6 +3614,10 @@ msgstr "The session wasn't enabled."
 msgid "The upgrade contracts don't match this account. Please contact support."
 msgstr "The upgrade contracts don't match this account. Please contact support."
 
+#: src/features/migration/service/migrationRecipientError.ts
+msgid "The wallet {recipient} cannot receive ENSv2 name tokens with its current configuration. Ask your wallet's support for a compatible configuration before upgrading."
+msgstr "The wallet {recipient} cannot receive ENSv2 name tokens with its current configuration. Ask your wallet's support for a compatible configuration before upgrading."
+
 #: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
 msgid "There was a problem reaching the notification service. Please try again in a moment."
 msgstr "There was a problem reaching the notification service. Please try again in a moment."
@@ -3670,13 +3710,13 @@ msgstr "This name is in price cooldown"
 msgid "This name points to a different wallet. If you continue, we’ll update it to your current wallet and set this name as your primary."
 msgstr "This name points to a different wallet. If you continue, we’ll update it to your current wallet and set this name as your primary."
 
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "This name points to an address that isn’t a working resolver, so its records can’t be read or saved. To use it as your primary name, we’ll replace it with a resolver your wallet controls."
+msgstr "This name points to an address that isn’t a working resolver, so its records can’t be read or saved. To use it as your primary name, we’ll replace it with a resolver your wallet controls."
+
 #: src/features/migration/components/SelectNamesStep.tsx
 msgid "This parent has subnames whose protections cannot be preserved by this upgrade yet."
 msgstr "This parent has subnames whose protections cannot be preserved by this upgrade yet."
-
-#: src/features/wallet/components/EnableSessionModal.tsx
-msgid "This signature is free and doesn't cost any gas."
-msgstr "This signature is free and doesn't cost any gas."
 
 #: src/features/migration/components/SelectNamesStep.tsx
 msgid "This subname must be included through its parent name. It cannot be copied on its own."
@@ -4111,6 +4151,10 @@ msgid "Waiting for the resolver deployment"
 msgstr "Waiting for the resolver deployment"
 
 #: src/components/HcaFundingApprovalDialog.tsx
+msgid "Waiting for the USDC approval to confirm. Your registration has not been submitted yet."
+msgstr "Waiting for the USDC approval to confirm. Your registration has not been submitted yet."
+
+#: src/components/HcaFundingApprovalDialog.tsx
 msgid "Waiting for the USDC approval to confirm. Your renewal has not been submitted yet."
 msgstr "Waiting for the USDC approval to confirm. Your renewal has not been submitted yet."
 
@@ -4198,6 +4242,10 @@ msgstr "We couldn't remove access. Check your wallet and try again."
 #: src/features/migration/pages/MigrationPage.tsx
 msgid "We couldn't safely retry. A transaction may already be pending or confirmed, so check your wallet activity before trying again."
 msgstr "We couldn't safely retry. A transaction may already be pending or confirmed, so check your wallet activity before trying again."
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "We couldn't set up this payment. Please try again."
+msgstr "We couldn't set up this payment. Please try again."
 
 #: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
 msgid "We couldn't start your registration. Please try again."
@@ -4334,8 +4382,8 @@ msgid "You can buy this name at any point during the {periodDays}-day cooldown."
 msgstr "You can buy this name at any point during the {periodDays}-day cooldown."
 
 #: src/features/wallet/components/EnableSessionModal.tsx
-msgid "You can keep browsing, but registering or managing names needs a session. Try again when you're ready."
-msgstr "You can keep browsing, but registering or managing names needs a session. Try again when you're ready."
+msgid "You can keep browsing, but registering or managing names needs a session.<0/>Try again when you're ready."
+msgstr "You can keep browsing, but registering or managing names needs a session.<0/>Try again when you're ready."
 
 #: src/features/wallet/components/BackendAuthModal.tsx
 msgid "You can sign in anytime from your wallet menu."
@@ -4649,6 +4697,10 @@ msgstr "Your wallet asks you to approve the payment if needed, then to confirm e
 msgid "Your wallet asks you to approve the payment if needed, then to confirm the renewal transaction."
 msgstr "Your wallet asks you to approve the payment if needed, then to confirm the renewal transaction."
 
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Your wallet cannot receive ENSv2 name tokens with its current configuration. Ask your wallet's support for a compatible configuration before upgrading."
+msgstr "Your wallet cannot receive ENSv2 name tokens with its current configuration. Ask your wallet's support for a compatible configuration before upgrading."
+
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 #: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
 msgid "Your wallet does not have permission to change the resolver for this name. For a subname, the parent name’s owner controls this."
@@ -4665,6 +4717,10 @@ msgstr "Your wallet first asks you to sign a payment of the amount shown on {l2C
 #: src/components/HcaFundingConfirmDialog.tsx
 msgid "Your wallet has already given your smart account an allowance that covers this, so you won't be asked to approve it: the amount moves when you sign."
 msgstr "Your wallet has already given your smart account an allowance that covers this, so you won't be asked to approve it: the amount moves when you sign."
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Your wallet needs a separate transaction to approve USDC for your smart account. This costs ETH gas. After it confirms, sign the registration setup in your wallet. The registration will then continue."
+msgstr "Your wallet needs a separate transaction to approve USDC for your smart account. This costs ETH gas. After it confirms, sign the registration setup in your wallet. The registration will then continue."
 
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Your wallet needs a separate transaction to approve USDC for your smart account. This costs ETH gas. After it confirms, you can sign the renewal."
