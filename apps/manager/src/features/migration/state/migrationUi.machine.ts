@@ -2,6 +2,7 @@ import type { V1Domain } from '@ens-apps/migration'
 import type { Signer } from '@ens-apps/transaction-manager'
 import type { RhinestoneAccount } from '@rhinestone/sdk'
 import type { Config as WagmiConfig } from '@wagmi/core'
+import { match } from 'ts-pattern'
 import type { Address, Hex, PublicClient } from 'viem'
 import {
   assign,
@@ -168,6 +169,51 @@ const initialContext = (wagmiConfig: WagmiConfig): Context => ({
   renewedDomains: undefined,
   renewalApprovalCompleted: false,
 })
+
+const incomingOperationsOf = (
+  event: Events,
+): readonly MigrationJournalOperation[] =>
+  match(event)
+    .with({ type: 'migration.batchComplete' }, ({ operations }) => operations)
+    .with(
+      { type: 'migration.complete' },
+      ({ result }) => result.completedOperations,
+    )
+    .otherwise(() => [])
+
+/** Completed operations then the event's, each name kept once at its first position. */
+const withIncomingOperations = (
+  context: Pick<Context, 'completedOperations'>,
+  event: Events,
+): MigrationJournalOperation[] => {
+  const operations = [
+    ...context.completedOperations,
+    ...incomingOperationsOf(event),
+  ]
+  return operations.filter(
+    (operation, index) =>
+      operations.findIndex(({ name }) => name === operation.name) === index,
+  )
+}
+
+/** Describes the first operation that changes an earlier action for the same name. */
+const actionConflictOf = (
+  context: Pick<Context, 'completedOperations'>,
+  event: Events,
+): string | undefined => {
+  const operations = [
+    ...context.completedOperations,
+    ...incomingOperationsOf(event),
+  ]
+  const firstOf = (name: string) =>
+    operations.find((operation) => operation.name === name)
+  const conflict = operations.find(
+    (operation) => firstOf(operation.name)?.action !== operation.action,
+  )
+  return conflict
+    ? `Migration action changed for ${conflict.name}: ${firstOf(conflict.name)?.action} -> ${conflict.action}`
+    : undefined
+}
 
 export const migrationUiMachine = setup({
   types: {
@@ -338,6 +384,8 @@ export const migrationUiMachine = setup({
       event.type === 'migration.start' &&
       (event.plan.classified.length > 0 ||
         event.plan.requiresReconciliation === true),
+    hasActionConflict: ({ event, context }) =>
+      actionConflictOf(context, event) !== undefined,
     isOnlyFailures: ({ event, context }) =>
       event.type === 'migration.complete' &&
       event.result.txHashes.length === 0 &&
@@ -451,32 +499,13 @@ export const migrationUiMachine = setup({
     }),
     appendBatchComplete: assign(({ event, context }) => {
       if (event.type !== 'migration.batchComplete') return {}
-      const existing = new Map(
-        context.completedOperations.map((operation) => [
-          operation.name,
-          operation,
-        ]),
-      )
-      const nextOperations = [...context.completedOperations]
-      for (const operation of event.operations) {
-        const previous = existing.get(operation.name)
-        if (previous && previous.action !== operation.action) {
-          throw new Error(
-            `Migration action changed for ${operation.name}: ${previous.action} -> ${operation.action}`,
-          )
-        }
-        if (!previous) {
-          nextOperations.push(operation)
-          existing.set(operation.name, operation)
-        }
-      }
       const nextHashes = event.txHash
         ? new Set(context.txHashes).has(event.txHash)
           ? context.txHashes
           : [...context.txHashes, event.txHash]
         : context.txHashes
       return {
-        completedOperations: nextOperations,
+        completedOperations: withIncomingOperations(context, event),
         txHashes: nextHashes,
       }
     }),
@@ -487,29 +516,16 @@ export const migrationUiMachine = setup({
         ...context.txHashes,
         ...event.result.txHashes.filter((h) => !existingHashes.has(h)),
       ]
-      const existingOperations = new Map(
-        context.completedOperations.map((operation) => [
-          operation.name,
-          operation,
-        ]),
-      )
-      const completedOperations = [...context.completedOperations]
-      for (const operation of event.result.completedOperations) {
-        const previous = existingOperations.get(operation.name)
-        if (previous && previous.action !== operation.action) {
-          throw new Error(
-            `Migration action changed for ${operation.name}: ${previous.action} -> ${operation.action}`,
-          )
-        }
-        if (!previous) {
-          completedOperations.push(operation)
-          existingOperations.set(operation.name, operation)
-        }
-      }
       return {
-        completedOperations,
+        completedOperations: withIncomingOperations(context, event),
         txHashes: mergedHashes,
       }
+    }),
+    setActionConflict: assign({
+      lastError: ({ event, context }) => {
+        const message = actionConflictOf(context, event)
+        return message ? { type: 'generic', message } : context.lastError
+      },
     }),
     setError: assign({
       lastError: ({ event, context }) =>
@@ -706,10 +722,20 @@ export const migrationUiMachine = setup({
             'migration.progress': {
               actions: 'setProgress',
             },
-            'migration.batchComplete': {
-              actions: 'appendBatchComplete',
-            },
+            'migration.batchComplete': [
+              {
+                guard: 'hasActionConflict',
+                target: 'failing',
+                actions: 'setActionConflict',
+              },
+              { actions: 'appendBatchComplete' },
+            ],
             'migration.complete': [
+              {
+                guard: 'hasActionConflict',
+                target: 'failing',
+                actions: 'setActionConflict',
+              },
               {
                 target: 'failing',
                 guard: 'isOnlyFailures',
