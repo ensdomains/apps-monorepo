@@ -238,10 +238,12 @@ beforeEach(() => {
     locks: {
       request: async (
         name: string,
-        _options: unknown,
+        options: { readonly ifAvailable?: boolean },
         callback: (lock: object | null) => Promise<unknown>,
       ) => {
-        if (held.has(name)) return callback(null)
+        // A waiting request never resolves here, as a busy lock would in a browser.
+        if (held.has(name))
+          return options.ifAvailable ? callback(null) : new Promise(() => {})
         held.add(name)
         try {
           return await callback({})
