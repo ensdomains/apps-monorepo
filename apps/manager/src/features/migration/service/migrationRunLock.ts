@@ -13,17 +13,25 @@ export const holdMigrationRunLock = (params: {
     onResult(true)
     return
   }
-  locks
-    .request(
-      `ens:migration-run:${owner.toLowerCase()}`,
-      { mode: 'exclusive', ifAvailable: true },
-      (lock) => {
-        onResult(lock !== null)
-        if (!lock || signal.aborted) return undefined
-        return new Promise<void>((release) =>
-          signal.addEventListener('abort', () => release(), { once: true }),
-        )
-      },
-    )
-    .catch(() => onResult(true))
+  const request = (canRetry: boolean): void => {
+    locks
+      .request(
+        `ens:migration-run:${owner.toLowerCase()}`,
+        { mode: 'exclusive', ifAvailable: true },
+        (lock) => {
+          // A lock this tab just let go of frees a tick later, so look once more before refusing.
+          if (!lock && canRetry) {
+            setTimeout(() => request(false), 0)
+            return undefined
+          }
+          onResult(lock !== null)
+          if (!lock || signal.aborted) return undefined
+          return new Promise<void>((release) =>
+            signal.addEventListener('abort', () => release(), { once: true }),
+          )
+        },
+      )
+      .catch(() => onResult(true))
+  }
+  request(true)
 }
