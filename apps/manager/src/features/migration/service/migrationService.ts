@@ -57,7 +57,7 @@ import {
   assertCopyMigrationReadiness,
   assertCopySourcesFresh,
 } from './copyMigrationReadiness'
-import { decodeMigrationError } from './decodeMigrationError'
+import { decodeMigrationError, isUserRejection } from './decodeMigrationError'
 import { resolveDirectMigrationRoutes } from './directMigrationRoutes'
 import { approvalNeedsFor } from './migrationApprovalNeeds'
 import {
@@ -213,16 +213,6 @@ class MigrationHistoricalDeploymentError extends TaggedError(
   readonly message: string
   readonly cause?: unknown
 }> {}
-
-const isUserRejection = (error: unknown): boolean => {
-  let current: unknown = error
-  while (current instanceof Error) {
-    if (current.name === 'UserRejectedRequestError') return true
-    if (/user rejected/i.test(current.message)) return true
-    current = (current as { cause?: unknown }).cause
-  }
-  return false
-}
 
 export type MigrationProgress = {
   readonly currentStep: number

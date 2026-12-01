@@ -358,6 +358,14 @@ describe('decodeMigrationError — user rejection', () => {
       decodeMigrationError(new Error('MetaMask Tx Signature: user rejected')),
     ).toEqual({ type: 'user-rejected' })
   })
+
+  it('maps a wallet error with EIP-1193 code 4001 in a cause chain', () => {
+    const rejection = Object.assign(new Error('Request denied'), {
+      code: 4001,
+    })
+    const outer = new Error('outer', { cause: rejection })
+    expect(decodeMigrationError(outer)).toEqual({ type: 'user-rejected' })
+  })
 })
 
 describe('decodeMigrationError — preflight timeout', () => {
