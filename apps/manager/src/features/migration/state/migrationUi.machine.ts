@@ -34,6 +34,7 @@ import {
 } from '../service/graceRenewal'
 import { observeGraceRenewalOperation } from '../service/graceRenewalOperation'
 import type { PendingGraceRenewal } from '../service/graceRenewalPending'
+import { holdMigrationRunLock } from '../service/migrationRunLock'
 import { prepareGraceRenewalMigration } from '../service/prepareGraceRenewalMigration'
 import {
   FINAL_STAGE_FILL_MS,
@@ -148,6 +149,7 @@ type Events =
       result: MigrationResult
     }
   | { type: 'migration.failed'; error: MigrationError }
+  | { type: 'lock.acquired' }
   | { type: 'retry' }
   | { type: 'done' }
   | { type: 'cancel' }
@@ -182,6 +184,28 @@ export const migrationUiMachine = setup({
     reunionHold: REUNION_SLIDE_MS + REUNION_HOLD_MS,
   },
   actors: {
+    holdMigrationRunLock: fromCallback<Events, { owner: Address | undefined }>(
+      ({ input, sendBack }) => {
+        const controller = new AbortController()
+        holdMigrationRunLock({
+          owner: input.owner,
+          locks: globalThis.navigator?.locks,
+          signal: controller.signal,
+          onResult: (isAcquired) => {
+            if (controller.signal.aborted) return
+            sendBack(
+              isAcquired
+                ? { type: 'lock.acquired' }
+                : {
+                    type: 'migration.failed',
+                    error: { type: 'other-tab-active' },
+                  },
+            )
+          },
+        })
+        return () => controller.abort()
+      },
+    ),
     renewGraceNames: fromCallback<
       Events,
       {
@@ -572,7 +596,7 @@ export const migrationUiMachine = setup({
           actions: 'captureMigrationStart',
         },
         'migration.renewAndStart': {
-          target: 'migrate.renewing',
+          target: 'migrate',
           guard: ({ event }) =>
             event.renewal.quote.items.length > 0 &&
             event.renewal.domains.length > 0 &&
@@ -582,8 +606,29 @@ export const migrationUiMachine = setup({
       },
     },
     migrate: {
-      initial: 'running',
+      initial: 'locking',
+      // Held until the run leaves `migrate`, so renewal and upgrade share one claim.
+      invoke: {
+        src: 'holdMigrationRunLock',
+        input: ({ context }) => ({
+          owner:
+            context.plan?.migrationOwner ?? context.renewal?.quote.ownerAddress,
+        }),
+      },
       states: {
+        locking: {
+          tags: 'running',
+          on: {
+            'lock.acquired': [
+              { guard: ({ context }) => !!context.plan, target: 'running' },
+              {
+                guard: ({ context }) => !!context.renewedDomains,
+                target: 'preparing',
+              },
+              { target: 'renewing' },
+            ],
+          },
+        },
         renewing: {
           tags: 'running',
           exit: assign({ renewalDiscardConfirmation: undefined }),
@@ -757,19 +802,19 @@ export const migrationUiMachine = setup({
           {
             guard: ({ context }) =>
               !!context.plan && canRetryMigration(context.lastError),
-            target: 'migrate.running',
+            target: 'migrate',
             actions: 'resetForRetry',
           },
           {
             guard: ({ context }) =>
               !!context.renewedDomains && canRetryMigration(context.lastError),
-            target: 'migrate.preparing',
+            target: 'migrate',
             actions: assign({ lastError: undefined }),
           },
           {
             guard: ({ context }) =>
               !!context.renewal && canRetryMigration(context.lastError),
-            target: 'migrate.renewing',
+            target: 'migrate',
             actions: assign({ lastError: undefined }),
           },
         ],

@@ -3622,6 +3622,10 @@ msgstr "The wallet {recipient} cannot receive ENSv2 name tokens with its current
 msgid "There was a problem reaching the notification service. Please try again in a moment."
 msgstr "There was a problem reaching the notification service. Please try again in a moment."
 
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "These names are being upgraded in another tab. Finish there, then try again here."
+msgstr "These names are being upgraded in another tab. Finish there, then try again here."
+
 #: src/features/migration/components/UnavailableMigrationNames.tsx
 msgid "These names can't be upgraded"
 msgstr "These names can't be upgraded"

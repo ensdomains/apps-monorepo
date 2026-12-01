@@ -233,6 +233,24 @@ beforeEach(() => {
   prepareGraceRenewalMigrationMock.mockReset()
   REFRESH_ACCOUNT.mockReset()
   vi.useFakeTimers()
+  const held = new Set<string>()
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (
+        name: string,
+        _options: unknown,
+        callback: (lock: object | null) => Promise<unknown>,
+      ) => {
+        if (held.has(name)) return callback(null)
+        held.add(name)
+        try {
+          return await callback({})
+        } finally {
+          held.delete(name)
+        }
+      },
+    },
+  })
 })
 
 describe('migrationUiMachine', () => {
@@ -1153,6 +1171,42 @@ describe('migrationUiMachine', () => {
       actor.send({ type: 'cancel' })
       expect(actor.getSnapshot().value).toBe('select')
       expect(actor.getSnapshot().context.plan).toBeUndefined()
+    })
+  })
+
+  describe('one run per wallet across tabs', () => {
+    it.each([
+      ['an upgrade', () => start()],
+      ['a renewal', () => startRenewal()],
+    ])(
+      'blocks %s in a second tab while the first is upgrading',
+      async (_, startSecondTab) => {
+        executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+        const first = start()
+        await vi.advanceTimersByTimeAsync(0)
+
+        const second = startSecondTab()
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(executeMigrationMock).toHaveBeenCalledTimes(1)
+        expect(executeGraceRenewalMock).not.toHaveBeenCalled()
+        expect(second.getSnapshot().value).toBe('failure')
+        expect(second.getSnapshot().context.lastError).toEqual({
+          type: 'other-tab-active',
+        })
+        first.stop()
+      },
+    )
+
+    it('frees the wallet when the running tab stops', async () => {
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+      start().stop()
+      await vi.advanceTimersByTimeAsync(0)
+
+      const next = start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(next.getSnapshot().value).toEqual({ migrate: 'running' })
     })
   })
 })
