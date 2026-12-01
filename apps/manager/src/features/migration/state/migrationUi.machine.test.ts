@@ -1210,5 +1210,24 @@ describe('migrationUiMachine', () => {
 
       expect(next.getSnapshot().value).toEqual({ migrate: 'running' })
     })
+
+    it('lets a refused tab retry only once the other tab stops', async () => {
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+      const first = start()
+      const second = start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      second.send({ type: 'retry' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(second.getSnapshot().value).toBe('failure')
+      expect(executeMigrationMock).toHaveBeenCalledTimes(1)
+
+      first.stop()
+      await vi.advanceTimersByTimeAsync(0)
+      second.send({ type: 'retry' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(second.getSnapshot().value).toEqual({ migrate: 'running' })
+      expect(executeMigrationMock).toHaveBeenCalledTimes(2)
+    })
   })
 })
