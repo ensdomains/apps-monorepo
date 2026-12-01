@@ -8,20 +8,38 @@ import {
 import { okAsync, ResultAsync } from 'neverthrow'
 import { bigname } from '@/lib/bigname'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
+import { addressesOf } from './historyTokenId'
 
 type HistoryRow = EventRow | NameHistoryRow
+
+/** The ENSv1 contracts that write or echo a name's resolver pointer. */
+const ENS_V1_SOURCES: ReadonlySet<string> = new Set([
+  ...addressesOf('ensLegacyRegistry'),
+  ...addressesOf('ensBaseRegistrarImplementation'),
+  ...addressesOf('ensNameWrapper'),
+])
 
 /** A row's place on chain; a state-derived row with no log sorts first in its block. */
 type Position = readonly [block: number, logIndex: number]
 
 type Assignment = Readonly<{
   position: Position
+  /** The contract that made the change, or `state`. */
+  source: string
   /** Null when the pointer was cleared. */
   resolver: string | null
 }>
 
-/** Each pointing contract's assignments, oldest first. */
-export type ResolverTimeline = ReadonlyMap<string, readonly Assignment[]>
+/** An ENSv2 grant of the name; a `reachable` one keeps the holder it had. */
+type Registration = Readonly<{ position: Position; isReachable: boolean }>
+
+/** A name's pointer changes and ENSv2 registrations, oldest first. */
+export type ResolverTimeline = Readonly<{
+  assignments: readonly Assignment[]
+  registrations: readonly Registration[]
+  /** Contracts that registered or reserved the name in ENSv2. */
+  v2Registries: ReadonlySet<string>
+}>
 
 const positionOf = (row: HistoryRow): Position | null =>
   row.block_number === null ? null : [row.block_number, row.log_index ?? -1]
@@ -29,40 +47,80 @@ const positionOf = (row: HistoryRow): Position | null =>
 const isAtOrBefore = (a: Position, b: Position) =>
   a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1])
 
+const byPosition = (
+  a: Readonly<{ position: Position }>,
+  b: Readonly<{ position: Position }>,
+) => (isAtOrBefore(a.position, b.position) ? -1 : 1)
+
+const sourceOf = (row: HistoryRow) =>
+  row.contract_address?.toLowerCase() ?? 'state'
+
+/** ENSv2 registration rows carry a token id; ENSv1 ones don't. */
+const isV2Registration = (row: HistoryRow) =>
+  row.type === 'registration' && row.data?.token_id !== undefined
+
 const toAssignment = (row: HistoryRow): Assignment | null => {
   const position = positionOf(row)
   if (!position) return null
+  const source = sourceOf(row)
   if (row.type === 'resolver' && row.data?.action === 'resolver_changed')
     return {
       position,
+      source,
       resolver: row.data.resolver?.address.toLowerCase() ?? null,
     }
   if (row.type === 'registration' && row.data?.resolver)
-    return { position, resolver: row.data.resolver.address.toLowerCase() }
+    return {
+      position,
+      source,
+      resolver: row.data.resolver.address.toLowerCase(),
+    }
   return null
 }
 
-/** Groups the pointer changes by the registry that made them. */
+const toV2Registration = (row: HistoryRow): Registration | null => {
+  const position = positionOf(row)
+  if (!position || row.type !== 'registration' || !isV2Registration(row))
+    return null
+  return { position, isReachable: row.data?.action_role === 'reachable' }
+}
+
 export const toResolverTimeline = (
   rows: readonly HistoryRow[],
-): ResolverTimeline => {
-  const timeline = new Map<string, Assignment[]>()
-  for (const row of rows) {
-    const assignment = toAssignment(row)
-    if (!assignment) continue
-    const source = row.contract_address?.toLowerCase() ?? 'state'
-    timeline.set(source, [...(timeline.get(source) ?? []), assignment])
-  }
-  for (const assignments of timeline.values())
-    assignments.sort((a, b) => (isAtOrBefore(a.position, b.position) ? -1 : 1))
-  return timeline
+): ResolverTimeline => ({
+  assignments: rows
+    .flatMap((row) => toAssignment(row) ?? [])
+    .toSorted(byPosition),
+  registrations: rows
+    .flatMap((row) => toV2Registration(row) ?? [])
+    .toSorted(byPosition),
+  v2Registries: new Set(
+    rows
+      .filter((row) => row.type === 'reservation' || isV2Registration(row))
+      .map(sourceOf),
+  ),
+})
+
+/** In ENSv2, non-ENSv1 changes since the last registration; else ENSv1 contracts'. */
+const governsAt = (timeline: ResolverTimeline, position: Position) => {
+  const granted = timeline.registrations.filter((r) =>
+    isAtOrBefore(r.position, position),
+  )
+  const start = granted.findLast((r) => !r.isReachable)
+  return granted.length > 0
+    ? (assignment: Assignment) =>
+        !ENS_V1_SOURCES.has(assignment.source) &&
+        (!start || isAtOrBefore(start.position, assignment.position))
+    : (assignment: Assignment) =>
+        assignment.source !== 'state' &&
+        !timeline.v2Registries.has(assignment.source)
 }
 
 /**
- * Whether a record write landed on a resolver some registry pointed the name
- * at when it was written. Any contract can emit a record event for any node,
- * and bigname attributes it to the name, so a write is kept only from an
- * assigned resolver. A row it cannot place is dropped.
+ * Whether a record write landed on the resolver the name pointed at when it
+ * was written. Any contract can emit a record event for any node, and bigname
+ * attributes it to the name, so a write is kept only from that resolver. A
+ * row it cannot place is dropped.
  */
 export const isAssignedRecord = (
   row: HistoryRow,
@@ -74,15 +132,15 @@ export const isAssignedRecord = (
     row.data?.resolver?.address ?? row.contract_address
   )?.toLowerCase()
   if (!position || !resolver) return false
-  return [...timeline.values()].some((assignments) => {
-    const current = assignments.findLast((assignment) =>
-      isAtOrBefore(assignment.position, position),
-    )
-    return current?.resolver === resolver
-  })
+  const governs = governsAt(timeline, position)
+  const current = timeline.assignments.findLast(
+    (assignment) =>
+      governs(assignment) && isAtOrBefore(assignment.position, position),
+  )
+  return current?.resolver === resolver
 }
 
-/** Every resolver pointer change of one name, oldest first. */
+/** Every resolver pointer change and registration of one name, oldest first. */
 const readResolverTimeline = (name: string, signal?: AbortSignal) =>
   readAllCollectionPages<NameHistoryRow>(
     (cursor, pageSignal) =>
@@ -90,7 +148,7 @@ const readResolverTimeline = (name: string, signal?: AbortSignal) =>
         normalizeOrLower(name),
         {
           namespace: 'ens',
-          type: ['resolver', 'registration'],
+          type: ['resolver', 'registration', 'reservation'],
           include: ['data'],
           order: 'asc',
           page_size: MAX_PAGE_SIZE,

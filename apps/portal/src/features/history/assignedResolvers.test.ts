@@ -15,7 +15,9 @@ const { dropUnassignedRecords, isAssignedRecord, toResolverTimeline } =
   await import('./assignedResolvers')
 
 const V1_REGISTRY: Address = '0x00000000000c2e074ec69a0dfb2997ba6c7d2e1e'
-const V2_REGISTRY: Address = '0x57f1887a8bf19b14fc0df6fd9b2acc9af147ea85'
+const V2_REGISTRY: Address = '0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4'
+const PARENT_REGISTRY: Address = '0x1111111111111111111111111111111111111111'
+const NAME_WRAPPER: Address = '0xd4416b13d2b3a9abae7acd5d6c2bbdbe25686401'
 const PUBLIC_RESOLVER: Address = '0x8fade66b79cc9f707ab26799354482eb93a5b7dd'
 const OTHER_RESOLVER: Address = '0xe99638b40e4fff0129d56f03b55b6bbc4bbe49b5'
 const FORGER: Address = '0xd04773f7dfecc572a12f492e37942bfb03eb624a'
@@ -65,6 +67,27 @@ const recordFrom = (
   },
 })
 
+const inV2 = (
+  type: 'registration' | 'reservation',
+  block: number,
+): NameHistoryRow => ({
+  ...base,
+  type,
+  block_number: block,
+  log_index: 0,
+  contract_address: V2_REGISTRY,
+  data: { token_id: '1' },
+})
+
+const reachableAgain = (block: number): NameHistoryRow => ({
+  ...base,
+  type: 'registration',
+  block_number: block,
+  log_index: 0,
+  contract_address: PARENT_REGISTRY,
+  data: { token_id: '1', action_role: 'reachable' },
+})
+
 const isKept = (
   record: NameHistoryRow,
   assignments: readonly NameHistoryRow[],
@@ -103,14 +126,63 @@ describe('isAssignedRecord', () => {
     expect(isKept(recordFrom(PUBLIC_RESOLVER, 25), unset)).toBe(false)
   })
 
-  it('keeps the assignment of each registry, as across a migration', () => {
+  it('drops ENSv1 pointers once the name is registered in ENSv2', () => {
     const migrated = [
       pointedAt(PUBLIC_RESOLVER, 10),
-      pointedAt(OTHER_RESOLVER, 30, 0, V2_REGISTRY),
+      inV2('registration', 30),
+      pointedAt(OTHER_RESOLVER, 30, 1, V2_REGISTRY),
+      pointedAt(FORGER, 50),
     ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 20), migrated)).toBe(true)
     expect(isKept(recordFrom(OTHER_RESOLVER, 40), migrated)).toBe(true)
-    expect(isKept(recordFrom(PUBLIC_RESOLVER, 40), migrated)).toBe(true)
-    expect(isKept(recordFrom(FORGER, 40), migrated)).toBe(false)
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 40), migrated)).toBe(false)
+    expect(isKept(recordFrom(FORGER, 60), migrated)).toBe(false)
+  })
+
+  it("drops a former holder's ENSv2 pointer once the name is registered again", () => {
+    const reRegistered = [
+      inV2('registration', 10),
+      pointedAt(PUBLIC_RESOLVER, 10, 1, V2_REGISTRY),
+      inV2('registration', 30),
+    ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 20), reRegistered)).toBe(true)
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 40), reRegistered)).toBe(false)
+  })
+
+  it('keeps the pointer a subname had before its parent made it reachable again', () => {
+    const relinked = [
+      inV2('registration', 10),
+      pointedAt(PUBLIC_RESOLVER, 10, 1, V2_REGISTRY),
+      reachableAgain(20),
+    ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), relinked)).toBe(true)
+  })
+
+  it('ignores a pointer row with no contract on an ENSv1 name', () => {
+    const cleared = [
+      pointedAt(PUBLIC_RESOLVER, 10),
+      { ...pointedAt(null, 20), contract_address: null },
+    ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), cleared)).toBe(true)
+  })
+
+  it('drops a former resolver that a wrapper or registrar row still echoes', () => {
+    const repointed = [
+      pointedAt(PUBLIC_RESOLVER, 10, 0, NAME_WRAPPER),
+      pointedAt(PUBLIC_RESOLVER, 10, 1),
+      pointedAt(OTHER_RESOLVER, 30),
+    ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 40), repointed)).toBe(false)
+    expect(isKept(recordFrom(OTHER_RESOLVER, 40), repointed)).toBe(true)
+  })
+
+  it('keeps the ENSv1 pointer of a name ENSv2 only reserves', () => {
+    const reserved = [
+      pointedAt(PUBLIC_RESOLVER, 10),
+      inV2('reservation', 20),
+      pointedAt(OTHER_RESOLVER, 20, 1, V2_REGISTRY),
+    ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), reserved)).toBe(true)
   })
 
   it('takes a resolver from a registration that names one', () => {
@@ -183,7 +255,7 @@ describe('dropUnassignedRecords', () => {
       'alice.eth',
       {
         namespace: 'ens',
-        type: ['resolver', 'registration'],
+        type: ['resolver', 'registration', 'reservation'],
         include: ['data'],
         order: 'asc',
         page_size: 200,
