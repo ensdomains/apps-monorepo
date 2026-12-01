@@ -181,18 +181,29 @@ const incomingOperationsOf = (
     )
     .otherwise(() => [])
 
+/** Completed operations then the event's, each with the index of its name's first operation. */
+const withFirstIndexes = (
+  context: Pick<Context, 'completedOperations'>,
+  event: Events,
+) => {
+  const operations = [
+    ...context.completedOperations,
+    ...incomingOperationsOf(event),
+  ]
+  const firstIndexByName = new Map(
+    operations.map(({ name }, index) => [name, index] as const).reverse(),
+  )
+  return { operations, firstIndexByName }
+}
+
 /** Completed operations then the event's, each name kept once at its first position. */
 const withIncomingOperations = (
   context: Pick<Context, 'completedOperations'>,
   event: Events,
 ): MigrationJournalOperation[] => {
-  const operations = [
-    ...context.completedOperations,
-    ...incomingOperationsOf(event),
-  ]
+  const { operations, firstIndexByName } = withFirstIndexes(context, event)
   return operations.filter(
-    (operation, index) =>
-      operations.findIndex(({ name }) => name === operation.name) === index,
+    ({ name }, index) => firstIndexByName.get(name) === index,
   )
 }
 
@@ -201,14 +212,10 @@ const actionConflictOf = (
   context: Pick<Context, 'completedOperations'>,
   event: Events,
 ): string | undefined => {
-  const operations = [
-    ...context.completedOperations,
-    ...incomingOperationsOf(event),
-  ]
-  const firstOf = (name: string) =>
-    operations.find((operation) => operation.name === name)
+  const { operations, firstIndexByName } = withFirstIndexes(context, event)
+  const firstOf = (name: string) => operations[firstIndexByName.get(name) ?? -1]
   const conflict = operations.find(
-    (operation) => firstOf(operation.name)?.action !== operation.action,
+    ({ name, action }) => firstOf(name)?.action !== action,
   )
   return conflict
     ? `Migration action changed for ${conflict.name}: ${firstOf(conflict.name)?.action} -> ${conflict.action}`
