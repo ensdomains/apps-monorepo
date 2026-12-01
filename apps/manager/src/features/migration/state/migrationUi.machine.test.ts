@@ -1211,6 +1211,13 @@ describe('migrationUiMachine', () => {
       expect(next.getSnapshot().value).toEqual({ migrate: 'running' })
     })
 
+    it('runs unguarded when the browser has no Web Locks', async () => {
+      vi.stubGlobal('navigator', {})
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+
+      expect(start().getSnapshot().value).toEqual({ migrate: 'running' })
+    })
+
     it('lets a refused tab retry only once the other tab stops', async () => {
       executeMigrationMock.mockImplementation(() => new Promise(() => {}))
       const first = start()
