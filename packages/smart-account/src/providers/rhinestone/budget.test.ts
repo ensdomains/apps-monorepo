@@ -1,10 +1,12 @@
 import type { PublicClient } from 'viem'
 import { sepolia } from 'viem/chains'
 import { describe, expect, it, vi } from 'vitest'
+import { GAS_COVERAGE_REFUSAL } from '../../test-fixtures'
 import {
   classifyHcaBudgetFailureReasons,
   commitLegGasLimit,
   estimateHcaBudget,
+  findHcaBudgetUnquotedError,
   HCA_ACCOUNT_DEPLOY_GAS,
   HCA_ADDR_REVERSE_CLEAR_GAS,
   HCA_LEG_GAS_LIMITS,
@@ -550,11 +552,16 @@ describe('legFeeUsdc', () => {
 describe('classifyHcaBudgetFailureReasons', () => {
   it.each([
     [
-      'destination gas coverage',
-      [
-        'commit: quote threw — No available destination-chain balance can cover execution gas.',
-      ],
+      'the destination gas-coverage refusal',
+      [`commit: quote threw — ${GAS_COVERAGE_REFUSAL}`],
       'gas-coverage',
+    ],
+    [
+      'another destination-balance message',
+      [
+        'commit: quote threw — No available destination-chain balance for token X',
+      ],
+      'generic',
     ],
     [
       'NO_PLAN_AVAILABLE',
@@ -567,23 +574,35 @@ describe('classifyHcaBudgetFailureReasons', () => {
   })
 })
 
-describe('HcaBudgetUnquotedError', () => {
-  it('carries the fallback breakdown and gas-coverage kind', () => {
-    const breakdown = {
-      total: USDC(11),
-      commitCost: USDC(5),
-      registerCost: USDC(5),
-      registrationPrice: USDC(1),
-      expectedMaximum: USDC(46),
-      source: 'fallback' as const,
-      fallbackReasons: [
-        'commit: quote threw — No available destination-chain balance can cover execution gas.',
-      ],
-    }
-    const error = new HcaBudgetUnquotedError(breakdown)
+describe('findHcaBudgetUnquotedError', () => {
+  const refusal = new HcaBudgetUnquotedError({
+    total: USDC(11),
+    commitCost: USDC(5),
+    registerCost: USDC(5),
+    registrationPrice: USDC(1),
+    expectedMaximum: USDC(46),
+    source: 'fallback',
+    fallbackReasons: [`commit: quote threw — ${GAS_COVERAGE_REFUSAL}`],
+  })
 
-    expect(error.kind).toBe('gas-coverage')
-    expect(error.breakdown).toBe(breakdown)
-    expect(error.message).toMatch(/source: fallback/)
+  it('finds the refusal through a wrapping cause', () => {
+    expect(
+      findHcaBudgetUnquotedError(new Error('wrapper', { cause: refusal })),
+    ).toEqual({
+      kind: 'gas-coverage',
+      fallbackReasons: [`commit: quote threw — ${GAS_COVERAGE_REFUSAL}`],
+    })
+  })
+
+  it('stops on a cyclic cause chain', () => {
+    const first = new Error('first')
+    const second = new Error('second', { cause: first })
+    Object.defineProperty(first, 'cause', { value: second })
+
+    expect(findHcaBudgetUnquotedError(first)).toBeUndefined()
+  })
+
+  it('ignores a non-error', () => {
+    expect(findHcaBudgetUnquotedError('quote failed')).toBeUndefined()
   })
 })

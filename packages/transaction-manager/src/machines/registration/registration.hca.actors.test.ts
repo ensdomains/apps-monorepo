@@ -9,6 +9,7 @@ import {
   HcaBudgetUnquotedError,
   primaryNameGas,
 } from '@ens-apps/smart-account'
+import { GAS_COVERAGE_REFUSAL } from '@ens-apps/smart-account/test-fixtures'
 import { defaultReverseRegistrarAdapterSetNameWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/defaultReverseRegistrarAdapter'
 import { reverseRegistrarAdapterClaimWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
 import { RhinestoneSDK } from '@rhinestone/sdk'
@@ -1778,23 +1779,19 @@ describe('estimateHcaBudgetActor', () => {
     expect(prepareTransaction).not.toHaveBeenCalled()
   })
 
-  it('refuses to fund from a fallback and surfaces the higher estimate', async () => {
-    prepareTransaction.mockRejectedValue(
-      new Error(
-        'No available destination-chain balance can cover execution gas. An unsponsored intent must leave a spendable destination-chain token balance for the gas refund.',
-      ),
-    )
+  it('refuses to fund from a fallback and tags a gas-coverage refusal', async () => {
+    prepareTransaction.mockRejectedValue(new Error(GAS_COVERAGE_REFUSAL))
 
     const result = await estimateHcaBudgetActor(input)
 
     expect(result.isErr()).toBe(true)
     const error = result._unsafeUnwrapErr()
     expect(error).toBeInstanceOf(HcaBudgetUnquotedError)
-    const unquoted = error as HcaBudgetUnquotedError
-    expect(unquoted.kind).toBe('gas-coverage')
-    expect(unquoted.breakdown.source).toBe('fallback')
-    expect(unquoted.breakdown.total).toBeGreaterThan(
-      unquoted.breakdown.registrationPrice,
-    )
+    expect(error).toHaveProperty('kind', 'gas-coverage')
+    expect(error).toHaveProperty('fallbackReasons', [
+      `commit: quote threw — ${GAS_COVERAGE_REFUSAL}`,
+      `register: quote threw — ${GAS_COVERAGE_REFUSAL}`,
+      'no quote market data (flat per-leg fee used)',
+    ])
   })
 })

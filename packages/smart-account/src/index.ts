@@ -44,7 +44,6 @@ export {
   buildUsdcApproveCall,
   type Call,
   type ChainDigest,
-  classifyHcaBudgetFailureReasons,
   clearAllSessions,
   commitLegGasLimit,
   computeDestinationSessionSalt,

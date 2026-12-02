@@ -26,7 +26,6 @@ export {
   toSdkAuth,
 } from './auth'
 export {
-  classifyHcaBudgetFailureReasons,
   commitLegGasLimit,
   estimateHcaBudget,
   findHcaBudgetUnquotedError,

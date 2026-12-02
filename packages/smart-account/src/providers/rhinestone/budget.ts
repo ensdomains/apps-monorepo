@@ -582,9 +582,9 @@ export interface HcaBudgetBreakdown {
 /** Why checkout could not obtain a usable Rhinestone quote. */
 export type HcaBudgetFailureKind = 'gas-coverage' | 'generic'
 
-/** Rhinestone planner copy for destination gas that the HCA cannot cover. */
+/** Rhinestone's planner refusal when execution gas cannot be covered (ticket WEB-2061, 2026-10-29). */
 const DESTINATION_GAS_COVERAGE_PATTERN =
-  /destination-chain balance can cover execution gas|No available destination-chain balance/i
+  /destination-chain balance can cover execution gas/i
 
 /** Classify quote failures for display; funding still requires a real quote. */
 export function classifyHcaBudgetFailureReasons(
@@ -595,46 +595,61 @@ export function classifyHcaBudgetFailureReasons(
     : 'generic'
 }
 
-/** Preserve the display estimate at the Promise boundary without permitting funding. */
+/** A budget the route refused to fund because Rhinestone gave no real quote; carries why, for the warning and logs. */
 export class HcaBudgetUnquotedError extends TaggedError(
   'HcaBudgetUnquotedError',
 )<{
   message: string
-  breakdown: HcaBudgetBreakdown
   kind: HcaBudgetFailureKind
+  fallbackReasons: readonly string[]
   cause?: unknown
 }> {
   constructor(breakdown: HcaBudgetBreakdown) {
-    const reasons = breakdown.fallbackReasons ?? []
+    const fallbackReasons = breakdown.fallbackReasons ?? []
     super({
       message:
         `HCA budget could not be quoted (source: ${breakdown.source}). ` +
         `Refusing to size the funding permit from the fallback model. ` +
-        `Reasons: ${reasons.join('; ') || 'unknown'}`,
-      breakdown,
-      kind: classifyHcaBudgetFailureReasons(reasons),
+        `Reasons: ${fallbackReasons.join('; ') || 'unknown'}`,
+      kind: classifyHcaBudgetFailureReasons(fallbackReasons),
+      fallbackReasons,
     })
   }
 }
 
-/** Match the error's tag across package copies and preserve its display estimate. */
+/** How far down a `cause` chain to look; bounds a cyclic chain. */
+const MAX_CAUSE_DEPTH = 10
+
+/** Matched by tag, not class, so a duplicated package copy still counts. */
+function isHcaBudgetUnquotedError(value: unknown): value is {
+  readonly _tag: 'HcaBudgetUnquotedError'
+  readonly kind: HcaBudgetFailureKind
+  readonly fallbackReasons: readonly string[]
+} {
+  return (
+    value instanceof Error &&
+    '_tag' in value &&
+    value._tag === 'HcaBudgetUnquotedError' &&
+    'kind' in value &&
+    (value.kind === 'gas-coverage' || value.kind === 'generic') &&
+    'fallbackReasons' in value &&
+    Array.isArray(value.fallbackReasons)
+  )
+}
+
+/** Find an `HcaBudgetUnquotedError` in an error's `cause` chain, to read why the quote failed. */
 export function findHcaBudgetUnquotedError(error: unknown):
   | {
-      readonly breakdown: HcaBudgetBreakdown
       readonly kind: HcaBudgetFailureKind
+      readonly fallbackReasons: readonly string[]
     }
   | undefined {
   let current: unknown = error
-  while (current instanceof Error) {
-    if (
-      '_tag' in current &&
-      current._tag === 'HcaBudgetUnquotedError' &&
-      'breakdown' in current &&
-      'kind' in current
-    ) {
-      const { breakdown, kind } = current as HcaBudgetUnquotedError
-      return { breakdown, kind }
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth++) {
+    if (isHcaBudgetUnquotedError(current)) {
+      return { kind: current.kind, fallbackReasons: current.fallbackReasons }
     }
+    if (!(current instanceof Error)) return undefined
     current = current.cause
   }
   return undefined
