@@ -163,7 +163,10 @@ const toSkip = (cursor: string | undefined) => {
   return Number.isSafeInteger(skip) && skip >= 0 ? skip : 0
 }
 
-/** Reads from both sources where `cursor` left them, then merges the two pages. */
+// A source finished on an earlier page: its count is no longer known, so the merged total is too.
+const EXHAUSTED_PAGE: SourcePage<never> = { ...EMPTY_PAGE, totalCount: null }
+
+/** Reads from both sources where `cursor` left them, then merges the two pages; without `readSecond` the second source is empty. */
 const readMerged = <Item>({
   cursor,
   pageSize,
@@ -177,7 +180,7 @@ const readMerged = <Item>({
   readFirst: (
     cursor: string | undefined,
   ) => ResultAsync<SourcePage<Item>, IndexerReadError>
-  readSecond: (
+  readSecond?: (
     cursor: string | undefined,
   ) => ResultAsync<SourcePage<Item>, IndexerReadError>
   compare: (a: Item, b: Item) => number
@@ -187,11 +190,13 @@ const readMerged = <Item>({
     .asyncAndThen((state: MergeCursor) =>
       ResultAsync.combine([
         state.first === null
-          ? okAsync<SourcePage<Item>, IndexerReadError>(EMPTY_PAGE)
+          ? okAsync<SourcePage<Item>, IndexerReadError>(EXHAUSTED_PAGE)
           : readFirst(state.first),
-        state.second === null
+        readSecond === undefined
           ? okAsync<SourcePage<Item>, IndexerReadError>(EMPTY_PAGE)
-          : readSecond(state.second),
+          : state.second === null
+            ? okAsync<SourcePage<Item>, IndexerReadError>(EXHAUSTED_PAGE)
+            : readSecond(state.second),
       ]).map(([first, second]) =>
         mergePages({ first, second, cursor: state, compare, keyOf, pageSize }),
       ),
@@ -878,7 +883,6 @@ export const createZigensIndexer = ({
                 eventContext,
                 signal,
               ),
-            readSecond: () => okAsync(EMPTY_PAGE),
             compare: byBlock(query.order),
             keyOf: (event) => event.id,
           }).map((page) => filterHistory(page, { ...query, from }))
@@ -1043,7 +1047,6 @@ export const createZigensIndexer = ({
           pageSize,
           readFirst: (after) =>
             readV2Events(where, query.order, after, pageSize, context, signal),
-          readSecond: () => okAsync(EMPTY_PAGE),
           compare: byBlock(query.order),
           keyOf: (event) => event.id,
         }).map((page) => filterHistory(page, query))
