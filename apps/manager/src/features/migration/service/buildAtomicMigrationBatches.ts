@@ -587,9 +587,6 @@ const parentRegistryFor = (params: {
 /** Mirrors LockedWrapperReceiver._tokenRoleBitmapFromFuses(). */
 export const lockedNameOwnerRoleBitmap = (fuses: bigint): bigint => {
   let roleBitmap = 0n
-  if (hasFuse(fuses, FUSES.CAN_EXTEND_EXPIRY)) {
-    roleBitmap |= ROLE_RENEW
-  }
   if (!hasFuse(fuses, FUSES.CANNOT_SET_RESOLVER)) {
     roleBitmap |= ROLE_SET_RESOLVER
   }

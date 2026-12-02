@@ -35,6 +35,7 @@ import {
 import {
   directMigrationExpiry,
   MIGRATION_EXPIRY_BONUS_SECONDS,
+  wrappedSourceExpiry,
 } from './migrationExpiry'
 import { computeUserRegistryAddress } from './userRegistryMigration'
 
@@ -928,13 +929,13 @@ const assertDirectMigrationExpiries = async (params: {
             functionName: 'getData',
             args: [BigInt(name.domain.id)],
           })
-          if (expiry !== expectedExpiry)
+          if (expiry !== wrappedSourceExpiry(name))
             throw sourceError(
               name,
               'source-expiry-changed',
               `The ENSv1 expiry of "${name.domain.name}" changed. Refresh before upgrading.`,
             )
-          return [name.domain.name, expiry] as const
+          return [name.domain.name, expectedExpiry] as const
         }
         const [registrationExpiry, state] = await Promise.all([
           params.publicClient.readContract({

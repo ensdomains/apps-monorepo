@@ -9,6 +9,7 @@ import {
   decodeFunctionData,
   getAddress,
   type Hex,
+  maxUint64,
   namehash,
   parseAbi,
   zeroAddress,
@@ -198,6 +199,35 @@ describe('direct reservation expiry snapshots', () => {
       expect(
         expectations.find((item) => item.type === 'name-expiry'),
       ).toMatchObject({ expectedExpiry: expiry })
+    },
+  )
+
+  // LockedWrapperReceiver gives such a child the maximum expiry instead of ROLE_RENEW.
+  it.each([
+    ['locked-child', FUSES.CANNOT_UNWRAP | FUSES.PARENT_CANNOT_CONTROL],
+    ['detached-child', FUSES.PARENT_CANNOT_CONTROL],
+  ] as const)(
+    'expects the maximum expiry for a %s that can extend its own expiry',
+    async (tokenType, fuses) => {
+      const parent = makeName('parent.eth', {
+        tokenType: 'locked-2ld',
+        parentName: 'eth',
+        fuses: FUSES.CANNOT_UNWRAP,
+      })
+      const child = makeName('sub.parent.eth', {
+        tokenType,
+        parentName: 'parent.eth',
+        fuses: fuses | FUSES.CAN_EXTEND_EXPIRY,
+      })
+      const plan = await buildPlan({ classified: [parent, child] })
+      const expiry = plan.batches
+        .flatMap((batch) => batch.verificationExpectations)
+        .find(
+          (item) =>
+            item.name === 'sub.parent.eth' && item.type === 'name-expiry',
+        )
+
+      expect(expiry).toMatchObject({ expectedExpiry: maxUint64 })
     },
   )
 })
@@ -1099,7 +1129,7 @@ describe('buildAtomicMigrationBatches', () => {
           FUSES.CANNOT_TRANSFER |
           FUSES.CAN_EXTEND_EXPIRY,
       ),
-    ).toBe(ROLE_RENEW)
+    ).toBe(0n)
 
     const baseWrapperRoles =
       ROLE_REGISTRAR | ROLE_RENEW | ROLE_CAN_NAME | ROLE_UPGRADE
