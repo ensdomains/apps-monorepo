@@ -999,3 +999,146 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
     await expect(row).not.toContainText('(Expires with parent)')
   })
 })
+
+/**
+ * A picked subname expiry lands on its UTC day (WEB-2315, #1860).
+ *
+ * Before: Create subname counted the picked span in the viewer's local
+ * calendar days and added them to the current moment. The lists show the
+ * expiry's UTC day, so wherever the local date differs from the UTC date the
+ * stored day was one off from the day picked. After: the expiry is stored at
+ * 12:00 UTC on the picked day.
+ *
+ * What these reach that the unit tests don't: the real form and picker in a
+ * browser set to a zone whose date differs from UTC now, the `createSubname`
+ * transaction, and the registry's own `getExpiry` as the oracle, compared
+ * with the date the picker showed.
+ *
+ * The page's "today" comes from `Temporal`, which Playwright's clock does not
+ * move, so the zone is chosen from the real UTC hour: UTC+14 from 11:00 UTC,
+ * UTC−12 before it. Either way the local date is not the UTC date.
+ */
+test.describe('Portal create subname: a picked expiry keeps its day (WEB-2315)', () => {
+  test.describe.configure({ timeout: 300_000 })
+
+  const ZONE =
+    new Date().getUTCHours() >= 11 ? 'Pacific/Kiritimati' : 'Etc/GMT+12'
+  test.use({ timezoneId: ZONE })
+
+  const getExpiry = (registryAddress: Address, label: string) =>
+    publicClient.readContract({
+      address: registryAddress,
+      abi: parseAbi(['function getExpiry(uint256 id) view returns (uint64)']),
+      functionName: 'getExpiry',
+      args: [BigInt(keccak256(toHex(label)))],
+    })
+
+  /**
+   * Fill Create subname for `label` with "Set expiration" ticked and the
+   * picker on its default date, send it, and return the date it showed.
+   */
+  async function createWithPickedDate(
+    page: Page,
+    wallet: Parameters<typeof driveTransactionsToSuccess>[1],
+    parent: string,
+    label: string,
+  ) {
+    const [localDay, utcDay] = String(
+      await page.evaluate(
+        "[Temporal.Now.plainDateISO().toString(), Temporal.Now.plainDateISO('UTC').toString()].join(' ')",
+      ),
+    ).split(' ')
+    expect(
+      localDay,
+      `the browser's date in ${ZONE} differs from the UTC date`,
+    ).not.toBe(utcDay)
+
+    await page.goto(`${PORTAL_APP_URL}/${parent}/create-subname`)
+    await page.locator('#label').fill(label)
+    await page.getByRole('checkbox', { name: 'Set expiration' }).click()
+    await page.getByRole('button', { name: /Pick by date/ }).click()
+    const picked = page
+      .locator('main')
+      .getByText(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/)
+    await expect(picked).toBeVisible()
+    const pickedText = (await picked.innerText()).trim()
+
+    await page.getByRole('button', { name: 'Create subname' }).click()
+    await driveTransactionsToSuccess(page, wallet, ['tx-create-ens-subname'])
+    return pickedText
+  }
+
+  /** 12:00 UTC on the day `text` ("December 3, 2027") names, in seconds. */
+  const middayUtc = (text: string) => {
+    const day = new Date(`${text} 00:00 UTC`)
+    return BigInt(
+      Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12) /
+        1000,
+    )
+  }
+
+  test('stores a picked expiry at midday UTC on the day picked, where the local date is not the UTC date', {
+    tag: ['@smoke'],
+  }, async ({ portalPage: page, wallet, makeName, makeSubname }) => {
+    await connectWithHeadlessWallet(page, wallet)
+    const parent = await makeName({
+      label: 'utc-day',
+      owner: 'user',
+      duration: 3 * 365 * 86_400,
+    })
+    const { levels } = await makeSubname({
+      parent,
+      levels: [{ label: 'seed' }],
+    })
+    const registry = levels[0].registryAddress
+
+    const pickedText = await createWithPickedDate(
+      page,
+      wallet,
+      parent,
+      'picked',
+    )
+
+    expect(
+      await getExpiry(registry, 'picked'),
+      `the registry holds 12:00 UTC on ${pickedText}`,
+    ).toBe(middayUtc(pickedText))
+  })
+
+  test('the lists show the day that was picked', async ({
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+  }) => {
+    test.skip(!isRealBigname, 'the route mock cannot learn the new subname')
+    await connectWithHeadlessWallet(page, wallet)
+    const parent = await makeName({
+      label: 'utc-list',
+      owner: 'user',
+      duration: 3 * 365 * 86_400,
+    })
+    const { levels } = await makeSubname({
+      parent,
+      levels: [{ label: 'seed' }],
+    })
+    const registry = levels[0].registryAddress
+
+    const pickedText = await createWithPickedDate(
+      page,
+      wallet,
+      parent,
+      'picked',
+    )
+    await waitForIndexedName(`picked.${parent}`)
+
+    await page.goto(`${PORTAL_APP_URL}/registry/${registry}/labels`)
+    const row = page
+      .locator('main tr')
+      .filter({ has: page.getByRole('cell', { name: 'picked', exact: true }) })
+    await expect(
+      row,
+      'the registry labels table shows the picked day',
+    ).toContainText(pickedText, { timeout: 30_000 })
+  })
+})
