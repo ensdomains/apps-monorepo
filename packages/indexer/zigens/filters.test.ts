@@ -158,6 +158,7 @@ describe('merge order', () => {
     name: 'old.eth',
     expiryDate: null,
     createdAt: '1500000000',
+    registration: null,
   } as const
   const v2 = {
     name: 'new.eth',
@@ -171,6 +172,24 @@ describe('merge order', () => {
 
     expect(toV1SortKey(v1, query)).toBe(1500000000)
     expect(toV2SortKey(v2, query)).toBe(1600000000)
+  })
+
+  it('keys an ENSv1 2LD by its bare lease, so the subgraph grace does not shift it against ENSv2', () => {
+    const lease = {
+      name: 'lease.eth',
+      expiryDate: '1826469384',
+      createdAt: '1500000000',
+      registration: {
+        registrationDate: '1500000000',
+        expiryDate: '1818693384',
+      },
+    } as const
+    const query = { address: ADDRESS, sort: 'expiry' } as const
+
+    expect(toV1SortKey(lease, query)).toBe(1818693384)
+    expect(toV1SortKey({ ...lease, registration: null }, query)).toBe(
+      1826469384,
+    )
   })
 
   it('puts rows with no value last when ascending and first when descending', () => {
