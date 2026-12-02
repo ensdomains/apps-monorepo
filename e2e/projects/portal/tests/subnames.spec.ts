@@ -935,12 +935,8 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
 
       // The card counts down from the UTC "today" of the page's own
       // `Temporal`, which Playwright's clock does not move, so read it there.
-      const today = await page.evaluate(() =>
-        (
-          globalThis as unknown as {
-            Temporal: { Now: { plainDateISO(zone: string): object } }
-          }
-        ).Temporal.Now.plainDateISO('UTC').toString(),
+      const today = String(
+        await page.evaluate("Temporal.Now.plainDateISO('UTC').toString()"),
       )
       for (const { name, date, via } of expected) {
         const item = card
