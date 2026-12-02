@@ -187,8 +187,8 @@ msgid "{name} needs a resolver this wallet can write before it can be a primary 
 msgstr "{name} needs a resolver this wallet can write before it can be a primary name, and setting one up here only works for ENSv2 names. Upgrade it first, or set its resolver in the ENSv1 app."
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
-msgid "{name} no longer resolves, usually because its parent name has expired, so it can’t be a primary name."
-msgstr "{name} no longer resolves, usually because its parent name has expired, so it can’t be a primary name."
+msgid "{name} no longer resolves, usually because its parent name expired or was upgraded to ENSv2 without it, so it can’t be a primary name."
+msgstr "{name} no longer resolves, usually because its parent name expired or was upgraded to ENSv2 without it, so it can’t be a primary name."
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "{name} uses an offchain resolver, so its ETH address is set with that resolver’s provider. Point it at this wallet there, then try again."
@@ -368,6 +368,7 @@ msgstr "Add more contact methods"
 
 #: src/features/grace/components/GracePeriodBanner.tsx
 #: src/features/grace/components/GracePeriodFavoriteButton.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
 msgid "Add to favorites"
 msgstr "Add to favorites"
 
@@ -1062,7 +1063,6 @@ msgstr "Copy the sign-in link, open your browser and paste it into the address b
 
 #: src/components/atoms/NameCopyButton/NameCopyButton.tsx
 #: src/features/profile/components/view/AddressProfileHeader.tsx
-#: src/features/profile/components/view/ProfileDetails.tsx
 msgid "Copy to clipboard"
 msgstr "Copy to clipboard"
 
@@ -1478,6 +1478,14 @@ msgstr "expiring on"
 #: src/features/profile/components/view/AddressProfileNamesList.tsx
 msgid "Expiry Date"
 msgstr "Expiry Date"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "Explore"
+msgstr "Explore"
+
+#: src/features/profile/components/view/ProfileRenewAction.tsx
+msgid "Extend this name’s <0/>registration"
+msgstr "Extend this name’s <0/>registration"
 
 #: src/features/notifications/settings/contact-methods/email.tsx
 msgid "Failed to add email"
@@ -1907,6 +1915,10 @@ msgstr "Make it yours"
 msgid "Making your name work everywhere"
 msgstr "Making your name work everywhere"
 
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "Manage advanced <0/>settings in ENS Explorer"
+msgstr "Manage advanced <0/>settings in ENS Explorer"
+
 #: src/features/migration/components/value-props/migrationValueProps.ts
 msgid "Manage everything in one place"
 msgstr "Manage everything in one place"
@@ -2122,8 +2134,8 @@ msgid "No favorites to display"
 msgstr "No favorites to display"
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
-msgid "No longer resolves, usually because its parent name has expired"
-msgstr "No longer resolves, usually because its parent name has expired"
+msgid "No longer resolves, usually because its parent name expired or was upgraded without it"
+msgstr "No longer resolves, usually because its parent name expired or was upgraded without it"
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/general/GeneralTab.tsx
 msgid "No matches"
@@ -2165,6 +2177,10 @@ msgstr "No thanks"
 #: src/features/migration/components/MigrationApprovalSettings.tsx
 msgid "No upgrade access to remove"
 msgstr "No upgrade access to remove"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Not enough ETH for approval"
+msgstr "Not enough ETH for approval"
 
 #: src/features/migration/components/SelectNamesStepFooter.tsx
 msgid "Not enough ETH for gas. Top up before you start, or some names will be left mid-upgrade."
@@ -2293,6 +2309,10 @@ msgstr "Open Safari to finish connecting Telegram, then return here. Keep ENS Ma
 msgid "OpenSea"
 msgstr "OpenSea"
 
+#: src/features/profile/components/view/ProfileOtherRecordsSection.tsx
+msgid "Other records"
+msgstr "Other records"
+
 #: src/features/dashboard/components/NamesTable.tsx
 #: src/features/profile/components/view/AddressProfileNamesList.tsx
 msgid "Owned"
@@ -2307,6 +2327,10 @@ msgstr "Owner"
 msgid "Page not found"
 msgstr "Page not found"
 
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Parent"
+msgstr "Parent"
+
 #: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Pay with"
 msgstr "Pay with"
@@ -2318,6 +2342,10 @@ msgstr "Pay with ETH"
 #: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
 msgid "Paying from {chainName} isn't available right now."
 msgstr "Paying from {chainName} isn't available right now."
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Paying from {chainName} the first time needs a little ETH there to approve USDC."
+msgstr "Paying from {chainName} the first time needs a little ETH there to approve USDC."
 
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
 msgid "Paying from {l2ChainName}"
@@ -2658,6 +2686,7 @@ msgid "Remove favorite"
 msgstr "Remove favorite"
 
 #: src/features/grace/components/GracePeriodFavoriteButton.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
 msgid "Remove from favorites"
 msgstr "Remove from favorites"
 
@@ -2714,6 +2743,7 @@ msgstr "Removing..."
 #: src/features/dashboard/components/NameRow.tsx
 #: src/features/dashboard/components/NamesTable.tsx
 #: src/features/grace/components/GracePeriodBanner.tsx
+#: src/features/profile/components/view/ProfileRenewAction.tsx
 msgid "Renew"
 msgstr "Renew"
 
@@ -2721,10 +2751,6 @@ msgstr "Renew"
 #: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Renew name"
 msgstr "Renew name"
-
-#: src/features/profile/components/view/ProfileRenewAction.tsx
-msgid "Renew Name"
-msgstr "Renew Name"
 
 #: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
 msgid "Renew names"
@@ -2867,8 +2893,8 @@ msgid "Resetting access…"
 msgstr "Resetting access…"
 
 #: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
-msgid "Resolve errors before previewing changes."
-msgstr "Resolve errors before previewing changes."
+msgid "Resolve errors before <0/>previewing changes"
+msgstr "Resolve errors before <0/>previewing changes"
 
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Resolve your earlier USDC approval"
@@ -3103,6 +3129,7 @@ msgid "Settings"
 msgstr "Settings"
 
 #: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+#: src/features/profile/components/view/ProfileShareAction.tsx
 msgid "Share"
 msgstr "Share"
 
@@ -4022,6 +4049,10 @@ msgstr "Video export is unavailable. Please try again later."
 #: src/features/profile/components/view/ReverseNameView.tsx
 msgid "View address"
 msgstr "View address"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "View details and <0/>history in ENS Explorer"
+msgstr "View details and <0/>history in ENS Explorer"
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
 msgid "View history"
