@@ -1,6 +1,7 @@
 import type { AddressNamesQuery } from '@ens-apps/indexer/bigname'
 import { type AddressName, BignameError } from '@ens-apps/indexer/bigname'
 import { errAsync, okAsync } from 'neverthrow'
+import { maxUint64 } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
 import { getAddressNames } from './useAddressNames'
@@ -136,7 +137,7 @@ describe('getAddressNames', () => {
     expect(names.map(({ name }) => name)).toEqual(['kept.eth'])
   })
 
-  // Which rows count as in grace is tested with the shared grace read.
+  // Which rows count as lapsed is tested with isLapsedName.
   it('merges the names still renewable in grace into the list', async () => {
     answer(
       [[row('held.eth')]],
@@ -159,37 +160,11 @@ describe('getAddressNames', () => {
     expect(names).toEqual([
       expect.objectContaining({
         name: 'lapsed.eth',
+        status: 'expired',
         relations: ['former_owner'],
         protocolVersion: 'ENSv2',
       }),
       expect.objectContaining({ name: 'held.eth' }),
-    ])
-  })
-
-  it('keeps an ENSv1 name through its price cooldown, and drops it after', async () => {
-    const DAY = 86_400n
-    const released = (name: string, graceEndedDaysAgo: bigint) =>
-      row(name, {
-        owner: undefined,
-        authority: 'ens_v1',
-        status: 'released',
-        relations: ['former_owner'],
-        expires_at: String(NOW_SECONDS - (90n + graceEndedDaysAgo) * DAY),
-        grace_ends_at: String(NOW_SECONDS - graceEndedDaysAgo * DAY),
-        lapsed_registration: { owner: ADDRESS, release_kind: 'expired' },
-      })
-    answer([[]], [released('cooling.eth', 5n), released('gone.eth', 25n)])
-
-    const names = (
-      await getAddressNames({ address: ADDRESS }, { now: NOW })
-    )._unsafeUnwrap()
-
-    expect(names).toEqual([
-      expect.objectContaining({
-        name: 'cooling.eth',
-        status: 'released',
-        protocolVersion: 'ENSv1',
-      }),
     ])
   })
 
@@ -253,6 +228,120 @@ describe('getAddressNames', () => {
           parentExpiryDate: new Date(Number(LOOKED_UP_EXPIRY) * 1000),
         }),
       ]),
+    )
+  })
+
+  it('gives ENSv2 subnames the expiry of their .eth parent, with or without their own', async () => {
+    const PARENT_EXPIRY = NOW_SECONDS + 86_400n * 30n
+    const OWN_EXPIRY = NOW_SECONDS + 86_400n * 90n
+    answer([
+      [
+        row('parent.eth', { expires_at: String(PARENT_EXPIRY) }),
+        row('none.parent.eth', { expires_at: String(maxUint64) }),
+        row('dated.parent.eth', { expires_at: String(OWN_EXPIRY) }),
+      ],
+    ])
+
+    const names = (
+      await getAddressNames({ address: ADDRESS }, { now: NOW })
+    )._unsafeUnwrap()
+
+    const parentExpiryDate = new Date(Number(PARENT_EXPIRY) * 1000)
+    expect(names).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'none.parent.eth',
+          expiryDate: null,
+          parentExpiryDate,
+        }),
+        expect.objectContaining({
+          name: 'dated.parent.eth',
+          expiryDate: new Date(Number(OWN_EXPIRY) * 1000),
+          parentExpiryDate,
+        }),
+      ]),
+    )
+  })
+
+  it('gives a deeper ENSv2 subname the name above it that expires first', async () => {
+    const TEAM_EXPIRY = NOW_SECONDS + 86_400n * 20n
+    answer([
+      [
+        row('parent.eth', { expires_at: String(NOW_SECONDS + 86_400n * 90n) }),
+        row('team.parent.eth', { expires_at: String(TEAM_EXPIRY) }),
+        row('a.ops.team.parent.eth', { expires_at: String(maxUint64) }),
+      ],
+    ])
+    vi.mocked(bigname.lookup).mockReturnValue(
+      okAsync({
+        data: [
+          {
+            input: { name: 'ops.team.parent.eth' },
+            kind: 'name',
+            status: 'ok',
+            record: {
+              name: 'ops.team.parent.eth',
+              display_name: 'ops.team.parent.eth',
+              namespace: 'ens',
+              namehash: '0x03',
+              expires_at: String(NOW_SECONDS + 86_400n * 60n),
+              read_status: 'ok',
+            },
+          },
+        ],
+        meta: { as_of: {} },
+      }),
+    )
+
+    const names = (
+      await getAddressNames({ address: ADDRESS }, { now: NOW })
+    )._unsafeUnwrap()
+
+    expect(vi.mocked(bigname.lookup).mock.calls[0]?.[0].inputs).toEqual([
+      { name: 'ops.team.parent.eth' },
+    ])
+    expect(names).toContainEqual(
+      expect.objectContaining({
+        name: 'a.ops.team.parent.eth',
+        parentExpiryDate: new Date(Number(TEAM_EXPIRY) * 1000),
+        parentExpiryName: 'team.parent.eth',
+      }),
+    )
+  })
+
+  it('leaves a deeper ENSv2 subname’s parent date unknown when a name above it couldn’t be read', async () => {
+    answer([
+      [
+        row('parent.eth', { expires_at: String(NOW_SECONDS + 86_400n * 90n) }),
+        row('team.parent.eth', {
+          expires_at: String(NOW_SECONDS + 86_400n * 20n),
+        }),
+        row('a.ops.team.parent.eth', { expires_at: String(maxUint64) }),
+      ],
+    ])
+    vi.mocked(bigname.lookup).mockReturnValue(
+      okAsync({
+        data: [
+          {
+            input: { name: 'ops.team.parent.eth' },
+            kind: 'name',
+            status: 'unsupported',
+          },
+        ],
+        meta: { as_of: {} },
+      }),
+    )
+
+    const names = (
+      await getAddressNames({ address: ADDRESS }, { now: NOW })
+    )._unsafeUnwrap()
+
+    expect(names).toContainEqual(
+      expect.objectContaining({
+        name: 'a.ops.team.parent.eth',
+        parentExpiryDate: null,
+        parentExpiryName: undefined,
+      }),
     )
   })
 
