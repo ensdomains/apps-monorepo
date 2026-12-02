@@ -15,7 +15,7 @@ import {
 import type { ProfileRecordsResult } from '@/features/profile/service/profileRecords'
 import { useV1Renewable } from '@/features/renew/data/queries/v1Renewable.query'
 import { canRenewV2Name } from '@/features/renew/utils/renewableName'
-import { tw } from '@/utils/tailwind'
+import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
@@ -105,6 +105,7 @@ const AnimatedNameRow = ({
     daysUntilExpiry,
     expiringSoon,
     formattedExpiryDate,
+    formattedGraceEndDate,
     isV1,
     isPrimary,
     isInGrace,
@@ -175,6 +176,7 @@ const AnimatedNameRow = ({
         cta={cta}
         expiringInDays={!isInGrace && expiringSoon ? daysUntilExpiry : null}
         expiryLabel={formattedExpiryDate}
+        graceEndLabel={formattedGraceEndDate}
         isAuthenticated={isAuthenticated}
         isFavorite={favoriteLabels.has(label.toLowerCase())}
         isInGrace={isInGrace}
@@ -318,7 +320,7 @@ export const MyNamesList = ({
         </div>
       ) : null}
 
-      <div className={tw`flex w-full flex-col`}>
+      <div className={cn('flex w-full flex-col')}>
         {match({ isPending, pageItems })
           .with({ isPending: true }, () => (
             <>

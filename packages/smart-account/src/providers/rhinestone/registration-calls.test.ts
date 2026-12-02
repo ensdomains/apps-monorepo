@@ -4,6 +4,7 @@ import {
   permissionedResolverInitializeSnippet,
   permissionedResolverSetAddressSnippet,
 } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
+import { reverseRegistrarAdapterClaimWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
 import { verifiableFactoryDeployProxySnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
 import type { Address, Hex } from 'viem'
 import {
@@ -227,9 +228,8 @@ describe('buildRevealBatch ordering', () => {
     // claimWithHCA(address,address), with resolver 0 so it only clears.
     expect(last?.data).toBe(
       encodeFunctionData({
-        abi: parseAbi([
-          'function claimWithHCA(address addr, address resolver) returns (bytes32)',
-        ]),
+        abi: reverseRegistrarAdapterClaimWithHcaSnippet,
+        functionName: 'claimWithHCA',
         args: [WALLET, '0x0000000000000000000000000000000000000000'],
       }),
     )
@@ -254,6 +254,21 @@ describe('buildRevealBatch ordering', () => {
     expect(decoded.functionName).toBe('register')
     expect((decoded.args as any)[1].toLowerCase()).toBe(WALLET.toLowerCase())
     expect((decoded.args as any)[6].toLowerCase()).toBe(C.usdc.toLowerCase())
+  })
+
+  it('approves and pays the registrar in the given payment token', () => {
+    const circleUsdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+    const [approve, register] = buildRevealBatch({
+      ...base,
+      resolverDeployed: true,
+      paymentToken: circleUsdc,
+    })
+    expect(approve?.to).toBe(circleUsdc)
+    const decoded = decodeFunctionData({
+      abi: ethRegistrarAbi,
+      data: register?.data ?? '0x',
+    })
+    expect(decoded.args?.[6]).toBe(circleUsdc)
   })
 
   it('sets value 0 on every inner call', () => {
