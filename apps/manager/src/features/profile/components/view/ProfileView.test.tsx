@@ -404,6 +404,18 @@ describe('ProfileView expiry details', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Aug 29, 2026')
   })
 
+  it('shows the exact expiry date on keyboard focus', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    const expiry = screen.getByRole('button', { name: /in 28 days/ })
+    act(() => expiry.focus())
+
+    expect(document.activeElement).toBe(expiry)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Aug 29, 2026')
+  })
+
   it('shows how long ago a name in grace expired', async () => {
     vi.setSystemTime(new Date('2026-11-03T12:00:00Z'))
     renderProfile()
