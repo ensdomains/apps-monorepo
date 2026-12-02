@@ -181,27 +181,24 @@ const incomingOperationsOf = (
     )
     .otherwise(() => [])
 
-/** Completed operations then the event's, each with the index of its name's first operation. */
-const withFirstIndexes = (
+/** Completed operations then the event's, in order. */
+const combinedOperations = (
   context: Pick<Context, 'completedOperations'>,
   event: Events,
-) => {
-  const operations = [
-    ...context.completedOperations,
-    ...incomingOperationsOf(event),
-  ]
-  const firstIndexByName = new Map(
-    operations.map(({ name }, index) => [name, index] as const).reverse(),
-  )
-  return { operations, firstIndexByName }
-}
+): readonly MigrationJournalOperation[] => [
+  ...context.completedOperations,
+  ...incomingOperationsOf(event),
+]
 
 /** Completed operations then the event's, each name kept once at its first position. */
 const withIncomingOperations = (
   context: Pick<Context, 'completedOperations'>,
   event: Events,
 ): MigrationJournalOperation[] => {
-  const { operations, firstIndexByName } = withFirstIndexes(context, event)
+  const operations = combinedOperations(context, event)
+  const firstIndexByName = new Map(
+    operations.map(({ name }, index) => [name, index] as const).reverse(),
+  )
   return operations.filter(
     ({ name }, index) => firstIndexByName.get(name) === index,
   )
@@ -212,13 +209,20 @@ const actionConflictOf = (
   context: Pick<Context, 'completedOperations'>,
   event: Events,
 ): string | undefined => {
-  const { operations, firstIndexByName } = withFirstIndexes(context, event)
-  const firstOf = (name: string) => operations[firstIndexByName.get(name) ?? -1]
-  const conflict = operations.find(
-    ({ name, action }) => firstOf(name)?.action !== action,
+  const operations = combinedOperations(context, event)
+  const firstByName = new Map(
+    operations
+      .map((operation) => [operation.name, operation] as const)
+      .reverse(),
   )
+  const [conflict] = operations.flatMap((operation) => {
+    const first = firstByName.get(operation.name)
+    return first && first.action !== operation.action
+      ? [{ first, operation }]
+      : []
+  })
   return conflict
-    ? `Migration action changed for ${conflict.name}: ${firstOf(conflict.name)?.action} -> ${conflict.action}`
+    ? `Migration action changed for ${conflict.operation.name}: ${conflict.first.action} -> ${conflict.operation.action}`
     : undefined
 }
 
@@ -733,7 +737,7 @@ export const migrationUiMachine = setup({
               {
                 guard: 'hasActionConflict',
                 target: 'failing',
-                actions: 'setActionConflict',
+                actions: ['setActionConflict', 'appendBatchComplete'],
               },
               { actions: 'appendBatchComplete' },
             ],
@@ -741,7 +745,7 @@ export const migrationUiMachine = setup({
               {
                 guard: 'hasActionConflict',
                 target: 'failing',
-                actions: 'setActionConflict',
+                actions: ['setActionConflict', 'recordCompletion'],
               },
               {
                 target: 'failing',
