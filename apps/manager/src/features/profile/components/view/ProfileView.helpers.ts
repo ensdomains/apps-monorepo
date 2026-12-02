@@ -101,6 +101,69 @@ export const formatProfileDetailDate = (
   return `${month} ${dayOfMonth}, ${fullYear}`
 }
 
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+
+const daysInUtcMonth = (year: number, monthIndex: number) =>
+  new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate()
+
+/** Adds calendar months, keeping the day inside shorter months (Jan 31 + 1 → Feb 28). */
+const addUtcMonths = (date: Date, months: number) => {
+  const year = date.getUTCFullYear()
+  const monthIndex = date.getUTCMonth() + months
+  const day = Math.min(date.getUTCDate(), daysInUtcMonth(year, monthIndex))
+  return new Date(
+    Date.UTC(
+      year,
+      monthIndex,
+      day,
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds(),
+    ),
+  )
+}
+
+const fullMonthsBetween = (from: Date, to: Date) => {
+  const months =
+    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 +
+    (to.getUTCMonth() - from.getUTCMonth())
+  return addUtcMonths(from, months) > to ? months - 1 : months
+}
+
+/**
+ * Time until (or since) `date` in its largest whole unit, e.g. "in 2 years" or
+ * "2 months ago". Rounds down so it never promises more time than is left.
+ */
+export const formatProfileTimeLeft = (
+  date: Date | null | undefined,
+  now: Date,
+  locale = 'en',
+) => {
+  if (!date || Number.isNaN(date.getTime())) return undefined
+
+  const sign = date >= now ? 1 : -1
+  const [from, to] = sign > 0 ? [now, date] : [date, now]
+  const months = fullMonthsBetween(from, to)
+  const elapsedMs = to.getTime() - from.getTime()
+  const [value, unit]: readonly [number, Intl.RelativeTimeFormatUnit] =
+    months >= 12
+      ? [Math.floor(months / 12), 'year']
+      : months >= 1
+        ? [months, 'month']
+        : elapsedMs >= DAY_MS
+          ? [Math.floor(elapsedMs / DAY_MS), 'day']
+          : elapsedMs >= HOUR_MS
+            ? [Math.floor(elapsedMs / HOUR_MS), 'hour']
+            : [Math.floor(elapsedMs / 60_000), 'minute']
+
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(
+    sign * value,
+    unit,
+  )
+}
+
 const toSafeHttpHref = (value: string): string | undefined => {
   const strictHref = safeHttpHref(value)
   if (strictHref) return strictHref

@@ -1,9 +1,18 @@
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { Link, useHydrated } from '@tanstack/react-router'
 import type { Address } from 'viem'
 import { NameCopyButton } from '@/components/atoms/NameCopyButton/NameCopyButton'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { cn, truncateAddress } from '@/lib/utils'
-import { formatProfileDetailDate } from './ProfileView.helpers'
+import { actionTooltipClassName } from './ProfileAction.styles'
+import {
+  formatProfileDetailDate,
+  formatProfileTimeLeft,
+} from './ProfileView.helpers'
 
 /**
  * Owner, parent (subnames only), registration, expiry and grace end under the
@@ -93,6 +102,29 @@ const ProfileDetail = ({
   </div>
 )
 
+/** Time left, with the exact date on hover and for screen readers. */
+const ProfileExpiryValue = ({
+  date,
+  formattedDate,
+  timeLeft,
+}: {
+  readonly date: Date
+  readonly formattedDate: string
+  readonly timeLeft: string
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <time dateTime={date.toISOString()}>
+        {timeLeft}
+        <span className="sr-only">, {formattedDate}</span>
+      </time>
+    </TooltipTrigger>
+    <TooltipContent className={actionTooltipClassName}>
+      {formattedDate}
+    </TooltipContent>
+  </Tooltip>
+)
+
 export const ProfileDetails = ({
   expiryDate,
   graceEndDate,
@@ -101,7 +133,9 @@ export const ProfileDetails = ({
   parentName,
   registrationDate,
 }: ProfileDetailsProps) => {
-  const timeZone = useHydrated() ? 'local' : 'utc'
+  const { i18n } = useLingui()
+  const isHydrated = useHydrated()
+  const timeZone = isHydrated ? 'local' : 'utc'
   const registrationDetailDate = registrationDate
     ? new Date(registrationDate * 1000)
     : undefined
@@ -111,6 +145,10 @@ export const ProfileDetails = ({
   )
   const formattedExpiryDate = formatProfileDetailDate(expiryDate, timeZone)
   const formattedGraceEndDate = formatProfileDetailDate(graceEndDate, timeZone)
+  // Relative to the viewer's clock, so only after hydration, like the local dates
+  const expiryTimeLeft = isHydrated
+    ? formatProfileTimeLeft(expiryDate, new Date(), i18n.locale)
+    : undefined
 
   return (
     <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-center gap-x-7 gap-y-4 xl:flex-nowrap xl:justify-start">
@@ -153,7 +191,17 @@ export const ProfileDetails = ({
         <div className="flex shrink-0 items-start gap-7">
           <ProfileDetail
             label={<Trans>Expires</Trans>}
-            value={formattedExpiryDate}
+            value={
+              expiryDate && expiryTimeLeft ? (
+                <ProfileExpiryValue
+                  date={expiryDate}
+                  formattedDate={formattedExpiryDate}
+                  timeLeft={expiryTimeLeft}
+                />
+              ) : (
+                formattedExpiryDate
+              )
+            }
           />
           {formattedGraceEndDate ? (
             <ProfileDetail

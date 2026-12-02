@@ -391,6 +391,26 @@ describe('ProfileView expiry details', () => {
     expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
     expect(screen.queryByText('Grace period ends')).not.toBeInTheDocument()
   })
+
+  it('shows the time left until expiry, with the date on hover', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    const expiry = screen.getByText('in 28 days')
+    expect(expiry).toHaveAttribute('dateTime', expiresAt.toISOString())
+
+    fireEvent.pointerMove(expiry, { pointerType: 'mouse' })
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Aug 29, 2026')
+  })
+
+  it('shows how long ago a name in grace expired', async () => {
+    vi.setSystemTime(new Date('2026-11-03T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('2 months ago')
+  })
 })
 
 describe('ProfileView records read failure', () => {
