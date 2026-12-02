@@ -97,6 +97,7 @@ const connection = (
   names: readonly string[],
   after: unknown,
   first: unknown,
+  totalCount: number | null = null,
 ) => {
   const start = typeof after === 'string' ? names.indexOf(after) + 1 : 0
   const page = names.slice(start, start + Number(first))
@@ -106,7 +107,7 @@ const connection = (
         hasNextPage: start + page.length < names.length,
         endCursor: page.at(-1) ?? null,
       },
-      totalCount: null,
+      totalCount,
       edges: page.map((name) => ({ cursor: name, node: v2(name) })),
     },
   }
@@ -147,6 +148,30 @@ describe('createZigensIndexer', () => {
       first.items.map(({ name, protocol }) => `${name}:${protocol}`),
     ).toEqual(['a.eth:v2', 'b.eth:v1'])
     expect(second.items.map(({ name }) => name)).toEqual(['c.eth', 'd.eth'])
+  })
+
+  it('reports no total once ENSNode has run out, rather than the zigens count alone', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} RoleConnection`]: () => ({
+        roleConnection: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          totalCount: 0,
+          edges: [],
+        },
+      }),
+      [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+        connection(['a.eth', 'c.eth', 'e.eth'], after, first, 3),
+      [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+      [`${ENSNODE} Domains`]: () => ({ domains: [v1('b.eth')] }),
+    })
+    const read = (cursor?: string) =>
+      indexer.getNamesForAddress({ address: ADDRESS, pageSize: 2, cursor })
+
+    const first = (await read())._unsafeUnwrap()
+    const second = (await read(first.nextCursor ?? undefined))._unsafeUnwrap()
+
+    expect(second.items.map(({ name }) => name)).toEqual(['c.eth', 'e.eth'])
+    expect([first.totalCount, second.totalCount]).toEqual([null, null])
   })
 
   it('pages every name when the role names are too many for one zigens filter', async () => {
