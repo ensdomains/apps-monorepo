@@ -187,8 +187,8 @@ msgid "{name} needs a resolver this wallet can write before it can be a primary 
 msgstr "{name} needs a resolver this wallet can write before it can be a primary name, and setting one up here only works for ENSv2 names. Upgrade it first, or set its resolver in the ENSv1 app."
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
-msgid "{name} no longer resolves, usually because its parent name has expired, so it can’t be a primary name."
-msgstr "{name} no longer resolves, usually because its parent name has expired, so it can’t be a primary name."
+msgid "{name} no longer resolves, usually because its parent name expired or was upgraded to ENSv2 without it, so it can’t be a primary name."
+msgstr "{name} no longer resolves, usually because its parent name expired or was upgraded to ENSv2 without it, so it can’t be a primary name."
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "{name} uses an offchain resolver, so its ETH address is set with that resolver’s provider. Point it at this wallet there, then try again."
@@ -2118,8 +2118,8 @@ msgid "No favorites to display"
 msgstr "No favorites to display"
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
-msgid "No longer resolves, usually because its parent name has expired"
-msgstr "No longer resolves, usually because its parent name has expired"
+msgid "No longer resolves, usually because its parent name expired or was upgraded without it"
+msgstr "No longer resolves, usually because its parent name expired or was upgraded without it"
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/general/GeneralTab.tsx
 msgid "No matches"
@@ -2161,6 +2161,10 @@ msgstr "No thanks"
 #: src/features/migration/components/MigrationApprovalSettings.tsx
 msgid "No upgrade access to remove"
 msgstr "No upgrade access to remove"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Not enough ETH for approval"
+msgstr "Not enough ETH for approval"
 
 #: src/features/migration/components/SelectNamesStepFooter.tsx
 msgid "Not enough ETH for gas. Top up before you start, or some names will be left mid-upgrade."
@@ -2289,6 +2293,10 @@ msgstr "Open Safari to finish connecting Telegram, then return here. Keep ENS Ma
 msgid "OpenSea"
 msgstr "OpenSea"
 
+#: src/features/profile/components/view/ProfileOtherRecordsSection.tsx
+msgid "Other records"
+msgstr "Other records"
+
 #: src/features/dashboard/components/NamesTable.tsx
 #: src/features/profile/components/view/AddressProfileNamesList.tsx
 msgid "Owned"
@@ -2314,6 +2322,10 @@ msgstr "Pay with ETH"
 #: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
 msgid "Paying from {chainName} isn't available right now."
 msgstr "Paying from {chainName} isn't available right now."
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Paying from {chainName} the first time needs a little ETH there to approve USDC."
+msgstr "Paying from {chainName} the first time needs a little ETH there to approve USDC."
 
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
 msgid "Paying from {l2ChainName}"
