@@ -19,7 +19,7 @@ const url = envConfig.endpoints.bignameApi
 export const bigname = createBignameClient(url ?? '', {
   fetch: (input, init) =>
     url
-      ? fetch(input, withTimeout(init))
+      ? fetch(input, { ...withTimeout(init), cache: 'no-cache' })
       : Promise.reject(
           new Error(`No bigname API is deployed for ${envConfig.network}`),
         ),
