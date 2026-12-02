@@ -1,6 +1,7 @@
 import { createClient, custom, namehash, numberToHex } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import type { V1Domain } from '../ensnode/ensnode.types'
+import { ZIGENS_NAME_LIMIT } from './filters'
 import { createZigensIndexer, type ZigensIndexerOptions } from './indexer'
 import type { V2Domain } from './zigens.types'
 
@@ -176,8 +177,8 @@ describe('createZigensIndexer', () => {
 
   it('pages every name when the role names are too many for one zigens filter', async () => {
     const roleNames = Array.from(
-      { length: 33 },
-      (_, index) => `r${String(index).padStart(2, '0')}.eth`,
+      { length: ZIGENS_NAME_LIMIT + 1 },
+      (_, index) => `r${String(index).padStart(4, '0')}.eth`,
     )
     const { indexer, fetch } = indexerWith({
       [`${ZIGENS} RoleConnection`]: () => ({
@@ -201,12 +202,12 @@ describe('createZigensIndexer', () => {
           })),
         },
       }),
-      // Each term is read on its own: the owner, or at most 32 role names.
+      // Each term is read on its own: the owner, or at most ZIGENS_NAME_LIMIT role names.
       [`${ZIGENS} DomainConnection`]: ({ where, after, first }) => {
         const term = (where as { or: readonly Record<string, unknown>[] }).or[0]
         const names = Array.isArray(term?.name_in)
           ? term.name_in.map(String)
-          : ['a.eth', 'r00.eth']
+          : ['a.eth', 'r0000.eth']
         return connection(names, after, first)
       },
       [`${ENSNODE} Domains`]: () => ({ domains: [] }),
@@ -222,20 +223,21 @@ describe('createZigensIndexer', () => {
         cursor,
       })
 
-    const first = (await read())._unsafeUnwrap()
-    const second = (await read(first.nextCursor ?? undefined))._unsafeUnwrap()
+    const names: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = (await read(cursor))._unsafeUnwrap()
+      names.push(...page.items.map(({ name }) => name))
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
 
-    expect([...first.items, ...second.items].map(({ name }) => name)).toEqual([
-      'a.eth',
-      ...roleNames,
-    ])
-    expect(second.nextCursor).toBeNull()
+    expect(names).toEqual(['a.eth', ...roleNames])
     expect(
       fetch.mock.calls.every(
         ([, init]) =>
           !String(init?.body).includes('name_in') ||
           (JSON.parse(String(init?.body)).variables.where.or[0].name_in
-            ?.length ?? 0) <= 32,
+            ?.length ?? 0) <= ZIGENS_NAME_LIMIT,
       ),
     ).toBe(true)
   })
@@ -346,8 +348,11 @@ describe('createZigensIndexer', () => {
     expect(result._unsafeUnwrapErr().kind).toBe('unavailable')
   })
 
-  it('looks names up within the 32 a zigens filter takes, in the order asked', async () => {
-    const names = Array.from({ length: 70 }, (_, index) => `n${index}.eth`)
+  it('looks names up within the most a zigens filter takes, in the order asked', async () => {
+    const names = Array.from(
+      { length: ZIGENS_NAME_LIMIT + 6 },
+      (_, index) => `n${index}.eth`,
+    )
     const { indexer, fetch } = indexerWith({
       // Served out of order, as a name filter may answer.
       [`${ZIGENS} DomainsByNames`]: ({ names: batch }) => ({
@@ -365,7 +370,7 @@ describe('createZigensIndexer', () => {
         .map(
           ([, init]) => JSON.parse(String(init?.body)).variables.names.length,
         ),
-    ).toEqual([32, 32, 6])
+    ).toEqual([ZIGENS_NAME_LIMIT, 6])
   })
 
   it('reads a name ENSv2 does not hold from ENSv1', async () => {
