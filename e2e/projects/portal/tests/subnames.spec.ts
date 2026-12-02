@@ -690,6 +690,26 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
       year: 'numeric',
     }).format(new Date(Number(seconds) * 1000))
 
+  /**
+   * The home card's "Expires in …" for `seconds`: whole years, then days
+   * (the days left out only on an exact number of years), counted from the
+   * UTC day `today` to the expiry's UTC day.
+   */
+  const expiresIn = (seconds: bigint, today: string) => {
+    const [y, m, d] = today.split('-').map(Number)
+    const e = new Date(Number(seconds) * 1000)
+    const end = Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), e.getUTCDate())
+    const from = (years: number) => Date.UTC(y + years, m - 1, d)
+    let years = e.getUTCFullYear() - y
+    if (from(years) > end) years -= 1
+    const days = Math.round((end - from(years)) / 86_400_000)
+    const parts: string[] = []
+    if (years > 0) parts.push(years === 1 ? '1 year' : `${years} years`)
+    if (days > 0 || years === 0)
+      parts.push(days === 1 ? '1 day' : `${days} days`)
+    return parts.join(' ')
+  }
+
   /** The "Expires" row of the Ownership tab or name page. */
   const expiresRow = (page: Page) =>
     page
@@ -893,15 +913,44 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
       await wallet.changeAccounts([holderKey])
       await connectWithHeadlessWallet(page, wallet)
       await page.goto(`${PORTAL_APP_URL}/`)
-      const card = page.locator('main')
-      await expect(card.getByText(/Expires in/).first()).toBeVisible({
-        timeout: 30_000,
-      })
-      for (const via of [`mid.${P}`, P])
-        await expect(
-          card.locator(`a[href="/${via}"]`).first(),
-          `the card credits ${via}`,
-        ).toBeVisible()
+      // The card's list: the only one holding the holder's names.
+      const card = page
+        .locator('main ul')
+        .filter({ has: page.locator(`a[href="/${names.own}"]`) })
+      await expect(card).toBeVisible({ timeout: 30_000 })
+      await expect(
+        card.locator('li'),
+        'exactly the holder’s four names',
+      ).toHaveCount(4)
+
+      // The card counts down from the UTC "today" of the page's own
+      // `Temporal`, which Playwright's clock does not move, so read it there.
+      const today = await page.evaluate(() =>
+        (
+          globalThis as unknown as {
+            Temporal: { Now: { plainDateISO(zone: string): object } }
+          }
+        ).Temporal.Now.plainDateISO('UTC').toString(),
+      )
+      for (const { name, date, via } of expected) {
+        const item = card
+          .locator('li')
+          .filter({ has: page.locator(`a[href="/${name}"]`) })
+        await expect(item, name).toContainText(
+          `Expires in ${expiresIn(date, today)}`,
+        )
+        if (via) {
+          await expect(item, `${name} credits ${via}`).toContainText('with')
+          await expect(
+            item.locator(`a[href="/${via}"]`).first(),
+            `${name} links ${via}`,
+          ).toBeVisible()
+        } else {
+          await expect(item, `${name} credits no name`).not.toContainText(
+            'with',
+          )
+        }
+      }
     })
   })
 
