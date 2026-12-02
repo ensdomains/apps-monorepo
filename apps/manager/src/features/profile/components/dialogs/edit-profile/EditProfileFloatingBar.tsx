@@ -96,6 +96,41 @@ const useMeasuredHeight = (ref: RefObject<HTMLElement | null>) => {
   return height
 }
 
+/**
+ * Moves focus into the editor when it opens and back to the bar control that
+ * opened it on close. The bar goes inert while the editor is open, so without
+ * this focus would drop to <body>. Returns the bar's onFocus handler.
+ */
+const useEditorFocusReturn = ({
+  barRef,
+  editorRef,
+  isOpen,
+}: {
+  readonly barRef: RefObject<HTMLElement | null>
+  readonly editorRef: RefObject<HTMLElement | null>
+  readonly isOpen: boolean
+}) => {
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (isOpen) {
+      editorRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const returnFocus = returnFocusRef.current
+    if (
+      returnFocus?.isConnected &&
+      !barRef.current?.contains(document.activeElement)
+    )
+      returnFocus.focus({ preventScroll: true })
+  }, [barRef, editorRef, isOpen])
+
+  return (event: FocusEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement)
+      returnFocusRef.current = event.target
+  }
+}
+
 // Figma-spec card: the 12px radius, 0.25px border and layered shadows have no
 // matching tokens. The open shadow is the elevated state while the editor is up.
 const containerClassName =
@@ -130,27 +165,7 @@ export const EditProfileFloatingBar = ({
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   useIntercomClearance(container)
 
-  // The bar goes inert while the editor is open, so remember the control that
-  // opened it and give focus back on close instead of dropping it to <body>.
-  const returnFocusRef = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    if (isOpen) {
-      editorRef.current?.focus({ preventScroll: true })
-      return
-    }
-    const returnFocus = returnFocusRef.current
-    if (
-      returnFocus?.isConnected &&
-      !barRef.current?.contains(document.activeElement)
-    )
-      returnFocus.focus({ preventScroll: true })
-  }, [isOpen])
-
-  const handleBarFocus = (event: FocusEvent<HTMLDivElement>) => {
-    if (event.target instanceof HTMLElement)
-      returnFocusRef.current = event.target
-  }
+  const handleBarFocus = useEditorFocusReturn({ barRef, editorRef, isOpen })
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !isOpen) return
