@@ -15,6 +15,7 @@ import {
   ROOT_RESOURCE,
 } from '@/lib/roles/resolverRoles'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import { withoutCcipRead } from '@/lib/wagmi/withoutCcipRead'
 
 class GetResolverRolesForAccountError extends TaggedError(
   'GetResolverRolesForAccountError',
@@ -34,7 +35,7 @@ const getResolverRolesForAccount = ResultFn(async function* ({
   account,
 }: GetResolverRolesForAccountParameters) {
   // The account goes to a resolver taken from the URL, so no gateway lookup is followed.
-  const client = { ...(yield* safeGetClient()), ccipRead: false as const }
+  const client = withoutCcipRead(yield* safeGetClient())
 
   const raw = yield* fromPromise(
     readContract(client, {
