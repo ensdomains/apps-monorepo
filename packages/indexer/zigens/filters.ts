@@ -187,11 +187,16 @@ export const toV2SortKey = (
 }
 
 export const toV1SortKey = (
-  domain: Pick<V1Domain, 'name' | 'expiryDate' | 'createdAt'>,
+  domain: Pick<V1Domain, 'name' | 'expiryDate' | 'createdAt' | 'registration'>,
   query: NamesForAddressQuery,
 ): SortKey => {
   const field = V1_SORT[toOrder(query).sort]
-  return field === 'name' ? domain.name : toNumber(domain[field])
+  if (field === 'name') return domain.name
+  // ENSNode cannot order by `registration__expiryDate`, so the server sorts a 2LD by its expiry plus grace; the key drops the grace to compare with ENSv2's bare lease.
+  if (field === 'expiryDate') {
+    return toNumber(domain.registration?.expiryDate ?? domain.expiryDate)
+  }
+  return toNumber(domain[field])
 }
 
 // Nulls last ascending and first descending, as Postgres orders them.
