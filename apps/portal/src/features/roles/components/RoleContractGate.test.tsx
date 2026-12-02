@@ -11,6 +11,10 @@ const address = '0x1111111111111111111111111111111111111111' as Address
 const caller = '0x9999999999999999999999999999999999999999' as Address
 
 let kind: RoleContractKind = 'unsupported'
+let isPendingUpgrade = false
+let pendingUpgradeError: Error | null = null
+let registryName = ''
+let nameRegistry: Address | undefined
 
 const navigate = vi.fn()
 vi.mock('@tanstack/react-router', () => ({
@@ -42,8 +46,24 @@ vi.mock('@tanstack/react-query', async () => {
       const key = options.queryKey[0]
       if (key === 'role-contract-kind')
         return { data: kind, isLoading: false, error: null }
+      if (key === 'is-registry-pending-upgrade')
+        return {
+          data: isPendingUpgrade,
+          isLoading: false,
+          error: pendingUpgradeError,
+        }
       if (key === 'get-registry-info')
-        return { data: { address }, isLoading: false, error: null }
+        return {
+          data: { address, name: registryName, referencedBy: [] },
+          isLoading: false,
+          error: null,
+        }
+      if (key === 'nameRegistries')
+        return {
+          data: nameRegistry && [nameRegistry],
+          isLoading: false,
+          error: null,
+        }
       if (key === 'resolver-overview')
         return {
           data: { roles: [{ account: caller }], namedResources: [] },
@@ -75,7 +95,9 @@ vi.mock('@/components/PageHeading', () => ({
   ),
 }))
 vi.mock('@/features/registry/components/v2/RegistryRolesTable', () => ({
-  RegistryRolesTable: () => <div>registry roles table</div>,
+  RegistryRolesTable: ({ disableEdit }: { disableEdit?: boolean }) => (
+    <div>{disableEdit ? 'read-only roles table' : 'registry roles table'}</div>
+  ),
 }))
 vi.mock('@/features/registry/components/v2/RegistryAddUserSheet', () => ({
   RegistryAddUserSheet: () => <div>registry add user sheet</div>,
@@ -100,7 +122,13 @@ const renderRoute = (route: unknown) => {
   return render(<Component />)
 }
 
-beforeEach(() => navigate.mockClear())
+beforeEach(() => {
+  navigate.mockClear()
+  isPendingUpgrade = false
+  pendingUpgradeError = null
+  registryName = ''
+  nameRegistry = undefined
+})
 
 describe('/registry/$address/roles', () => {
   it('refuses a permissioned resolver and points at its own roles page', async () => {
@@ -138,6 +166,38 @@ describe('/registry/$address/roles', () => {
     expect(
       screen.getByRole('button', { name: /Add User/i }),
     ).toBeInTheDocument()
+  })
+
+  it('keeps an outdated registry read-only and says it must be upgraded', () => {
+    kind = 'registry'
+    isPendingUpgrade = true
+    renderRoute(RegistryRolesRoute)
+
+    expect(screen.getByText('read-only roles table')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add User/i })).toBeNull()
+    expect(screen.getByText('Upgrade required')).toBeInTheDocument()
+  })
+
+  it('says an outdated registry is stale once its name points at another registry', () => {
+    kind = 'registry'
+    isPendingUpgrade = true
+    registryName = 'parent.eth'
+    nameRegistry = '0x2222222222222222222222222222222222222222'
+    renderRoute(RegistryRolesRoute)
+
+    expect(screen.getByText('read-only roles table')).toBeInTheDocument()
+    expect(screen.getByText('Stale Version')).toBeInTheDocument()
+    expect(screen.queryByText('Upgrade required')).toBeNull()
+  })
+
+  it('stays read-only when the update check fails after an earlier answer', () => {
+    kind = 'registry'
+    pendingUpgradeError = new Error('rpc down')
+    renderRoute(RegistryRolesRoute)
+
+    expect(screen.getByText('read-only roles table')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add User/i })).toBeNull()
+    expect(screen.queryByText('Upgrade required')).toBeNull()
   })
 })
 

@@ -159,9 +159,10 @@ export function editRecordsReducer(
         action.key,
         action.value,
       )
+      if (newRecord.isErr()) return state
       return {
         ...state,
-        newRecords: [...state.newRecords, newRecord],
+        newRecords: [...state.newRecords, newRecord.value],
       }
     }
 
@@ -280,7 +281,10 @@ export function editRecordsReducer(
 // Custom Hook
 // ============================================================================
 
-export function useEditRecordsState(originalRecords: readonly NameRecord[]) {
+export function useEditRecordsState(
+  originalRecords: readonly NameRecord[],
+  onChange?: () => void,
+) {
   const [state, dispatch] = useReducer(
     editRecordsReducer,
     initialEditRecordsState,
@@ -305,19 +309,22 @@ export function useEditRecordsState(originalRecords: readonly NameRecord[]) {
 
   // Action dispatchers
   const addRecord = (recordType: RecordType, key: string, value: string) => {
+    onChange?.()
     dispatch({ type: 'ADD_RECORD', recordType, key, value })
   }
 
   const deleteRecord = (record: EditableRecord) => {
+    onChange?.()
     dispatch({ type: 'DELETE_RECORD', record })
   }
 
   // useCallback needed because this is passed to EditRecordsTable's memoized columns
   const updateRecord = useCallback(
     (record: EditableRecord, newValue: string) => {
+      if (newValue !== record.value) onChange?.()
       dispatch({ type: 'UPDATE_RECORD', record, newValue, originalRecords })
     },
-    [originalRecords],
+    [originalRecords, onChange],
   )
 
   const discardAll = () => {
@@ -325,11 +332,14 @@ export function useEditRecordsState(originalRecords: readonly NameRecord[]) {
   }
 
   const stageImage = (upload: PreparedRecordImage) => {
+    const newRecord = createNewRecord('text', upload.kind, upload.imageUrl)
+    if (newRecord.isErr()) return
+    onChange?.()
     dispatch({
       type: 'STAGE_IMAGE',
       upload,
       originalRecords,
-      newRecord: createNewRecord('text', upload.kind, upload.imageUrl),
+      newRecord: newRecord.value,
     })
   }
 

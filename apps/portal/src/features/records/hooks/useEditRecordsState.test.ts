@@ -49,6 +49,16 @@ describe('editRecordsReducer', () => {
       expect(result.newRecords[0]._uid).toBeDefined()
     })
 
+    it('refuses an unrecognized coin without scheduling an ETH write', () => {
+      const state = editRecordsReducer(initialEditRecordsState, {
+        type: 'ADD_RECORD',
+        recordType: 'address',
+        key: 'UNKNOWN',
+        value: '0x1234567890123456789012345678901234567890',
+      })
+      expect(state).toEqual(initialEditRecordsState)
+    })
+
     it('adds a contentHash record', () => {
       const action: EditRecordsAction = {
         type: 'ADD_RECORD',
@@ -125,6 +135,16 @@ describe('editRecordsReducer', () => {
       const result = editRecordsReducer(initialEditRecordsState, action)
 
       expect(result.deletedIds.has('text-name')).toBe(true)
+    })
+
+    it('preserves intentional deletion of an existing supported address record', () => {
+      const state = editRecordsReducer(initialEditRecordsState, {
+        type: 'DELETE_RECORD',
+        record: { type: 'address', key: 'BTC', value: 'bc1...', id: 0 },
+      })
+      expect(state.deletedIds).toEqual(new Set(['address-0']))
+      expect(state.newRecords).toEqual([])
+      expect(state.editedValues).toEqual(new Map())
     })
 
     it('removes pending edits when deleting', () => {

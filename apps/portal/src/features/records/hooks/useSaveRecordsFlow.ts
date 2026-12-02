@@ -2,6 +2,7 @@ import {
   createFlowScope,
   scopeTransactionId,
 } from '@ens-apps/transaction-manager'
+import type { ProfileSaveAttempt } from '@ens-apps/utils/posthog/profileEditing'
 import { useQuery } from '@tanstack/react-query'
 import { createAtom, useAtom } from '@xstate/store-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -44,6 +45,7 @@ export const useSaveRecordsFlow = ({
   pendingImages,
   imageEditor,
   markImageUploaded,
+  startSaveAnalytics,
   onSyncComplete,
 }: {
   readonly address: Address
@@ -64,6 +66,7 @@ export const useSaveRecordsFlow = ({
     | 'uploadImage'
   >
   readonly markImageUploaded: (upload: PreparedRecordImage) => void
+  readonly startSaveAnalytics?: () => ProfileSaveAttempt
   readonly onSyncComplete: () => void
 }) => {
   const { data: walletClient } = useWalletClient()
@@ -195,7 +198,14 @@ export const useSaveRecordsFlow = ({
 
     isStartingTransaction.current = true
     saveRecords(
-      { name, resolverAddress, ...draft, id: reviewId, assertCurrent },
+      {
+        name,
+        resolverAddress,
+        ...draft,
+        id: reviewId,
+        assertCurrent,
+        analyticsAttempt: startSaveAnalytics?.(),
+      },
       {
         onError: () => {
           if (!isPrepared && review.get() === reviewId) {
