@@ -1,7 +1,4 @@
-import type { HcaBudgetFailureKind } from '@ens-apps/smart-account'
-import { TaggedError } from '@ens-apps/utils/neverthrow'
 import type { MessageDescriptor } from '@lingui/core'
-import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -52,6 +49,11 @@ import {
   useL2Payment,
 } from '../hooks/useL2Payment'
 import { getBudgetQuoteFailureKind } from '../lib/budgetQuoteRecovery'
+import {
+  BudgetQuoteUnavailableError,
+  InsufficientFundingError,
+  PaymentSessionError,
+} from '../lib/checkoutErrors'
 import { getCheckoutTotalRaw } from '../lib/checkoutSummary'
 import { getEthPaymentDebit, getEthPaymentRow } from '../lib/ethPaymentRow'
 import {
@@ -68,6 +70,7 @@ import {
   getWalletShortfall,
 } from '../lib/paymentReceiptFigures'
 import { getPremiumLabel } from '../lib/premiumLabel'
+import { getPricingWarning, type PricingWarning } from '../lib/pricingWarning'
 import {
   computeRegistrationFunding,
   type RegistrationFunding,
@@ -104,33 +107,6 @@ const MEDIUM_NAME_CHAR_THRESHOLD = 10
 const LONG_NAME_CHAR_THRESHOLD = 43
 
 const USDC_DECIMALS = TOKENS.USDC.decimals
-
-/** Raised when the wallet cannot cover the funding budget. */
-class InsufficientFundingError extends Error {
-  constructor(
-    readonly required: number,
-    readonly available: number,
-  ) {
-    super('Insufficient USDC to fund the registration')
-    this.name = 'InsufficientFundingError'
-  }
-}
-
-/**
- * The funding budget could not be quoted. Not a funding failure, but still a
- * hard stop: the only figure left is the price, which is less than the permit
- * must cover, so proceeding strands a paid-for commitment (Immunefi #93021).
- */
-class BudgetQuoteUnavailableError extends TaggedError(
-  'BudgetQuoteUnavailableError',
-)<{
-  cause: unknown
-}> {}
-
-/** The session an ETH or L2 payment signs with was declined or could not be authorized. */
-class PaymentSessionError extends TaggedError('PaymentSessionError')<{
-  readonly isDeclined: boolean
-}> {}
 
 /** The session an ETH or L2 payment in Circle's USDC signs with, reused or signed; none for any other payment. */
 const enableCirclePaymentSession = async (
@@ -194,101 +170,21 @@ const getDomainSizeClasses = (domainName: string): string => {
   return 'text-[40px]'
 }
 
-/** Marks the gas refusal, whose warning carries an Explorer link rather than plain text. */
-const GAS_REFUSAL = { kind: 'gas-refusal' } as const
-
-type PricingWarning = MessageDescriptor | string | typeof GAS_REFUSAL | null
-
-/** Sheet-level warning above the CTA. Kept out of the component body for complexity. */
-const getPricingGlobalErrorMessage = ({
-  approvalState,
-  isPaidFromElsewhere,
-  budgetFailureKind,
-  mutationError,
-  isAvailabilityError,
-  domainName,
-}: {
-  readonly approvalState: {
-    readonly approvalOutcome?: string
-    readonly errorMessage?: string
-  }
-  readonly isPaidFromElsewhere: boolean
-  readonly budgetFailureKind: HcaBudgetFailureKind | null
-  readonly mutationError: unknown
-  readonly isAvailabilityError: boolean
-  readonly domainName: string
-}): PricingWarning => {
-  // No amount on a refusal: the fallback fees are a placeholder, not a gas estimate.
-  const budgetFailureMessage = match(budgetFailureKind)
-    .with('gas-coverage', () => GAS_REFUSAL)
-    .with(
-      'generic',
-      () => msg`We couldn't calculate the total. Please try again.`,
-    )
-    .with(null, () => null)
-    .exhaustive()
-
-  return match({
-    approvalState,
-    isPaidFromElsewhere,
-    budgetFailureMessage,
-    mutationError,
-    isAvailabilityError,
-  })
-    .with(
-      { approvalState: { approvalOutcome: 'rejected' } },
-      () => msg`Signature cancelled. You can try again.`,
-    )
-    .with(
-      {
-        isPaidFromElsewhere: true,
-        approvalState: { approvalOutcome: 'failed', errorMessage: P.string },
-      },
-      ({ approvalState }) => approvalState.errorMessage,
-    )
-    .with(
-      { approvalState: { approvalOutcome: 'failed' } },
-      () =>
-        msg`We couldn't approve your payment. Please try again and approve the payment in your wallet.`,
-    )
-    .with(
-      { approvalState: { errorMessage: P.string } },
-      () => msg`We couldn't start your registration. Please try again.`,
-    )
-    .with(
-      { budgetFailureMessage: P.not(null) },
-      ({ budgetFailureMessage }) => budgetFailureMessage,
-    )
-    .with(
-      { mutationError: P.instanceOf(PaymentSessionError) },
-      ({ mutationError }) =>
-        mutationError.isDeclined
-          ? msg`Signature cancelled. You can try again.`
-          : msg`We couldn't set up this payment. Please try again.`,
-    )
-    .with(
-      {
-        isAvailabilityError: true,
-        mutationError: P.not(P.instanceOf(InsufficientFundingError)),
-      },
-      () =>
-        msg`We couldn't confirm that ${domainName} is still available. Please try again.`,
-    )
-    .otherwise(() => null)
-}
-
-const resolvePricingErrorMessage = (
-  value: PricingWarning,
+/** Render the sheet warning; the gas refusal is the one with a link. */
+const renderPricingWarning = (
+  warning: PricingWarning,
   i18n: { readonly _: (descriptor: MessageDescriptor) => string },
   explorerRegisterUrl: string | null,
 ): ReactNode =>
-  match(value)
+  match(warning)
     .with(null, () => null)
-    .with(P.string, (text) => text)
-    .with(GAS_REFUSAL, () => (
+    .with({ kind: 'gas-refusal' }, () => (
       <GasRefusalWarning explorerRegisterUrl={explorerRegisterUrl} />
     ))
-    .otherwise((descriptor) => i18n._(descriptor))
+    .with({ kind: 'text' }, ({ message }) =>
+      typeof message === 'string' ? message : i18n._(message),
+    )
+    .exhaustive()
 
 const PaymentMethods = <T extends TOKEN_SYMBOL>({
   showNetworkFeeDetails,
@@ -725,22 +621,13 @@ export const TokenPickerContent = () => {
   )
 
   const budgetFailureKind = getBudgetQuoteFailureKind({
-    hasFailed: match({
-      hasBudgetQuoteFailed,
-      error: availabilityMutation.error,
-    })
-      .with(
-        P.union(
-          { hasBudgetQuoteFailed: true },
-          { error: P.instanceOf(BudgetQuoteUnavailableError) },
-        ),
-        () => true,
-      )
-      .otherwise(() => false),
-    error: paymentBudgetQuery.error ?? availabilityMutation.error,
+    hasBudgetQuoteFailed,
+    budgetError: paymentBudgetQuery.error,
+    mutationError: availabilityMutation.error,
+    isBudgetQuerySuccess: paymentBudgetQuery.isSuccess,
   })
-  const globalErrorMessage = resolvePricingErrorMessage(
-    getPricingGlobalErrorMessage({
+  const globalErrorMessage = renderPricingWarning(
+    getPricingWarning({
       approvalState,
       isPaidFromElsewhere,
       budgetFailureKind,
