@@ -1,4 +1,5 @@
 import { maxUint64 } from 'viem'
+import { mainnet } from 'viem/chains'
 
 import { type DirectClassifiedName, FUSES, hasFuse } from './classifyNames'
 
@@ -7,27 +8,40 @@ import { type DirectClassifiedName, FUSES, hasFuse } from './classifyNames'
 export const MIGRATION_EXPIRY_BONUS_SECONDS = 62n * 24n * 60n * 60n + 1n
 const V1_GRACE_PERIOD_SECONDS = 90n * 24n * 60n * 60n
 
-/** ENSv1 NameWrapper expiry a direct name had when the plan was built. */
-export const wrappedSourceExpiry = (
-  name: DirectClassifiedName,
-): bigint | undefined => {
-  const expiry = name.domain.wrappedDomain?.expiryDate
-  return expiry === undefined ? undefined : BigInt(expiry)
-}
+/**
+ * What a deployment's LockedWrapperReceiver gives a wrapped name that has
+ * CAN_EXTEND_EXPIRY. The receiver from contracts-v2 #475 sets the maximum
+ * expiry and grants no ROLE_RENEW. The earlier receiver keeps the NameWrapper
+ * expiry and grants ROLE_RENEW.
+ */
+export type CanExtendExpiryGrant = 'renew-role' | 'max-expiry'
+
+/**
+ * Mainnet runs the #475 receiver (WrapperRegistry impl 0xe86A…f888). Sepolia
+ * still runs the earlier one (0xBe768b…1880, checked on 2026-12-02). Update
+ * this when Sepolia is redeployed.
+ */
+export const canExtendExpiryGrantFor = (
+  chainId: number,
+): CanExtendExpiryGrant =>
+  chainId === mainnet.id ? 'max-expiry' : 'renew-role'
 
 /** Exact expiry the deployed direct migration route must preserve. */
 export const directMigrationExpiry = (
   name: DirectClassifiedName,
   reservedExpiry?: bigint,
+  options: { readonly canExtendExpiryGrant?: CanExtendExpiryGrant } = {},
 ): bigint => {
   if (
     name.tokenType === 'locked-child' ||
     name.tokenType === 'detached-child'
   ) {
-    const expiry = wrappedSourceExpiry(name)
-    // LockedWrapperReceiver grants the maximum expiry instead of ROLE_RENEW.
+    const expiry = name.domain.wrappedDomain?.expiryDate
     if (expiry !== undefined)
-      return hasFuse(name.fuses, FUSES.CAN_EXTEND_EXPIRY) ? maxUint64 : expiry
+      return options.canExtendExpiryGrant === 'max-expiry' &&
+        hasFuse(name.fuses, FUSES.CAN_EXTEND_EXPIRY)
+        ? maxUint64
+        : BigInt(expiry)
   } else {
     if (reservedExpiry !== undefined) return reservedExpiry
     const expiry = name.domain.registration?.expiryDate

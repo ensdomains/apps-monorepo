@@ -14,7 +14,7 @@ import {
   parseAbi,
   zeroAddress,
 } from 'viem'
-import { sepolia } from 'viem/chains'
+import { mainnet, sepolia } from 'viem/chains'
 import { assert, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -63,6 +63,8 @@ const hcaOwnerExecutionAbi = parseAbi([
   'function executeByOwner((address target, uint256 value, bytes callData)[] executions) payable',
 ])
 
+const WRAPPED_CHILD_EXPIRY = '4102444800'
+
 const makeName = (
   name: string,
   overrides: Parameters<typeof makeClassified>[0] = {},
@@ -85,7 +87,7 @@ const makeName = (
               ? { expiryDate: '4094668800' }
               : null,
           wrappedDomain: {
-            expiryDate: '4102444800',
+            expiryDate: WRAPPED_CHILD_EXPIRY,
             fuses: Number(classified.fuses),
           },
         },
@@ -202,12 +204,13 @@ describe('direct reservation expiry snapshots', () => {
     },
   )
 
-  // LockedWrapperReceiver gives such a child the maximum expiry instead of ROLE_RENEW.
+  // contracts-v2 #475 (mainnet) gives such a child the maximum expiry instead
+  // of ROLE_RENEW; Sepolia still runs the earlier receiver.
   it.each([
     ['locked-child', FUSES.CANNOT_UNWRAP | FUSES.PARENT_CANNOT_CONTROL],
     ['detached-child', FUSES.PARENT_CANNOT_CONTROL],
   ] as const)(
-    'expects the maximum expiry for a %s that can extend its own expiry',
+    "expects the deployment's expiry for a %s that can extend its own expiry",
     async (tokenType, fuses) => {
       const parent = makeName('parent.eth', {
         tokenType: 'locked-2ld',
@@ -219,17 +222,51 @@ describe('direct reservation expiry snapshots', () => {
         parentName: 'parent.eth',
         fuses: fuses | FUSES.CAN_EXTEND_EXPIRY,
       })
-      const plan = await buildPlan({ classified: [parent, child] })
-      const expiry = plan.batches
+      const expectationsOn = async (chainId: number) =>
+        (await buildPlan({ chainId, classified: [parent, child] })).batches
+          .flatMap((batch) => batch.verificationExpectations)
+          .filter((item) => item.name === 'sub.parent.eth')
+      const sepoliaExpectations = await expectationsOn(sepolia.id)
+      const mainnetExpectations = await expectationsOn(mainnet.id)
+
+      expect(
+        sepoliaExpectations.find((item) => item.type === 'name-expiry'),
+      ).toMatchObject({ expectedExpiry: BigInt(WRAPPED_CHILD_EXPIRY) })
+      expect(
+        mainnetExpectations.find((item) => item.type === 'name-expiry'),
+      ).toMatchObject({ expectedExpiry: maxUint64 })
+    },
+  )
+
+  it('expects ROLE_RENEW for a locked child that can extend its own expiry only on Sepolia', async () => {
+    const parent = makeName('parent.eth', {
+      tokenType: 'locked-2ld',
+      parentName: 'eth',
+      fuses: FUSES.CANNOT_UNWRAP,
+    })
+    const child = makeName('sub.parent.eth', {
+      tokenType: 'locked-child',
+      parentName: 'parent.eth',
+      fuses:
+        FUSES.CANNOT_UNWRAP |
+        FUSES.PARENT_CANNOT_CONTROL |
+        FUSES.CAN_EXTEND_EXPIRY,
+    })
+    const ownerRolesOn = async (chainId: number) => {
+      const plan = await buildPlan({ chainId, classified: [parent, child] })
+      const expectation = plan.batches
         .flatMap((batch) => batch.verificationExpectations)
         .find(
           (item) =>
-            item.name === 'sub.parent.eth' && item.type === 'name-expiry',
+            item.name === 'sub.parent.eth' && item.type === 'name-owner-roles',
         )
+      assert(expectation?.type === 'name-owner-roles')
+      return expectation.roleBitmap
+    }
 
-      expect(expiry).toMatchObject({ expectedExpiry: maxUint64 })
-    },
-  )
+    expect((await ownerRolesOn(sepolia.id)) & ROLE_RENEW).toBe(ROLE_RENEW)
+    expect((await ownerRolesOn(mainnet.id)) & ROLE_RENEW).toBe(0n)
+  })
 })
 
 type OwnerExecution = {
@@ -1128,6 +1165,16 @@ describe('buildAtomicMigrationBatches', () => {
           FUSES.CANNOT_SET_RESOLVER |
           FUSES.CANNOT_TRANSFER |
           FUSES.CAN_EXTEND_EXPIRY,
+      ),
+    ).toBe(ROLE_RENEW)
+    expect(
+      lockedNameOwnerRoleBitmap(
+        FUSES.CANNOT_UNWRAP |
+          FUSES.CANNOT_BURN_FUSES |
+          FUSES.CANNOT_SET_RESOLVER |
+          FUSES.CANNOT_TRANSFER |
+          FUSES.CAN_EXTEND_EXPIRY,
+        { canExtendExpiryGrant: 'max-expiry' },
       ),
     ).toBe(0n)
 

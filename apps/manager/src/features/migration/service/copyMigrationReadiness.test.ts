@@ -980,7 +980,7 @@ describe('assertCopyMigrationReadiness — direct name V1 source', () => {
     },
   )
 
-  it('checks the ENSv1 expiry of a child that can extend its own expiry, not its maximum ENSv2 expiry', async () => {
+  it('checks a child that can extend its own expiry against its ENSv1 expiry', async () => {
     const fuses = FUSES.PARENT_CANNOT_CONTROL | FUSES.CAN_EXTEND_EXPIRY
     const child = makeClassified({
       action: 'migrate',
@@ -1013,6 +1013,6 @@ describe('assertCopyMigrationReadiness — direct name V1 source', () => {
 
     const expiries = await run(name, client)
 
-    expect(expiries.get(name.domain.name)).toBe(MAX_UINT64)
+    expect(expiries.get(name.domain.name)).toBe(WRAPPED_EXPIRY)
   })
 })
