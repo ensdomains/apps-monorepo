@@ -13,6 +13,8 @@ const caller = '0x9999999999999999999999999999999999999999' as Address
 let kind: RoleContractKind = 'unsupported'
 let isPendingUpgrade = false
 let pendingUpgradeError: Error | null = null
+let registryName = ''
+let nameRegistry: Address | undefined
 
 const navigate = vi.fn()
 vi.mock('@tanstack/react-router', () => ({
@@ -51,7 +53,17 @@ vi.mock('@tanstack/react-query', async () => {
           error: pendingUpgradeError,
         }
       if (key === 'get-registry-info')
-        return { data: { address }, isLoading: false, error: null }
+        return {
+          data: { address, name: registryName, referencedBy: [] },
+          isLoading: false,
+          error: null,
+        }
+      if (key === 'nameRegistries')
+        return {
+          data: nameRegistry && [nameRegistry],
+          isLoading: false,
+          error: null,
+        }
       if (key === 'resolver-overview')
         return {
           data: { roles: [{ account: caller }], namedResources: [] },
@@ -114,6 +126,8 @@ beforeEach(() => {
   navigate.mockClear()
   isPendingUpgrade = false
   pendingUpgradeError = null
+  registryName = ''
+  nameRegistry = undefined
 })
 
 describe('/registry/$address/roles', () => {
@@ -162,6 +176,18 @@ describe('/registry/$address/roles', () => {
     expect(screen.getByText('read-only roles table')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add User/i })).toBeNull()
     expect(screen.getByText('Upgrade required')).toBeInTheDocument()
+  })
+
+  it('says an outdated registry is stale once its name points at another registry', () => {
+    kind = 'registry'
+    isPendingUpgrade = true
+    registryName = 'parent.eth'
+    nameRegistry = '0x2222222222222222222222222222222222222222'
+    renderRoute(RegistryRolesRoute)
+
+    expect(screen.getByText('read-only roles table')).toBeInTheDocument()
+    expect(screen.getByText('Stale Version')).toBeInTheDocument()
+    expect(screen.queryByText('Upgrade required')).toBeNull()
   })
 
   it('stays read-only when the update check fails after an earlier answer', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getRegistryPageNotice,
   getRegistryRepairCase,
   isUpgradeCardForPage,
   sharedRegistryText,
@@ -110,6 +111,34 @@ describe('isUpgradeCardForPage', () => {
   ] as const)('for %s: %s', (_case, pageRegistry, nameRegistry, expected) => {
     expect(isUpgradeCardForPage({ pageRegistry, nameRegistry })).toBe(expected)
   })
+})
+
+describe('getRegistryPageNotice', () => {
+  const PAGE = '0x00000000000000000000000000000000000000a1'
+  const OTHER = '0x00000000000000000000000000000000000000b1'
+  const NONE = '0x0000000000000000000000000000000000000000'
+
+  it.each([
+    ['outdated, name moved, a viewer', true, OTHER, false, 'stale'],
+    ['outdated, name on no registry', true, NONE, false, 'stale'],
+    ['outdated, in use, an admin', true, PAGE, true, 'roles-locked'],
+    ['outdated, in use, a viewer', true, PAGE, false, 'none'],
+    ['outdated, name unread, an admin', true, undefined, true, 'roles-locked'],
+    ['current', false, OTHER, true, 'none'],
+    ['unchecked', undefined, OTHER, true, 'none'],
+  ] as const)(
+    'a registry that is %s',
+    (_case, isPendingUpgrade, nameRegistry, isAdmin, expected) => {
+      expect(
+        getRegistryPageNotice({
+          isPendingUpgrade,
+          pageRegistry: PAGE,
+          nameRegistry,
+          isAdmin,
+        }),
+      ).toBe(expected)
+    },
+  )
 })
 
 describe('sharedRegistryText', () => {

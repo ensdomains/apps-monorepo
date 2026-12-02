@@ -4,7 +4,7 @@ This file lists what the Explorer does with a UserRegistry running an older impl
 
 Sources, in order of authority:
 
-1. The tickets: WEB-2165 (scope), WEB-2166 (subname creation), WEB-2168 (Case A upgrade), WEB-2169 (Case B), WEB-2170 (Case C).
+1. The tickets: WEB-2165 (scope), WEB-2166 (subname creation), WEB-2168 (Case A upgrade), WEB-2169 (Case B), WEB-2170 (Case C), WEB-2312 (stale registry pages).
 2. The decisions recorded on WEB-2165 and agreed with product and protocol while building it (November 2026), listed under each rule.
 
 Paths are relative to this folder unless they start with `packages/`, which are from the repo root.
@@ -35,6 +35,7 @@ The cases are decided in `utils/registryRepairCase.ts`.
 | When other names also point at the registry (from the indexer's `referencedBy`), the card lists up to three of them and says the upgrade only moves this name: the others keep the old registry until their owners upgrade it themselves (they get the card on their own name) or point their name at this name's new registry. | `utils/registryRepairCase.test.ts` (`sharedRegistryText`) |
 | Ownership that can't be confirmed (still loading, or the indexer can't count it) shows nothing. Once shown, the card stays up while the case briefly reads as unknown, so an upgrade in progress isn't torn down. | `utils/registryRepairCase.test.ts` (`getRegistryRepairCase`, `shouldShowUpgradeCard`) |
 | Case B: when someone else owns at least one subname, the card is shown only while `IS_CASE_B_UPGRADE_OFFERED` is on; it stays off until every known Case B registry has passed the rehearsal (WEB-2169). The card then says how many of the subnames others own and that their owners don't need to do anything (wording approved for WEB-2169). | `utils/registryRepairCase.test.ts` "someone else owning a subname (Case B)" row, `shouldShowUpgradeCard` "a Case B account, not offered yet" row, "offers the card to a Case B account once Case B is offered", `upgradeCardText` |
+| A registry's Overview and Roles pages show its upgrade state: the upgrade card to the Case A controller and "Upgrade required" to admins while its name still points at it. Once the name points at another registry (or at none), both pages show "Stale Version" to everyone, connected or not: "This registry runs on an older version that has been deprecated. Check a name's details to see its current registry contract." (copy from design, WEB-2312). | `utils/registryRepairCase.test.ts` (`getRegistryPageNotice`), `../roles/components/RoleContractGate.test.tsx` "says an outdated registry is stale once its name points at another registry" |
 | Case C: on a subname's profile, its connected owner sees "Upgrade required" when the registry holding the subname needs an upgrade and they can't upgrade it themselves. The notice names the parent name and asks them to contact its owner. It is hidden for ENSv1 names, 2LDs, other visitors, a registry that is current or unchecked, an unread role, and the account that can upgrade (it gets the Case A card instead). | `utils/registryRepairCase.test.ts` (`shouldShowSubnameOwnerNotice`), `components/v2/SubnameOwnerNotice.test.tsx` |
 
 ## What the upgrade does

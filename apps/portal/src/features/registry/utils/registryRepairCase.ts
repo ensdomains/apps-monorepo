@@ -67,6 +67,32 @@ export const isUpgradeCardForPage = ({
   pageRegistry === undefined ||
   (nameRegistry !== undefined && isAddressEqual(pageRegistry, nameRegistry))
 
+/** What a page about one outdated registry shows when the upgrade card isn't up: `stale` once its name has moved to another registry. */
+export type RegistryPageNotice = 'stale' | 'roles-locked' | 'none'
+
+export const getRegistryPageNotice = ({
+  isPendingUpgrade,
+  pageRegistry,
+  nameRegistry,
+  isAdmin,
+}: {
+  readonly isPendingUpgrade: boolean | undefined
+  readonly pageRegistry: Address
+  /** The registry the page's name points at now; zero when it points at none, undefined while unread. */
+  readonly nameRegistry: Address | undefined
+  readonly isAdmin: boolean
+}): RegistryPageNotice =>
+  match({
+    isPendingUpgrade,
+    hasMoved:
+      nameRegistry !== undefined && !isAddressEqual(nameRegistry, pageRegistry),
+    isAdmin,
+  })
+    .with({ isPendingUpgrade: P.not(true) }, () => 'none' as const)
+    .with({ hasMoved: true }, () => 'stale' as const)
+    .with({ isAdmin: true }, () => 'roles-locked' as const)
+    .otherwise(() => 'none' as const)
+
 /** Case C (WEB-2170): the connected account holds a subname in an outdated registry that someone else controls. */
 export const shouldShowSubnameOwnerNotice = ({
   isV2,
