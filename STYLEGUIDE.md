@@ -6,21 +6,31 @@ A comprehensive guide for writing clean, maintainable, and type-safe code across
 
 ## Breaking the Rules
 
-**Every rule can and will be broken in certain cases.** When you deviate from these guidelines:
+**Default and Guideline rules can and will be broken in certain cases. A Must rule is broken only on the terms under [Rule Severity](#rule-severity).** When you deviate from these guidelines:
 
 1. ✅ **Leave a comment in the code** explaining why
 2. ✅ **Make it intentional** - not accidental
 3. ✅ **Document the trade-off** - what you gained vs what you gave up
 
 ```typescript
-// ✅ GOOD - Rule break is documented
-function processLargeDataset(data: any) { // Using 'any' because third-party library has no types
-  return transform(data)
+// ✅ GOOD - Rule break is documented, with a reason only this site has
+function sumVisibleValues(points: readonly ChartPoint[]): number {
+  // A loop, not filter + reduce: this runs on every scroll frame over the
+  // whole chart, and the chained version allocated a new array each frame
+  let total = 0
+  for (const point of points) {
+    if (point.isVisible) total += point.value
+  }
+  return total
 }
 
 // ❌ BAD - Silent rule break
-function processLargeDataset(data: any) {
-  return transform(data)
+function sumVisibleValues(points: readonly ChartPoint[]): number {
+  let total = 0
+  for (const point of points) {
+    if (point.isVisible) total += point.value
+  }
+  return total
 }
 ```
 
@@ -60,7 +70,7 @@ The codebase is built on these fundamental principles:
 
 ### 1. Thin React Layer
 
-**Keep React components focused on presentation and user interaction, not business logic.**
+**A component renders and dispatches user events. Anything you would want to unit-test without rendering belongs outside the component: in a pure function or a helper module it calls.**
 
 Components should:
 - Render UI based on props and state
@@ -92,7 +102,7 @@ Components should NOT:
 
 **Embrace functional programming principles pragmatically:**
 
-- **Immutability**: Transform data, don't mutate it (🔴 Must)
+- **Immutability**: Never mutate data you did not create: inputs, shared state or cached state (🔴 Must). A function may build and change values it created itself; once it returns a value, callers treat it as fixed.
 - **Pure functions**: Same input → same output, no side effects (🟡 Default)
 - **Composition**: Build complex operations from simple ones (🟡 Default)
 - **Prefer array methods**: Use `map`, `filter`, `reduce` over loops (🟢 Guideline)
@@ -102,8 +112,8 @@ Components should NOT:
 
 **Leverage TypeScript to catch errors at compile time:**
 
-- Strict mode enabled
-- Explicit type annotations for function signatures
+- Strict mode enabled (🔴 Must)
+- Exported functions state their parameter and return types (🟡 Default); inside a function the compiler infers
 - No `any` types (use `unknown` if needed)
 - Use discriminated unions for state management
 
@@ -111,15 +121,19 @@ Components should NOT:
 
 Not all rules are equally important. Use these tiers to guide your decisions:
 
-### 🔴 Must (Violations require strong justification)
+### 🔴 Must (A violation blocks the change)
 
-These rules protect against bugs, security issues, or severe maintainability problems:
+These rules protect against bugs, security issues, or severe maintainability problems.
+
+A violation blocks the change unless a comment at that site names the specific check, type or state transition that makes it safe, and the reviewer accepts it. A reason that would read the same at any other site does not count, and neither does a suppression for a whole file.
 
 - **Thin React Layer** - Business logic must be extracted from components
-- **Use neverthrow for Result types** - Never mix Result with try-catch
+- **Use neverthrow for Result types** - Code that handles a Result has no try/catch
 - **Type safety** - No `any` types, use `unknown` + type guards (use `Record<string, unknown>` for objects)
 - **BigInt for blockchain values** - All numeric blockchain values use BigInt
-- **Immutability** - Don't mutate data structures
+- **ENS contract ABIs from ENSjs** - Never hand-write or hand-copy an ENS contract ABI into app or package code
+- **Every write through the transaction manager** - Single and dependent writes alike; see [the rule](#every-write-goes-through-the-transaction-manager--must)
+- **Immutability** - Never mutate data you did not create: inputs, shared state or cached state. A function may build and change values it created itself; once it returns a value, callers treat it as fixed.
 - **Never use useEffect for data fetching** - Always use TanStack Query
 
 ### 🟡 Default (Follow unless there is a clear reason not to)
@@ -147,7 +161,7 @@ These rules represent best practices but allow pragmatic exceptions:
 These rules improve code quality but are stylistic preferences:
 
 - **Array methods over loops** - Prefer `map`/`filter`/`reduce` (loops OK for performance/clarity)
-- **Component size** - Keep components under 80 lines (flexible based on complexity)
+- **Component size** - Split components by complexity, not by line count
 - **Co-location** - Place code next to usage (balance with reusability)
 - **Explaining variables** - Extract complex expressions (use judgment)
 
@@ -370,6 +384,8 @@ interface ProfileCardProps {
 }
 ```
 
+**Generic parameter names** (🟢 Guideline): One or two generic parameters may use the conventional single letters (`T`, `K`, `V`) when the constraint shows the role. With three or more, or when the role is not clear from the constraint, give each a `T`-prefixed name (`TData`, `TError`).
+
 ### Constants
 
 Use `UPPER_SNAKE_CASE` for true constants:
@@ -391,7 +407,7 @@ const wagmiConfig = {
 
 ### Strict Type Annotations
 
-Always define types for function parameters and return values:
+Strict compiler mode: 🔴 Must. An exported function states its parameter types and its return type: 🟡 Default. Inside a function the compiler infers: no annotation on a local variable or a callback unless inference gives the wrong type. Where a library derives the type (a schema, a route, query options), leave it derived.
 
 ```typescript
 // Good
@@ -481,19 +497,11 @@ function processConfig(config: Record<string, unknown>) {
   const name = typeof config.name === 'string' ? config.name : 'default'
   return name
 }
-
-// ✅ ACCEPTABLE - Record<string, any> when structure is truly unknown
-// Use sparingly, prefer Record<string, unknown> for stricter type safety
-function processApiResponse(response: Record<string, any>) {
-  // When you need flexibility but know it's an object
-  return response
-}
 ```
 
 **Guidelines:**
 - ✅ **Use `unknown`** - For values of unknown type (requires type guards)
 - ✅ **Use `Record<string, unknown>`** - For objects with unknown shape (stricter)
-- ⚠️ **Use `Record<string, any>`** - Only when you need flexibility and know it's an object
 - ❌ **Never use `any`** - Bypasses all type safety
 
 ### Use Generics to Preserve Types 🟡 Default
@@ -661,7 +669,7 @@ export const ShowPrice = ({ price }) => {
 export const ShowPrice = ({ price }: { price: bigint | null }) => {
   return match({ price })
     .with({ price: P.not(P.nullish) }, ({ price }) => (
-      <div>Price: {formatEther(price!)}</div>
+      <div>Price: {formatEther(price)}</div>
     ))
     .otherwise(() => null)
 }
@@ -808,10 +816,9 @@ export const ModalComponent = ({ isOpen }: { isOpen: boolean }) => {
   return <div>...</div>
 }
 
+// ✅ CORRECT: Data comes from TanStack Query, never from an effect
 export const ProfilePage = ({ name }: { name: string }) => {
-  const [profile, setProfile] = useState<Profile | null>(null)
-  
-  useProfileData(name, setProfile)
+  const { data: profile } = useQuery(getProfileQueryOptions(name))
   
   return <div>...</div>
 }
@@ -849,11 +856,11 @@ export const AutoFocusInput = () => {
 
 ### Component Size and Complexity (🟢 Guideline)
 
-**Split by responsibility, not line counts.** There's no objective maximum — line and prop counts are just "look here" prompts to ask "is this doing too much?" The real gate is **cognitive complexity** (how hard the control flow is to follow), enforced by Biome's `noExcessiveCognitiveComplexity` (threshold 15).
+**Split by responsibility, not line counts.** There's no objective maximum — line and prop counts are just "look here" prompts to ask "is this doing too much?" The real signal is **cognitive complexity** (how hard the control flow is to follow), checked by Biome's `noExcessiveCognitiveComplexity` (threshold 15). The rule is set to `warn`; see [Key Linting Rules](#key-linting-rules) for how warnings are treated.
 
 | Dimension | Tripwire | How it's checked |
 | --- | --- | --- |
-| Cognitive complexity | 15 per function | Biome (`warn`) — hard signal |
+| Cognitive complexity | 15 per function | Biome (`warn`); an agent treats it as an error |
 | File length | ~500 lines | Greptile soft signal |
 | Component/function length | ~150 lines | Manual — covered by the complexity gate above |
 | One primary component per file | 1 primary (small helpers OK, even with minor state) | Greptile soft signal |
@@ -885,11 +892,10 @@ const ProfileHeader = ({ name, avatar }: ProfileHeaderProps) => {
 // ✅ Good - Split when there's actual complexity
 const ProfileRecordsEditor = ({ records, onChange }: Props) => {
   const [editMode, setEditMode] = useState(false)
-  const { writeContractAsync } = useWriteContract()
-  
-  const handleSave = async () => {
-    // 30+ lines of validation, encoding, transaction logic
-  }
+  const saveRecordsMutation = useMutation({ mutationFn: saveRecords })
+
+  // Validation and encoding live in saveRecords, outside the component
+  const handleSave = () => saveRecordsMutation.mutate({ records })
   
   return editMode ? <Editor /> : <Display />
 }
@@ -1068,9 +1074,24 @@ export const RegistrationFlow = ({ name }: { name: string }) => {
 }
 ```
 
+### Every Write Goes Through the Transaction Manager 🔴 Must
+
+**Every write goes through the transaction manager**, a single write as much as dependent ones. Build the write as an intent and start it with `transactionManager.startTransaction` and a `Signer`; the app's step runner shows its progress (`TransactionModal` in the portal). App code never sends a write with wagmi's `useWriteContract` or `useSendTransaction`, or with a wallet client directly; [Why Not Just Use Wagmi?](#why-not-just-use-wagmi) gives the reasons.
+
+The only exceptions are the direct writes that predate this rule. Each is to be moved to the transaction manager, and no new code adds another:
+
+- Setting an L2 primary name: `apps/portal/src/features/reverse-resolution/hooks/useSetL2ReverseName.ts`
+- Renewing ENSv1 names in their grace period, USDC approval included: `apps/manager/src/features/migration/service/graceRenewal.ts`
+- Claiming the commemorative NFT: `apps/manager/src/features/migration/commemorative-nft/contract.ts`
+- Revoking a migration operator approval: `apps/manager/src/features/migration/components/revokeMigrationApproval.ts`
+- Withdrawing leftover funds from the smart account: `apps/manager/src/features/wallet/service/leftoverFunds.ts`
+- Revoking the smart account's sessions: `packages/smart-account/src/providers/rhinestone/revoke-sessions.ts`
+
+The shape for a single write is the [Single Transaction Pattern](#single-transaction-pattern--default); for dependent writes, the section below and [Combining Multiple Requests](#combining-multiple-requests).
+
 ### Multi-Step Transaction Orchestration Anti-Pattern 🔴 Must
 
-**Never use `useEffect` to chain transactions.** When one transaction must trigger another (e.g., deploy → setSubregistry), use an XState operation machine, not React effects.
+When one write depends on another (e.g., deploy → setSubregistry), send them as one atomic batch where the wallet supports it. Otherwise run them as ordered steps that each call the transaction manager and advance only when the previous step is confirmed: an XState machine, or the app's step runner. Never chain them from component state or effects. See [Combining Multiple Requests](#combining-multiple-requests) for an example.
 
 #### How to Detect This Anti-Pattern
 
@@ -1152,7 +1173,7 @@ const snapshot = useSelector(actor, s => s)
 
 ### Single Transaction Pattern 🟡 Default
 
-For **single transactions** (not multi-step flows), use pure async functions with `useMutation` instead of feature-specific XState machines.
+For **single transactions** (not multi-step flows), use pure async functions with `useMutation` instead of feature-specific XState machines. The write itself still starts through the transaction manager, a [🔴 Must](#every-write-goes-through-the-transaction-manager--must); only the `useMutation` shape around it is a default.
 
 #### When to Use This Pattern
 
@@ -1162,7 +1183,7 @@ For **single transactions** (not multi-step flows), use pure async functions wit
 
 #### When NOT to Use This Pattern
 
-- ❌ Multi-step transaction flows (use XState operation machine)
+- ❌ Multi-step transaction flows (use an atomic batch or ordered steps; see above)
 - ❌ Transactions that trigger other transactions
 - ❌ Complex retry/recovery logic
 
@@ -1327,39 +1348,49 @@ export function prepareENSRenewal(
 export const RenewalButton = ({ name }: { name: string }) => {
   const publicClient = usePublicClient()
   const { data: walletClient } = useWalletClient()
-  const { writeContractAsync } = useWriteContract()
   const [isPending, setIsPending] = useState(false)
   
   const handleRenew = async () => {
     if (!walletClient) return
     
     setIsPending(true)
-    try {
-      const result = await prepareENSRenewal({
-        name,
-        duration: YEAR_IN_SECONDS,
-        publicClient,
-        walletClient,
-      })
-      
-      // If helper returns Result, check for errors
-      if (result.isErr()) {
-        console.error('Failed to prepare renewal:', result.error.message)
-        return
-      }
-      
-      // Use the prepared data
-      const hash = await writeContractAsync(result.value)
-      console.log('Transaction sent:', hash)
-    } catch (error) {
-      console.error('Failed to renew:', error)
-    } finally {
-      setIsPending(false)
+    // The write starts through the transaction manager and its wait becomes a
+    // Result at the call site: no try/catch
+    const result = await prepareENSRenewal({
+      name,
+      duration: YEAR_IN_SECONDS,
+      publicClient,
+      walletClient,
+    }).andThen((renewal) =>
+      fromPromise(
+        waitForTransaction(
+          transactionManager.startTransaction(
+            toEoaCustomIntent({
+              from: walletClient.account.address,
+              to: renewal.to,
+              data: renewal.data,
+              value: renewal.price,
+              chainId: ensChain.id,
+            }),
+            createEOASigner(walletClient),
+            { id: `renew-${name}`, publicClient, description: `Renew ${name}` },
+          ),
+        ),
+        (error) => new RenewalError({ cause: error }),
+      ),
+    )
+    setIsPending(false)
+
+    if (result.isErr()) {
+      console.error('Failed to renew:', result.error.message)
+      return
     }
+
+    console.log('Renewed:', result.value.hash)
   }
   
   return (
-    <button onClick={handleRenew} disabled={isPending}>
+    <button type="button" onClick={handleRenew} disabled={isPending}>
       {isPending ? 'Renewing...' : 'Renew'}
     </button>
   )
@@ -1508,7 +1539,7 @@ The codebase uses `neverthrow` for functional error handling with `Result` types
 1. Use `Result<T, E>` for sync operations, `ResultAsync<T, E>` for async
 2. Create specific error classes extending `TaggedError`
 3. Always handle both success and error cases explicitly
-4. **NEVER mix Result with try-catch**
+4. **Code that handles a Result has no try/catch.** Turn each throwing or rejecting call into a Result at the call site with `fromPromise` (async), `fromSync` (sync) or `fromThrowable` (a reusable sync wrapper). A plain try/catch is allowed only in a handler that touches no Result.
 
 ### Creating Result Functions
 
@@ -1647,11 +1678,11 @@ const handleSubmit = async () => {
   )
 }
 
-// ✅ ALSO GOOD: try-catch when helper throws
+// ✅ ALSO GOOD: try-catch in a handler that touches no Result
 const handleSubmit = async () => {
   try {
-    await sendTransaction(params)
-    console.log('Success')
+    await navigator.clipboard.writeText(address)
+    console.log('Copied')
   } catch (error) {
     console.error('Failed:', error)
   }
@@ -2139,6 +2170,10 @@ features/
 
 ### Contract Interaction Patterns
 
+**Source ENS contract ABIs and calls from ENSjs (🔴 Must).** Every interaction with an ENS protocol contract goes through `@ensdomains/ensjs`: use its read function, or for a write its `...WriteParameters` function feeding the transaction manager, when one exists, and when you encode the call yourself, import the ABI snippet from `@ensdomains/ensjs/contracts` (or `@ensdomains/ensjs-abi`). Never hand-write or hand-copy an ENS contract ABI into app or package code. If ENSjs lacks the function, add it to ENSjs; a local ABI is allowed only as a temporary stopgap whose comment names the missing ENSjs surface. The same holds for addresses: an ENS contract address that ENSjs carries comes from `getChainContractAddress` in `@ensdomains/ensjs/chain`, never from a copied literal.
+
+Local ENS ABIs and addresses already on `main` before this rule (for example `packages/transaction-manager/src/contracts/abis/`, `packages/migration/src/contracts/abis.ts`, `apps/manager/src/features/migration/contracts/abis.ts`) are grandfathered: each moves to ENSjs once ENSjs covers it. The rule applies to added lines: a change that adds an ENS ABI fragment or a copied ENS address breaks it, even in a file that already holds one.
+
 The codebase follows specific patterns for creating contract interaction helpers. There are two main patterns depending on where the helper lives:
 
 #### Pattern 1: Simple Request Builders (App/Package Level)
@@ -2147,6 +2182,8 @@ For app-specific or package-level contract interactions, create pure functions t
 
 ```typescript
 // packages/l2-primary/src/utils/setReverseName.ts
+// The ABI snippets here are hand-copied in packages/l2-primary/src/v1/L2ReverseRegistrar.ts.
+// The builder's shape is the pattern to follow; a new builder imports its ABI from ENSjs (see above).
 
 // 1. Define the return type (union if multiple variants)
 export type SetReverseNameRequest =
@@ -2423,46 +2460,71 @@ export async function deploySubregistry<
 - Write operations split into:
   - `xWriteParameters` - Returns contract params
   - `x` - Executes the transaction
+- App code calls only `xWriteParameters` and starts the write through the transaction manager; the `x` action is for ENSjs users outside the apps
 - Comprehensive JSDoc with examples
 - Use `satisfies` for type validation
 
 ### Using Contract Helpers in Components
 
-#### With wagmi's useWriteContract
+#### With the transaction manager
 
 ```typescript
-import { useWriteContract, useWaitForTransactionReceipt } from 'wagmi'
-import { deploySubregistryWriteParameters } from '@ensdomains/ensjs/wallet'
+import { transactionManager } from '@ens-apps/transaction-manager'
+import { deploySubregistryWriteParameters } from '@ensdomains/ensjs/wallet/v2'
+import { encodeFunctionData } from 'viem'
+import { usePublicClient, useWalletClient } from 'wagmi'
+import { generateSubregistrySalt } from '@/features/registry/helpers/deploySubregistry'
+import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
+import { toEoaCustomIntent } from '@/features/transaction-manager/helpers/intents'
+import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { ensChain } from '@/lib/wagmi'
 
 export const DeployButton = () => {
   const { data: walletClient } = useWalletClient()
-  const { writeContractAsync, data: txHash, isPending } = useWriteContract()
-  
-  const { data: receipt, isLoading: isConfirming } = 
-    useWaitForTransactionReceipt({ hash: txHash })
-  
-  const handleDeploy = async () => {
-    if (!walletClient) return
-    
+  const publicClient = usePublicClient()
+  const { openModal, closeModal } = useTransactionModal()
+
+  const handleDeploy = () => {
+    if (!walletClient || !publicClient) return
+
     // Get contract parameters
     const params = deploySubregistryWriteParameters(walletClient, {
       factoryAddress: FACTORY_ADDRESS,
       implAddress: IMPL_ADDRESS,
+      salt: generateSubregistrySalt(), // fresh per deploy
     })
-    
-    // Execute transaction
-    await writeContractAsync({
-      address: params.address,
-      abi: params.abi,
-      functionName: params.functionName,
-      args: params.args,
-    })
+
+    // Start the write as an intent; the modal tracks it to its receipt
+    transactionManager.startTransaction(
+      toEoaCustomIntent({
+        from: walletClient.account.address,
+        to: params.address,
+        data: encodeFunctionData(params),
+        chainId: ensChain.id,
+      }),
+      createEOASigner(walletClient),
+      { id: 'deploy-subregistry', publicClient, description: 'Deploy subregistry' },
+    )
   }
-  
+
   return (
-    <button onClick={handleDeploy} disabled={isPending || isConfirming}>
-      {isPending ? 'Confirm in wallet...' : isConfirming ? 'Confirming...' : 'Deploy'}
-    </button>
+    <>
+      <button type="button" onClick={openModal}>
+        Deploy
+      </button>
+      <TransactionModal
+        transactions={[
+          {
+            id: 'deploy-subregistry',
+            title: 'Deploy subregistry',
+            transactionName: 'Deploy subregistry',
+            onStart: handleDeploy,
+            onDone: closeModal,
+          },
+        ]}
+      />
+    </>
   )
 }
 ```
@@ -2471,78 +2533,156 @@ export const DeployButton = () => {
 
 ```typescript
 import { createSetReverseNameRequest } from '@ens-apps/l2-primary/utils'
-import { useWriteContract } from 'wagmi'
+import { transactionManager } from '@ens-apps/transaction-manager'
+import { usePublicClient, useWalletClient } from 'wagmi'
 import { envConfig } from '@/config'
+import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { prepareSetReverseResolutionTransaction } from '@/features/reverse-resolution/helpers/setReverseResolution'
+import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
+import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { ensChain } from '@/lib/wagmi'
 
 export const SetPrimaryNameButton = ({ name }: { name: string }) => {
-  const { writeContractAsync } = useWriteContract()
-  
-  const handleSetPrimaryName = async () => {
-    try {
-      // Create request. The network is the one this build targets, never the
-      // wallet's chain: a wrong-network fallback produces valid calldata
-      // against the wrong contracts.
-      const request = createSetReverseNameRequest({
-        name,
-        reverseRegistrarChainId: 60, // ETH
-        network: envConfig.network,
-      })
-      
-      // Execute
-      const hash = await writeContractAsync(request)
-      console.log('Transaction hash:', hash)
-    } catch (error) {
-      console.error('Failed to set primary name:', error)
-    }
+  const { data: walletClient } = useWalletClient()
+  const publicClient = usePublicClient()
+  const { openModal, closeModal } = useTransactionModal()
+
+  const handleSetPrimaryName = () => {
+    if (!walletClient || !publicClient) return
+
+    // Create request. The network is the one this build targets, never the
+    // wallet's chain: a wrong-network fallback produces valid calldata
+    // against the wrong contracts.
+    const request = createSetReverseNameRequest({
+      name,
+      reverseRegistrarChainId: 60, // ETH
+      network: envConfig.network,
+    })
+
+    // Start the request as an intent through the transaction manager
+    transactionManager.startTransaction(
+      prepareSetReverseResolutionTransaction({
+        request,
+        from: walletClient.account.address,
+        chainId: ensChain.id,
+      }),
+      createEOASigner(walletClient),
+      { id: `set-primary-${name}`, publicClient, description: 'Set primary name' },
+    )
   }
-  
-  return <button onClick={handleSetPrimaryName}>Set Primary Name</button>
+
+  return (
+    <>
+      <button type="button" onClick={openModal}>
+        Set Primary Name
+      </button>
+      <TransactionModal
+        transactions={[
+          {
+            id: `set-primary-${name}`,
+            title: 'Set primary name',
+            transactionName: `Set primary name - ${name}`,
+            onStart: handleSetPrimaryName,
+            onDone: closeModal,
+          },
+        ]}
+      />
+    </>
+  )
 }
 ```
 
 #### Combining Multiple Requests
 
+When one write depends on another, never chain them from component state or effects (two buttons, the second enabled by the first hash). Send them through the transaction manager as one atomic batch where the wallet supports it, and otherwise as ordered steps that advance only when the previous step is confirmed. In the portal the step runner is `TransactionModal`: it calls a step's `onDone` once that step's transaction succeeds. A full flow, with ids scoped per attempt, is `apps/portal/src/features/renew/hooks/useRenewalTransactions.ts`.
+
 ```typescript
-export const SetPrimaryNameFlow = ({ name, address }: Props) => {
-  const { data: walletClient } = useWalletClient()
-  const { writeContractAsync } = useWriteContract()
-  const [reverseHash, setReverseHash] = useState<Hash>()
-  const [forwardHash, setForwardHash] = useState<Hash>()
-  
-  // Step 1: Set reverse resolution
-  const setReverse = async () => {
-    const request = createSetReverseNameRequest({
-      name,
-      reverseRegistrarChainId: 60,
-      network: envConfig.network,
-    })
-    
-    const hash = await writeContractAsync(request)
-    setReverseHash(hash)
-  }
-  
-  // Step 2: Set forward resolution
-  const setForward = async () => {
-    const request = createSetForwardResolutionRequest({
-      name,
-      reverseRegistrarChainId: 60,
-      resolverAddress,
-      targetAddress: address,
-    })
-    
-    const hash = await writeContractAsync(request)
-    setForwardHash(hash)
-  }
-  
-  return (
-    <div>
-      <button onClick={setReverse}>1. Set Reverse</button>
-      <button onClick={setForward} disabled={!reverseHash}>
-        2. Set Forward
-      </button>
-    </div>
-  )
+// apps/portal: approve a token, then renew (the renewal reverts until the approval is mined)
+import {
+  type CustomTransactionIntent,
+  type FlowScope,
+  type Signer,
+  scopeTransactionId,
+  transactionManager,
+} from '@ens-apps/transaction-manager'
+import type { PublicClient } from 'viem'
+import { toEoaBatchIntent } from '@/features/transaction-manager/helpers/intents'
+import type { Transaction } from '@/features/transaction-manager/types'
+
+type ApproveAndRenewParams = {
+  readonly approve: CustomTransactionIntent
+  readonly renew: CustomTransactionIntent
+  readonly signer: Signer
+  readonly publicClient: PublicClient
+  // From useAtomicBatchSupport(chainId), fixed when the flow starts
+  readonly canBatchAtomically: boolean
+  // From useFlowAttempt: a fixed id would match the previous attempt's finished actor
+  readonly scope: FlowScope | null
+  readonly onFinished: () => void
 }
+
+export function buildApproveAndRenewSteps({
+  approve,
+  renew,
+  signer,
+  publicClient,
+  canBatchAtomically,
+  scope,
+  onFinished,
+}: ApproveAndRenewParams): readonly Transaction[] {
+  const ids = {
+    approveAndRenew: scopeTransactionId('approve-and-renew', scope),
+    approve: scopeTransactionId('approve', scope),
+    renew: scopeTransactionId('renew', scope),
+  }
+  const start =
+    (id: string, intent: CustomTransactionIntent, description: string) =>
+    () => {
+      transactionManager.startTransaction(intent, signer, {
+        id,
+        publicClient,
+        description,
+      })
+    }
+
+  // ✅ One atomic EIP-5792 batch: one wallet prompt, all or nothing
+  if (canBatchAtomically) {
+    return [
+      {
+        id: ids.approveAndRenew,
+        title: 'Approve and renew',
+        transactionName: 'Approve and renew',
+        onStart: start(
+          ids.approveAndRenew,
+          toEoaBatchIntent([approve, renew]),
+          'Approve and renew',
+        ),
+        onDone: onFinished,
+      },
+    ]
+  }
+
+  // ✅ Otherwise ordered steps: the renewal starts only after the approval is confirmed
+  const startRenew = start(ids.renew, renew, 'Renew')
+  return [
+    {
+      id: ids.approve,
+      title: 'Approve payment',
+      transactionName: 'Approve payment',
+      onStart: start(ids.approve, approve, 'Approve payment'),
+      onDone: startRenew,
+    },
+    {
+      id: ids.renew,
+      title: 'Renew',
+      transactionName: 'Renew',
+      onStart: startRenew,
+      onDone: onFinished,
+    },
+  ]
+}
+
+// In the component: <TransactionModal transactions={steps} />
 ```
 
 ### Contract Helper Pattern Summary
@@ -2773,9 +2913,11 @@ function getProfile(address: string) {
 
 ## Component Composition
 
-### Composition Over Configuration
+### Composition Over Configuration (🟡 Default)
 
-Build flexible components through composition:
+Build flexible components through composition: children, slots and smaller components, not boolean configuration props. A boolean prop that says what the thing is (`isExpired`) is fine. The rule is against a boolean that switches a part of the layout on or off (`showAvatar`).
+
+To cure prop drilling, in this order: read server data with a query hook where it is used; pass the built element down as children or a slot; use context only for a value that many components in one feature need, as a provider.
 
 ```typescript
 // Good - Composition
@@ -3243,17 +3385,17 @@ routes/
 ```typescript
 // routes/$name.tsx
 import { createFileRoute } from '@tanstack/react-router'
+import * as v from 'valibot'
 
 export const Route = createFileRoute('/$name')({
-  // Type-safe params
-  validateSearch: (search) => ({
-    tab: (search.tab as 'profile' | 'records') || 'profile',
+  // Search params are validated at the route, never cast
+  validateSearch: v.object({
+    tab: v.optional(v.picklist(['profile', 'records']), 'profile'),
   }),
   
-  // Load data before rendering
-  loader: async ({ params: { name } }) => {
-    return await getProfile(name)
-  },
+  // Load data before rendering, through the query cache
+  loader: ({ context: { queryClient }, params: { name } }) =>
+    queryClient.ensureQueryData(getProfileQueryOptions(name)),
   
   // Component
   component: function NamePage() {
@@ -3568,12 +3710,13 @@ Write code that is easy to test by design:
 3. **Separation of concerns** - Business logic separate from UI
 4. **Small, focused functions** - Each function does one thing
 
-### The Testing Pyramid
+### The Testing Pyramid (🟢 Guideline)
 
-**Test Distribution:**
-- **70% Unit Tests** - Fast, isolated, test pure functions
-- **20% Integration Tests** - Test module interactions
-- **10% E2E Tests** - Test critical user flows
+Weight coverage toward the base: most tests are unit tests (fast, isolated, over pure functions), above them integration tests (module interactions), and at the top E2E tests (critical user flows only). There is no target for the number of tests. Prefer pushing a behaviour down the pyramid (extract a pure function and unit-test it) over pinning it at the top with an E2E test.
+
+### Prefer Integration and Property Coverage Over Thin Unit Tests (🟡 Default)
+
+Within the unit and integration bands, prefer tests that exercise real behaviour over example tests that merely restate the implementation. For functions with a clear contract over a range of inputs, reach for property-style coverage over a single happy-path example.
 
 ### Writing Testable Code
 
@@ -3671,7 +3814,8 @@ describe('calculateRenewalPrice', () => {
   it('should handle invalid names', async () => {
     const result = await calculateRenewalPrice('', YEAR_IN_SECONDS)
     assert(result.isErr())
-    expect(result.error).toBeInstanceOf(InvalidNameError)
+    expect(result.error._tag).toBe('InvalidNameError')
+    expect(result.error.input).toBe('')
   })
 })
 ```
@@ -3753,6 +3897,8 @@ import { Button } from '@/components/ui/button'
 
 ### Key Linting Rules
 
+An agent treats every lint warning on a line it adds or changes as an error, through the `lint:agent` command once it is merged; until then, `npx biome lint` on the changed files. Each project decides for now how it enforces lint rules for people. The direction is every rule an error.
+
 | Rule                           | Purpose                                       | Fix                               |
 | ------------------------------ | --------------------------------------------- | --------------------------------- |
 | `noExplicitAny`                | Avoid `any` types                             | Use `unknown` + type guards       |
@@ -3782,11 +3928,11 @@ Use sparingly for legitimate cases:
 
 ```typescript
 // Ignore specific line
-// biome-ignore lint/suspicious/noExplicitAny: Third-party types unavailable
-const data: any = externalLibrary.getData()
+// biome-ignore lint/suspicious/noExplicitAny: test stub with only getBlockNumber, the one client method getLatestBlock calls; any other call throws and fails this test
+const publicClient: any = { getBlockNumber: async () => 1n }
 ```
 
-**When to ignore**: Third-party type issues, generated files, documented edge cases  
+**When to ignore**: Third-party type issues, generated files, documented edge cases, each with a reason only that site has (see [Rule Severity](#rule-severity))  
 **When NOT to ignore**: To avoid fixing real issues, skip proper typing, suppress a11y warnings
 
 ## Summary
@@ -3804,7 +3950,7 @@ const data: any = externalLibrary.getData()
 
 #### TypeScript & Code Quality
 
-7. **Type everything** - Leverage TypeScript's strict mode (🔴 Must)
+7. **Strict mode and typed signatures** - Strict compiler mode (🔴 Must); exported functions state parameter and return types, and the compiler infers inside (🟡 Default)
 8. **No `any` types** - Use `unknown` or `Record<string, unknown>` for type-safe handling (🔴 Must)
 9. **Use generics** - Preserve type information in utility functions (🟡 Default)
 10. **Use readonly** - Enforce immutability at type level (🟡 Default)
@@ -3813,7 +3959,7 @@ const data: any = externalLibrary.getData()
 #### Functional Programming
 
 12. **Pure functions** - Same input → same output, no side effects (🟡 Default)
-13. **Immutability** - Transform data, don't mutate (🔴 Must)
+13. **Immutability** - Never mutate data you did not create: inputs, shared or cached state (🔴 Must)
 14. **Prefer array methods** - Use `map`, `filter`, `reduce` (🟢 Guideline)
 15. **Composition** - Build complex operations from simple ones (🟡 Default)
 
@@ -3822,7 +3968,7 @@ const data: any = externalLibrary.getData()
 16. **Use neverthrow** - Functional error handling with `Result` types (🔴 Must)
 17. **TaggedError classes** - For discriminated error unions (🟡 Default)
 18. **ResultFn generators** - For clean error composition (🟡 Default)
-19. **Never mix Result with try-catch** - Choose one approach (🔴 Must)
+19. **No try/catch where a Result is handled** - Turn throwing calls into Results with `fromPromise`, `fromSync` or `fromThrowable` (🔴 Must)
 
 #### React Patterns
 
@@ -3830,8 +3976,8 @@ const data: any = externalLibrary.getData()
 21. **Extract effects** - Extract `useEffect` in components to custom hooks (🟡 Default, ≤5 lines OK)
 22. **Pattern match** - Use ts-pattern over conditionals (🟡 Default)
 23. **Custom hooks for APIs** - Only for DOM/framework APIs, not business logic (🟡 Default)
-24. **Component composition** - Build flexible UIs with composition (🟢 Guideline)
-25. **Avoid prop drilling** - Use hooks/context for app state, props for local data (🟡 Default)
+24. **Component composition** - Compose components; do not configure them with layout-switching boolean props (🟡 Default)
+25. **Avoid prop drilling** - Read server data with a query hook where it is used; pass the built element down as children or a slot; use context only for a value that many components in one feature need, as a provider (🟡 Default)
 
 #### State Management & Data Fetching
 
@@ -3850,34 +3996,36 @@ const data: any = externalLibrary.getData()
 35. **Safe client access** - Use `safeGetClient` helper (🟡 Default)
 36. **BigInt for blockchain values** - All numeric blockchain values (🔴 Must)
 37. **Instantiate clients once** - Never create clients inside components (🔴 Must)
-38. **Define contracts once** - Contract address + ABI in one place (🟡 Default)
-39. **Use wagmi hooks for reads** - In React components, never call contracts directly (🟡 Default)
+38. **ENS ABIs from ENSjs** - Never hand-write or hand-copy an ENS contract ABI into app or package code (🔴 Must)
+39. **Every write through the transaction manager** - Single and dependent writes alike; dependent writes as one atomic batch or ordered steps, never chained from component state or effects; see [the rule](#every-write-goes-through-the-transaction-manager--must) (🔴 Must)
+40. **Define contracts once** - Contract address + ABI in one place (🟡 Default)
+41. **Use wagmi hooks for reads** - In React components, never call contracts directly (🟡 Default)
 
 #### Testing & Quality
 
-40. **Write testable code** - Pure functions with explicit dependencies (🟡 Default)
-41. **Test business logic** - Unit test pure functions thoroughly (🟡 Default)
-42. **Test user behavior** - Component tests from user perspective (🟡 Default)
-43. **70/20/10 test distribution** - Unit/Integration/E2E (🟢 Guideline)
+42. **Write testable code** - Pure functions with explicit dependencies (🟡 Default)
+43. **Test business logic** - Unit test pure functions thoroughly (🟡 Default)
+44. **Test user behavior** - Component tests from user perspective (🟡 Default)
+45. **Testing pyramid** - Weight coverage toward unit tests, then integration, then E2E for critical flows; no target for the number of tests (🟢 Guideline); within the unit and integration bands, prefer integration and property coverage over thin example-based unit tests (🟡 Default)
 
 #### Performance & Reliability
 
-44. **Measure before optimizing** - Use React DevTools Profiler (🟢 Guideline)
-45. **Avoid premature memoization** - Only memoize when proven necessary (🟢 Guideline)
-46. **Route-level error boundaries** - Catch rendering errors (🟡 Default)
-47. **Result errors ≠ rendering errors** - Use both neverthrow and error boundaries (🟡 Default)
+46. **Measure before optimizing** - Use React DevTools Profiler (🟢 Guideline)
+47. **Avoid premature memoization** - Only memoize when proven necessary (🟢 Guideline)
+48. **Route-level error boundaries** - Catch rendering errors (🟡 Default)
+49. **Result errors ≠ rendering errors** - Use both neverthrow and error boundaries (🟡 Default)
 
 #### Styling & UI
 
-48. **Choose one class helper** - Use `cn` or `tw` consistently (🟡 Default)
-49. **Avoid arbitrary values** - Use design tokens, not `w-[37px]` (🟡 Default)
+50. **Choose one class helper** - Use `cn` or `tw` consistently (🟡 Default)
+51. **Avoid arbitrary values** - Use design tokens, not `w-[37px]` (🟡 Default)
 
 #### Code Formatting
 
-50. **Use Biome** - Format and lint with one tool (🔴 Must)
-51. **Single quotes** - For string literals (🟢 Guideline)
-52. **2-space indentation** - Consistent formatting (🟢 Guideline)
-53. **Organize imports** - Let Biome handle import sorting (🟢 Guideline)
+52. **Use Biome** - Format and lint with one tool (🔴 Must)
+53. **Single quotes** - For string literals (🟢 Guideline)
+54. **2-space indentation** - Consistent formatting (🟢 Guideline)
+55. **Organize imports** - Let Biome handle import sorting (🟢 Guideline)
 
 ### Decision Framework
 
@@ -3892,7 +4040,7 @@ Ask yourself these questions when writing code:
 - Is this async data fetching? → **Use TanStack Query, not useState**
 - Is this UI state or business state? → **React state vs XState**
 - Does this need to be cached? → **Use TanStack Query**
-- Is this a multi-step flow? → **Use XState machine**
+- Is this a multi-step flow? → **Use an atomic batch, or ordered steps (XState machine or the app's step runner)**
 - Creating a query key? → **Use `createQueryKey` with object params for easy invalidation**
 
 #### Type Safety
@@ -3931,8 +4079,8 @@ Ask yourself these questions when writing code:
 5. **Grouping query loading/error states** - Handle independently
 6. **Using `any` type** - Use `unknown` or `Record<string, unknown>`
 7. **Losing type information** - Use generics to preserve types
-8. **Mutating data** - Use immutable transformations
-9. **Mixing Result with try-catch** - Choose one approach
+8. **Mutating data you did not create** - Build a new value instead
+9. **try/catch in code that handles a Result** - Turn the throwing call into a Result at the call site
 10. **Non-null assertions (`!`)** - Use type guards or optional chaining
 11. **Complex nested conditionals** - Use pattern matching
 12. **Magic numbers and strings** - Extract to named constants
