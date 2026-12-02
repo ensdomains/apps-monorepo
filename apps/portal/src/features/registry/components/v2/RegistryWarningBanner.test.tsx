@@ -18,9 +18,9 @@ vi.mock('viem/actions', async (importOriginal) => ({
 
 const isFlagOn = vi.hoisted(() => ({ value: true }))
 
-vi.mock('@posthog/react', () => ({
-  useFeatureFlagEnabled: (flag: string) =>
-    flag === 'affected-registry-warning' ? isFlagOn.value : undefined,
+vi.mock('@ens-apps/utils/posthog/useFeatureFlags', () => ({
+  useFeatureFlagEnabled: (_client: unknown, flag: string) =>
+    flag === 'affected-registry-warning' && isFlagOn.value,
 }))
 
 vi.mock('@/lib/wagmi/helpers', async (importOriginal) => ({

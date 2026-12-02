@@ -1,6 +1,7 @@
-import { useFeatureFlagEnabled } from '@posthog/react'
+import { useFeatureFlagEnabled } from '@ens-apps/utils/posthog/useFeatureFlags'
 import { useQuery } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
+import posthog from 'posthog-js/dist/module.full.no-external'
 import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -22,8 +23,10 @@ export const RegistryWarningBanner = ({
   readonly address: Address
 }) => {
   // Off until owners have had time to move off the affected implementation; an unset or unloaded flag counts as off.
-  const isAffectedWarningOn =
-    useFeatureFlagEnabled(AFFECTED_REGISTRY_WARNING_FLAG) === true
+  const isAffectedWarningOn = useFeatureFlagEnabled(
+    posthog,
+    AFFECTED_REGISTRY_WARNING_FLAG,
+  )
   const untrustedQuery = useQuery(
     getIsUntrustedRegistryQueryOptions({ address }),
   )
