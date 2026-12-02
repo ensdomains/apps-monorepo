@@ -8,6 +8,7 @@ import {
   toV2SortKey,
   toV2Terms,
   toV2Variables,
+  ZIGENS_NAME_LIMIT,
 } from './filters'
 
 const ADDRESS = '0xDA53c38ffacb571f904587e46a8ebf3f5f45e945'
@@ -50,14 +51,17 @@ describe('toV2Terms', () => {
     ).toEqual([])
   })
 
-  it('names at most 32 role names a term, the most a zigens filter takes', () => {
-    const names = Array.from({ length: 65 }, (_, index) => `n${index}.eth`)
+  it('names at most ZIGENS_NAME_LIMIT role names a term, the most a zigens filter takes', () => {
+    const names = Array.from(
+      { length: ZIGENS_NAME_LIMIT * 2 + 1 },
+      (_, index) => `n${index}.eth`,
+    )
 
     expect(
       toV2Terms({ address: ADDRESS, relations: ['role_holder'] }, names).map(
         (term) => (Array.isArray(term.name_in) ? term.name_in.length : 0),
       ),
-    ).toEqual([32, 32, 1])
+    ).toEqual([ZIGENS_NAME_LIMIT, ZIGENS_NAME_LIMIT, 1])
   })
 })
 

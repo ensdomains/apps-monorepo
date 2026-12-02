@@ -13,8 +13,8 @@ import type { V2Domain } from './zigens.types'
 // ENSNode lists 1000 rows a page and takes 1000 names in `name_in`.
 export const MAX_NAMES = 1000
 
-// zigens fails a domain filter naming more than 32 names in all, though its schema says 1000.
-export const ZIGENS_NAME_LIMIT = 32
+// zigens takes at most 1000 list values (`name_in` and the like) in one query, summed across `and`/`or`.
+export const ZIGENS_NAME_LIMIT = 1000
 
 const ALL_RELATIONS: readonly NameRelation[] = [
   'owner',
