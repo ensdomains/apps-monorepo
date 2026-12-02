@@ -14,6 +14,7 @@ import {
   submitRenewBatchActor,
 } from '@ens-apps/transaction-manager/machines/registration/registration.actors'
 import { ResultFn } from '@ens-apps/utils/neverthrow'
+import { createAnalyticsFlowId } from '@ens-apps/utils/posthog/flowId'
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { $qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { useSearch } from '@tanstack/react-router'
@@ -33,17 +34,20 @@ import {
 } from '@/features/renew/service/hcaRenewal'
 import type { HcaRenewalEthFunding } from '@/features/renew/service/renewalEthSwap'
 import { chunkRenewalItems } from '@/features/renew/utils/chunks'
+import { isUnobservedRenewal } from '@/features/renew/utils/renewalOutcome'
 import { getRenewerAddress } from '@/features/renew/utils/renewalProtocol'
+import { type AnalyticsFlow, bindAnalyticsFlow } from '@/lib/posthog/flow'
 import { ENS_LABS_REFERRER } from '@/lib/referrer'
 import {
   useHcaFundingPrompt,
   useSmartAccountContext,
 } from '@/lib/smart-account'
-import type { RENEWAL_TOKEN } from '@/lib/tokens'
+import { getRunPaymentToken, type RENEWAL_TOKEN } from '@/lib/tokens'
 import { publicClient } from '@/lib/wagmi'
 import { getQueryClient } from '@/utils/router/root-context'
 import type { BulkRenewPhase, RenewItem, RowStatus } from '../types'
 import { getBatchDisplayedDebit } from '../utils/batchDisplayedDebit'
+import { getBulkRenewalCompletionCount } from '../utils/bulkRenewalCompletion'
 
 type AttributedRenewItem = RenewItem & {
   readonly referrer: `0x${string}`
@@ -163,6 +167,8 @@ type BulkIntentFunding =
       readonly status: 'ready'
       readonly shownDebit: HcaDisplayedDebit
       readonly fundingSource: BulkFundingSource | undefined
+      /** The USDC every chunk pays in, when not the deployment's. */
+      readonly paymentToken: Address | undefined
     }
 
 /** What an intent run is checked against and paid from; refused rather than left unchecked or paid from the wallet instead. */
@@ -171,11 +177,13 @@ const getBulkIntentFunding = ({
   l2Source,
   ethPayment,
   displayedDebit,
+  isCirclePayment,
 }: {
   readonly l2Payment: SubmitArgs['l2Payment']
   readonly l2Source: HcaRenewalL2Funding['source'] | undefined
   readonly ethPayment: SubmitArgs['ethPayment']
   readonly displayedDebit: SubmitArgs['displayedDebit']
+  readonly isCirclePayment: SubmitArgs['isCirclePayment']
 }): BulkIntentFunding => {
   if (l2Payment && !l2Source) {
     return {
@@ -195,6 +203,8 @@ const getBulkIntentFunding = ({
           displayedCharge: l2Payment?.displayedCharge,
         },
       },
+      // The bridge delivers Circle's USDC.
+      paymentToken: getRunPaymentToken(true),
     }
   }
   if (!displayedDebit) {
@@ -209,6 +219,10 @@ const getBulkIntentFunding = ({
     fundingSource: ethPayment
       ? { kind: 'eth', ethFunding: ethPayment }
       : undefined,
+    // ETH buys Circle's USDC; a chosen L2 with nothing to bridge pays in it too.
+    paymentToken: getRunPaymentToken(
+      ethPayment !== undefined || !!isCirclePayment,
+    ),
   }
 }
 
@@ -217,6 +231,8 @@ type HcaContext = {
   readonly ownerAddress: Address
   readonly walletClient: WalletClient
   readonly token: RENEWAL_TOKEN
+  /** The USDC every chunk pays in, when not the deployment's. */
+  readonly paymentToken?: Address
 }
 
 /** What pays every chunk's shortfall, once, before the chunks renew. */
@@ -247,6 +263,7 @@ const runHcaRenewals = ResultFn(async function* (
     ownerAddress: ctx.ownerAddress,
     publicClient,
     chainId: envConfig.chain.id,
+    paymentToken: ctx.paymentToken,
   } as const
 
   if (fundingSource) {
@@ -371,16 +388,39 @@ const rowReporters = (
   isCurrent: () => boolean,
   markStatus: (label: string, status: RowStatus) => void,
   completed: Set<string>,
+  reportCompletion: () => void,
 ): RowReporters => ({
   onActive: (label: string) => {
     if (isCurrent()) markStatus(label, 'active')
   },
   onDone: (label: string) => {
     completed.add(label)
+    reportCompletion()
     invalidateName(label)
     if (isCurrent()) markStatus(label, 'done')
   },
 })
+
+const createBulkRenewalCompletionReporter = (
+  analytics: AnalyticsFlow | undefined,
+  items: readonly RenewItem[],
+  completed: ReadonlySet<string>,
+) => {
+  let hasReportedCompletion = false
+  return () => {
+    const itemCount = getBulkRenewalCompletionCount(items, completed)
+    if (itemCount === undefined || hasReportedCompletion || !analytics) return
+    hasReportedCompletion = true
+    analytics.capture('renewal:flow_complete', {
+      flow_id: analytics.flow_id,
+      is_bulk: true,
+      protocol_version: 'v2',
+      item_count: itemCount,
+      v1_item_count: 0,
+      v2_item_count: itemCount,
+    })
+  }
+}
 
 /** Refresh a single renewed name's profile/expiry queries. */
 const invalidateName = (label: string) =>
@@ -408,6 +448,8 @@ type SubmitArgs = {
   readonly ethPayment?: BulkEthFunding
   /** Intent route: the wallet debit the sheet showed, which bounds every batch. */
   readonly displayedDebit?: HcaDisplayedDebit
+  /** Intent route: ETH or the chosen L2 pays, so in Circle's USDC, even with nothing left to bridge. */
+  readonly isCirclePayment?: boolean
 }
 
 /** Only the account can be paid from an L2 or with ETH: never the wallet in its place. */
@@ -464,6 +506,7 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
   const completedRef = useRef<Set<string>>(new Set())
   // Set by a failed run: the next submit re-reads expiries before paying.
   const failedRef = useRef(false)
+  const analyticsRef = useRef<AnalyticsFlow | undefined>(undefined)
   // Monotonic id for the active submission. Bumped on every `submit` and on
   // `reset`, so a superseded submission can detect it's stale and skip its UI
   // updates.
@@ -474,6 +517,7 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
     runIdRef.current += 1
     completedRef.current = new Set()
     failedRef.current = false
+    analyticsRef.current = undefined
     declineFunding()
     setPhase('idle')
     setStatuses({})
@@ -484,6 +528,16 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
     setStatuses((prev) => ({ ...prev, [label]: status }))
 
   const failWith = (error: Error) => {
+    const analytics = analyticsRef.current
+    if (!isUnobservedRenewal(error))
+      analytics?.capture('renewal:stage_fail', {
+        flow_id: analytics.flow_id,
+        is_bulk: true,
+        protocol_version: 'v2',
+        stage: 'execution',
+        is_retryable: true,
+        completed_count: completedRef.current.size,
+      })
     failedRef.current = true
     setErrorMessage(error.message)
     setStatuses((prev) => {
@@ -560,6 +614,9 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
     l2Payment: SubmitArgs['l2Payment'],
     ethPayment: SubmitArgs['ethPayment'],
     displayedDebit: SubmitArgs['displayedDebit'],
+    reporters: RowReporters,
+    signal: AbortSignal,
+    isCirclePayment: SubmitArgs['isCirclePayment'],
   ) => {
     const funding = getBulkIntentFunding({
       l2Payment,
@@ -567,17 +624,18 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
         l2Payment && getL2FundingSource(hca.ownerAddress, l2Payment.chainId),
       ethPayment,
       displayedDebit,
+      isCirclePayment,
     })
     if (funding.status === 'refused')
       return failWith(new Error(funding.message))
     setPhase('renewing')
     const renewed = await runHcaRenewals(
-      hca,
+      { ...hca, paymentToken: funding.paymentToken },
       remaining,
-      rowReporters(isCurrent, markStatus, completedRef.current),
+      reporters,
       funding.shownDebit,
       { confirmApproval, confirmApprovalRecovery, onState: onApprovalState },
-      abortRef.current?.signal,
+      signal,
       funding.fundingSource,
     )
     if (!isCurrent()) return
@@ -603,6 +661,7 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
     remaining: readonly AttributedRenewItem[],
     sumPriceRaw: bigint,
     isCurrent: () => boolean,
+    reporters: RowReporters,
   ) => {
     setPhase('authorizing')
     const authorized = await authorizeSpend(ctx, sumPriceRaw)
@@ -610,15 +669,33 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
     if (authorized.isErr()) return failWith(authorized.error)
 
     setPhase('renewing')
-    const renewed = await runRenewals(
-      ctx,
-      remaining,
-      rowReporters(isCurrent, markStatus, completedRef.current),
-    )
+    const renewed = await runRenewals(ctx, remaining, reporters)
     if (!isCurrent()) return
     if (renewed.isErr()) return failWith(renewed.error)
 
     await finishSuccess(isCurrent)
+  }
+
+  const beginAnalytics = (itemCount: number) => {
+    if (!failedRef.current)
+      analyticsRef.current = bindAnalyticsFlow(createAnalyticsFlowId() ?? '')
+    const analytics = analyticsRef.current
+    analytics?.capture(
+      failedRef.current ? 'renewal:flow_retry' : 'renewal:flow_start',
+      {
+        v1_item_count: 0,
+        v2_item_count: itemCount,
+        flow_id: analytics.flow_id,
+        is_bulk: true,
+        protocol_version: 'v2',
+      },
+    )
+    analytics?.capture('renewal:stage_enter', {
+      flow_id: analytics.flow_id,
+      is_bulk: true,
+      protocol_version: 'v2',
+      stage: 'execution',
+    })
   }
 
   const submit = async ({
@@ -628,6 +705,7 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
     l2Payment,
     ethPayment,
     displayedDebit,
+    isCirclePayment,
   }: SubmitArgs) => {
     const items = inputItems.map((item) => ({
       ...item,
@@ -653,6 +731,8 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
       return
     }
 
+    beginAnalytics(items.length)
+
     // A failed run may have renewed names it never recorded, so a retry
     // re-reads their expiries before paying again.
     if (failedRef.current && !(await recordLandedRenewals(items, isCurrent))) {
@@ -661,6 +741,20 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
 
     // Skip names already renewed in an earlier attempt (retry resumes failures).
     const completed = completedRef.current
+    const analytics = analyticsRef.current
+    const signal = abortRef.current.signal
+    const reportCompletion = createBulkRenewalCompletionReporter(
+      analytics,
+      items,
+      completed,
+    )
+    const reporters = rowReporters(
+      isCurrent,
+      markStatus,
+      completed,
+      reportCompletion,
+    )
+    reportCompletion()
     const remaining = items.filter((item) => !completed.has(item.label))
 
     setErrorMessage(undefined)
@@ -681,12 +775,16 @@ export const useBulkRenewSubmit = (): UseBulkRenewSubmit => {
         l2Payment,
         ethPayment,
         displayedDebit,
+        reporters,
+        signal,
+        isCirclePayment,
       )
     if (isPaidFromAccount({ l2Payment, ethPayment }))
       return failWith(new Error(ACCOUNT_LOADING_MESSAGE))
     // `ctx` exists wherever `hca` does not — the guard above rejected the
     // no-context case.
-    if (ctx) return renewWithWallet(ctx, remaining, sumPriceRaw, isCurrent)
+    if (ctx)
+      return renewWithWallet(ctx, remaining, sumPriceRaw, isCurrent, reporters)
   }
 
   return {

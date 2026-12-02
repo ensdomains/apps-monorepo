@@ -87,7 +87,7 @@ const ResolverAddressValue = ({ address }: { address: Address }) => (
     variant="contract"
     address={address}
     etherscanHref={`${blockExplorerUrl}/address/${address}`}
-    className="max-w-full truncate"
+    format="truncate"
   >
     {address}
   </EntityBadge>
@@ -103,7 +103,12 @@ const FeatureLinks = ({ resolverAddress }: { resolverAddress: Address }) => {
 
   if (isLoading) return <LoadingSpinner title="Loading interfaces..." />
   if (error)
-    return <div className="text-p text-destructive">{error.cause?.message}</div>
+    return (
+      <ErrorMessage
+        compact
+        description="Error fetching interfaces. Please refresh the page."
+      />
+    )
   if (!data)
     return <div className="text-base text-muted-foreground">No data</div>
 
@@ -230,8 +235,8 @@ const ResolverInfoList = ({
         </div>
       </InfoRow>
       <InfoRow label="Node">
-        <div className="flex items-center gap-2">
-          <EntityBadge variant="name" name={name} showAvatar>
+        <div className="flex min-w-0 items-center gap-2">
+          <EntityBadge variant="name" name={name} showAvatar format="truncate">
             {name}
           </EntityBadge>
           {isLinked && <Badge variant="outline">Linked</Badge>}

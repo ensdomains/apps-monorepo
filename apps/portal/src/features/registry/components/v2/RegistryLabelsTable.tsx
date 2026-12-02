@@ -1,7 +1,8 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import type { Address } from 'viem'
 import { DataTable } from '@/components/DataTable'
+import { EntityBadge } from '@/components/EntityBadge'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { ListLoader } from '@/components/ListLoader/ListLoader'
 import {
@@ -11,19 +12,43 @@ import {
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NoResultsMessage } from '@/components/NoResultsMessage'
 import { SortButton } from '@/components/table/SortButton'
-import { formatExpiryDuration } from '@/utils/formatting/formatDateTime'
-import { unixSecondsToPlainDateUtc } from '@/utils/temporal'
+import { SubnameExpiryText } from '@/features/names/components/NameExpiry'
+import { useFirstToExpire } from '@/features/profile/hooks/useFirstToExpire'
+import { truncateAddress } from '@/utils/formatting/truncateAddress'
+import {
+  getEthNamesAbove,
+  getShownExpiry,
+  type ParentExpiry,
+  toParentExpiry,
+} from '@/utils/names/addressNames'
+import { getRegistryInfoQueryOptions } from '../../hooks/useRegistry'
 import {
   getRegistryLabelsQueryOptions,
   REGISTRY_LABELS_PAGE_SIZE,
   type RegistryLabelRow,
 } from '../../hooks/useRegistryLabels'
 
-// Figma: three narrow columns, the labelhash takes the rest and wraps.
+// Figma: the labelhash is shortened so the expiry takes the rest.
 const LABEL_COLUMN_WIDTH = 140
-const EXPIRY_COLUMN_WIDTH = 170
+const LABELHASH_COLUMN_WIDTH = 160
 
-const columns: ColumnDef<RegistryLabelRow>[] = [
+type LabelRow = RegistryLabelRow & { readonly parentExpiry: ParentExpiry }
+
+const toOwnDate = (expiryDate: bigint | null) =>
+  expiryDate === null ? null : new Date(Number(expiryDate) * 1000)
+
+/** A label's expiry, or the first name above it to expire, named. */
+const LabelExpiry = ({ expiryDate, parentExpiry }: LabelRow) => (
+  <span className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+    <SubnameExpiryText
+      expiryDate={toOwnDate(expiryDate)}
+      parentExpiry={parentExpiry}
+      noExpiryText="Never"
+    />
+  </span>
+)
+
+const columns: ColumnDef<LabelRow>[] = [
   {
     id: 'label',
     meta: { width: LABEL_COLUMN_WIDTH },
@@ -49,27 +74,22 @@ const columns: ColumnDef<RegistryLabelRow>[] = [
     },
   },
   {
-    accessorKey: 'expiryDate',
-    meta: { width: EXPIRY_COLUMN_WIDTH },
+    id: 'expiryDate',
+    // Sorts by the date shown; one that never expires goes last.
+    accessorFn: (row) =>
+      getShownExpiry({
+        ...(row.parentExpiry.status === 'ready' && row.parentExpiry),
+        expiryDate: toOwnDate(row.expiryDate),
+      })?.getTime() ?? Number.POSITIVE_INFINITY,
     header: ({ column }) => (
       <SortButton
         onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
         sortDirection={column.getIsSorted()}
       >
-        Expires in
+        Expiration
       </SortButton>
     ),
-    cell: ({ row }) => {
-      const { expiryDate } = row.original
-      if (!expiryDate) {
-        return <span className="text-muted-foreground">Never</span>
-      }
-      return (
-        <span className="text-muted-foreground">
-          {formatExpiryDuration(unixSecondsToPlainDateUtc(Number(expiryDate)))}
-        </span>
-      )
-    },
+    cell: ({ row }) => <LabelExpiry {...row.original} />,
   },
   {
     accessorKey: 'roleHoldersCount',
@@ -89,13 +109,22 @@ const columns: ColumnDef<RegistryLabelRow>[] = [
   },
   {
     accessorKey: 'labelhash',
+    meta: { width: LABELHASH_COLUMN_WIDTH },
     enableSorting: false,
     header: 'Labelhash',
-    cell: ({ row }) => (
-      <span className="break-all font-mono text-muted-foreground">
-        {row.original.labelhash}
-      </span>
-    ),
+    cell: ({ row }) => {
+      const { labelhash } = row.original
+      return labelhash ? (
+        <EntityBadge
+          variant="default"
+          type="content"
+          copyValue={labelhash}
+          compact
+        >
+          {truncateAddress(labelhash, 6, 4)}
+        </EntityBadge>
+      ) : null
+    },
   },
 ]
 
@@ -110,6 +139,15 @@ export const RegistryLabelsTable = ({ address }: { address: Address }) => {
   } = useInfiniteQuery(getRegistryLabelsQueryOptions({ address }))
 
   const labels = data?.pages.flatMap((page) => page.labels) ?? []
+  // Every label here lapses with the registry's own name and the names above it.
+  const registryQuery = useQuery(getRegistryInfoQueryOptions({ address }))
+  const namesAbove = getEthNamesAbove(registryQuery.data?.name)
+  const ancestorExpiry = useFirstToExpire(namesAbove)
+  const parentExpiry = toParentExpiry({
+    isLoading: registryQuery.isLoading || ancestorExpiry.isLoading,
+    namesAbove,
+    firstToExpire: ancestorExpiry.firstToExpire,
+  })
 
   const loader = useListLoader({
     initialCount: REGISTRY_LABELS_PAGE_SIZE,
@@ -142,7 +180,15 @@ export const RegistryLabelsTable = ({ address }: { address: Address }) => {
 
   return (
     <>
-      <DataTable columns={columns} data={labels.slice(0, loader.shown)} />
+      {/* Room for the expiry beside the fixed columns, so a narrow screen scrolls instead of overlapping them. */}
+      <div className="[&_table]:min-w-170">
+        <DataTable
+          columns={columns}
+          data={labels
+            .slice(0, loader.shown)
+            .map((label) => ({ ...label, parentExpiry }))}
+        />
+      </div>
       <ListLoader {...loader} />
     </>
   )

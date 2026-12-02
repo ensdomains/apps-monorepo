@@ -1,3 +1,4 @@
+import { createAnalyticsFlowId } from '@ens-apps/utils/posthog/flowId'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { AlertCircle, UserCheck, Wallet } from 'lucide-react'
@@ -9,10 +10,12 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { MessageCard } from '@/components/ui/message-card'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
+import { useRegistrationFlowView } from '@/features/register/hooks/useRegistrationFlowView'
 import { useRegistrationResume } from '@/features/register/hooks/useRegistrationResume'
 import { useRegistrationSuccessRedirect } from '@/features/register/hooks/useRegistrationSuccessRedirect'
 import { useRegistrationTransactions } from '@/features/register/hooks/useRegistrationTransactions'
 import { getDurationInSecondsFromYears } from '@/features/register/utils/registrationDuration'
+import { shouldShowNameTaken } from '@/features/register/utils/registrationPage'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import { useConnectModal } from '@/features/wallet/ConnectModalProvider'
@@ -31,6 +34,7 @@ type RegisterNameProps = {
 }
 
 export const RegisterName = ({ name }: RegisterNameProps) => {
+  const [analyticsFlowId] = useState(createAnalyticsFlowId)
   const [duration, setDuration] = useState<number>(() =>
     getDurationInSecondsFromYears(1),
   )
@@ -43,13 +47,14 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     transactions,
     isRegistering,
     hasActiveRun,
+    isEthAddressRetryAhead,
     suspendableRunOwner,
     suspendFlow,
     isSuccess,
     paid,
     startFlow,
     resumeFlow,
-  } = useRegistrationTransactions({ name, duration })
+  } = useRegistrationTransactions({ name, duration, analyticsFlowId })
 
   const resume = useRegistrationResume({
     name,
@@ -88,6 +93,20 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
 
   const isNameTaken =
     !isLoading && !isError && availability && !availability.isAvailable
+
+  useRegistrationFlowView({
+    name,
+    flowId: analyticsFlowId,
+    isVisible:
+      isNameValid &&
+      !isLoading &&
+      !isError &&
+      !isNameTaken &&
+      !isRegistering &&
+      !hasActiveRun &&
+      !isSuccess,
+    isPaymentVisible: isConnected,
+  })
 
   // Prevent navigation during registration
   useBlocker({
@@ -154,7 +173,14 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     )
   }
 
-  if (isNameTaken && !isRegistering && !isSuccess) {
+  if (
+    shouldShowNameTaken({
+      isNameTaken: Boolean(isNameTaken),
+      isRegistering,
+      isSuccess,
+      isEthAddressRetryAhead,
+    })
+  ) {
     return (
       <MessageCard
         icon={<UserCheck className="size-6" strokeWidth={1.5} />}

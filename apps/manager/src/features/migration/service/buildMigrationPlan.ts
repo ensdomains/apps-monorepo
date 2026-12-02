@@ -82,6 +82,8 @@ import {
   resolveLockedMigrationResolvers,
   resolverWriterFor,
 } from './migrationInvariants'
+import { assertMigrationRecipientsCanReceive } from './migrationRecipient'
+import { getMigrationRecipientAddresses } from './migrationRecipientPolicy'
 import { checkRetainedManagerResolvers } from './retainedManagerResolver'
 import {
   applySubnameRecreation,
@@ -96,8 +98,6 @@ export type MigrationPlan = {
   readonly temporaryRegistrationApproval?: TemporaryRegistrationApproval
   readonly requiresFreshDeploymentPreview?: true
   readonly subnameRecreation?: SubnameRecreationSnapshot
-  /** Recovery may reconcile receipts even while rollout is off. */
-  readonly isSubnameRecreationEnabled?: boolean
   readonly hcaAddress: Address
   readonly hcaDeploymentRequired: boolean
   readonly migrationOwner: Address
@@ -551,6 +551,11 @@ export const buildMigrationPlan = async (params: {
         owner: migrationOwner,
       })
     : ordinaryClassified
+  await assertMigrationRecipientsCanReceive({
+    publicClient,
+    recipients: getMigrationRecipientAddresses(classified, migrationOwner),
+    signal,
+  })
   if (params.subnameRecreation)
     await assertSubnameRecreationUnchanged({
       publicClient,

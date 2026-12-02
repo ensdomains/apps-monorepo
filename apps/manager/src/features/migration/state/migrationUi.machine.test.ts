@@ -6,6 +6,13 @@ import type { Address, Hex, WalletClient } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
 
+const capture = vi.hoisted(() => vi.fn())
+
+vi.mock('@/lib/posthog/events', () => ({
+  track: capture,
+  startAnalyticsOperation: () => ({ capture }),
+}))
+
 vi.mock('@ens-apps/transaction-manager', () => ({
   transactionManager: { startTransaction: vi.fn() },
   waitForTransaction: vi.fn(),
@@ -227,7 +234,24 @@ const migrationResult = (
   ...overrides,
 })
 
+const retryWithAnalyticsCheck = (
+  actor: ReturnType<typeof start>,
+  stage: 'renewal' | 'execution',
+) => {
+  const flow_id = actor.getSnapshot().context.analytics.flow_id
+  expect(capture).toHaveBeenCalledWith('migration:stage_fail', {
+    flow_id,
+    stage,
+    is_retryable: true,
+  })
+  actor.send({ type: 'retry' })
+  expect(
+    capture.mock.calls.filter(([event]) => event === 'migration:flow_retry'),
+  ).toEqual([['migration:flow_retry', { flow_id }]])
+}
+
 beforeEach(() => {
+  capture.mockClear()
   executeMigrationMock.mockReset()
   executeGraceRenewalMock.mockReset()
   prepareGraceRenewalMigrationMock.mockReset()
@@ -422,7 +446,7 @@ describe('migrationUiMachine', () => {
       expect(executeGraceRenewalMock).toHaveBeenCalledTimes(1)
       expect(prepareGraceRenewalMigrationMock).toHaveBeenCalledTimes(1)
 
-      actor.send({ type: 'retry' })
+      retryWithAnalyticsCheck(actor, 'execution')
       await vi.advanceTimersByTimeAsync(0)
 
       expect(actor.getSnapshot().value).toEqual({ migrate: 'running' })
@@ -459,7 +483,7 @@ describe('migrationUiMachine', () => {
       expect(prepareGraceRenewalMigrationMock).not.toHaveBeenCalled()
       expect(executeMigrationMock).not.toHaveBeenCalled()
 
-      actor.send({ type: 'retry' })
+      retryWithAnalyticsCheck(actor, 'renewal')
       await vi.advanceTimersByTimeAsync(0)
 
       expect(executeGraceRenewalMock).toHaveBeenCalledTimes(2)
@@ -849,6 +873,36 @@ describe('migrationUiMachine', () => {
   })
 
   describe('migrate.running state', () => {
+    it('replaces preview descriptors with the live split steps received from the service', () => {
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+      const actor = start()
+      const liveSteps: MigrationPlan['stepDescriptors'] = [0, 1].map(
+        (index) => ({
+          type: 'atomic-batch' as const,
+          index,
+          total: 2,
+          count: 1,
+          migrateCount: 1,
+          copyCount: 0,
+          roleGrants: [],
+        }),
+      )
+      try {
+        actor.send({
+          type: 'migration.progress',
+          progress: {
+            currentStep: 1,
+            totalSteps: 2,
+            description: 'Upgrading bob.eth',
+            stepDescriptors: liveSteps,
+          },
+        })
+        expect(actor.getSnapshot().context.stepDescriptors).toEqual(liveSteps)
+      } finally {
+        actor.stop()
+      }
+    })
+
     it('aborts the migration submission gate when the actor stops', () => {
       let submissionSignal: AbortSignal | undefined
       executeMigrationMock.mockImplementation(({ submissionGate }) => {
@@ -1037,6 +1091,27 @@ describe('migrationUiMachine', () => {
   })
 
   describe('failure.retry → resetForRetry', () => {
+    it('requires a fresh preview after an approval-plan change', async () => {
+      executeMigrationMock.mockRejectedValueOnce(
+        Object.assign(new Error('Permissions changed'), {
+          name: 'MigrationPlanChangedError',
+        }),
+      )
+      const actor = start()
+      try {
+        await vi.advanceTimersByTimeAsync(1500)
+        expect(actor.getSnapshot().value).toBe('failure')
+        expect(actor.getSnapshot().context.lastError).toEqual({
+          type: 'plan-changed',
+        })
+        expect(actor.getSnapshot().can({ type: 'retry' })).toBe(false)
+        actor.send({ type: 'retry' })
+        expect(executeMigrationMock).toHaveBeenCalledTimes(1)
+      } finally {
+        actor.stop()
+      }
+    })
+
     it('resetForRetry: filters migrated names from plan and clears error/progress', async () => {
       const actor = createActor(migrationUiMachine, {
         input: { wagmiConfig: WAGMI },
@@ -1066,7 +1141,7 @@ describe('migrationUiMachine', () => {
       ])
 
       executeMigrationMock.mockImplementation(() => new Promise(() => {}))
-      actor.send({ type: 'retry' })
+      retryWithAnalyticsCheck(actor, 'execution')
 
       const ctx = actor.getSnapshot().context
       expect(ctx.selectedNames).toEqual(['bob.eth'])
@@ -1105,3 +1180,44 @@ describe('migrationUiMachine', () => {
     })
   })
 })
+
+it.each([true, false])(
+  'reports detached migration only for confirmed work (%s)',
+  async (hasConfirmedWork) => {
+    let confirm = (_result: MigrationResult) => {}
+    const confirmation = new Promise<MigrationResult>((resolve) => {
+      confirm = resolve
+    })
+    executeMigrationMock.mockReturnValue(confirmation)
+    const actor = start()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(executeMigrationMock).toHaveBeenCalledOnce()
+    const flowId = actor.getSnapshot().context.analytics.flow_id
+    actor.stop()
+    confirm(
+      migrationResult(
+        hasConfirmedWork ? {} : { completedOperations: [], txHashes: [] },
+      ),
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    const outcomes = capture.mock.calls.filter(
+      ([event]) =>
+        event === 'migration:flow_complete' || event === 'migration:stage_fail',
+    )
+    expect(outcomes).toEqual(
+      hasConfirmedWork
+        ? [
+            [
+              'migration:flow_complete',
+              expect.objectContaining({
+                flow_id: flowId,
+                item_count: 1,
+                migrated_count: 1,
+                copied_count: 0,
+              }),
+            ],
+          ]
+        : [],
+    )
+  },
+)

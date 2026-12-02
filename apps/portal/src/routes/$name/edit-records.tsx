@@ -1,4 +1,5 @@
 import { scopeTransactionId } from '@ens-apps/transaction-manager'
+import { createProfileEditingAnalytics } from '@ens-apps/utils/posthog/profileEditing'
 import type { GetRecordsReturnType } from '@ensdomains/ensjs/public'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
@@ -39,6 +40,9 @@ import { useSaveRecords } from '@/features/records/hooks/useSaveRecords'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { ConnectWalletAlert } from '@/features/wallet/ConnectWalletAlert'
+import { startAnalyticsOperation, track } from '@/lib/posthog/events'
+import { useAnalyticsScreenView } from '@/lib/posthog/useAnalyticsScreenView'
 import { ensChain } from '@/lib/wagmi'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { queryClient } from '@/utils/queryClient'
@@ -190,10 +194,7 @@ function EditRecordsPage() {
           </Link>
           <h1 className="text-h1">{name}</h1>
         </div>
-        <ErrorMessage
-          title="Wallet Not Connected"
-          description="Please connect your wallet to edit records."
-        />
+        <ConnectWalletAlert />
       </div>
     )
   }
@@ -238,6 +239,15 @@ const EditRecordsContent = ({
   editableTypes: EditableTypes
 }) => {
   const navigate = useNavigate()
+  const { analytics } = useMemo(() => {
+    const editor = createProfileEditingAnalytics({
+      track,
+      startOperation: startAnalyticsOperation,
+    })
+    editor.open(name)
+    return { name, analytics: editor }
+  }, [name])
+  useAnalyticsScreenView(true, analytics.view)
   const { isConnected } = useAccount()
 
   // Form state
@@ -288,7 +298,7 @@ const EditRecordsContent = ({
     deleteRecord,
     updateRecord,
     discardAll,
-  } = useEditRecordsState(originalRecords)
+  } = useEditRecordsState(originalRecords, analytics.change)
 
   const {
     isOpen: isTransactionModalOpen,
@@ -344,6 +354,7 @@ const EditRecordsContent = ({
       originalRecords,
       pendingChanges,
       id: saveRecordsTxId,
+      analyticsAttempt: analytics.startSave(ensChain.id, 'records'),
     })
   }
 

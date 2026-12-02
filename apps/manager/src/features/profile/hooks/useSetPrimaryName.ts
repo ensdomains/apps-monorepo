@@ -2,11 +2,13 @@ import {
   type HcaFundingPrompt,
   transactionManager,
 } from '@ens-apps/transaction-manager'
+import { getAnalyticsNameProperties } from '@ens-apps/utils/posthog/nameProperties'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from '@xstate/react'
 import { useState } from 'react'
 import type { Address, Hex, PublicClient } from 'viem'
 import { useChainId, useConnection } from 'wagmi'
+import { startAnalyticsOperation } from '@/lib/posthog/events'
 import {
   useHcaFundingPrompt,
   useSmartAccountContext,
@@ -15,7 +17,7 @@ import { publicClient } from '@/lib/wagmi'
 import { getIsSafeWalletQueryOptions } from '@/lib/wallet/safe'
 import {
   setPrimaryName,
-  setPrimaryNameWithHca,
+  setPrimaryNameWithEthFallback,
 } from '../service/setPrimaryName'
 
 export interface SetPrimaryNameArgs {
@@ -79,6 +81,8 @@ export function useSetPrimaryName(
   const mutation = useMutation({
     onSuccess: options?.onSuccess,
     mutationFn: async ({ name, owner }: SetPrimaryNameArgs) => {
+      const analytics = startAnalyticsOperation()
+      const nameProperties = getAnalyticsNameProperties(name)
       if (!owner) {
         throw new Error('Cannot set primary name - ENS owner is not available.')
       }
@@ -92,21 +96,27 @@ export function useSetPrimaryName(
       // HCA path: one owner-signed, user-paid intent via the reverse adapters.
       // The wallet client is required even here — it signs the intent and, when
       // the HCA cannot cover its own USDC fee, the funding permit as well.
+      // With no USDC to pay, the owner sends the direct transactions in ETH.
       if (
         signer?.type === 'rhinestone' &&
         !isSafeWallet &&
         ownerAddress &&
         walletClient
       ) {
-        await setPrimaryNameWithHca({
+        await setPrimaryNameWithEthFallback({
           name,
           signer,
           ownerAddress: ownerAddress as Address,
           walletClient,
           publicClient: publicClient as PublicClient,
           chainId,
+          connector,
           onTxId: setTxId,
           confirmFunding: requestFundingApproval,
+        })
+        analytics.capture('profile:primary_name_update', {
+          ...nameProperties,
+          chain_id: chainId,
         })
         return
       }
@@ -126,6 +136,10 @@ export function useSetPrimaryName(
         chainId,
         connector,
         onTxId: setTxId,
+      })
+      analytics.capture('profile:primary_name_update', {
+        ...nameProperties,
+        chain_id: chainId,
       })
     },
   })
