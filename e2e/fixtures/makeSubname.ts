@@ -133,7 +133,7 @@ export async function attachSubregistry(
     label: string
     registryAddress?: Address
     /** The UserRegistry implementation to deploy on; an older one sets up a registry that needs an upgrade. */
-    implAddress?: Address
+    readonly implAddress?: Address
   },
   signer: Account,
 ): Promise<Address> {
@@ -199,6 +199,7 @@ export async function registerSubname(
     roleBitmap = FULL_ROLE_BITMAP,
     parentLabel,
     expires,
+    resolverAddress = zeroAddress,
   }: {
     registryAddress: Address
     label: string
@@ -212,6 +213,7 @@ export async function registerSubname(
     parentLabel?: string
     /** Explicit expiry; overrides `parentLabel`. */
     expires?: bigint
+    readonly resolverAddress?: Address
   },
   signer: Account,
 ): Promise<void> {
@@ -223,7 +225,7 @@ export async function registerSubname(
       label,
       owner: owner ?? signer.address,
       subregistryAddress: zeroAddress,
-      resolverAddress: zeroAddress,
+      resolverAddress,
       roleBitmap,
       expires:
         expires ??

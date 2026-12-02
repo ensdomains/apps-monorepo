@@ -36,8 +36,8 @@ import { driveTransactionsUntil } from '../../../helpers/transaction-modal.js'
 
 const PORTAL_APP_URL = process.env.PORTAL_APP_URL ?? 'http://localhost:3001'
 const ANVIL_RPC_URL = process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'
-const CURRENT_IMPL =
-  ensL1Contracts[supportedL1Chains.sepolia].ensUserRegistryImpl.address
+const SEPOLIA = ensL1Contracts[supportedL1Chains.sepolia]
+const CURRENT_IMPL = SEPOLIA.ensUserRegistryImpl.address
 const IMPLEMENTATION_SLOT =
   '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
 const OWNERS: readonly Participant[] = ['manager', 'owner', 'stranger']
@@ -181,6 +181,10 @@ const setUpRegistry = async (
           setup.isNarrowRoles && participant !== 'owner'
             ? registryRoles.ROLE_SET_RESOLVER
             : FULL_ROLE_BITMAP,
+        resolverAddress:
+          participant === 'owner'
+            ? undefined
+            : SEPOLIA.ensPublicResolver.address,
       },
       upgrader,
     )
