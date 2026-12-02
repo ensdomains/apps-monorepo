@@ -9,6 +9,7 @@ import { readContract } from 'viem/actions'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { decodeRoleBitmap } from '@/lib/roles/decodeRoleBitmap'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import { withoutCcipRead } from '@/lib/wagmi/withoutCcipRead'
 
 class GetNameRolesForAccountError extends TaggedError(
   'GetNameRolesForAccountError',
@@ -47,7 +48,7 @@ const getNameRolesForAccount = ResultFn(async function* (
   params: GetNameRolesForAccountParameters,
 ) {
   // The account goes to a contract any name owner can choose, so no gateway lookup is followed.
-  const client = { ...(yield* safeGetClient()), ccipRead: false as const }
+  const client = withoutCcipRead(yield* safeGetClient())
 
   // ensjs' action only takes a label, so the id path reads the same contract
   // function directly, with the resource supplied rather than re-derived.

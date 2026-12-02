@@ -16,6 +16,7 @@ import type { Address } from 'viem'
 import { readContract } from 'viem/actions'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import { withoutCcipRead } from '@/lib/wagmi/withoutCcipRead'
 
 class HasRolesError extends TaggedError('HasRolesError')<{
   cause: unknown
@@ -82,7 +83,7 @@ const isRegistryResourceQuery = (
 
 const getHasRoles = ResultFn(async function* (params: GetHasRolesParameters) {
   // The account goes to a contract any name owner can choose, so no gateway lookup is followed.
-  const client = { ...(yield* safeGetClient()), ccipRead: false as const }
+  const client = withoutCcipRead(yield* safeGetClient())
 
   // ensjs' registry mode only takes a label, so the id path reads the
   // EnhancedAccessControl check directly. Same contract call ensjs would make,
