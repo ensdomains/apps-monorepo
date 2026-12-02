@@ -216,13 +216,10 @@ const useEntityChipsTap = () => {
       onPointerDown: ({ pointerType }: { readonly pointerType: string }) => {
         pointerTypeRef.current = pointerType
       },
-      // A touch that becomes a scroll never clicks, so a later keyboard click must not read it.
-      onPointerCancel: () => {
-        pointerTypeRef.current = undefined
-      },
       onClickCapture: (event: MouseEvent) => {
         const tap = resolveEntityChipsTap({
-          pointerType: pointerTypeRef.current,
+          // A touch can end without a click (long press, cancelled scroll), so keyboard clicks (detail 0) skip the ref.
+          pointerType: event.detail === 0 ? undefined : pointerTypeRef.current,
           target:
             event.target instanceof Node &&
             chipsRef.current?.contains(event.target)

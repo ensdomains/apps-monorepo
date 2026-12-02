@@ -479,7 +479,7 @@ describe('EntityBadge touch chips', () => {
 
   const tap = (element: HTMLElement) => {
     fireEvent.pointerDown(element, TOUCH)
-    return fireEvent.click(element)
+    return fireEvent.click(element, { detail: 1 })
   }
   const badge = () =>
     screen.getByText('alice-content').closest('[data-entity-badge]')
@@ -525,7 +525,7 @@ describe('EntityBadge touch chips', () => {
     expect(badge()).not.toHaveAttribute('data-chips-open')
   })
 
-  it('lets a keyboard click follow the pill after a tap or a cancelled touch', () => {
+  it('lets a keyboard click follow the pill after a tap, a cancelled touch or a touch that never clicked', () => {
     renderBadge()
     const pill = screen.getByText('alice-content')
     tap(pill)
@@ -533,6 +533,9 @@ describe('EntityBadge touch chips', () => {
 
     fireEvent.pointerDown(pill, TOUCH)
     fireEvent.pointerCancel(pill)
+    expect(fireEvent.click(pill)).toBe(true)
+
+    fireEvent.pointerDown(pill, TOUCH)
     expect(fireEvent.click(pill)).toBe(true)
   })
 
