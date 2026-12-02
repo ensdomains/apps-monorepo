@@ -729,15 +729,23 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
     ).toBeVisible()
   }
 
-  /** The expiry bigname serves for `name`: the route mock's in CI, the index's locally. */
+  /**
+   * The expiry bigname serves for `name`: the route mock's in CI, the index's
+   * locally. Read from the page so the route mock answers it; the URL is the
+   * one the indexer helpers use.
+   */
   const servedExpiry = (page: Page, name: string) =>
-    page.evaluate(async (n) => {
-      const res = await fetch(
-        `http://127.0.0.1:5660/v1/names/${n}?namespace=ens`,
-      )
-      const body = await res.json()
-      return String((body.data ?? body).expires_at)
-    }, name)
+    page.evaluate(
+      async ({ base, n }) => {
+        const res = await fetch(`${base}/v1/names/${n}?namespace=ens`)
+        const body = await res.json()
+        return String((body.data ?? body).expires_at)
+      },
+      {
+        base: process.env.E2E_BIGNAME_URL ?? 'http://127.0.0.1:5660',
+        n: name,
+      },
+    )
 
   test('a subname renewed past its parent shows the parent’s date on the Ownership tab, and names it', {
     tag: ['@smoke'],
@@ -764,7 +772,9 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
     )
 
     // The route mock never learns names made on the fork: tell it about the
-    // subname, a month past whatever it serves for the parent.
+    // subname, a month past whatever it serves for the parent. A real
+    // bigname must have indexed the parent before it is read.
+    await waitForIndexedName(parent)
     const served = BigInt(await servedExpiry(page, parent))
     if (isRealBigname) expect(served).toBe(parentExpiry)
     portalBignameMock.addName({
