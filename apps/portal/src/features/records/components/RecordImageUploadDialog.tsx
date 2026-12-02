@@ -1,4 +1,4 @@
-import { ImagePlus, Loader2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Loader2, ZoomIn, ZoomOut } from 'lucide-react'
 import { okAsync, ResultAsync } from 'neverthrow'
 import type React from 'react'
 import { useEffect, useReducer, useRef, useState } from 'react'
@@ -49,7 +49,7 @@ const CROP_ZOOM_STEP = 0.01
 
 const KIND_TITLES = {
   avatar: 'Upload avatar',
-  header: 'Upload header image',
+  header: 'Upload header',
 } as const satisfies Record<RecordImageKind, string>
 
 const MODE_COPY = {
@@ -59,11 +59,20 @@ const MODE_COPY = {
   },
   stage: {
     cta: 'Add to pending changes',
-    note: 'ENS will host this image. When you save, you’ll sign the upload and confirm a transaction to update the record URL. Future replacements are gasless.',
+    note: 'When you save, you’ll sign the upload and confirm a one-time transaction. Future replacements have no transaction fee.',
   },
 } as const satisfies Record<
   RecordImageUploadMode,
   { readonly cta: string; readonly note: string }
+>
+
+// The avatar keeps its square size inside a full-width frame; the header fills the width.
+const CROP_LAYOUTS = {
+  avatar: { frameClassName: 'rounded-sm bg-muted p-4', isFullWidth: false },
+  header: { frameClassName: undefined, isFullWidth: true },
+} as const satisfies Record<
+  RecordImageKind,
+  { readonly frameClassName: string | undefined; readonly isFullWidth: boolean }
 >
 
 type CropState = Extract<RecordImageUploadState, { step: 'crop' }>
@@ -135,15 +144,10 @@ const ImageDropZone = ({
       onDragLeave={() => setIsDragOver(false)}
       onDrop={handleDrop}
     >
-      <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />
-      <p className="text-p">Drag an image here, or</p>
       <Button variant="outline" onClick={() => inputRef.current?.click()}>
         Choose image
       </Button>
-      <p className="text-small text-muted-foreground">
-        JPG, PNG, GIF, WebP, AVIF, BMP or ICO, up to {MAX_IMAGE_FILE_SIZE_MB}
-        MB. Cropped to a {getCropAspectLabel(kind)}.
-      </p>
+      <p className="text-p text-muted-foreground">or drag one here</p>
       <input
         ref={inputRef}
         type="file"
@@ -174,6 +178,7 @@ const ImageCropArea = ({
 }) => {
   const dragRef = useRef<DragState | null>(null)
   const viewport = getCropViewportSize(kind)
+  const layout = CROP_LAYOUTS[kind]
   const isPending = state.status === 'pending'
   const box = state.imageSize
     ? getCropImageBox({
@@ -221,81 +226,84 @@ const ImageCropArea = ({
   }
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <button
-        type="button"
-        aria-label="Reposition image. Drag it, or use the arrow keys."
-        className={cn(
-          'relative block w-full touch-none select-none overflow-hidden rounded-sm border border-border bg-muted outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-3',
-          isPending ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing',
-        )}
-        style={{
-          aspectRatio: `${viewport.width} / ${viewport.height}`,
-          maxWidth: viewport.width,
-        }}
-        onKeyDown={handleKeyDown}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-      >
-        {previewUrl ? (
-          <img
-            alt="Crop preview"
-            src={previewUrl}
-            draggable={false}
-            className={cn(
-              'absolute max-w-none -translate-x-1/2 -translate-y-1/2',
-              !box && 'opacity-0',
-            )}
-            style={
-              box
-                ? {
-                    height: `${box.height}%`,
-                    left: `${box.x}%`,
-                    top: `${box.y}%`,
-                    width: `${box.width}%`,
-                  }
-                : undefined
-            }
-            onLoad={(event) =>
-              dispatch({
-                type: 'imageLoaded',
-                imageSize: {
-                  height: event.currentTarget.naturalHeight,
-                  width: event.currentTarget.naturalWidth,
-                },
-              })
-            }
-            onError={() => dispatch({ type: 'imageFailed' })}
-          />
-        ) : null}
-      </button>
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <ZoomOut aria-hidden="true" className="size-4" />
-        <input
-          type="range"
-          aria-label="Zoom"
-          className="w-36 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-          min={MIN_CROP_ZOOM}
-          max={MAX_CROP_ZOOM}
-          step={CROP_ZOOM_STEP}
-          value={state.zoom}
-          disabled={isPending || !state.imageSize}
-          onChange={(event) =>
-            dispatch({ type: 'zoomed', zoom: Number(event.target.value) })
-          }
-        />
-        <ZoomIn aria-hidden="true" className="size-4" />
+    <div className="flex flex-col gap-3">
+      <div className={cn('flex justify-center', layout.frameClassName)}>
+        <button
+          type="button"
+          aria-label="Reposition image. Drag it, or use the arrow keys."
+          className={cn(
+            'relative block w-full touch-none select-none overflow-hidden rounded-sm border border-border bg-muted outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-3',
+            isPending ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing',
+          )}
+          style={{
+            aspectRatio: `${viewport.width} / ${viewport.height}`,
+            maxWidth: layout.isFullWidth ? undefined : viewport.width,
+          }}
+          onKeyDown={handleKeyDown}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+        >
+          {previewUrl ? (
+            <img
+              alt="Crop preview"
+              src={previewUrl}
+              draggable={false}
+              className={cn(
+                'absolute max-w-none -translate-x-1/2 -translate-y-1/2',
+                !box && 'opacity-0',
+              )}
+              style={
+                box
+                  ? {
+                      height: `${box.height}%`,
+                      left: `${box.x}%`,
+                      top: `${box.y}%`,
+                      width: `${box.width}%`,
+                    }
+                  : undefined
+              }
+              onLoad={(event) =>
+                dispatch({
+                  type: 'imageLoaded',
+                  imageSize: {
+                    height: event.currentTarget.naturalHeight,
+                    width: event.currentTarget.naturalWidth,
+                  },
+                })
+              }
+              onError={() => dispatch({ type: 'imageFailed' })}
+            />
+          ) : null}
+        </button>
       </div>
-      <Button
-        variant="link"
-        size="sm"
-        disabled={isPending}
-        onClick={() => dispatch({ type: 'back' })}
-      >
-        Choose a different image
-      </Button>
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground">
+          <ZoomOut aria-hidden="true" className="size-4 shrink-0" />
+          <input
+            type="range"
+            aria-label="Zoom"
+            className="w-full min-w-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+            min={MIN_CROP_ZOOM}
+            max={MAX_CROP_ZOOM}
+            step={CROP_ZOOM_STEP}
+            value={state.zoom}
+            disabled={isPending || !state.imageSize}
+            onChange={(event) =>
+              dispatch({ type: 'zoomed', zoom: Number(event.target.value) })
+            }
+          />
+          <ZoomIn aria-hidden="true" className="size-4 shrink-0" />
+        </div>
+        <Button
+          variant="outline"
+          disabled={isPending}
+          onClick={() => dispatch({ type: 'back' })}
+        >
+          Change image
+        </Button>
+      </div>
     </div>
   )
 }
@@ -364,12 +372,12 @@ export const RecordImageUploadDialog = ({
           if (isPending) event.preventDefault()
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="text-left">
           <DialogTitle>{KIND_TITLES[kind]}</DialogTitle>
           <DialogDescription>
             {state.step === 'crop'
               ? `Drag and zoom to frame the ${getCropAspectLabel(kind)}.`
-              : `Choose an image for the ${kind} record.`}
+              : `JPG, PNG, GIF, WebP, AVIF, BMP or ICO, up to ${MAX_IMAGE_FILE_SIZE_MB} MB. Cropped to a ${getCropAspectLabel(kind)}.`}
           </DialogDescription>
         </DialogHeader>
         {state.step === 'crop' ? (
@@ -385,14 +393,14 @@ export const RecordImageUploadDialog = ({
             onFile={(file) => dispatch({ type: 'fileChosen', file })}
           />
         )}
-        <p className="text-small text-muted-foreground">{copy.note}</p>
+        <p className="text-p text-muted-foreground">{copy.note}</p>
         {mode === 'replace' && hasConflictingDraft && (
-          <p className="text-small text-muted-foreground">
+          <p className="text-p text-muted-foreground">
             Replacing this image will clear the pending edit to this record.
           </p>
         )}
         {state.error ? (
-          <p role="alert" className="text-small text-danger-text">
+          <p role="alert" className="text-p text-danger-text">
             {state.error}
           </p>
         ) : null}
