@@ -1,4 +1,5 @@
 import { isEvmCoinType } from '@ensdomains/address-encoder/utils'
+import { match } from 'ts-pattern'
 import { mainnet } from 'viem/chains'
 import {
   getAddressPresentation,
@@ -147,16 +148,25 @@ export const formatProfileTimeLeft = (
   const [from, to] = sign > 0 ? [now, date] : [date, now]
   const months = fullMonthsBetween(from, to)
   const elapsedMs = to.getTime() - from.getTime()
-  const [value, unit]: readonly [number, Intl.RelativeTimeFormatUnit] =
-    months >= 12
-      ? [Math.floor(months / 12), 'year']
-      : months >= 1
-        ? [months, 'month']
-        : elapsedMs >= DAY_MS
-          ? [Math.floor(elapsedMs / DAY_MS), 'day']
-          : elapsedMs >= HOUR_MS
-            ? [Math.floor(elapsedMs / HOUR_MS), 'hour']
-            : [Math.floor(elapsedMs / 60_000), 'minute']
+  const [value, unit] = match({ months, elapsedMs })
+    .returnType<readonly [number, Intl.RelativeTimeFormatUnit]>()
+    .when(
+      () => months >= 12,
+      () => [Math.floor(months / 12), 'year'],
+    )
+    .when(
+      () => months >= 1,
+      () => [months, 'month'],
+    )
+    .when(
+      () => elapsedMs >= DAY_MS,
+      () => [Math.floor(elapsedMs / DAY_MS), 'day'],
+    )
+    .when(
+      () => elapsedMs >= HOUR_MS,
+      () => [Math.floor(elapsedMs / HOUR_MS), 'hour'],
+    )
+    .otherwise(() => [Math.floor(elapsedMs / 60_000), 'minute'])
 
   return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(
     sign * value,
