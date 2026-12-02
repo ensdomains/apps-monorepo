@@ -5,8 +5,10 @@ import type {
   RhinestoneTransactionRequest,
   TransactionOptions,
 } from '@ens-apps/transaction-manager'
+import { TransactionSubmissionError } from '@ens-apps/transaction-manager/errors/transaction.errors'
 import { transactionMachine } from '@ens-apps/transaction-manager/machines/transaction.machine'
 import { createRhinestoneAccount } from '@rhinestone/sdk'
+import { IntentFailedError } from '@rhinestone/sdk/errors'
 import { err, errAsync, ok, okAsync } from 'neverthrow'
 import type { Address, Hex, PublicClient, WalletClient } from 'viem'
 import { decodeFunctionData, erc20Abi } from 'viem'
@@ -14,6 +16,7 @@ import { toAccount } from 'viem/accounts'
 import { mainnet, sepolia } from 'viem/chains'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor, waitFor } from 'xstate'
+import { isUnobservedRenewal } from '../utils/renewalOutcome'
 
 // The root package API is stubbed to capture funding inputs and submission options.
 // The accepted-intent regression feeds those options into the actual machine and Warp transport.
@@ -486,6 +489,28 @@ describe('submitHcaRenewal', () => {
       cause,
       message: cause.message,
     })
+  })
+
+  it('keeps a fill the orchestrator marked failed as a failure after acceptance', async () => {
+    mocks.waitForTransaction.mockImplementationOnce(async () => {
+      const [{ request }] = mocks.startTransaction.mock.calls[0] as [
+        {
+          request: RhinestoneTransactionRequest & {
+            rhinestoneParams: { onIntentSubmitted?: () => void }
+          }
+        },
+      ]
+      request.rhinestoneParams.onIntentSubmitted?.()
+      throw new TransactionSubmissionError(
+        request,
+        new IntentFailedError({ context: { intentId: '1' } }),
+      )
+    })
+
+    const error = await submitHcaRenewal(params).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(TransactionSubmissionError)
+    expect(isUnobservedRenewal(error)).toBe(false)
   })
 
   it('refuses to sign with a wallet that does not control the owner', async () => {
