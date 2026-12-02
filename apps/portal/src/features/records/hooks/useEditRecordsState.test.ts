@@ -48,23 +48,15 @@ describe('editRecordsReducer', () => {
       expect(result.newRecords[0]._uid).toBeDefined()
     })
 
-    it.each([
-      ['UNKNOWN', ''],
-      ['UNKNOWN', '0x1234567890123456789012345678901234567890'],
-      ['', ''],
-      ['', '0x1234567890123456789012345678901234567890'],
-    ])(
-      'refuses coin %j and value %j without scheduling an ETH write or deletion',
-      (key, value) => {
-        const state = editRecordsReducer(initialEditRecordsState, {
-          type: 'ADD_RECORD',
-          recordType: 'address',
-          key,
-          value,
-        })
-        expect(state).toEqual(initialEditRecordsState)
-      },
-    )
+    it('refuses an unrecognized coin without scheduling an ETH write', () => {
+      const state = editRecordsReducer(initialEditRecordsState, {
+        type: 'ADD_RECORD',
+        recordType: 'address',
+        key: 'UNKNOWN',
+        value: '0x1234567890123456789012345678901234567890',
+      })
+      expect(state).toEqual(initialEditRecordsState)
+    })
 
     it('adds a contentHash record', () => {
       const action: EditRecordsAction = {

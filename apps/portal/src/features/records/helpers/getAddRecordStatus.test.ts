@@ -38,12 +38,8 @@ describe('getAddRecordStatus', () => {
     },
   )
 
-  it.each([
-    ['UNKNOWN', ''],
-    ['UNKNOWN', ETH_ADDRESS],
-    ['constructor', ETH_ADDRESS],
-  ])('refuses an unrecognized coin %j rather than defaulting', (key, value) => {
-    expect(run('address', key, value)).toEqual({
+  it('refuses an unrecognized coin rather than defaulting', () => {
+    expect(run('address', 'UNKNOWN', ETH_ADDRESS)).toEqual({
       status: 'invalid',
       message: 'Unsupported coin. Select a supported coin.',
     })

@@ -4,6 +4,7 @@ import {
   createNewRecord,
   type EditableRecord,
   type EditableTypes,
+  getAddressRecordCoinType,
   getRecordId,
   hasDisallowedChanges,
   mergeRecordsWithChanges,
@@ -214,6 +215,20 @@ describe('mergeRecordsWithChanges', () => {
   })
 })
 
+describe('getAddressRecordCoinType', () => {
+  it.each([
+    ['', 'missing'],
+    ['   ', 'missing'],
+    ['UNKNOWN', 'unsupported'],
+    ['constructor', 'unsupported'],
+    ['__proto__', 'unsupported'],
+  ] as const)('refuses coin %j as %s', (key, kind) => {
+    const result = getAddressRecordCoinType(key)
+    assert(result.isErr())
+    expect(result.error.kind).toBe(kind)
+  })
+})
+
 describe('createNewRecord', () => {
   it('creates a text record with unique _uid', () => {
     const recordResult = createNewRecord('text', 'name', 'John')
@@ -300,16 +315,15 @@ describe('createNewRecord', () => {
     expect(record._uid).toBeDefined()
   })
 
-  it.each(['UNKNOWN', '', 'constructor', '__proto__'])(
-    'refuses unrecognized coin %j without producing an ETH record',
-    (key) => {
-      for (const value of ['', '0x1234567890123456789012345678901234567890']) {
-        const result = createNewRecord('address', key, value)
-        expect(result.isErr()).toBe(true)
-        expect(result).not.toHaveProperty('value')
-      }
-    },
-  )
+  it('refuses an unrecognized coin rather than creating an ETH record', () => {
+    expect(
+      createNewRecord(
+        'address',
+        'UNKNOWN',
+        '0x1234567890123456789012345678901234567890',
+      ).isErr(),
+    ).toBe(true)
+  })
 
   it('creates a contentHash record', () => {
     const recordResult = createNewRecord('contentHash', '', 'ipfs://abc')
