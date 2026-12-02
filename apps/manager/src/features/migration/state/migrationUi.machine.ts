@@ -807,12 +807,6 @@ export const migrationUiMachine = setup({
           },
           {
             guard: ({ context }) =>
-              !!context.renewedDomains && canRetryMigration(context.lastError),
-            target: 'migrate',
-            actions: assign({ lastError: undefined }),
-          },
-          {
-            guard: ({ context }) =>
               !!context.renewal && canRetryMigration(context.lastError),
             target: 'migrate',
             actions: assign({ lastError: undefined }),

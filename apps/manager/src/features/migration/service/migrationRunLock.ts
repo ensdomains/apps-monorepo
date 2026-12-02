@@ -31,7 +31,11 @@ export const holdMigrationRunLock = (params: {
           )
         },
       )
-      .catch(() => onResult(true))
+      .catch((error: unknown) => {
+        // Fails open on purpose, but says so, so a broken lock shows up in QA.
+        console.warn('Migration run lock failed; running unguarded:', error)
+        onResult(true)
+      })
   }
   request(true)
 }
