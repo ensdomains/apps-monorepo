@@ -241,10 +241,7 @@ const CreateSubnameForm = ({
 
     setSubmission({
       write: writeResult.value,
-      expires: getSubnameExpirySeconds(expiry, {
-        today: getStartOfToday(),
-        nowSeconds: BigInt(Math.floor(Date.now() / 1000)),
-      }),
+      expires: getSubnameExpirySeconds(expiry, getStartOfToday()),
     })
     if (connectedAddress) attempt.start(connectedAddress)
   }
