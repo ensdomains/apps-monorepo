@@ -198,7 +198,6 @@ export const labelAddressesResourceId = (
   label: string,
   id: ResourceId,
 ): boolean =>
-  // Not `toBytes`: it decodes a `0x…` label as hex instead of hashing its characters.
   canonicalResourceId(unchecked(BigInt(keccak256(stringToBytes(label))))) ===
   canonicalResourceId(id)
 
