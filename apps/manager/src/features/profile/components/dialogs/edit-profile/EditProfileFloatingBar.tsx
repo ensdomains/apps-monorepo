@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -129,9 +130,27 @@ export const EditProfileFloatingBar = ({
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   useIntercomClearance(container)
 
+  // The bar goes inert while the editor is open, so remember the control that
+  // opened it and give focus back on close instead of dropping it to <body>.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+
   useEffect(() => {
-    if (isOpen) editorRef.current?.focus({ preventScroll: true })
+    if (isOpen) {
+      editorRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const returnFocus = returnFocusRef.current
+    if (
+      returnFocus?.isConnected &&
+      !barRef.current?.contains(document.activeElement)
+    )
+      returnFocus.focus({ preventScroll: true })
   }, [isOpen])
+
+  const handleBarFocus = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLElement)
+      returnFocusRef.current = event.target
+  }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !isOpen) return
@@ -163,6 +182,7 @@ export const EditProfileFloatingBar = ({
         <motion.div
           animate={{ opacity: isOpen ? 0 : 1 }}
           inert={isOpen}
+          onFocus={handleBarFocus}
           ref={barRef}
           transition={barTransition}
         >
