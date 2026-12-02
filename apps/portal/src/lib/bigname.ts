@@ -19,7 +19,8 @@ const url = envConfig.endpoints.bignameApi
 export const bigname = createBignameClient(url ?? '', {
   fetch: (input, init) =>
     url
-      ? fetch(input, withTimeout(init))
+      ? // bigname lets the browser reuse a read for up to 60s, too stale after a write.
+        fetch(input, { ...withTimeout(init), cache: 'no-cache' })
       : Promise.reject(
           new Error(`No bigname API is deployed for ${envConfig.network}`),
         ),
