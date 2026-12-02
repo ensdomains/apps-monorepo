@@ -18,6 +18,7 @@ const V1_REGISTRY: Address = '0x00000000000c2e074ec69a0dfb2997ba6c7d2e1e'
 const V2_REGISTRY: Address = '0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4'
 const PARENT_REGISTRY: Address = '0x1111111111111111111111111111111111111111'
 const NAME_WRAPPER: Address = '0xd4416b13d2b3a9abae7acd5d6c2bbdbe25686401'
+const V1_CONTROLLER: Address = '0x283af0b28c62c092c9727f1ee09c02ca627eb7f5'
 const PUBLIC_RESOLVER: Address = '0x8fade66b79cc9f707ab26799354482eb93a5b7dd'
 const OTHER_RESOLVER: Address = '0xe99638b40e4fff0129d56f03b55b6bbc4bbe49b5'
 const FORGER: Address = '0xd04773f7dfecc572a12f492e37942bfb03eb624a'
@@ -46,6 +47,15 @@ const pointedAt = (
     action: 'resolver_changed',
     ...(resolver && { resolver: { chain_id: 11155111, address: resolver } }),
   },
+})
+
+const fromState = (
+  resolver: Address | null,
+  block: number,
+): NameHistoryRow => ({
+  ...pointedAt(resolver, block),
+  log_index: null,
+  contract_address: null,
 })
 
 const recordFrom = (
@@ -158,12 +168,44 @@ describe('isAssignedRecord', () => {
     expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), relinked)).toBe(true)
   })
 
-  it('ignores a pointer row with no contract on an ENSv1 name', () => {
-    const cleared = [
-      pointedAt(PUBLIC_RESOLVER, 10),
-      { ...pointedAt(null, 20), contract_address: null },
+  it('starts a name only ever made reachable in ENSv2 at its first grant', () => {
+    const linked = [
+      pointedAt(FORGER, 10, 0, V1_CONTROLLER),
+      pointedAt(PUBLIC_RESOLVER, 15),
+      reachableAgain(20),
     ]
+    expect(isKept(recordFrom(FORGER, 30), linked)).toBe(false)
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), linked)).toBe(false)
+  })
+
+  it('keeps the resolver a reachable grant restates after ENSv1 clears its pointer', () => {
+    const linked = [
+      pointedAt(PUBLIC_RESOLVER, 10),
+      reachableAgain(20),
+      pointedAt(OTHER_RESOLVER, 20, 0, PARENT_REGISTRY),
+      pointedAt(null, 30),
+    ]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 25), linked)).toBe(false)
+    expect(isKept(recordFrom(OTHER_RESOLVER, 40), linked)).toBe(true)
+  })
+
+  it('ignores a pointer row with no contract on an ENSv1 name', () => {
+    const cleared = [pointedAt(PUBLIC_RESOLVER, 10), fromState(null, 20)]
     expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), cleared)).toBe(true)
+  })
+
+  it('counts a pointer row with no contract that sets an ENSv1 name its resolver', () => {
+    const restated = [fromState(PUBLIC_RESOLVER, 20)]
+    expect(isKept(recordFrom(PUBLIC_RESOLVER, 30), restated)).toBe(true)
+  })
+
+  it('keeps the order bigname serves for rows at the same position', () => {
+    const released = [
+      inV2('registration', 10),
+      fromState(OTHER_RESOLVER, 20),
+      fromState(null, 20),
+    ]
+    expect(isKept(recordFrom(OTHER_RESOLVER, 30), released)).toBe(false)
   })
 
   it('drops a former resolver that a wrapper or registrar row still echoes', () => {

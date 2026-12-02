@@ -50,7 +50,7 @@ const isAtOrBefore = (a: Position, b: Position) =>
 const byPosition = (
   a: Readonly<{ position: Position }>,
   b: Readonly<{ position: Position }>,
-) => (isAtOrBefore(a.position, b.position) ? -1 : 1)
+) => a.position[0] - b.position[0] || a.position[1] - b.position[1]
 
 const sourceOf = (row: HistoryRow) =>
   row.contract_address?.toLowerCase() ?? 'state'
@@ -101,18 +101,18 @@ export const toResolverTimeline = (
   ),
 })
 
-/** In ENSv2, non-ENSv1 changes since the last registration; else ENSv1 contracts'. */
+/** In ENSv2, non-ENSv1 changes since the last registration or first grant; else ENSv1 contracts'. */
 const governsAt = (timeline: ResolverTimeline, position: Position) => {
   const granted = timeline.registrations.filter((r) =>
     isAtOrBefore(r.position, position),
   )
-  const start = granted.findLast((r) => !r.isReachable)
-  return granted.length > 0
+  const start = granted.findLast((r) => !r.isReachable) ?? granted[0]
+  return start
     ? (assignment: Assignment) =>
         !ENS_V1_SOURCES.has(assignment.source) &&
-        (!start || isAtOrBefore(start.position, assignment.position))
+        isAtOrBefore(start.position, assignment.position)
     : (assignment: Assignment) =>
-        assignment.source !== 'state' &&
+        (assignment.source !== 'state' || assignment.resolver !== null) &&
         !timeline.v2Registries.has(assignment.source)
 }
 
