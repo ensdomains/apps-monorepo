@@ -416,6 +416,18 @@ describe('ProfileView expiry details', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Aug 29, 2026')
   })
 
+  it('keeps the time left current while the page stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-08-29T11:30:00Z'))
+    renderProfile()
+    await profileLoaded()
+    expect(detailValue('Expires')).toHaveTextContent('in 30 minutes')
+
+    act(() => vi.advanceTimersByTime(60_000))
+
+    expect(detailValue('Expires')).toHaveTextContent('in 29 minutes')
+  })
+
   it('shows how long ago a name in grace expired', async () => {
     vi.setSystemTime(new Date('2026-11-03T12:00:00Z'))
     renderProfile()

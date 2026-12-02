@@ -7,6 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useNow } from '@/hooks/useNow'
 import { cn, truncateAddress } from '@/lib/utils'
 import { actionTooltipClassName } from './ProfileAction.styles'
 import {
@@ -149,9 +150,11 @@ export const ProfileDetails = ({
   )
   const formattedExpiryDate = formatProfileDetailDate(expiryDate, timeZone)
   const formattedGraceEndDate = formatProfileDetailDate(graceEndDate, timeZone)
-  // Relative to the viewer's clock, so only after hydration, like the local dates
+  // Relative to the viewer's clock, so only after hydration, like the local
+  // dates; refreshed each minute, the smallest unit shown
+  const now = useNow(60_000, isHydrated)
   const expiryTimeLeft = isHydrated
-    ? formatProfileTimeLeft(expiryDate, new Date(), i18n.locale)
+    ? formatProfileTimeLeft(expiryDate, now, i18n.locale)
     : undefined
 
   return (
