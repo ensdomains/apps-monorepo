@@ -238,6 +238,38 @@ describe('direct reservation expiry snapshots', () => {
     },
   )
 
+  it.each([
+    ['locked-child', FUSES.CANNOT_UNWRAP | FUSES.PARENT_CANNOT_CONTROL],
+    ['detached-child', FUSES.PARENT_CANNOT_CONTROL],
+  ] as const)(
+    'keeps the NameWrapper expiry on mainnet for a %s without CAN_EXTEND_EXPIRY',
+    async (tokenType, fuses) => {
+      const parent = makeName('parent.eth', {
+        tokenType: 'locked-2ld',
+        parentName: 'eth',
+        fuses: FUSES.CANNOT_UNWRAP,
+      })
+      const child = makeName('sub.parent.eth', {
+        tokenType,
+        parentName: 'parent.eth',
+        fuses,
+      })
+      const plan = await buildPlan({
+        chainId: mainnet.id,
+        classified: [parent, child],
+      })
+
+      expect(
+        plan.batches
+          .flatMap((batch) => batch.verificationExpectations)
+          .find(
+            (item) =>
+              item.name === 'sub.parent.eth' && item.type === 'name-expiry',
+          ),
+      ).toMatchObject({ expectedExpiry: BigInt(WRAPPED_CHILD_EXPIRY) })
+    },
+  )
+
   it('expects ROLE_RENEW for a locked child that can extend its own expiry only on Sepolia', async () => {
     const parent = makeName('parent.eth', {
       tokenType: 'locked-2ld',
