@@ -29,7 +29,7 @@ export const EditProfileDialogHeader = ({
       className="flex shrink-0 items-center justify-between px-4 pt-6 pb-1 md:p-6"
       style={themeVars}
     >
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 max-w-full items-center gap-1">
         <div className="size-9.75 shrink-0 overflow-hidden rounded-sm">
           <ImageFallback.Root className="contents">
             {displayAvatarUrl ? (
@@ -49,8 +49,8 @@ export const EditProfileDialogHeader = ({
           </ImageFallback.Root>
         </div>
         {/* Figma-spec title type and sizes have no matching tokens */}
-        <h2 className="flex h-9.75 max-w-[calc(100vw-7rem)] items-center truncate rounded-sm border border-(--theme-color) px-2 font-medium font-semi-mono text-(--theme-color) text-[21.25px] leading-[0.96] tracking-[-0.425px] md:max-w-104 md:text-[28px] md:tracking-[-0.595px]">
-          {name}
+        <h2 className="flex h-9.75 min-w-0 items-center rounded-sm border border-(--theme-color) px-2 font-medium font-semi-mono text-(--theme-color) text-[21.25px] leading-[0.96] tracking-[-0.425px] md:text-[28px] md:tracking-[-0.595px]">
+          <span className="truncate">{name}</span>
         </h2>
       </div>
     </div>
