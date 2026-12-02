@@ -128,7 +128,13 @@ export async function attachSubregistry(
   {
     label,
     registryAddress = ETH_REGISTRY,
-  }: { label: string; registryAddress?: Address },
+    implAddress = USER_REGISTRY_IMPL,
+  }: {
+    label: string
+    registryAddress?: Address
+    /** The UserRegistry implementation to deploy on; an older one sets up a registry that needs an upgrade. */
+    implAddress?: Address
+  },
   signer: Account,
 ): Promise<Address> {
   const client = clientFor(signer)
@@ -137,7 +143,7 @@ export async function attachSubregistry(
     client as never,
     {
       factoryAddress: USER_REGISTRY_FACTORY,
-      implAddress: USER_REGISTRY_IMPL,
+      implAddress,
       salt: BigInt(
         keccak256(
           stringToBytes(
