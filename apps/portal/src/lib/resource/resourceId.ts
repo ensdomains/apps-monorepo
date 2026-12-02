@@ -32,7 +32,7 @@ import {
   type Hex,
   keccak256,
   labelhash,
-  toBytes,
+  stringToBytes,
 } from 'viem'
 
 declare const resourceIdBrand: unique symbol
@@ -198,7 +198,8 @@ export const labelAddressesResourceId = (
   label: string,
   id: ResourceId,
 ): boolean =>
-  canonicalResourceId(unchecked(BigInt(keccak256(toBytes(label))))) ===
+  // Not `toBytes`: it decodes a `0x…` label as hex instead of hashing its characters.
+  canonicalResourceId(unchecked(BigInt(keccak256(stringToBytes(label))))) ===
   canonicalResourceId(id)
 
 /**
