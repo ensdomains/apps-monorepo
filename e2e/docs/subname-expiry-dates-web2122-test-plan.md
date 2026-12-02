@@ -90,7 +90,7 @@ serve, so they skip in CI and run against a local bigname
 
 ## 3. Results
 
-PR head `e841432` merged onto `origin/main` in a worktree (a fast-forward).
+PR head `e841432` merged onto `origin/main` in a worktree (a fast-forward). #1716 merged upstream as `304b725f2`.
 
 - **New e2e tests:** 3/3 pass on the PR build and fail pre-fix on the
   date/credit assertions. Pre-fix = the PR's 16 non-test app files
@@ -113,7 +113,9 @@ PR head `e841432` merged onto `origin/main` in a worktree (a fast-forward).
   - "Set expiration" is unticked by default, and the subname stores
     `max(uint64)`.
   - Ticked, it shows the description and "For 1.00 year". The subname stores
-    exactly 365 days after the moment of creation, on the same calendar day.
+    exactly 365 days after the moment of creation. That run had the same local
+    and UTC date, so it could not show F5: in a browser where they differ, the
+    day the lists show is one off from the day picked.
   - After success, the form moves on to the new name. "…is already registered"
     is not shown.
 
@@ -164,3 +166,5 @@ E2E_MOCK_BIGNAME=false pnpm --filter @ens-apps/e2e test:portal -- -g "every surf
 | F2 | Low (existing, not this PR) | The shared `EntityBadge` name link's accessible name is "Name Name", not the ENS name, so a screen reader announces "Expires with Name Name". The tests find the link by `href` instead |
 | F3 | Info (existing) | D9 "a shared registry resolves every label identically…" times out clicking `Deploy` on `main` as well, and the other two D9 tests pass only on retry. Not caused by this PR |
 | F4 | Info | List dates are the expiry's UTC day, while the Ownership tab and name page show local date and time, so the two can differ by a day for viewers far from UTC near midnight. This is by design in the PR |
+| F5 | Medium (latent until the creation gate is lifted) | [WEB-2315](https://linear.app/enslabs/issue/WEB-2315). Raised by f1lander in review, confirmed here. Create subname counts the span in **local** calendar days from `Temporal.Now.plainDateISO()` and adds them to the current moment (`create-subname.tsx:244`), but the lists show the expiry's **UTC** day. Picking January 15, 2028, through the PR's own `getSubnameExpirySeconds`: UTC−8 at 20:00 stores 2028-01-16 04:00 UTC, so the lists read January 16; UTC+14 at 10:00 stores 2028-01-14 20:00 UTC, so January 14; at the PR test's 12:00 UTC, January 15. In a `Pacific/Kiritimati` browser, one created subname read Nov 15, 2027 on its Ownership tab and November 14, 2027 in the labels table. Fix: anchor the stored expiry to the picked day in UTC, and add a test with `mockTimeZone` and a late-evening clock. Must land before the ENSv2 creation gate is lifted. "Change expiration" (#1823, #1825) counts from the expiry's UTC day and is not affected |
+| F6 | Low (dev and e2e only) | The picker takes "today" from `Temporal.Now`, while the stored expiry is counted from `Date.now()`. When only `Date` is moved (dev time-travel, or Playwright's clock synced to the fork), the two disagree: in e2e, "Pick by date" defaulted to December 2, 2027 (real clock) while the chain stored Nov 14, 2027 (fork clock, 18 days behind). Real users have one clock. Any e2e test of this form must account for it |
