@@ -55,8 +55,12 @@ const extractUniqueSearchCount = (payload: unknown): number | null => {
   const record = payload as Record<string, unknown>
   const results = record.results
 
-  if (!Array.isArray(results) || results.length === 0) {
+  if (!Array.isArray(results)) {
     return null
+  }
+  // No row means nobody searched the name.
+  if (results.length === 0) {
+    return 0
   }
 
   const rawCount = extractCountFromResultRow(results[0], record.columns)

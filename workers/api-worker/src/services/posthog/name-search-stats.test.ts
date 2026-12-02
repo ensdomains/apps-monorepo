@@ -100,6 +100,33 @@ describe('getUniqueSearchesLast30dFromPostHog', () => {
     ).resolves.toMatchObject({ value: 42 })
   })
 
+  it('counts a name with no search rows as zero searches', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [],
+          columns: ['unique_searches_last_30d'],
+        }),
+      }),
+    )
+
+    await expect(
+      getUniqueSearchesLast30dFromPostHog(
+        {
+          POSTHOG: {
+            host: 'https://posthog.example',
+            unique_searches_endpoint:
+              'api/environments/test/query_endpoints/unique-searches/run/',
+          },
+          POSTHOG_PERSONAL_API_KEY: 'secret',
+        } as unknown as CloudflareBindings,
+        'unsearched.eth',
+      ),
+    ).resolves.toMatchObject({ value: 0 })
+  })
+
   it('returns an error when PostHog fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')))
 
