@@ -213,19 +213,7 @@ describe('TokenPickerContent budget quote', () => {
   it('on a refused first quote shows no total, fee or You pay, an Explorer link, and still blocks checkout', async () => {
     mockAccount({
       // Any failure in the quote pipeline reaches the sheet through the same cause chain.
-      getSessionEnablePayload: vi.fn().mockRejectedValue(
-        new HcaBudgetUnquotedError({
-          total: 340_000_000n,
-          commitCost: 5_000_000n,
-          registerCost: 5_000_000n,
-          registrationPrice: 330_000_000n,
-          expectedMaximum: 400_000_000n,
-          source: 'fallback',
-          fallbackReasons: [
-            'commit: quote threw — No available destination-chain balance can cover execution gas.',
-          ],
-        }),
-      ),
+      getSessionEnablePayload: vi.fn().mockRejectedValue(gasRefusal()),
     })
     renderConnectedPicker()
 
