@@ -137,7 +137,7 @@ export const ProfileActions = ({
               <div
                 className={cn(
                   profileBarActionsClassName,
-                  'w-full xl:mr-auto xl:w-auto',
+                  'w-full lg:mr-auto lg:w-auto',
                 )}
               >
                 {barActions}
@@ -159,7 +159,7 @@ export const ProfileActions = ({
       ) : (
         <nav
           aria-label={t`Profile actions`}
-          className={cn(profileStickyBarClassName, 'xl:block')}
+          className={cn(profileStickyBarClassName, 'lg:block')}
           ref={setBar}
         >
           <div className={cn(editBottomBarContentClassName, 'justify-center')}>

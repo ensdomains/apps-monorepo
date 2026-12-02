@@ -52,10 +52,10 @@ export const ProfileNameBadgeRow = ({
   readonly trailing: React.ReactNode
 }) => (
   // Full width so the badge cap below resolves against the page, not the badge itself
-  <div className="flex w-full items-center justify-center gap-1 xl:justify-start">
-    {/* Mirrors the size-8 trailing slot to centre the badge below xl; only this spacer shrinks, and the badge cap leaves room for the button and gaps */}
-    <div aria-hidden className="h-8 w-8 min-w-0 shrink xl:hidden" />
-    <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 xl:max-w-[calc(100%-2.25rem)]">
+  <div className="flex w-full items-center justify-center gap-1 lg:justify-start">
+    {/* Mirrors the size-8 trailing slot to centre the badge below lg; only this spacer shrinks, and the badge cap leaves room for the button and gaps */}
+    <div aria-hidden className="h-8 w-8 min-w-0 shrink lg:hidden" />
+    <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 lg:max-w-[calc(100%-2.25rem)]">
       {badge}
     </div>
     {trailing}
@@ -151,7 +151,7 @@ export const ProfileDetails = ({
     : undefined
 
   return (
-    <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-center gap-x-7 gap-y-4 xl:flex-nowrap xl:justify-start">
+    <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-center gap-x-7 gap-y-4 lg:flex-nowrap lg:justify-start">
       {owner ? (
         <ProfileDetail
           label={<Trans>Owner</Trans>}

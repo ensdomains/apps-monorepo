@@ -176,12 +176,12 @@ export const ProfileAddressesSection = ({
 
   return (
     <ProfileCard title={<Trans>Addresses</Trans>}>
-      <div className="flex flex-col gap-3 xl:gap-6">
+      <div className="flex flex-col gap-3 lg:gap-6">
         {mainAddress ? (
           <MainAddressCard address={mainAddress} chains={receivingChains} />
         ) : null}
         {chainAddresses.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3 xl:gap-6">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-6">
             {chainAddresses.map((address) => (
               <ChainAddressCard
                 address={address}
