@@ -2172,6 +2172,8 @@ features/
 
 **Source ENS contract ABIs and calls from ENSjs (🔴 Must).** Every interaction with an ENS protocol contract goes through `@ensdomains/ensjs`: use its read function, or for a write its `...WriteParameters` function feeding the transaction manager, when one exists, and when you encode the call yourself, import the ABI snippet from `@ensdomains/ensjs/contracts` (or `@ensdomains/ensjs-abi`). Never hand-write or hand-copy an ENS contract ABI into app or package code. If ENSjs lacks the function, add it to ENSjs; a local ABI is allowed only as a temporary stopgap whose comment names the missing ENSjs surface. The same holds for addresses: an ENS contract address that ENSjs carries comes from `getChainContractAddress` in `@ensdomains/ensjs/chain`, never from a copied literal.
 
+Local ENS ABIs and addresses already on `main` before this rule (for example `packages/transaction-manager/src/contracts/abis/`, `packages/migration/src/contracts/abis.ts`, `apps/manager/src/features/migration/contracts/abis.ts`) are grandfathered: each moves to ENSjs once ENSjs covers it. The rule applies to added lines: a change that adds an ENS ABI fragment or a copied ENS address breaks it, even in a file that already holds one.
+
 The codebase follows specific patterns for creating contract interaction helpers. There are two main patterns depending on where the helper lives:
 
 #### Pattern 1: Simple Request Builders (App/Package Level)
@@ -2598,7 +2600,9 @@ When one write depends on another, never chain them from component state or effe
 // apps/portal: approve a token, then renew (the renewal reverts until the approval is mined)
 import {
   type CustomTransactionIntent,
+  type FlowScope,
   type Signer,
+  scopeTransactionId,
   transactionManager,
 } from '@ens-apps/transaction-manager'
 import type { PublicClient } from 'viem'
@@ -2612,6 +2616,8 @@ type ApproveAndRenewParams = {
   readonly publicClient: PublicClient
   // From useAtomicBatchSupport(chainId), fixed when the flow starts
   readonly canBatchAtomically: boolean
+  // From useFlowAttempt: a fixed id would match the previous attempt's finished actor
+  readonly scope: FlowScope | null
   readonly onFinished: () => void
 }
 
@@ -2621,8 +2627,14 @@ export function buildApproveAndRenewSteps({
   signer,
   publicClient,
   canBatchAtomically,
+  scope,
   onFinished,
 }: ApproveAndRenewParams): readonly Transaction[] {
+  const ids = {
+    approveAndRenew: scopeTransactionId('approve-and-renew', scope),
+    approve: scopeTransactionId('approve', scope),
+    renew: scopeTransactionId('renew', scope),
+  }
   const start =
     (id: string, intent: CustomTransactionIntent, description: string) =>
     () => {
@@ -2637,11 +2649,11 @@ export function buildApproveAndRenewSteps({
   if (canBatchAtomically) {
     return [
       {
-        id: 'approve-and-renew',
+        id: ids.approveAndRenew,
         title: 'Approve and renew',
         transactionName: 'Approve and renew',
         onStart: start(
-          'approve-and-renew',
+          ids.approveAndRenew,
           toEoaBatchIntent([approve, renew]),
           'Approve and renew',
         ),
@@ -2651,17 +2663,17 @@ export function buildApproveAndRenewSteps({
   }
 
   // ✅ Otherwise ordered steps: the renewal starts only after the approval is confirmed
-  const startRenew = start('renew', renew, 'Renew')
+  const startRenew = start(ids.renew, renew, 'Renew')
   return [
     {
-      id: 'approve',
+      id: ids.approve,
       title: 'Approve payment',
       transactionName: 'Approve payment',
-      onStart: start('approve', approve, 'Approve payment'),
+      onStart: start(ids.approve, approve, 'Approve payment'),
       onDone: startRenew,
     },
     {
-      id: 'renew',
+      id: ids.renew,
       title: 'Renew',
       transactionName: 'Renew',
       onStart: startRenew,
