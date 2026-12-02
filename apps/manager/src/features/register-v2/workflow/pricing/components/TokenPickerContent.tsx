@@ -71,10 +71,7 @@ import {
 } from '../lib/paymentReceiptFigures'
 import { getPremiumLabel } from '../lib/premiumLabel'
 import { getPricingWarning, type PricingWarning } from '../lib/pricingWarning'
-import {
-  computeRegistrationFunding,
-  type RegistrationFunding,
-} from '../lib/registrationFunding'
+import { computeRegistrationFunding } from '../lib/registrationFunding'
 import { EthNameText } from './EthNameText'
 import {
   canPayWithEth,
@@ -156,12 +153,6 @@ export type RegistrationFundingSummary = {
   /** The method-level fee quote is still being refreshed. */
   readonly isLoading: boolean
 }
-
-const getFundingSummary = (
-  funding: RegistrationFunding | null,
-  isLoading: boolean,
-): RegistrationFundingSummary | undefined =>
-  funding ? { ...funding, isLoading } : undefined
 
 const getDomainSizeClasses = (domainName: string): string => {
   const charCount = Array.from(domainName).length
@@ -361,7 +352,7 @@ export const TokenPickerContent = () => {
   // the price, which is not what the wallet pays.
   const isBudgetRequired = isHcaBudgetQuoteRequired(budgetQueryParams)
 
-  // Confirmed funding is absent until the quote succeeds.
+  // Absent until the quote lands, and permanently absent if it fails.
   const funding = computeRegistrationFunding({
     budget: budgetQuery.data,
     hcaBalanceRaw: budgetQuery.data?.hcaBalance,
@@ -705,7 +696,18 @@ export const TokenPickerContent = () => {
         isBudgetRequired ? { totalRaw: registrationTotalRaw } : undefined
       }
       ethPayment={ethPayment}
-      funding={getFundingSummary(paymentFunding, paymentBudgetQuery.isFetching)}
+      funding={
+        paymentFunding
+          ? {
+              registration: paymentFunding.registration,
+              networkFee: paymentFunding.networkFee,
+              total: paymentFunding.total,
+              walletDebit: paymentFunding.walletDebit,
+              hcaCredit: paymentFunding.hcaCredit,
+              isLoading: paymentBudgetQuery.isFetching,
+            }
+          : undefined
+      }
       globalErrorMessage={globalErrorMessage}
       hasBudgetQuoteFailed={hasBudgetQuoteFailed}
       helpMessage={helpMessage}
