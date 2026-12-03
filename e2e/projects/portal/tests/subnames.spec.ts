@@ -42,6 +42,7 @@ import { makeV1RegistrySubname } from '../../../fixtures/makeV1RegistrySubname.j
 import {
   connectWithHeadlessWallet,
   expect,
+  type PortalFixtures,
   portalBignameMock,
   test,
 } from '../../../fixtures/playwright.portal.fixture.js'
@@ -52,6 +53,7 @@ import {
   waitForIndexedName,
 } from '../../../helpers/indexer-sync.js'
 import {
+  accountHasRoles,
   ETH_REGISTRY,
   grantNameRoles,
 } from '../../../helpers/role-assertions.js'
@@ -1225,6 +1227,337 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
     expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
     expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(375)
     expect(await pageWidth(), 'the open dialog does not widen it').toBe(375)
+  })
+})
+
+/**
+ * Change a subname's expiration from the Subnames tab (WEB-2130, #1823).
+ *
+ * Before: the Subnames tab listed subnames with no expiry and no way to move
+ * one. After: an "Expiration" column shows when each ENSv2 subname stops
+ * resolving (as WEB-2122 does elsewhere), and a button beside Delete opens
+ * "Change expiration", which signs the registry's `renew(id, expiry)`. The
+ * button shows only where `renew` can succeed: the subname has an unlapsed
+ * expiry of its own, and the account holds `ROLE_RENEW` at the registry root
+ * or on that subname. A subname with no expiry of its own gets a greyed-out
+ * hint naming what to extend instead.
+ *
+ * What these reach that the unit tests don't: roles granted on-chain at the
+ * registry root and on one subname, the real `renew` with the registry's own
+ * expiry as the oracle, and a subname deleted and registered again, whose
+ * roles live under a newer resource version.
+ *
+ * The table's rows come from bigname, which the route mock serves empty, so
+ * every test here skips in CI and runs against a local bigname.
+ */
+test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
+  test.describe.configure({ timeout: 420_000 })
+  test.skip(!isRealBigname, 'the Subnames table lists rows only from bigname')
+
+  const ABI = parseAbi([
+    'function getExpiry(uint256 id) view returns (uint64)',
+    'function renew(uint256 id, uint64 expiry)',
+    'function unregister(uint256 anyId)',
+  ])
+  const DAY = 86_400n
+  const labelId = (label: string) => BigInt(keccak256(toHex(label)))
+
+  const chainExpiry = (registryAddress: Address, label: string) =>
+    publicClient.readContract({
+      address: registryAddress,
+      abi: ABI,
+      functionName: 'getExpiry',
+      args: [labelId(label)],
+    })
+
+  async function registryWrite(
+    registryAddress: Address,
+    functionName: 'renew' | 'unregister',
+    args: readonly [bigint] | readonly [bigint, bigint],
+    signer: Account,
+  ) {
+    const hash = await createWalletClient({
+      account: signer,
+      chain: publicClient.chain,
+      transport: http(process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'),
+    }).writeContract({
+      address: registryAddress,
+      abi: ABI,
+      functionName,
+      args: args as never,
+    })
+    await publicClient.waitForTransactionReceipt({ hash })
+  }
+
+  /** The table's day: the expiry's UTC day, long month. */
+  const listDay = (seconds: bigint) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'UTC',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(Number(seconds) * 1000))
+
+  /** The desktop row for `name`, found by its own link. */
+  const row = (page: Page, name: string) =>
+    page
+      .locator('table tr')
+      .filter({ has: page.locator(`a[href="/${name}"]`) })
+      .filter({ hasText: name })
+
+  const changeButton = (page: Page, name: string) =>
+    page.getByRole('button', {
+      name: `Change the expiration of ${name}`,
+      exact: true,
+    })
+
+  /** Every change button or blocked hint on the page. */
+  const anyExpiryControl = (page: Page) =>
+    page.getByRole('button', { name: /expiration of /i })
+
+  /**
+   * A three-year 2LD owned by 'owner' with a subregistry, where 'owner'
+   * holds every role at the root, and:
+   * - `dated`, expiring two years before the parent;
+   * - `other`, the same;
+   * - `bare`, with no expiry of its own.
+   */
+  async function seed(
+    {
+      makeName,
+      makeSubname,
+      wallets,
+    }: Pick<PortalFixtures, 'makeName' | 'makeSubname' | 'wallets'>,
+    label: string,
+  ) {
+    const signer = wallets.account('owner')
+    const parent = await makeName({
+      label,
+      owner: 'user',
+      duration: 3 * 365 * 86_400,
+    })
+    const parentExpiry = await chainExpiry(
+      ETH_REGISTRY,
+      parent.replace(/\.eth$/, ''),
+    )
+    const early = parentExpiry - 2n * 365n * DAY
+    const { levels } = await makeSubname({
+      parent,
+      levels: [{ label: 'dated', expires: early }],
+    })
+    const registry = levels[0].registryAddress
+    await registerSubname(
+      { registryAddress: registry, label: 'other', expires: early },
+      signer,
+    )
+    await registerSubname(
+      { registryAddress: registry, label: 'bare', expires: maxUint64 },
+      signer,
+    )
+    const names = {
+      dated: `dated.${parent}`,
+      other: `other.${parent}`,
+      bare: `bare.${parent}`,
+    }
+    for (const n of Object.values(names)) await waitForIndexedName(n)
+    return { parent, parentExpiry, early, registry, names, signer }
+  }
+
+  async function openSubnames(page: Page, parent: string, firstRow: string) {
+    await page.goto(`${PORTAL_APP_URL}/${parent}/subnames`)
+    await expect(row(page, firstRow)).toBeVisible({ timeout: 30_000 })
+  }
+
+  test('shows each subname’s expiration, and offers the change only to a renewer of a dated subname', async ({
+    browser,
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+    wallets,
+  }) => {
+    const { parent, parentExpiry, early, registry, names } = await seed(
+      { makeName, makeSubname, wallets },
+      'chg-rows',
+    )
+    expect(
+      await accountHasRoles(
+        { label: '', registryAddress: registry },
+        wallets.address('owner'),
+        ['ROLE_RENEW'],
+      ),
+      'the owner holds ROLE_RENEW at the registry root',
+    ).toBe(true)
+
+    await connectWithHeadlessWallet(page, wallet)
+    await openSubnames(page, parent, names.dated)
+
+    await expect(row(page, names.dated)).toContainText(listDay(early))
+    await expect(row(page, names.dated)).not.toContainText('Expires with')
+    await expect(row(page, names.bare)).toContainText(listDay(parentExpiry))
+    await expect(row(page, names.bare)).toContainText('· Expires with')
+    await expect(
+      row(page, names.bare).locator(`a[href="/${parent}"]`).first(),
+    ).toBeVisible()
+
+    await expect(changeButton(page, names.dated)).toBeVisible()
+    await expect(changeButton(page, names.other)).toBeVisible()
+    await expect(changeButton(page, names.bare)).toHaveCount(0)
+    await expect(
+      page.getByRole('button', {
+        name: `Can’t change the expiration of ${names.bare}: This subname has no expiration date of its own. It stays active as long as ${parent} does. To keep it longer, extend ${parent}.`,
+        exact: true,
+      }),
+    ).toBeVisible()
+
+    await wallets.switchTo('stranger')
+    await openSubnames(page, parent, names.dated)
+    await expect(
+      anyExpiryControl(page),
+      'a stranger is offered no change and no hint',
+    ).toHaveCount(0)
+
+    // A fresh context has no wallet and no saved connection.
+    const visitorContext = await browser.newContext()
+    const visitor = await visitorContext.newPage()
+    await openSubnames(visitor, parent, names.dated)
+    await expect(
+      anyExpiryControl(visitor),
+      'a disconnected visitor is offered no change and no hint',
+    ).toHaveCount(0)
+    await visitorContext.close()
+  })
+
+  test('moves a subname’s expiry on-chain from the Subnames tab', async ({
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+    wallets,
+  }) => {
+    const { parent, parentExpiry, early, registry, names } = await seed(
+      { makeName, makeSubname, wallets },
+      'chg-renew',
+    )
+    await connectWithHeadlessWallet(page, wallet)
+    await openSubnames(page, parent, names.dated)
+    const loadedAt = Date.now()
+
+    await expect(changeButton(page, names.dated)).toBeVisible()
+    await changeButton(page, names.dated).click()
+    const dialog = page.getByRole('dialog')
+    await expect(
+      dialog.getByRole('heading', { name: 'Change expiration' }),
+    ).toBeVisible()
+    // One year by default, counted in calendar days from the expiry's UTC day.
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await driveTransactionsToSuccess(page, wallet, [
+      'tx-change-subname-expiration',
+    ])
+
+    const from = new Date(Number(early) * 1000)
+    const days = Math.round(
+      (Date.UTC(
+        from.getUTCFullYear() + 1,
+        from.getUTCMonth(),
+        from.getUTCDate(),
+      ) -
+        Date.UTC(
+          from.getUTCFullYear(),
+          from.getUTCMonth(),
+          from.getUTCDate(),
+        )) /
+        86_400_000,
+    )
+    const renewed = await chainExpiry(registry, 'dated')
+    expect(renewed, 'renew moved the expiry one year later').toBe(
+      early + BigInt(days * 86_400),
+    )
+    expect(renewed < parentExpiry, 'still before its parent').toBe(true)
+    expect(
+      await chainExpiry(registry, 'other'),
+      'the other subname is untouched',
+    ).toBe(early)
+
+    // bigname's responses are cacheable for 60s, so a refetch before then
+    // returns the old row (WEB-2316). Reload once that window has passed.
+    await page.waitForTimeout(Math.max(0, 62_000 - (Date.now() - loadedAt)))
+    await page.reload()
+    await expect(row(page, names.dated)).toContainText(listDay(renewed), {
+      timeout: 30_000,
+    })
+    await expect(row(page, names.other)).toContainText(listDay(early))
+  })
+
+  test('offers the change to an account granted ROLE_RENEW on one subname, on that row only', async ({
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+    wallets,
+  }) => {
+    const { parent, registry, names, signer } = await seed(
+      { makeName, makeSubname, wallets },
+      'chg-row',
+    )
+    await grantNameRoles(
+      { label: 'dated', registryAddress: registry },
+      wallets.address('manager'),
+      ['ROLE_RENEW'],
+      signer,
+    )
+
+    await connectWithHeadlessWallet(page, wallet)
+    await wallets.switchTo('manager')
+    await openSubnames(page, parent, names.dated)
+    await expect(changeButton(page, names.dated)).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(
+      changeButton(page, names.other),
+      'no ROLE_RENEW on other',
+    ).toHaveCount(0)
+  })
+
+  test('offers the change to a ROLE_RENEW holder on a subname that was deleted and registered again', async ({
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+    wallets,
+  }) => {
+    const { parent, early, registry, names, signer } = await seed(
+      { makeName, makeSubname, wallets },
+      'chg-rereg',
+    )
+    await registryWrite(registry, 'unregister', [labelId('dated')], signer)
+    await registerSubname(
+      { registryAddress: registry, label: 'dated', expires: early },
+      signer,
+    )
+    await grantNameRoles(
+      { label: 'dated', registryAddress: registry },
+      wallets.address('manager'),
+      ['ROLE_RENEW'],
+      signer,
+    )
+    expect(
+      await accountHasRoles(
+        { label: 'dated', registryAddress: registry },
+        wallets.address('manager'),
+        ['ROLE_RENEW'],
+      ),
+      'the registry reports ROLE_RENEW on the re-registered subname',
+    ).toBe(true)
+    await waitForIndexedName(names.dated)
+
+    await connectWithHeadlessWallet(page, wallet)
+    await wallets.switchTo('manager')
+    await openSubnames(page, parent, names.dated)
+    await expect(
+      changeButton(page, names.dated),
+      'the per-subname grant is found under the subname’s current resource version',
+    ).toBeVisible({ timeout: 30_000 })
   })
 })
 
