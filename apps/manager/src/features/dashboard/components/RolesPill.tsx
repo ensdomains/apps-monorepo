@@ -57,7 +57,7 @@ export const RolesPill = ({
         <button
           className={cn(
             PILL_CLASS,
-            'hover:bg-ens-peridot-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-peridot-900',
+            'hover:border-ens-lapis-100 hover:bg-ens-lapis-100 hover:text-ens-lapis-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-lapis-500 data-[state=open]:border-ens-lapis-100 data-[state=open]:bg-ens-lapis-100 data-[state=open]:text-ens-lapis-500',
           )}
           onClick={(event) => {
             // A mouse already opened it on hover, so its click must not close it.
