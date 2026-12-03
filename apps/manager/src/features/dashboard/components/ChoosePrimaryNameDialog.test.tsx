@@ -47,6 +47,7 @@ const chain = vi.hoisted(() => ({
 
 const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
+  useDashboardNameRoles: vi.fn(() => ({ data: undefined, isError: false })),
 }))
 
 const eligibilityMock = vi.hoisted(() => ({

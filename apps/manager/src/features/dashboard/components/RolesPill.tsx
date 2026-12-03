@@ -1,0 +1,71 @@
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
+import { useTraitsPopover } from '@/features/migration/components/success/useTraitsPopover'
+import { cn } from '@/lib/utils'
+import type { HeldRole, HeldRolesState } from '../heldRoles'
+import { pillVariants } from './DashboardPills'
+
+const PILL_CLASS = pillVariants({ tone: 'owner' })
+
+const RoleGrants = ({ role }: { readonly role: HeldRole }) => {
+  if (role.isAdmin && role.isUser) return <Trans>Admin, User</Trans>
+  return role.isAdmin ? <Trans>Admin</Trans> : <Trans>User</Trans>
+}
+
+/** An ENSv2 name's roles: the count, with the roles on hover or tap once they are read. */
+export const RolesPill = ({
+  heldRoles,
+}: {
+  readonly heldRoles: HeldRolesState
+}) => {
+  const { t } = useLingui()
+  const { isOpen, onOpenChange, ...pointerHandlers } = useTraitsPopover()
+
+  if (typeof heldRoles === 'string' || heldRoles.count === 0)
+    return (
+      <span className={PILL_CLASS}>
+        <Trans>Roles</Trans>
+      </span>
+    )
+
+  return (
+    <Popover onOpenChange={onOpenChange} open={isOpen}>
+      <PopoverTrigger asChild>
+        <button
+          className={cn(
+            PILL_CLASS,
+            'hover:bg-ens-peridot-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-peridot-900',
+          )}
+          type="button"
+          {...pointerHandlers}
+        >
+          <Plural one="# Role" other="# Roles" value={heldRoles.count} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label={t`Roles on this name`}
+        className="w-auto min-w-56 p-3 font-sans text-sm"
+        collisionPadding={16}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        {...pointerHandlers}
+      >
+        <ul className="flex flex-col gap-1.5">
+          {heldRoles.roles.map((role) => (
+            <li className="flex justify-between gap-4" key={role.label}>
+              <span>{role.label}</span>
+              <span className="text-muted-foreground">
+                <RoleGrants role={role} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}

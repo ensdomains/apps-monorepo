@@ -7,6 +7,7 @@ import { MyNamesList } from './MyNamesList'
 
 const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
+  useDashboardNameRoles: vi.fn(),
 }))
 
 const eligibilityMock = vi.hoisted(() => ({
@@ -43,11 +44,13 @@ vi.mock('./NameRow', () => ({
     isSelected,
     label,
     nameRole,
+    heldRoles,
     nameRoles,
     primaryNameAction,
     selectable,
     status,
   }: {
+    readonly heldRoles?: string | { readonly count: number }
     readonly cta?: string | null
     readonly isSelected?: boolean
     readonly label: string
@@ -59,6 +62,9 @@ vi.mock('./NameRow', () => ({
   }) => (
     <div
       data-cta={cta ?? ''}
+      data-held-roles={
+        typeof heldRoles === 'object' ? heldRoles.count : (heldRoles ?? '')
+      }
       data-role={nameRole ?? ''}
       data-roles={nameRoles?.join(',') ?? ''}
       data-selectable={String(selectable ?? false)}
@@ -117,6 +123,10 @@ const renderList = (
 describe('MyNamesList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    dashboardNamesMock.useDashboardNameRoles.mockReturnValue({
+      data: undefined,
+      isError: false,
+    })
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
       eligibleKeys: new Set(),
       isPending: false,
@@ -361,6 +371,23 @@ describe('MyNamesList', () => {
       'owner,manager',
     ])
     expect(rows.every((row) => row.dataset.role === '')).toBe(true)
+  })
+
+  it('passes each row its ENSv2 roles', () => {
+    mockNames([
+      makeName({ key: '0x06', name: 'roles.eth', nameRoles: ['roles'] }),
+      makeName({ key: '0x07', name: 'unread.eth', nameRoles: ['roles'] }),
+    ])
+    dashboardNamesMock.useDashboardNameRoles.mockReturnValue({
+      data: new Map([['roles.eth', { count: 2, roles: [] }]]),
+      isError: false,
+    })
+
+    renderList()
+
+    expect(
+      screen.getAllByTestId('name-row').map((row) => row.dataset.heldRoles),
+    ).toEqual(['2', 'unavailable'])
   })
 
   it('shows an error when names fail and none are available', () => {

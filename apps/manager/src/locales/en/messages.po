@@ -23,6 +23,11 @@ msgstr "{0, plural, one {# name in grace period} other {# names in grace period}
 msgid "{0, plural, one {# name needs syncing before it can be upgraded.} other {# names need syncing before they can be upgraded.}}"
 msgstr "{0, plural, one {# name needs syncing before it can be upgraded.} other {# names need syncing before they can be upgraded.}}"
 
+#. placeholder {0}: heldRoles.count
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "{0, plural, one {# Role} other {# Roles}}"
+msgstr "{0, plural, one {# Role} other {# Roles}}"
+
 #. placeholder {0}: steps.length
 #: src/features/migration/components/WalletConfirmationStepsDialog.tsx
 msgid "{0, plural, one {# step in one request} other {# steps in one request}}"
@@ -383,6 +388,14 @@ msgstr "Additional fee"
 #: src/features/profile/components/view/ProfileAddressesSection.tsx
 msgid "Addresses"
 msgstr "Addresses"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Admin"
+msgstr "Admin"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Admin, User"
+msgstr "Admin, User"
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
 msgid "Advanced"
@@ -2961,6 +2974,14 @@ msgstr "Review permissions"
 msgid "Review resolver replacement"
 msgstr "Review resolver replacement"
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Roles"
+msgstr "Roles"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Roles on this name"
+msgstr "Roles on this name"
+
 #. placeholder {0}: formatUsdAmount(summary?.discountAmount ?? 0)
 #: src/features/bulk-renew/components/DurationPresets.tsx
 msgid "Save {0}"
@@ -3968,6 +3989,10 @@ msgstr "Use a different wallet"
 #: src/features/landing/IntegrationsSection.tsx
 msgid "Use your ENS name in wallets, apps, blockchains, and browsers you already know - no setup required."
 msgstr "Use your ENS name in wallets, apps, blockchains, and browsers you already know - no setup required."
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "User"
+msgstr "User"
 
 #: src/components/NameFallbackCard.tsx
 msgid "uses an unsupported TLD"

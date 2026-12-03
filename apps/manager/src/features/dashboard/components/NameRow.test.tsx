@@ -1,3 +1,4 @@
+import { fireEvent, screen } from '@testing-library/react'
 import type { AnchorHTMLAttributes } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from '@/utils/test-utils'
@@ -58,6 +59,43 @@ describe('NameRow', () => {
     expect(getByText('Owner')).toBeInTheDocument()
     expect(getByText('Manager')).toBeInTheDocument()
   })
+
+  it('shows an ENSv2 role count that lists the roles on tap', async () => {
+    render(
+      <NameRow
+        heldRoles={{
+          count: 3,
+          roles: [
+            { label: 'Set Resolver', isAdmin: true, isUser: true },
+            { label: 'Was Reserved', isAdmin: false, isUser: true },
+          ],
+        }}
+        label="jringenberg.eth"
+        nameRoles={['owner', 'roles']}
+      />,
+    )
+
+    expect(screen.queryByText('Manager')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '3 Roles' }))
+
+    const list = await screen.findByRole('dialog', {
+      name: 'Roles on this name',
+    })
+    expect(list).toHaveTextContent('Set ResolverAdmin, User')
+    expect(list).toHaveTextContent('Was ReservedUser')
+  })
+
+  it.each(['loading', 'unavailable', { count: 0, roles: [] }] as const)(
+    'shows a Roles pill without a count for %j',
+    (heldRoles) => {
+      render(
+        <NameRow heldRoles={heldRoles} label="a.eth" nameRoles={['roles']} />,
+      )
+
+      expect(screen.getByText('Roles').tagName).toBe('SPAN')
+      expect(screen.queryByRole('button', { name: /Roles/ })).toBeNull()
+    },
+  )
 
   it('places the primary badge before status and role pills', () => {
     const { getByText } = render(

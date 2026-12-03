@@ -18,8 +18,13 @@ import { canRenewV2Name } from '@/features/renew/utils/renewableName'
 import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
+import { type HeldRolesState, heldRolesFor } from '../heldRoles'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
-import { DASHBOARD_PAGE_SIZE, useDashboardNames } from '../useDashboardNames'
+import {
+  DASHBOARD_PAGE_SIZE,
+  useDashboardNameRoles,
+  useDashboardNames,
+} from '../useDashboardNames'
 import { ChoosePrimaryNameDialog } from './ChoosePrimaryNameDialog'
 import { DashboardPagination } from './DashboardPagination'
 import { NameRow, type NameRowCta, type NameStatus } from './NameRow'
@@ -83,6 +88,7 @@ const AnimatedNameRow = ({
   isV1Renewable,
   isEligibilityPending,
   primaryNameAction,
+  heldRoles,
 }: {
   readonly metadata: MergedNameRowMetadata
   readonly item: MergedItem
@@ -99,6 +105,7 @@ const AnimatedNameRow = ({
   readonly isV1Renewable: boolean
   readonly isEligibilityPending: boolean
   readonly primaryNameAction?: ReactNode
+  readonly heldRoles: HeldRolesState
 }) => {
   const {
     label,
@@ -177,6 +184,7 @@ const AnimatedNameRow = ({
         expiringInDays={!isInGrace && expiringSoon ? daysUntilExpiry : null}
         expiryLabel={formattedExpiryDate}
         graceEndLabel={formattedGraceEndDate}
+        heldRoles={heldRoles}
         isAuthenticated={isAuthenticated}
         isFavorite={favoriteLabels.has(label.toLowerCase())}
         isInGrace={isInGrace}
@@ -281,6 +289,7 @@ export const MyNamesList = ({
         isLoading: result.isLoading,
       })),
   })
+  const nameRoles = useDashboardNameRoles()
   const { isRenewable: isV1Renewable } = useV1Renewable(
     pageRows.filter(({ item }) => item.kind === 'v1').map(({ name }) => name),
   )
@@ -353,6 +362,7 @@ export const MyNamesList = ({
               return (
                 <AnimatedNameRow
                   favoriteLabels={favoriteLabels}
+                  heldRoles={heldRolesFor(nameRoles, row.name)}
                   index={index}
                   isAuthenticated={isAuthenticated}
                   isEligibilityPending={isEligibilityPending}

@@ -23,6 +23,7 @@ import {
   getDashboardGraceNamesQueryOptions,
   getDashboardNamesInfiniteQueryOptions,
 } from './service/queries/getDashboardNames'
+import { getDashboardRolesQueryOptions } from './service/queries/getDashboardRoles'
 
 export { DASHBOARD_PAGE_SIZE }
 
@@ -53,6 +54,10 @@ export const useDashboardGraceNames = () => {
   const { data } = useQuery(getDashboardGraceNamesQueryOptions(addresses))
   return data ?? NO_NAMES
 }
+
+/** The ENSv2 roles the connected addresses hold, by name; reads the addresses as `useDashboardGraceNames` does. */
+export const useDashboardNameRoles = () =>
+  useQuery(getDashboardRolesQueryOptions(useDashboardAddresses()))
 
 const mergePages = (
   pages: readonly (readonly AddressNamesChunk[])[] = [],

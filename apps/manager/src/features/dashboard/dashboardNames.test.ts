@@ -67,16 +67,19 @@ const dashboardName = (
 })
 
 describe('toDashboardName', () => {
-  it('maps owner, and both a controller and a role holder to manager', () => {
+  it('maps owner, and both a controller and a role holder to manager on ENSv1', () => {
+    const v1 = (relations: NameSummary['relations']) =>
+      toDashboardName(summary({ protocol: 'v1', relations })).nameRoles
+    expect(v1(['owner', 'manager'])).toEqual(['owner', 'manager'])
+    expect(v1(['role_holder'])).toEqual(['manager'])
+    expect(v1(['manager'])).toEqual(['manager'])
+  })
+
+  it('maps an ENSv2 owner holding roles to owner and roles', () => {
     expect(
-      toDashboardName(summary({ relations: ['owner', 'manager'] })).nameRoles,
-    ).toEqual(['owner', 'manager'])
-    expect(
-      toDashboardName(summary({ relations: ['role_holder'] })).nameRoles,
-    ).toEqual(['manager'])
-    expect(
-      toDashboardName(summary({ relations: ['manager'] })).nameRoles,
-    ).toEqual(['manager'])
+      toDashboardName(summary({ relations: ['owner', 'role_holder'] }))
+        .nameRoles,
+    ).toEqual(['owner', 'roles'])
   })
 
   it('renders a name without an expiry as non-expiring', () => {
