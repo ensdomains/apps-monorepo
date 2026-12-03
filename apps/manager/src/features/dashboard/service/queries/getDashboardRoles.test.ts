@@ -1,5 +1,5 @@
 import type { NameSummary, ReadNamesForAddress } from '@ens-apps/indexer/reads'
-import { okAsync } from 'neverthrow'
+import { ok, okAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { getDashboardRoles } from './getDashboardRoles'
@@ -46,6 +46,6 @@ describe('getDashboardRoles', () => {
       }),
       expect.anything(),
     )
-    expect(result._unsafeUnwrap().get('a.eth')?.count).toBe(2)
+    expect(result.map((roles) => roles.get('a.eth')?.count)).toEqual(ok(2))
   })
 })
