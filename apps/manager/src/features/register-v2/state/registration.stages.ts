@@ -2,7 +2,7 @@ import type { RegistrationMachineState } from '@ens-apps/transaction-manager'
 
 type RegistrationMachineStage = Extract<RegistrationMachineState, string>
 
-export type PostRegistrationStage =
+type PostRegistrationStage =
   | 'postRegistrationSetup'
   | 'syncingEthRecord'
   | 'waitingForEthRecordSync'

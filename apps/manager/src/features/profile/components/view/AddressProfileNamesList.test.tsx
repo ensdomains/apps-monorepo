@@ -17,9 +17,6 @@ vi.mock(
   () => eligibilityMock,
 )
 
-// Reads the smart-account context, which this component does not otherwise need.
-vi.mock('@/hooks/useFeatureFlag', () => ({ useFeatureFlag: () => false }))
-
 // Renders a router `Link`. The toolbar is what is under test, so a row here is
 // just its label.
 vi.mock('@/features/dashboard/components/NameRow', () => ({

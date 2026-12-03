@@ -3,7 +3,6 @@ import type { sections, specialSections, staticTextRecords } from './text'
 // Section types
 export type Section = keyof typeof sections
 export type SpecialSection = (typeof specialSections)[number]
-export type AnySection = Section | SpecialSection
 
 export type SectionData = {
   label: string

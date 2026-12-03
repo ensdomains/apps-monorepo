@@ -13,9 +13,7 @@ import {
 import { findRegistrationHoldingFunds } from '@/features/wallet/service/pendingRegistration'
 import { publicClient } from '@/lib/wagmi'
 
-export class ReadLeftoverFundsError extends TaggedError(
-  'ReadLeftoverFundsError',
-)<{
+class ReadLeftoverFundsError extends TaggedError('ReadLeftoverFundsError')<{
   readonly cause: unknown
 }> {}
 

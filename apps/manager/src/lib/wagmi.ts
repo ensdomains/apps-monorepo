@@ -15,7 +15,7 @@ const readBatch = {
   multicall: { batchSize: 8192, wait: 16 },
 } as const
 
-export const sepoliaFallbackTransport = failover(envConfig.rpcUrls)
+const sepoliaFallbackTransport = failover(envConfig.rpcUrls)
 
 export const sepoliaWithEns = envConfig.chain
 
@@ -54,6 +54,3 @@ export const wagmiConfig = createConfig({
     ...(isMockWalletEnabled ? [mockConnector] : []),
   ],
 })
-
-export type ClientType = ReturnType<typeof wagmiConfig.getClient>
-export type ChainType = ClientType['chain']

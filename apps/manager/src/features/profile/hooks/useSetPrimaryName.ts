@@ -20,7 +20,7 @@ import {
   setPrimaryNameWithEthFallback,
 } from '../service/setPrimaryName'
 
-export interface SetPrimaryNameArgs {
+interface SetPrimaryNameArgs {
   name: string
   owner?: Address
 }

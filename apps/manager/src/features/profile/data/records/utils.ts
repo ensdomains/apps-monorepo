@@ -7,7 +7,7 @@ import {
   staticTextRecords,
   textRecords,
 } from './text'
-import type { AnySection, TextRecordDef } from './types'
+import type { TextRecordDef } from './types'
 
 export const recordIndex = Object.fromEntries(
   textRecords.map((r) => [r.key, r]),
@@ -27,7 +27,7 @@ export const addressRecordIndex = Object.fromEntries(
   >
 }
 
-export const sectionsList = Object.keys(sections) as (keyof typeof sections)[]
+const sectionsList = Object.keys(sections) as (keyof typeof sections)[]
 export const allSections = [...sectionsList, ...specialSections]
 
 export const forceFetchRecords = {
@@ -116,11 +116,3 @@ export const getAddressRecordDef = (
   coinType: number,
 ): (typeof addressRecordIndex)[number] | undefined =>
   addressRecordIndex[coinType]
-
-export const getRecordsForSection = (section: AnySection): typeof textRecords =>
-  textRecords.filter((record) => record.section === section)
-
-export const getAvailableAddressRecords = (
-  usedCoinTypes: number[],
-): typeof addressRecords =>
-  addressRecords.filter((record) => !usedCoinTypes.includes(record.coinType))

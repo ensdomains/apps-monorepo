@@ -13,10 +13,6 @@ export const isSupportedLocale = (
   return Object.keys(LOCALES).includes(locale)
 }
 
-export const getSupportedLocales = () => {
-  return Object.keys(LOCALES)
-}
-
 const STORAGE_KEY = 'locale'
 
 const getLocaleFromCookie = createIsomorphicFn()

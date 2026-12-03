@@ -67,7 +67,3 @@ export const setConnectionCookie = createClientOnlyFn(
     }
   },
 )
-
-export const isWalletConnectedCookie = (): boolean => {
-  return getConnectionCookie() !== null
-}

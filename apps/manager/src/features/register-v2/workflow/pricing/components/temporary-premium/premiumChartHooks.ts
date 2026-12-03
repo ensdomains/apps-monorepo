@@ -36,12 +36,9 @@ export function useElementSize<T extends HTMLElement>(
   return size
 }
 
-export type EasingFn = (t: number) => number
+type EasingFn = (t: number) => number
 
-export const easeOutCubic: EasingFn = (t) => 1 - (1 - t) ** 3
-export const easeInOutQuad: EasingFn = (t) =>
-  t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
-export const linear: EasingFn = (t) => t
+const easeOutCubic: EasingFn = (t) => 1 - (1 - t) ** 3
 
 export type UseTweenedValueOptions = {
   duration?: number

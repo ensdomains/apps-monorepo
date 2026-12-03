@@ -1883,7 +1883,6 @@ msgstr ""
 msgid "Loading NFT artwork…"
 msgstr ""
 
-#: src/components/atoms/ImageFallback/ImageFallback.tsx
 #: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
 #: src/features/dashboard/components/FavoritesList.tsx
 #: src/features/dashboard/components/PrimaryNameCard.tsx

@@ -94,11 +94,11 @@ export const getRegisterPriceQueryOptions = (
   })
 }
 
-export class GetRenewPriceError extends TaggedError('GetRenewPriceError')<{
+class GetRenewPriceError extends TaggedError('GetRenewPriceError')<{
   readonly cause: EnsGetRenewPriceErrorType
 }> {}
 
-export const getRenewPrice = ResultFn(async function* (
+const getRenewPrice = ResultFn(async function* (
   label: string,
   durationInSeconds: number,
   token: RENEWAL_TOKEN | undefined,
