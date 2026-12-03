@@ -37,8 +37,11 @@ const addressCardClassName = cn(
   'h-auto min-h-16 w-full flex-row items-center justify-between gap-3 p-6 transition hover:bg-ens-quartz-50',
 )
 
+// Hex reads easier in monospace; cn lets font-mono replace the field's font-sans
 const AddressValue = ({ value }: { readonly value: string }) => (
-  <span className={cn('min-w-0 truncate', profileFieldValueClassName)}>
+  <span
+    className={cn('min-w-0 truncate', profileFieldValueClassName, 'font-mono')}
+  >
     {formatProfileAddress(value)}
   </span>
 )
