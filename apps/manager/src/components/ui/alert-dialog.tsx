@@ -140,9 +140,6 @@ function AlertDialogCancel({
 }
 
 const Root = AlertDialog
-const Trigger = AlertDialogTrigger
-const Portal = AlertDialogPortal
-const Overlay = AlertDialogOverlay
 const Content = AlertDialogContent
 const Header = AlertDialogHeader
 const Footer = AlertDialogFooter
@@ -155,14 +152,10 @@ export {
   Action,
   // For individual imports
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogOverlay,
-  AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
   Cancel,
@@ -170,10 +163,7 @@ export {
   Description,
   Footer,
   Header,
-  Overlay,
-  Portal,
   // For `import * as AlertDialog from '@/components/ui/alert-dialog'`
   Root,
   Title,
-  Trigger,
 }

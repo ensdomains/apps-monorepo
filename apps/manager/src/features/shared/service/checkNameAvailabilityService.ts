@@ -1,4 +1,3 @@
-import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { skipToken } from '@tanstack/react-query'
@@ -8,13 +7,7 @@ import {
   getTokenPrices,
 } from '@/features/shared/service/nameChainContractService'
 
-export class NameAvailabilityError extends TaggedError(
-  'NameAvailabilityError',
-)<{
-  cause: unknown
-}> {}
-
-export const searchNameQueryKey = createQueryKey<
+const searchNameQueryKey = createQueryKey<
   'searchName',
   {
     name: string
@@ -28,7 +21,7 @@ export const getSearchNameQueryOptions = (name: string) =>
   })
 
 // Pricing query options
-export const namePricingQueryKey = createQueryKey<
+const namePricingQueryKey = createQueryKey<
   'namePricing',
   {
     name: string

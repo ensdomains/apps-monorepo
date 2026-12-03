@@ -9,7 +9,7 @@ import { decimalBigintToNumber } from '@/utils/formatting/decimalBigintToNumber'
 /** The price is paid in the chosen coin; the intent's fee is always USDC. */
 const FEE_TOKEN: TOKEN_SYMBOL = 'USDC'
 
-export type RenewalFundingSummary = {
+type RenewalFundingSummary = {
   /** The price: what the renewer pulls. */
   readonly registration: number
   readonly networkFee: number

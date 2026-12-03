@@ -1,5 +1,5 @@
 // Bound parsing and normalization of resolver-controlled primary-contact JSON.
-export const MAX_PRIMARY_CONTACTS_RECORD_BYTES = 4 * 1024
+const MAX_PRIMARY_CONTACTS_RECORD_BYTES = 4 * 1024
 export const MAX_PRIMARY_CONTACTS_RECORD_ITEMS = 64
 
 export const isWithinPrimaryContactsRecordSize = (value: string): boolean =>

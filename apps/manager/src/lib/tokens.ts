@@ -63,7 +63,7 @@ export type SUPPORTED_TOKEN = keyof typeof SUPPORTED_TOKENS
  * What renewals can pay in: every stable ensjs maps for the chain. Both renewers
  * settle each of them, DAI included (renewed in each on a Sepolia fork).
  */
-export const RENEWAL_TOKENS = {
+const RENEWAL_TOKENS = {
   USDC: TOKENS.USDC.address,
   DAI: TOKENS.DAI.address,
 } as const

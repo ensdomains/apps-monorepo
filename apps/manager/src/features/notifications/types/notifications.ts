@@ -7,21 +7,11 @@ export type BackendNotification = InferResponseType<
 >['notifications'][number]
 
 // Notification grouping types
-export interface NotificationGroup {
+interface NotificationGroup {
   title: string
   notifications: BackendNotification[]
 }
 
 export interface GroupedNotifications {
   groups: NotificationGroup[]
-}
-
-// Notification item types
-export interface NotificationItemProps {
-  notification: BackendNotification
-}
-
-// Notification list types
-export interface NotificationListProps {
-  notifications: BackendNotification[]
 }

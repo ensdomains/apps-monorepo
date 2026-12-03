@@ -82,14 +82,4 @@ export const makeDomain = (o: DomainOverrides = {}): V1Domain => {
  * `ClassifiedName` field cannot compile in one package and fail in the other.
  * Mirrors `service/classifyNames.ts`, which is likewise a re-export barrel.
  */
-export {
-  type ClassifiedOverrides,
-  makeClassified,
-} from '@ens-apps/migration/test-fixtures'
-
-export const jsonResponse = <T>(body: T, status = 200): Response =>
-  ({
-    ok: status >= 200 && status < 300,
-    status,
-    json: () => Promise.resolve(body),
-  }) as unknown as Response
+export { makeClassified } from '@ens-apps/migration/test-fixtures'

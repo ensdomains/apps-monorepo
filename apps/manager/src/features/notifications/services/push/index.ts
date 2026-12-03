@@ -7,9 +7,7 @@ const SERVICE_WORKER_PATH = '/push-sw.js'
 const bytesToHex = (bytes: Uint8Array): string =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
-export class PushNotSupportedError extends TaggedError(
-  'PushNotSupportedError',
-)<{
+class PushNotSupportedError extends TaggedError('PushNotSupportedError')<{
   cause?: unknown
 }> {}
 
@@ -19,7 +17,7 @@ export class ServiceWorkerRegistrationError extends TaggedError(
   cause: unknown
 }> {}
 
-export class PushPermissionRequestError extends TaggedError(
+class PushPermissionRequestError extends TaggedError(
   'PushPermissionRequestError',
 )<{
   cause: unknown
@@ -31,15 +29,13 @@ export class PushSubscriptionError extends TaggedError(
   cause: unknown
 }> {}
 
-export class PushSubscriptionInvalidError extends TaggedError(
+class PushSubscriptionInvalidError extends TaggedError(
   'PushSubscriptionInvalidError',
 )<{
   cause?: unknown
 }> {}
 
-export class PushHashEndpointError extends TaggedError(
-  'PushHashEndpointError',
-)<{
+class PushHashEndpointError extends TaggedError('PushHashEndpointError')<{
   cause: unknown
 }> {}
 

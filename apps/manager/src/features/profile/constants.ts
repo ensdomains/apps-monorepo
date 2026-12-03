@@ -7,13 +7,13 @@ export { avatarUploadBaseUrl as AVATAR_UPLOAD_BASE_URL } from '@/config'
  * ERC-7828 cross-chain name resolution is out of scope (WEB-569 req 7), so the
  * known `8004.eth` registry is hardcoded as an acceptable short-term solution.
  */
-export interface KnownAgentRegistry {
+interface KnownAgentRegistry {
   name: string
   chainId: number
   address: string
 }
 
-export const KNOWN_AGENT_REGISTRIES: readonly KnownAgentRegistry[] = [
+const KNOWN_AGENT_REGISTRIES: readonly KnownAgentRegistry[] = [
   {
     name: '8004.eth',
     chainId: 1,
@@ -113,7 +113,6 @@ export const PROFILE_THEMES = [
 ] as const
 
 export type ProfileTheme = (typeof PROFILE_THEMES)[number]
-export type ProfileThemePreview = ProfileTheme['preview']
 export type ThemeColorValue = ProfileTheme['value']
 
 export const DEFAULT_THEME_COLOR: ThemeColorValue = '#0082BB'

@@ -2,8 +2,8 @@ import { match, P } from 'ts-pattern'
 import type { MigrationWalletRequestDescriptor } from '@/features/migration/service/buildStepDescriptors'
 import type { MigrationApprovalId } from '@/features/migration/service/migrationApprovals'
 
-export const PLANK_PARTY_PADDING = 24
-export const TREADMILL_THRESHOLD = 5
+const PLANK_PARTY_PADDING = 24
+const TREADMILL_THRESHOLD = 5
 
 const waitingBounces = {
   peanut: { height: 12, duration: 0.5, delay: 0.1, repeatDelay: 0.17 },
@@ -166,43 +166,6 @@ export const describeNextStep = (params: {
     .with({ descriptor: { type: 'bundle' } }, ({ descriptor, ...rest }) =>
       describeNextStep({ ...rest, descriptor: descriptor.steps[0] }),
     )
-    .exhaustive()
-
-export type GiantMode = 'collapsed' | 'excited' | 'idle'
-
-export const giantModeOf = (params: {
-  readonly hasCollapsed: boolean
-  readonly isExcited: boolean
-}): GiantMode =>
-  match(params)
-    .with({ hasCollapsed: true }, () => 'collapsed' as const)
-    .with({ isExcited: true }, () => 'excited' as const)
-    .otherwise(() => 'idle' as const)
-
-export const giantAnimateFor = (mode: GiantMode) =>
-  match(mode)
-    .with('collapsed', () => ({ y: 300, rotate: -10, opacity: 0 }))
-    .with('excited', () => ({ y: [0, -14, 0], scale: [1, 1.05, 1] }))
-    .with('idle', () => ({ y: [0, -6, 0] }))
-    .exhaustive()
-
-export const giantTransitionFor = (mode: GiantMode) =>
-  match(mode)
-    .with('collapsed', () => ({
-      duration: 0.9,
-      ease: [0.36, 0, 0.66, -0.56] as const,
-      delay: 0.1,
-    }))
-    .with('excited', () => ({
-      duration: 0.7,
-      ease: 'easeInOut' as const,
-      repeat: Number.POSITIVE_INFINITY,
-    }))
-    .with('idle', () => ({
-      duration: 4,
-      ease: 'easeInOut' as const,
-      repeat: Number.POSITIVE_INFINITY,
-    }))
     .exhaustive()
 
 export const displayStepOf = (

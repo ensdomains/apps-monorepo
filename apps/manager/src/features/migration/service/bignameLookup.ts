@@ -53,7 +53,7 @@ const recordsInOrder = (
   return ok(records)
 }
 
-export type LookupNameRecord = {
+type LookupNameRecord = {
   readonly record: LookupRecord
   readonly meta: Meta
 }

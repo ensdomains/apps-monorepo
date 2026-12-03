@@ -10,15 +10,15 @@ import { publicClient } from '@/lib/wagmi'
 import { ORACLE_PRICE_DECIMALS } from '../../workflow/pricing/lib/oracle'
 import type { PremiumDecayConfig } from '../../workflow/pricing/lib/premiumDecay'
 
-export class GetOracleParamsError extends TaggedError('GetOracleParamsError')<{
+class GetOracleParamsError extends TaggedError('GetOracleParamsError')<{
   readonly cause: GetPremiumDecayParamsErrorType
 }> {}
 
-export type OracleParams = {
+type OracleParams = {
   readonly premiumDecay: PremiumDecayConfig
 }
 
-export const getOracleParams = ResultFn(async function* () {
+const getOracleParams = ResultFn(async function* () {
   const { priceInitial, halvingPeriod, period } = yield* fromPromise(
     getPremiumDecayParams(publicClient),
     (e) =>

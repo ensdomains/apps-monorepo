@@ -9,7 +9,7 @@ import { type Address, type Hex, zeroAddress, zeroHash } from 'viem'
 import { V1_RESOLVER_PROFILE_ABI } from '../contracts/abis'
 import type { Profile } from './fetchV1Profiles'
 
-export class LegacyResolverContentError extends TaggedError(
+class LegacyResolverContentError extends TaggedError(
   'LegacyResolverContentError',
 )<{ readonly ensName: string }> {}
 

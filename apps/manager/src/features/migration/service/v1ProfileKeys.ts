@@ -29,7 +29,7 @@ export type V1ProfileSource = {
   readonly resolver: Address
 }
 
-export class GetV1ProfilesError extends TaggedError('GetV1ProfilesError')<{
+class GetV1ProfilesError extends TaggedError('GetV1ProfilesError')<{
   readonly cause: unknown
 }> {}
 

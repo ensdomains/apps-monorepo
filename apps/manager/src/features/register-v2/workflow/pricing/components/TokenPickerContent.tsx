@@ -777,7 +777,7 @@ export const TokenPickerContent = () => {
 }
 
 /** The page's checkout total the sheet's receipt starts from. */
-export type CheckoutReceipt = Readonly<{
+type CheckoutReceipt = Readonly<{
   /** `undefined` while the price or the account balance loads. */
   totalRaw: bigint | undefined
   /** "Registration total" by default. */
@@ -920,7 +920,7 @@ const getPayableMethods = (
   ),
 ]
 
-export const getL2MethodItems = (
+const getL2MethodItems = (
   l2Payment: L2PaymentProps | undefined,
   selectedL2: L2PaymentRow | undefined,
   funding: RegistrationFundingSummary | undefined,

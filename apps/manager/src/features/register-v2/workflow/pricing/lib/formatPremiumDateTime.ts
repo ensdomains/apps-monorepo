@@ -18,18 +18,3 @@ export const formatPremiumDateTimeLocal = (epochMs: number): string => {
     )
     .join('')
 }
-
-/** Short label for chart axis (e.g. "$100M"). */
-export const formatPremiumAxisLabel = (valueUsd: number): string => {
-  if (!Number.isFinite(valueUsd)) return '—'
-  if (valueUsd >= 1_000_000) {
-    const millions = valueUsd / 1_000_000
-    return millions >= 10
-      ? `$${Math.round(millions)}M`
-      : `$${millions.toFixed(millions < 1 ? 2 : 0)}M`
-  }
-  if (valueUsd >= 1_000) {
-    return `$${Math.round(valueUsd / 1_000)}K`
-  }
-  return `$${Math.round(valueUsd)}`
-}

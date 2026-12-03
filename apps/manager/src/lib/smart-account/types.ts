@@ -21,7 +21,7 @@ export interface StablecoinBalance {
 /**
  * Base state shared by all account types
  */
-export interface BaseAccountState {
+interface BaseAccountState {
   accountAddress: Address | null
   isLoading: boolean
   error: string | null
@@ -62,9 +62,3 @@ export interface RhinestoneAccountState extends BaseAccountState {
   /** Whether the Rhinestone account is initialized and ready */
   isAccountReady: boolean
 }
-
-/**
- * The manager app only supports the Rhinestone smart-account provider in
- * HCA mode. The connected external wallet is the account owner.
- */
-export type SmartAccountState = RhinestoneAccountState
