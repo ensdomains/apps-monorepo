@@ -17,11 +17,29 @@
  */
 
 import { getOwner } from '@ensdomains/ensjs/public/v2'
-import { parseAbi, zeroAddress } from 'viem'
+import type { Locator, Page } from '@playwright/test'
+import {
+  type Account,
+  type Address,
+  createWalletClient,
+  http,
+  keccak256,
+  maxUint64,
+  parseAbi,
+  toHex,
+  zeroAddress,
+} from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { registerSubname } from '../../../fixtures/makeSubname.js'
+import {
+  createMakeV1Name,
+  V1_BASE_REGISTRAR,
+} from '../../../fixtures/makeV1Name.js'
+import { makeV1RegistrySubname } from '../../../fixtures/makeV1RegistrySubname.js'
 import {
   connectWithHeadlessWallet,
   expect,
+  portalBignameMock,
   test,
 } from '../../../fixtures/playwright.portal.fixture.js'
 import { publicClient } from '../../../helpers/anvil-client.js'
@@ -30,7 +48,10 @@ import {
   waitForIndexedBlock,
   waitForIndexedName,
 } from '../../../helpers/indexer-sync.js'
-import { grantNameRoles } from '../../../helpers/role-assertions.js'
+import {
+  ETH_REGISTRY,
+  grantNameRoles,
+} from '../../../helpers/role-assertions.js'
 import { driveTransactionsToSuccess } from '../../../helpers/transaction-modal.js'
 
 const PORTAL_APP_URL = process.env.PORTAL_APP_URL ?? 'http://localhost:3001'
@@ -586,5 +607,395 @@ test.describe('Portal registry — protocol invariants (shared registries)', () 
     // proves the resolver's own on-chain storage stays correctly isolated per
     // node; it is only the indexer's `resolver.texts` field that incorrectly
     // conflates two different nodes' keys, not the resolver contract itself.
+  })
+})
+
+/**
+ * One expiry date for subnames, everywhere (WEB-2122, #1716).
+ *
+ * Before: a subname showed its own expiry, "Does not expire", or "(Expires
+ * with parent)", and the Ownership tab added a separate "Stops resolving"
+ * row. After: every surface shows the one date the subname stops resolving,
+ * the earlier of its own expiry and the first name above it to expire,
+ * checking every name above. When a name above sets that date, the row names
+ * it: "{date} · Expires with {name}".
+ *
+ * What these reach that the unit tests don't: real registries whose expiries
+ * are set and renewed on-chain (including a subname renewed past its parent,
+ * and a 4LD whose 3LD expires first), the ancestor reads against a real
+ * index, and the five surfaces that render the rule: Ownership tab, name
+ * page, address names list, home "Your names" card and registry labels
+ * table.
+ *
+ * Not covered here: the new "Set expiration" option on Create subname. ENSv2
+ * subname creation is still redirected by a hard-coded gate, so the form is
+ * unreachable without editing the app; its unit tests cover it.
+ */
+test.describe('Portal subname expiry dates (WEB-2122)', () => {
+  test.describe.configure({ timeout: 420_000 })
+
+  const EXPIRY_ABI = parseAbi([
+    'function getExpiry(uint256 id) view returns (uint64)',
+    'function renew(uint256 id, uint64 expiry)',
+  ])
+  const DAY = 86_400n
+  const labelId = (label: string) => BigInt(keccak256(toHex(label)))
+
+  const chainExpiry = (registryAddress: Address, label: string) =>
+    publicClient.readContract({
+      address: registryAddress,
+      abi: EXPIRY_ABI,
+      functionName: 'getExpiry',
+      args: [labelId(label)],
+    })
+
+  /** Move `label`'s own expiry to `expiry`, signed by its registry's admin. */
+  async function renewTo(
+    registryAddress: Address,
+    label: string,
+    expiry: bigint,
+    signer: Account,
+  ) {
+    const hash = await createWalletClient({
+      account: signer,
+      chain: publicClient.chain,
+      transport: http(process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'),
+    }).writeContract({
+      address: registryAddress,
+      abi: EXPIRY_ABI,
+      functionName: 'renew',
+      args: [labelId(label), expiry],
+    })
+    await publicClient.waitForTransactionReceipt({ hash })
+  }
+
+  /** The Ownership tab and name page's day: local, as `Timestamp` prints it. */
+  const localDay = (page: Page, seconds: bigint) =>
+    page.evaluate(
+      (ms) =>
+        new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }).format(new Date(ms)),
+      Number(seconds) * 1000,
+    )
+
+  /** The lists' day: the expiry's UTC day, long month. */
+  const listDay = (seconds: bigint) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'UTC',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(Number(seconds) * 1000))
+
+  /**
+   * The home card's "Expires in …" for `seconds`: whole years, then days
+   * (the days left out only on an exact number of years), counted from the
+   * UTC day `today` to the expiry's UTC day.
+   */
+  const expiresIn = (seconds: bigint, today: string) => {
+    const [y, m, d] = today.split('-').map(Number)
+    const e = new Date(Number(seconds) * 1000)
+    const end = Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), e.getUTCDate())
+    const from = (years: number) => Date.UTC(y + years, m - 1, d)
+    let years = e.getUTCFullYear() - y
+    if (from(years) > end) years -= 1
+    const days = Math.round((end - from(years)) / 86_400_000)
+    const parts: string[] = []
+    if (years > 0) parts.push(years === 1 ? '1 year' : `${years} years`)
+    if (days > 0 || years === 0)
+      parts.push(days === 1 ? '1 day' : `${days} days`)
+    return parts.join(' ')
+  }
+
+  /** The "Expires" row of the Ownership tab or name page. */
+  const expiresRow = (page: Page) =>
+    page
+      .locator('main')
+      .getByText('Expires', { exact: true })
+      .locator('xpath=../..')
+
+  /**
+   * `row` says a name above sets its date, and links that name. The badge's
+   * accessible name is generic ("Name"), so the link is found by its href.
+   */
+  async function expectCredits(row: Locator, via: string, what?: string) {
+    await expect(row, what).toContainText('· Expires with')
+    await expect(
+      row.locator(`a[href="/${via}"]`).first(),
+      `${what ?? 'the row'} links ${via}`,
+    ).toBeVisible()
+  }
+
+  /**
+   * The expiry bigname serves for `name`: the route mock's in CI, the index's
+   * locally. Read from the page so the route mock answers it; the URL is the
+   * one the indexer helpers use.
+   */
+  const servedExpiry = (page: Page, name: string) =>
+    page.evaluate(
+      async ({ base, n }) => {
+        const res = await fetch(`${base}/v1/names/${n}?namespace=ens`)
+        const body = await res.json()
+        return String((body.data ?? body).expires_at)
+      },
+      {
+        base: process.env.E2E_BIGNAME_URL ?? 'http://127.0.0.1:5660',
+        n: name,
+      },
+    )
+
+  test('a subname renewed past its parent shows the parent’s date on the Ownership tab, and names it', {
+    tag: ['@smoke'],
+  }, async ({ portalPage: page, makeName, makeSubname, wallets }) => {
+    const parent = await makeName({ label: 'exp-later', owner: 'user' })
+    const { levels } = await makeSubname({
+      parent,
+      levels: [{ label: 'later' }],
+    })
+    const [{ name, registryAddress }] = levels
+    const parentExpiry = await chainExpiry(
+      ETH_REGISTRY,
+      parent.replace(/\.eth$/, ''),
+    )
+    await renewTo(
+      registryAddress,
+      'later',
+      parentExpiry + 30n * DAY,
+      wallets.account('owner'),
+    )
+    const ownExpiry = await chainExpiry(registryAddress, 'later')
+    expect(ownExpiry, 'the subname now outlives its parent').toBeGreaterThan(
+      parentExpiry,
+    )
+
+    // The route mock never learns names made on the fork: tell it about the
+    // subname, a month past whatever it serves for the parent. A real
+    // bigname must have indexed the parent before it is read.
+    await waitForIndexedName(parent)
+    const served = BigInt(await servedExpiry(page, parent))
+    if (isRealBigname) expect(served).toBe(parentExpiry)
+    portalBignameMock.addName({
+      name,
+      owner: wallets.address('owner'),
+      expiryDate: Number(served + 30n * DAY),
+    })
+    await waitForIndexedName(name)
+
+    await page.goto(`${PORTAL_APP_URL}/${name}/ownership`)
+    const row = expiresRow(page)
+    await expect(row).toContainText(await localDay(page, served), {
+      timeout: 30_000,
+    })
+    await expectCredits(row, parent)
+    await expect(
+      row,
+      'the subname’s own, later date is not what it shows',
+    ).not.toContainText(await localDay(page, served + 30n * DAY))
+    await expect(page.locator('main')).not.toContainText('Stops resolving')
+  })
+
+  test('every surface shows the date each subname stops resolving and names what sets it', async ({
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+    wallets,
+  }) => {
+    test.skip(
+      !isRealBigname,
+      'the route mock cannot serve a subname with no expiry of its own',
+    )
+    // P (three years) → own (two years before P), bare (none), later
+    // (renewed past P), mid (two years before P) → leaf (none). Every
+    // subname is held by a fresh address, so its names list and home card
+    // hold exactly these.
+    const holderKey = generatePrivateKey()
+    const holder = privateKeyToAccount(holderKey).address
+    const signer = wallets.account('owner')
+    const P = await makeName({
+      label: 'exp-every',
+      owner: 'user',
+      duration: 3 * 365 * 86_400,
+    })
+    const pExpiry = await chainExpiry(ETH_REGISTRY, P.replace(/\.eth$/, ''))
+    const early = pExpiry - 2n * 365n * DAY
+    const { levels } = await makeSubname({
+      parent: P,
+      levels: [
+        { label: 'mid', expires: early },
+        { label: 'leaf', expires: maxUint64, owner: holder },
+      ],
+    })
+    const registry = levels[0].registryAddress
+    for (const [label, expires] of [
+      ['own', early],
+      ['bare', maxUint64],
+      ['later', pExpiry],
+    ] as const)
+      await registerSubname(
+        { registryAddress: registry, label, owner: holder, expires },
+        signer,
+      )
+    await renewTo(registry, 'later', pExpiry + 30n * DAY, signer)
+    expect(await chainExpiry(registry, 'later')).toBe(pExpiry + 30n * DAY)
+
+    const names = {
+      own: `own.${P}`,
+      bare: `bare.${P}`,
+      later: `later.${P}`,
+      leaf: `leaf.mid.${P}`,
+    }
+    // What each should show, and the name it should credit (none for own).
+    const expected = [
+      { name: names.own, date: early, via: undefined },
+      { name: names.bare, date: pExpiry, via: P },
+      { name: names.later, date: pExpiry, via: P },
+      { name: names.leaf, date: early, via: `mid.${P}` },
+    ]
+    for (const n of Object.values(names)) await waitForIndexedName(n)
+
+    await test.step('Ownership tab', async () => {
+      for (const { name, date, via } of expected) {
+        await page.goto(`${PORTAL_APP_URL}/${name}/ownership`)
+        const row = expiresRow(page)
+        await expect(row, name).toContainText(await localDay(page, date), {
+          timeout: 30_000,
+        })
+        if (via) await expectCredits(row, via, name)
+        else
+          await expect(row, `${name} sets its own date`).not.toContainText(
+            'Expires with',
+          )
+        await expect(page.locator('main')).not.toContainText('Stops resolving')
+      }
+    })
+
+    await test.step('name page', async () => {
+      await page.goto(`${PORTAL_APP_URL}/${names.leaf}`)
+      const row = expiresRow(page)
+      await expect(row).toContainText(await localDay(page, early), {
+        timeout: 30_000,
+      })
+      await expectCredits(row, `mid.${P}`)
+    })
+
+    await test.step('address names list', async () => {
+      await page.goto(`${PORTAL_APP_URL}/addr/${holder}/names`)
+      const main = page.locator('main')
+      await expect(main.getByText('Names (4)')).toBeVisible({
+        timeout: 30_000,
+      })
+      for (const { name, date, via } of expected) {
+        const row = main
+          .locator('tr')
+          .filter({ has: page.getByRole('link', { name, exact: true }) })
+        await expect(row, name).toContainText(listDay(date))
+        if (via) await expectCredits(row, via, name)
+        else await expect(row).not.toContainText('Expires with')
+      }
+    })
+
+    await test.step('registry labels table', async () => {
+      await page.goto(`${PORTAL_APP_URL}/registry/${registry}/labels`)
+      const main = page.locator('main')
+      for (const [label, date, via] of [
+        ['own', early, undefined],
+        ['mid', early, undefined],
+        ['bare', pExpiry, P],
+        ['later', pExpiry, P],
+      ] as const) {
+        const row = main
+          .locator('tr')
+          .filter({ has: page.getByRole('cell', { name: label, exact: true }) })
+        await expect(row, label).toContainText(listDay(date), {
+          timeout: 30_000,
+        })
+        if (via) await expectCredits(row, via, label)
+        else await expect(row).not.toContainText('Expires with')
+      }
+      await expect(main).not.toContainText('Never')
+    })
+
+    await test.step('home Your names card', async () => {
+      await wallet.changeAccounts([holderKey])
+      await connectWithHeadlessWallet(page, wallet)
+      await page.goto(`${PORTAL_APP_URL}/`)
+      // The card's list: the only one holding the holder's names.
+      const card = page
+        .locator('main ul')
+        .filter({ has: page.locator(`a[href="/${names.own}"]`) })
+      await expect(card).toBeVisible({ timeout: 30_000 })
+      await expect(
+        card.locator('li'),
+        'exactly the holder’s four names',
+      ).toHaveCount(4)
+
+      // The card counts down from the UTC "today" of the page's own
+      // `Temporal`, which Playwright's clock does not move, so read it there.
+      const today = String(
+        await page.evaluate("Temporal.Now.plainDateISO('UTC').toString()"),
+      )
+      for (const { name, date, via } of expected) {
+        const item = card
+          .locator('li')
+          .filter({ has: page.locator(`a[href="/${name}"]`) })
+        await expect(item, name).toContainText(
+          `Expires in ${expiresIn(date, today)}`,
+        )
+        if (via) {
+          await expect(item, `${name} credits ${via}`).toContainText('with')
+          await expect(
+            item.locator(`a[href="/${via}"]`).first(),
+            `${name} links ${via}`,
+          ).toBeVisible()
+        } else {
+          await expect(item, `${name} credits no name`).not.toContainText(
+            'with',
+          )
+        }
+      }
+    })
+  })
+
+  test('an ENSv1 subname with no expiry of its own lists its 2LD’s date and names it', async ({
+    portalPage: page,
+    accounts,
+  }) => {
+    test.skip(
+      !isRealBigname,
+      'the route mock cannot serve a name with no expiry of its own',
+    )
+    const holder = privateKeyToAccount(generatePrivateKey()).address
+    const parentAccount = privateKeyToAccount(accounts.getPrivateKey('user'))
+    const parent = await createMakeV1Name({ userAccount: parentAccount })({
+      label: 'exp-v1',
+      type: 'unwrapped',
+    })
+    const name = await makeV1RegistrySubname({
+      parentName: parent.replace(/\.eth$/, ''),
+      childLabel: 'sub',
+      ownerAddress: holder,
+      parentOwnerAccount: parentAccount,
+    })
+    const parentExpiry = await publicClient.readContract({
+      address: V1_BASE_REGISTRAR,
+      abi: parseAbi([
+        'function nameExpires(uint256 id) view returns (uint256)',
+      ]),
+      functionName: 'nameExpires',
+      args: [labelId(parent.replace(/\.eth$/, ''))],
+    })
+    await waitForIndexedName(name)
+
+    await page.goto(`${PORTAL_APP_URL}/addr/${holder}/names`)
+    const row = page
+      .locator('main tr')
+      .filter({ has: page.getByRole('link', { name, exact: true }) })
+    await expect(row).toContainText(listDay(parentExpiry), { timeout: 30_000 })
+    await expectCredits(row, parent, name)
+    await expect(row).not.toContainText('(Expires with parent)')
   })
 })

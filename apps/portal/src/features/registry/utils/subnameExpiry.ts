@@ -17,26 +17,28 @@ export type SubnameExpiry =
   | { readonly type: 'none' }
   | { readonly type: 'span'; readonly span: ExtensionSpan }
 
-type SubnameExpiryClock = {
-  readonly today: Temporal.PlainDate
-  readonly nowSeconds: bigint
-}
-
 export const DEFAULT_SUBNAME_EXPIRY: SubnameExpiry = { type: 'none' }
 
-/** The registry `expiry` to register with; `max(uint64)` never expires. */
+/** Calendar days from `from` to the span's day, at least one; not renewal's contract years, so the picked day is kept. */
+const getSpanDays = (from: Temporal.PlainDate, span: ExtensionSpan): number =>
+  Math.max(
+    from.until(getExtensionTargetDate(from, span), { largestUnit: 'day' }).days,
+    1,
+  )
+
+/** The registry `expiry` to register with, counted from the picker's `today`; `max(uint64)` never expires. */
 export const getSubnameExpirySeconds = (
   expiry: SubnameExpiry,
-  { today, nowSeconds }: SubnameExpiryClock,
+  today: Temporal.PlainDate,
 ): bigint =>
   match(expiry)
     .with({ type: 'none' }, () => maxUint64)
     .with({ type: 'span' }, ({ span }) => {
-      // Calendar days, not renewal's contract years, so the picked day is kept.
-      const { days } = today.until(getExtensionTargetDate(today, span), {
-        largestUnit: 'day',
-      })
-      return nowSeconds + BigInt(Math.max(days, 1) * SECONDS_PER_DAY)
+      // Midday UTC is the picked day in the lists (UTC) and in nearly every viewer's zone.
+      const { epochMilliseconds } = today
+        .add({ days: getSpanDays(today, span) })
+        .toZonedDateTime({ timeZone: 'UTC', plainTime: { hour: 12 } })
+      return BigInt(epochMilliseconds / 1000)
     })
     .exhaustive()
 
@@ -52,13 +54,8 @@ export const getExtendedExpirySeconds = (
   span: ExtensionSpan,
 ): bigint => {
   const expirySeconds = Math.floor(expiryDate.getTime() / 1000)
-  return getSubnameExpirySeconds(
-    { type: 'span', span },
-    {
-      today: unixSecondsToPlainDateUtc(expirySeconds),
-      nowSeconds: BigInt(expirySeconds),
-    },
-  )
+  const days = getSpanDays(unixSecondsToPlainDateUtc(expirySeconds), span)
+  return BigInt(expirySeconds) + BigInt(days * SECONDS_PER_DAY)
 }
 
 /** Whether the account can move a subname's expiry later: it has an id and an unlapsed expiry of its own, and the account holds ROLE_RENEW on the registry or on it. */
@@ -92,3 +89,31 @@ export const getChangeExpirationBlockedReason = ({
   canRenew && expiryDate === null && expiresWithName
     ? `This subname has no expiration date of its own. It stays active as long as ${expiresWithName} does. To keep it longer, extend ${expiresWithName}.`
     : undefined
+
+/** What a subname's own expiry offers an account: a change, why it can't change, or nothing. */
+type ExpiryChange =
+  | { readonly type: 'change'; readonly expiryDate: Date }
+  | { readonly type: 'blocked'; readonly reason: string }
+  | { readonly type: 'none' }
+
+/** The change a renewer gets for one subname; `expiryDate` is undefined until its own expiry is read. */
+export const getExpiryChange = ({
+  expiryDate,
+  nowMs,
+  canRenew,
+  expiresWithName,
+}: {
+  readonly expiryDate: Date | null | undefined
+  readonly nowMs: number
+  readonly canRenew: boolean
+  readonly expiresWithName: string | undefined
+}): ExpiryChange => {
+  if (canRenew && canExtendExpiry(expiryDate, nowMs))
+    return { type: 'change', expiryDate }
+  const reason = getChangeExpirationBlockedReason({
+    expiryDate,
+    canRenew,
+    expiresWithName,
+  })
+  return reason ? { type: 'blocked', reason } : { type: 'none' }
+}
