@@ -6,6 +6,7 @@ import { requireAuth } from '#app/middleware/auth.js'
 import { injectDb } from '#app/middleware/database.js'
 import { createApp } from '#app/middleware/hono.js'
 import { TABLE } from '#core/database/index.js'
+import { isPushExpirationAhead } from '#services/delivery/channel.js'
 import { logger } from '#utils/logger.js'
 import { getPushRegistrationMetadata } from './push-metadata.js'
 
@@ -18,6 +19,12 @@ const ALLOWED_PUSH_ENDPOINTS = [
 ] as const
 
 export const MAX_ACTIVE_PUSH_SUBSCRIPTIONS = 10
+
+// Base64url of a 65-byte P-256 public key and a 16-byte secret, with padding allowed.
+const MAX_P256DH_LENGTH = 88
+const MAX_AUTH_LENGTH = 24
+// Push service endpoints are a few hundred characters; this leaves headroom.
+const MAX_ENDPOINT_LENGTH = 2048
 
 const isAllowedPushEndpoint = (url: string): boolean => {
   // check common prefixes first
@@ -56,13 +63,21 @@ export default createApp()
       v.object({
         endpoint: v.pipe(
           v.string(),
+          v.maxLength(MAX_ENDPOINT_LENGTH),
           v.url(),
           v.check(isAllowedPushEndpoint, 'Invalid push service endpoint'),
         ),
-        expirationTime: v.optional(v.nullable(v.number())),
+        expirationTime: v.pipe(
+          v.optional(v.nullable(v.number())),
+          v.check(
+            (expirationTime) =>
+              isPushExpirationAhead(expirationTime ?? null, Date.now()),
+            'Push subscription has already expired',
+          ),
+        ),
         keys: v.object({
-          auth: v.string(),
-          p256dh: v.string(),
+          auth: v.pipe(v.string(), v.maxLength(MAX_AUTH_LENGTH)),
+          p256dh: v.pipe(v.string(), v.maxLength(MAX_P256DH_LENGTH)),
         }),
       }),
     ),

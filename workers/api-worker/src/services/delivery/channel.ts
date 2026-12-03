@@ -41,14 +41,17 @@ const TERMINAL_DELIVERY_STATUSES: readonly DeliveryStatus[] = [
 export const isTerminalDeliveryStatus = (status: DeliveryStatus): boolean =>
   TERMINAL_DELIVERY_STATUSES.includes(status)
 
+/** Whether a push subscription expiry, if any, is still ahead of `now`. */
+export const isPushExpirationAhead = (
+  expirationTime: number | null,
+  now: number,
+): boolean => expirationTime === null || expirationTime > now
+
 /** Fanout and send-time both treat a lapsed push subscription as unusable. */
 export const isPushSubscriptionActive = (
   data: ChannelData['push'] | null,
   now: number,
-): boolean => {
-  const expirationTime = data?.expirationTime ?? null
-  return expirationTime === null || expirationTime > now
-}
+): boolean => isPushExpirationAhead(data?.expirationTime ?? null, now)
 
 type QueuedDeliveryInput = {
   readonly notificationId: string

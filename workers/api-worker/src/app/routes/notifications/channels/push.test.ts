@@ -181,4 +181,81 @@ describe('POST /push', () => {
     expect(mocks.updateWhere).toHaveBeenCalledOnce()
     expect(mocks.db.insert).not.toHaveBeenCalled()
   })
+
+  const FCM_PREFIX = 'https://fcm.googleapis.com/fcm/send/'
+
+  it.each([
+    {
+      case: 'unpadded keys and an endpoint of the size browsers issue',
+      endpoint: `${FCM_PREFIX}${'e'.repeat(160)}`,
+      auth: 'a'.repeat(22),
+      p256dh: `B${'p'.repeat(86)}`,
+    },
+    {
+      case: 'padded keys and an endpoint at the length limits',
+      endpoint: `${FCM_PREFIX}${'e'.repeat(2048 - FCM_PREFIX.length)}`,
+      auth: `${'a'.repeat(22)}==`,
+      p256dh: `B${'p'.repeat(86)}=`,
+    },
+  ])('accepts $case', async ({ endpoint, auth, p256dh }) => {
+    const response = await postSubscription({
+      endpoint,
+      expirationTime: Date.now() + 60_000,
+      keys: { auth, p256dh },
+    })
+
+    expect(response.status).toBe(201)
+    expect(mocks.db.insert).toHaveBeenCalledOnce()
+  })
+
+  it('rejects refreshing an existing endpoint with an expiration time already in the past', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'channel-existing',
+      status: 'verified',
+      data: { expirationTime: null },
+    })
+
+    const response = await postSubscription({
+      ...requestBody,
+      expirationTime: Date.now() - 60_000,
+    })
+
+    expect(response.status).toBe(400)
+    expect(mocks.count).not.toHaveBeenCalled()
+    expect(mocks.updateWhere).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    {
+      case: 'a p256dh key longer than a P-256 public key',
+      body: {
+        ...requestBody,
+        keys: { ...requestBody.keys, p256dh: 'p'.repeat(89) },
+      },
+    },
+    {
+      case: 'an auth secret longer than 16 bytes',
+      body: {
+        ...requestBody,
+        keys: { ...requestBody.keys, auth: 'a'.repeat(25) },
+      },
+    },
+    {
+      case: 'an endpoint longer than any push service issues',
+      body: {
+        ...requestBody,
+        endpoint: `https://fcm.googleapis.com/fcm/send/${'e'.repeat(2048)}`,
+      },
+    },
+    {
+      case: 'an expiration time already in the past',
+      body: { ...requestBody, expirationTime: Date.now() - 60_000 },
+    },
+  ])('rejects $case without storing it', async ({ body }) => {
+    const response = await postSubscription(body)
+
+    expect(response.status).toBe(400)
+    expect(mocks.db.insert).not.toHaveBeenCalled()
+    expect(mocks.updateWhere).not.toHaveBeenCalled()
+  })
 })
