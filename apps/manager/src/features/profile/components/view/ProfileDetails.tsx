@@ -103,11 +103,11 @@ const ProfileDetail = ({
   </div>
 )
 
-// A plain-text button so keyboard users can open the date tooltip too
+// A plain-text button so keyboard users can open the time-left tooltip too
 const expiryTriggerClassName =
   'cursor-default rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-lapis-500 focus-visible:ring-inset'
 
-/** Time left, with the exact date on hover, on focus and for screen readers. */
+/** The expiry date, with the time left on hover, on focus and for screen readers. */
 const ProfileExpiryValue = ({
   date,
   formattedDate,
@@ -120,12 +120,12 @@ const ProfileExpiryValue = ({
   <Tooltip>
     <TooltipTrigger className={expiryTriggerClassName} type="button">
       <time dateTime={date.toISOString()}>
-        {timeLeft}
-        <span className="sr-only">, {formattedDate}</span>
+        {formattedDate}
+        <span className="sr-only">, {timeLeft}</span>
       </time>
     </TooltipTrigger>
     <TooltipContent className={actionTooltipClassName}>
-      {formattedDate}
+      {timeLeft}
     </TooltipContent>
   </Tooltip>
 )

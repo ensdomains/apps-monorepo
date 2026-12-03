@@ -392,29 +392,31 @@ describe('ProfileView expiry details', () => {
     expect(screen.queryByText('Grace period ends')).not.toBeInTheDocument()
   })
 
-  it('shows the time left until expiry, with the date on hover', async () => {
+  it('shows the expiry date, with the time left on hover', async () => {
     vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
     renderProfile()
     await profileLoaded()
 
-    const expiry = screen.getByText('in 28 days')
+    const expiry = screen.getByText('Aug 29, 2026')
     expect(expiry).toHaveAttribute('dateTime', expiresAt.toISOString())
 
     fireEvent.pointerMove(expiry, { pointerType: 'mouse' })
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Aug 29, 2026')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('in 28 days')
   })
 
-  it('shows the exact expiry date on keyboard focus', async () => {
+  it('shows the time left on keyboard focus', async () => {
     vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
     renderProfile()
     await profileLoaded()
 
-    const expiry = screen.getByRole('button', { name: /in 28 days/ })
+    const expiry = screen.getByRole('button', {
+      name: /^Aug 29, 2026\s*, in 28 days$/,
+    })
     expect(expiry).toHaveAttribute('type', 'button')
     act(() => expiry.focus())
 
     expect(document.activeElement).toBe(expiry)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Aug 29, 2026')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('in 28 days')
   })
 
   it('keeps the time left current while the page stays open', async () => {
