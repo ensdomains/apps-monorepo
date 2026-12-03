@@ -118,7 +118,7 @@ const ProfileExpiryValue = ({
   readonly timeLeft: string
 }) => (
   <Tooltip>
-    <TooltipTrigger className={expiryTriggerClassName}>
+    <TooltipTrigger className={expiryTriggerClassName} type="button">
       <time dateTime={date.toISOString()}>
         {timeLeft}
         <span className="sr-only">, {formattedDate}</span>

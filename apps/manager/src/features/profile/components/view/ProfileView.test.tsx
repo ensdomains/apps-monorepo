@@ -410,6 +410,7 @@ describe('ProfileView expiry details', () => {
     await profileLoaded()
 
     const expiry = screen.getByRole('button', { name: /in 28 days/ })
+    expect(expiry).toHaveAttribute('type', 'button')
     act(() => expiry.focus())
 
     expect(document.activeElement).toBe(expiry)
