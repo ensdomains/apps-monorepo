@@ -3,7 +3,7 @@ import type {
   ChannelData,
 } from '@ens-apps/shared-schema/notifications'
 import { ResultFn } from '@ens-apps/utils/neverthrow'
-import { and, eq, inArray, notInArray } from 'drizzle-orm'
+import { and, eq, inArray, notInArray, type SQL, sql } from 'drizzle-orm'
 import { ok } from 'neverthrow'
 import {
   type Database,
@@ -46,6 +46,12 @@ export const isPushExpirationAhead = (
   expirationTime: number | null,
   now: number,
 ): boolean => expirationTime === null || expirationTime > now
+
+/** SQL form of `isPushExpirationAhead` for a push row's `data`. */
+export const pushExpirationAheadSql = (now: number): SQL => sql`(
+  ${TABLE.userChannels.data}->>'expirationTime' is null
+  or (${TABLE.userChannels.data}->>'expirationTime')::double precision > ${now}
+)`
 
 /** Fanout and send-time both treat a lapsed push subscription as unusable. */
 export const isPushSubscriptionActive = (

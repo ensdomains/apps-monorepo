@@ -1,12 +1,15 @@
 import type { ChannelData } from '@ens-apps/shared-schema/notifications'
 import { vValidator } from '@hono/valibot-validator'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import * as v from 'valibot'
 import { requireAuth } from '#app/middleware/auth.js'
 import { injectDb } from '#app/middleware/database.js'
 import { createApp } from '#app/middleware/hono.js'
 import { TABLE } from '#core/database/index.js'
-import { isPushExpirationAhead } from '#services/delivery/channel.js'
+import {
+  isPushExpirationAhead,
+  pushExpirationAheadSql,
+} from '#services/delivery/channel.js'
 import { logger } from '#utils/logger.js'
 import { getPushRegistrationMetadata } from './push-metadata.js'
 
@@ -127,10 +130,7 @@ export default createApp()
             eq(TABLE.userChannels.user_id, userId),
             eq(TABLE.userChannels.channel, 'push'),
             eq(TABLE.userChannels.status, 'verified'),
-            sql`(
-              ${TABLE.userChannels.data}->>'expirationTime' is null
-              or (${TABLE.userChannels.data}->>'expirationTime')::double precision > ${now}
-            )`,
+            pushExpirationAheadSql(now),
           ),
         )
 

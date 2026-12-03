@@ -4,7 +4,7 @@ import {
   type PersonalNotificationKind,
 } from '@ens-apps/shared-schema/notifications'
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
-import { and, asc, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm'
 import { err, fromPromise, ok, type Result } from 'neverthrow'
 import * as v from 'valibot'
 import {
@@ -17,6 +17,7 @@ import type { DeliveryStatus } from '#core/database/schema/notifications.js'
 import {
   insertQueuedDeliveries,
   isPushSubscriptionActive,
+  pushExpirationAheadSql,
 } from '#services/delivery/channel.js'
 import { getExpiryStageRank } from '#services/expiry-discovery/stages.js'
 import type { BaseDeliveryJob } from '#types/delivery.js'
@@ -367,17 +368,24 @@ const reconcileNotifications = ResultFn(async function* (ctx: {
   return ok(reconciledNotifications)
 })
 
-const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
-  readonly db: Database
-  readonly notifications: readonly ReconciledNotification[]
-}) {
-  const userIds = Array.from(
-    new Set(ctx.notifications.map((notification) => notification.user_id)),
-  )
-  const channelsQuery = ctx.db.query.userChannels.findMany({
+// Bounds one page's read; real channels are far smaller, and a larger row is skipped.
+const MAX_CHANNEL_TARGET_BYTES = 4096
+const MAX_CHANNEL_DATA_BYTES = 1024
+
+/** Verified channels of these users that fanout may deliver to. */
+export const deliverableChannelsQuery = (
+  db: Database,
+  userIds: readonly string[],
+  now: number,
+) =>
+  db.query.userChannels.findMany({
     where: and(
-      inArray(TABLE.userChannels.user_id, userIds),
+      inArray(TABLE.userChannels.user_id, [...userIds]),
       eq(TABLE.userChannels.status, 'verified'),
+      // Lapsed push subscriptions are filtered here, not after reading them.
+      or(ne(TABLE.userChannels.channel, 'push'), pushExpirationAheadSql(now)),
+      sql`octet_length(coalesce(${TABLE.userChannels.target}, '')) <= ${MAX_CHANNEL_TARGET_BYTES}`,
+      sql`octet_length(coalesce(${TABLE.userChannels.data}::text, '')) <= ${MAX_CHANNEL_DATA_BYTES}`,
     ),
     columns: {
       id: true,
@@ -387,6 +395,16 @@ const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
       data: true,
     },
   })
+
+const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
+  readonly db: Database
+  readonly notifications: readonly ReconciledNotification[]
+}) {
+  const userIds = Array.from(
+    new Set(ctx.notifications.map((notification) => notification.user_id)),
+  )
+  const now = Date.now()
+  const channelsQuery = deliverableChannelsQuery(ctx.db, userIds, now)
   const settingsQuery = ctx.db.query.userNotificationSettings.findMany({
     where: inArray(TABLE.userNotificationSettings.user_id, userIds),
     columns: {
@@ -398,7 +416,6 @@ const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
   const [channels, settingsRows] = yield* intoDbResult(
     ctx.db.batch([channelsQuery, settingsQuery]),
   )
-  const now = Date.now()
   const activeChannels = channels.filter((channel) =>
     isActiveVerifiedChannel(channel, now),
   )

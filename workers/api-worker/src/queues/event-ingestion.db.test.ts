@@ -21,6 +21,7 @@ import type { ExpiryEvent } from '#types/events/index.js'
 import {
   buildIdempotencyKey,
   DATABASE_WRITE_BATCH_SIZE,
+  deliverableChannelsQuery,
   processRecipientPage,
   QUEUE_BATCH_SIZE,
   RECIPIENT_PAGE_SIZE,
@@ -448,6 +449,88 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
           batch.map((message) => message.body.id),
         ),
       ).toEqual([deliveries[0]?.id])
+    })
+
+    it('reads only unexpired, size-bounded channels for fanout', async () => {
+      await seedRecipients(1)
+      const owner = users[0]
+      if (!owner) throw new Error('Missing fixture owner')
+      const now = Date.now()
+      const push = (
+        label: string,
+        overrides: {
+          target?: string
+          p256dh?: string
+          expirationTime?: number | null
+        },
+      ) => ({
+        user_id: owner.id,
+        channel: 'push' as const,
+        target: overrides.target ?? `https://fcm.googleapis.com/${label}`,
+        status: 'verified' as const,
+        data: {
+          auth: 'auth',
+          p256dh: overrides.p256dh ?? 'key',
+          expirationTime: overrides.expirationTime ?? null,
+        },
+      })
+      const inserted = await db
+        .insert(TABLE.userChannels)
+        .values([
+          push('active', { expirationTime: now + 3600000 }),
+          push('no-expiry', {}),
+          push('expired', { expirationTime: now - 3600000 }),
+          push('large-key', { p256dh: 'p'.repeat(5000) }),
+          push('large-target', {
+            target: `https://fcm.googleapis.com/${'e'.repeat(5000)}`,
+          }),
+          {
+            user_id: owner.id,
+            channel: 'email' as const,
+            target: `${'m'.repeat(5000)}@large-target`,
+            status: 'verified' as const,
+          },
+          {
+            user_id: owner.id,
+            channel: 'telegram' as const,
+            target: 'telegram-large-data',
+            status: 'verified' as const,
+            data: { name: 'n'.repeat(5000) },
+          },
+          // Only push rows carry an expiry; another channel keeps a stray one.
+          {
+            user_id: owner.id,
+            channel: 'telegram' as const,
+            target: 'telegram-stray-expiry',
+            status: 'verified' as const,
+            data: {
+              auth: 'auth',
+              p256dh: 'key',
+              expirationTime: now - 3600000,
+            },
+          },
+        ])
+        .returning({
+          id: TABLE.userChannels.id,
+          target: TABLE.userChannels.target,
+        })
+      const idOf = (suffix: string) =>
+        inserted.find((row) => row.target?.endsWith(suffix))?.id
+
+      const channels = await deliverableChannelsQuery(db, [owner.id], now)
+
+      expect(channels.map((channel) => channel.id).sort()).toEqual(
+        [
+          (
+            await db.query.userChannels.findFirst({
+              where: eq(TABLE.userChannels.target, `${owner.id}@example.com`),
+            })
+          )?.id,
+          idOf('/active'),
+          idOf('/no-expiry'),
+          idOf('telegram-stray-expiry'),
+        ].sort(),
+      )
     })
 
     it('counts real JSONB push expirations when admitting the tenth and rejecting the eleventh endpoint', async () => {
