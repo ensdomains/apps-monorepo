@@ -1,6 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { useRef } from 'react'
 import {
   Popover,
   PopoverContent,
@@ -41,6 +42,7 @@ export const RolesPill = ({
 }) => {
   const { t, i18n } = useLingui()
   const { isOpen, onOpenChange, ...pointerHandlers } = useTraitsPopover()
+  const pointerType = useRef('')
 
   if (typeof heldRoles === 'string' || heldRoles.count === 0)
     return (
@@ -57,6 +59,14 @@ export const RolesPill = ({
             PILL_CLASS,
             'hover:bg-ens-peridot-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-peridot-900',
           )}
+          onClick={(event) => {
+            // A mouse already opened it on hover, so its click must not close it.
+            if (isOpen && event.detail > 0 && pointerType.current === 'mouse')
+              event.preventDefault()
+          }}
+          onPointerDown={(event) => {
+            pointerType.current = event.pointerType
+          }}
           type="button"
           {...pointerHandlers}
         >

@@ -87,7 +87,7 @@ const byProtocolV2First = (left: DashboardName, right: DashboardName) =>
 
 /**
  * Rows for one name from several addresses collapse into one, with the roles
- * of every address. A current row wins over a grace row for the same name.
+ * every address holds under the shown row's protocol. A current row wins over a grace row.
  */
 export const mergeDashboardNames = (
   names: readonly DashboardName[],
@@ -102,7 +102,10 @@ export const mergeDashboardNames = (
       {
         ...current,
         nameRoles: NAME_ROLE_ORDER.filter((role) =>
-          rows.some((row) => row.nameRoles.includes(role)),
+          rows.some(
+            (row) =>
+              row.protocol === current.protocol && row.nameRoles.includes(role),
+          ),
         ),
       },
     ]

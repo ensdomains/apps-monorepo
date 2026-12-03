@@ -157,6 +157,15 @@ describe('mergeDashboardNames', () => {
     ])
   })
 
+  it("keeps an ENSv1 row's roles off the ENSv2 row for the same name", () => {
+    expect(
+      mergeDashboardNames([
+        dashboardName({ protocol: 'v1', nameRoles: ['manager'] }),
+        dashboardName({ nameRoles: ['owner', 'roles'] }),
+      ]),
+    ).toEqual([dashboardName({ nameRoles: ['owner', 'roles'] })])
+  })
+
   it('prefers a current row over a grace row for the same name', () => {
     expect(
       mergeDashboardNames([

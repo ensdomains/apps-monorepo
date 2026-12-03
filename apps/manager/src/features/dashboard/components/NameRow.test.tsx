@@ -85,6 +85,29 @@ describe('NameRow', () => {
     expect(list).toHaveTextContent('Was ReservedUser')
   })
 
+  it('keeps the roles open when a mouse clicks the pill it is hovering', async () => {
+    render(
+      <NameRow
+        heldRoles={{
+          count: 1,
+          roles: [{ role: 'ROLE_SET_RESOLVER', isAdmin: false, isUser: true }],
+        }}
+        label="a.eth"
+        nameRoles={['roles']}
+      />,
+    )
+    const pill = screen.getByRole('button', { name: '1 Role' })
+
+    fireEvent.pointerEnter(pill, { pointerType: 'mouse' })
+    await screen.findByRole('dialog', { name: 'Roles on this name' })
+    fireEvent.pointerDown(pill, { pointerType: 'mouse' })
+    fireEvent.click(pill, { detail: 1 })
+
+    expect(
+      screen.getByRole('dialog', { name: 'Roles on this name' }),
+    ).toBeInTheDocument()
+  })
+
   it.each(['loading', 'unavailable', { count: 0, roles: [] }] as const)(
     'shows a Roles pill without a count for %j',
     (heldRoles) => {
