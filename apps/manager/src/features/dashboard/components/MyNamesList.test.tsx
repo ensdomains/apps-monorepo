@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/utils/test-utils'
@@ -7,7 +7,10 @@ import { MyNamesList } from './MyNamesList'
 
 const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
-  useDashboardNameRoles: vi.fn(),
+}))
+
+const rolesMock = vi.hoisted(() => ({
+  read: vi.fn(() => Promise.resolve(new Map())),
 }))
 
 const eligibilityMock = vi.hoisted(() => ({
@@ -23,6 +26,12 @@ vi.mock('../useDashboardNames', () => ({
   DASHBOARD_PAGE_SIZE: 5,
 }))
 vi.mock('../useDashboardMigrationEligibility', () => eligibilityMock)
+vi.mock('../service/queries/getDashboardRoles', () => ({
+  getDashboardRolesQueryOptions: () => ({
+    queryKey: ['dashboard', 'roles'],
+    queryFn: rolesMock.read,
+  }),
+}))
 vi.mock('./DashboardPagination', () => ({
   DashboardPagination: ({
     onPageChange,
@@ -123,10 +132,6 @@ const renderList = (
 describe('MyNamesList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    dashboardNamesMock.useDashboardNameRoles.mockReturnValue({
-      data: undefined,
-      isError: false,
-    })
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
       eligibleKeys: new Set(),
       isPending: false,
@@ -373,21 +378,22 @@ describe('MyNamesList', () => {
     expect(rows.every((row) => row.dataset.role === '')).toBe(true)
   })
 
-  it('passes each row its ENSv2 roles', () => {
+  it('passes each row its ENSv2 roles', async () => {
     mockNames([
       makeName({ key: '0x06', name: 'roles.eth', nameRoles: ['roles'] }),
       makeName({ key: '0x07', name: 'unread.eth', nameRoles: ['roles'] }),
     ])
-    dashboardNamesMock.useDashboardNameRoles.mockReturnValue({
-      data: new Map([['roles.eth', { count: 2, roles: [] }]]),
-      isError: false,
-    })
+    rolesMock.read.mockResolvedValue(
+      new Map([['roles.eth', { count: 2, roles: [] }]]),
+    )
 
     renderList()
 
-    expect(
-      screen.getAllByTestId('name-row').map((row) => row.dataset.heldRoles),
-    ).toEqual(['2', 'unavailable'])
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('name-row').map((row) => row.dataset.heldRoles),
+      ).toEqual(['2', 'unavailable']),
+    )
   })
 
   it('shows an error when names fail and none are available', () => {

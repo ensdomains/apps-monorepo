@@ -66,8 +66,8 @@ describe('NameRow', () => {
         heldRoles={{
           count: 3,
           roles: [
-            { label: 'Set Resolver', isAdmin: true, isUser: true },
-            { label: 'Was Reserved', isAdmin: false, isUser: true },
+            { role: 'ROLE_SET_RESOLVER', isAdmin: true, isUser: true },
+            { role: 'ROLE_WAS_RESERVED', isAdmin: false, isUser: true },
           ],
         }}
         label="jringenberg.eth"

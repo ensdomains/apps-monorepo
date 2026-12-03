@@ -47,7 +47,10 @@ const chain = vi.hoisted(() => ({
 
 const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
-  useDashboardNameRoles: vi.fn(() => ({ data: undefined, isError: false })),
+}))
+
+const rolesMock = vi.hoisted(() => ({
+  read: vi.fn(() => Promise.resolve(new Map())),
 }))
 
 const eligibilityMock = vi.hoisted(() => ({
@@ -199,6 +202,12 @@ vi.mock('../useDashboardNames', () => ({
   DASHBOARD_PAGE_SIZE: 5,
 }))
 vi.mock('../useDashboardMigrationEligibility', () => eligibilityMock)
+vi.mock('../service/queries/getDashboardRoles', () => ({
+  getDashboardRolesQueryOptions: () => ({
+    queryKey: ['dashboard', 'roles'],
+    queryFn: rolesMock.read,
+  }),
+}))
 vi.mock('./NamesTable', () => ({
   NamesTable: ({ primaryLabel }: { readonly primaryLabel: string | null }) => (
     <section aria-label="My Names">

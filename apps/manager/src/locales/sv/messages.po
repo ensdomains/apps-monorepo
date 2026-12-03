@@ -656,6 +656,14 @@ msgstr "Kan jag byta mitt primära namn senare?"
 msgid "Can I send crypto to a .eth name (instead of an address)?"
 msgstr "Kan jag skicka krypto till ett .eth-namn (i stället för en adress)?"
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Can Name"
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Can Transfer"
+msgstr ""
+
 #: src/features/landing/FeaturesCarousel.tsx
 msgid "Can you share your order number?"
 msgstr ""
@@ -2598,6 +2606,10 @@ msgstr ""
 msgid "Register name"
 msgstr ""
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Register Reserved"
+msgstr ""
+
 #: src/features/register-v2/workflow/pricing/components/SafeWalletDialog.tsx
 msgid "Register this name in the ENS Explorer"
 msgstr ""
@@ -2621,6 +2633,10 @@ msgstr ""
 
 #: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Registering..."
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Registrar"
 msgstr ""
 
 #: src/features/register-v2/workflow/pricing/components/PaymentCardLineItems.tsx
@@ -2756,6 +2772,7 @@ msgstr ""
 
 #: src/features/dashboard/components/NameRow.tsx
 #: src/features/dashboard/components/NamesTable.tsx
+#: src/features/dashboard/components/RolesPill.tsx
 #: src/features/grace/components/GracePeriodBanner.tsx
 #: src/features/profile/components/view/ProfileRenewAction.tsx
 msgid "Renew"
@@ -3081,8 +3098,20 @@ msgstr "Ange som primärt"
 msgid "Set it as your primary name from the primary name card on your Dashboard."
 msgstr ""
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Parent"
+msgstr ""
+
 #: src/features/dashboard/pages/DashboardPage.tsx
 msgid "Set primary name"
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Resolver"
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Subregistry"
 msgstr ""
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
@@ -3112,6 +3141,10 @@ msgstr ""
 
 #: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
 msgid "Set up this name’s resolver?"
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set URI"
 msgstr ""
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
@@ -3883,6 +3916,10 @@ msgstr ""
 msgid "Unread only"
 msgstr ""
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Unregister"
+msgstr ""
+
 #: src/features/bulk-renew/components/BulkNamesHeading.tsx
 msgid "until {duration}"
 msgstr ""
@@ -3905,6 +3942,10 @@ msgstr ""
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "Updating profile..."
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Upgrade"
 msgstr ""
 
 #: src/features/migration/components/SelectNamesStepFooter.tsx
@@ -4233,6 +4274,10 @@ msgstr ""
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "Wallet isn’t ready yet. Try again in a moment."
+msgstr ""
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Was Reserved"
 msgstr ""
 
 #: src/features/migration/components/SubnameMigrationDialog.tsx

@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   Popover,
@@ -6,10 +8,25 @@ import {
 } from '@/components/ui/popover'
 import { useTraitsPopover } from '@/features/migration/components/success/useTraitsPopover'
 import { cn } from '@/lib/utils'
-import type { HeldRole, HeldRolesState } from '../heldRoles'
+import type { HeldRole, HeldRolesState, RegistryRoleName } from '../heldRoles'
 import { pillVariants } from './DashboardPills'
 
 const PILL_CLASS = pillVariants({ tone: 'owner' })
+
+const ROLE_LABELS: Readonly<Record<RegistryRoleName, MessageDescriptor>> = {
+  ROLE_REGISTRAR: msg`Registrar`,
+  ROLE_REGISTER_RESERVED: msg`Register Reserved`,
+  ROLE_SET_PARENT: msg`Set Parent`,
+  ROLE_UNREGISTER: msg`Unregister`,
+  ROLE_RENEW: msg`Renew`,
+  ROLE_SET_SUBREGISTRY: msg`Set Subregistry`,
+  ROLE_SET_RESOLVER: msg`Set Resolver`,
+  ROLE_CAN_TRANSFER: msg`Can Transfer`,
+  ROLE_WAS_RESERVED: msg`Was Reserved`,
+  ROLE_SET_URI: msg`Set URI`,
+  ROLE_UPGRADE: msg`Upgrade`,
+  ROLE_CAN_NAME: msg`Can Name`,
+}
 
 const RoleGrants = ({ role }: { readonly role: HeldRole }) => {
   if (role.isAdmin && role.isUser) return <Trans>Admin, User</Trans>
@@ -22,7 +39,7 @@ export const RolesPill = ({
 }: {
   readonly heldRoles: HeldRolesState
 }) => {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const { isOpen, onOpenChange, ...pointerHandlers } = useTraitsPopover()
 
   if (typeof heldRoles === 'string' || heldRoles.count === 0)
@@ -57,8 +74,8 @@ export const RolesPill = ({
       >
         <ul className="flex flex-col gap-1.5">
           {heldRoles.roles.map((role) => (
-            <li className="flex justify-between gap-4" key={role.label}>
-              <span>{role.label}</span>
+            <li className="flex justify-between gap-4" key={role.role}>
+              <span>{i18n._(ROLE_LABELS[role.role])}</span>
               <span className="text-muted-foreground">
                 <RoleGrants role={role} />
               </span>

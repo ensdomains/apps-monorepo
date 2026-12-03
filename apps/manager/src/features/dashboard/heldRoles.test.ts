@@ -35,10 +35,10 @@ describe('toHeldRolesByName', () => {
     expect(roles.get('jringenberg.eth')).toEqual({
       count: 6,
       roles: [
-        { label: 'Set Subregistry', isAdmin: true, isUser: true },
-        { label: 'Set Resolver', isAdmin: true, isUser: true },
-        { label: 'Can Transfer', isAdmin: true, isUser: false },
-        { label: 'Was Reserved', isAdmin: false, isUser: true },
+        { role: 'ROLE_CAN_TRANSFER', isAdmin: true, isUser: false },
+        { role: 'ROLE_SET_RESOLVER', isAdmin: true, isUser: true },
+        { role: 'ROLE_SET_SUBREGISTRY', isAdmin: true, isUser: true },
+        { role: 'ROLE_WAS_RESERVED', isAdmin: false, isUser: true },
       ],
     })
   })
@@ -52,8 +52,8 @@ describe('toHeldRolesByName', () => {
     expect(roles.get('a.eth')).toEqual({
       count: 2,
       roles: [
-        { label: 'Renew', isAdmin: false, isUser: true },
-        { label: 'Set Resolver', isAdmin: false, isUser: true },
+        { role: 'ROLE_RENEW', isAdmin: false, isUser: true },
+        { role: 'ROLE_SET_RESOLVER', isAdmin: false, isUser: true },
       ],
     })
   })

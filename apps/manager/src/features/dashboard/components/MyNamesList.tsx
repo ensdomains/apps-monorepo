@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Mountain } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
@@ -19,12 +19,9 @@ import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
 import { type HeldRolesState, heldRolesFor } from '../heldRoles'
+import { getDashboardRolesQueryOptions } from '../service/queries/getDashboardRoles'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
-import {
-  DASHBOARD_PAGE_SIZE,
-  useDashboardNameRoles,
-  useDashboardNames,
-} from '../useDashboardNames'
+import { DASHBOARD_PAGE_SIZE, useDashboardNames } from '../useDashboardNames'
 import { ChoosePrimaryNameDialog } from './ChoosePrimaryNameDialog'
 import { DashboardPagination } from './DashboardPagination'
 import { NameRow, type NameRowCta, type NameStatus } from './NameRow'
@@ -289,7 +286,7 @@ export const MyNamesList = ({
         isLoading: result.isLoading,
       })),
   })
-  const nameRoles = useDashboardNameRoles()
+  const nameRoles = useQuery(getDashboardRolesQueryOptions(addresses))
   const { isRenewable: isV1Renewable } = useV1Renewable(
     pageRows.filter(({ item }) => item.kind === 'v1').map(({ name }) => name),
   )

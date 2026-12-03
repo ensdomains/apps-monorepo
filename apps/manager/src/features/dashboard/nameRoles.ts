@@ -15,11 +15,11 @@ export const toNameRoles = (
   protocol: ProtocolVersion,
 ): readonly NameRole[] => {
   const controlRole: NameRole = protocol === 'v1' ? 'manager' : 'roles'
-  const controls =
+  const hasControlRole =
     relations.includes('manager') || relations.includes('role_holder')
   return NAME_ROLE_ORDER.filter((role) =>
     role === 'owner'
       ? relations.includes('owner')
-      : role === controlRole && controls,
+      : role === controlRole && hasControlRole,
   )
 }
