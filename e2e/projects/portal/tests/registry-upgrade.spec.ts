@@ -6,7 +6,8 @@ import {
 } from '@ens-apps/migration'
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { registryRoles } from '@ensdomains/ensjs/utils/v2'
-import { expect } from '@playwright/test'
+import type { Web3ProviderBackend } from '@ensdomains/headless-web3-provider'
+import { expect, type Page } from '@playwright/test'
 import {
   type Account,
   type Address,
@@ -59,6 +60,8 @@ type Setup = {
   readonly isAdminElsewhere?: boolean
   /** Others' subnames get one regular role rather than the full set. */
   readonly isNarrowRoles?: boolean
+  /** Every subname is the upgrader's (Case A or D), instead of a mix. */
+  readonly isUpgraderOwned?: boolean
 }
 
 // Sized like the inventory: subnames 1, 2-5, 6-20, 21+; with and without child registries.
@@ -167,7 +170,9 @@ const setUpRegistry = async (
     upgrader,
   )
   const subnames = Array.from({ length: setup.subnames }, (_, index) => {
-    const participant = OWNERS[index % OWNERS.length] ?? 'manager'
+    const participant = setup.isUpgraderOwned
+      ? 'owner'
+      : (OWNERS[index % OWNERS.length] ?? 'manager')
     return { label: `sub${index}`, owner: accountOf(participant), participant }
   })
   for (const { label, owner, participant } of subnames) {
@@ -239,6 +244,29 @@ const parentOf = async (registry: Address): Promise<Address> => {
   return getAddress(parent)
 }
 
+/** Clicks through the upgrade in the Explorer and returns the copy the name now points at. */
+const upgradeInExplorer = async (
+  page: Page,
+  wallet: Web3ProviderBackend,
+  parentLabel: string,
+  registry: Address,
+): Promise<Address> => {
+  await page.getByRole('button', { name: 'Upgrade registry' }).click()
+  await driveTransactionsUntil(
+    page,
+    wallet,
+    async () =>
+      getAddress(await subregistryOf(ETH_REGISTRY, parentLabel)) !==
+      getAddress(registry),
+  )
+  const copy = getAddress(await subregistryOf(ETH_REGISTRY, parentLabel))
+  expect(
+    await implementationOf(copy),
+    'the copy runs the current implementation',
+  ).toBe(getAddress(CURRENT_IMPL))
+  return copy
+}
+
 test.use({ mockBignameEnabled: true })
 
 test.describe('Registry upgrade, Case B', () => {
@@ -274,20 +302,8 @@ test.describe('Registry upgrade, Case B', () => {
         page.getByText(/owned by (others|someone else)/),
         'the Case B card, not Case A',
       ).toBeVisible()
-      await page.getByRole('button', { name: 'Upgrade registry' }).click()
-      await driveTransactionsUntil(
-        page,
-        wallet,
-        async () =>
-          getAddress(await subregistryOf(ETH_REGISTRY, parentLabel)) !==
-          getAddress(registry),
-      )
+      const copy = await upgradeInExplorer(page, wallet, parentLabel, registry)
 
-      const copy = getAddress(await subregistryOf(ETH_REGISTRY, parentLabel))
-      expect(
-        await implementationOf(copy),
-        'the copy runs the current implementation',
-      ).toBe(getAddress(CURRENT_IMPL))
       const after = await readState(copy, parentLabel, fromBlock)
       expect(
         compareRegistryRepair(before, after),
@@ -299,4 +315,53 @@ test.describe('Registry upgrade, Case B', () => {
         )
     })
   }
+})
+
+// Case D (WEB-2245): the name's owner owns every subname but someone else administers the registry; both end up admins of the copy.
+test.describe('Registry upgrade, Case D', () => {
+  test.describe.configure({ timeout: 900_000 })
+
+  test('v2, 3 subnames, the registry administered by someone else', async ({
+    portalPage: page,
+    wallet,
+    wallets,
+    makeName,
+    mockBigname,
+  }) => {
+    await installLegacyRegistryImplementations()
+    const fromBlock = await publicClient.getBlockNumber()
+    const parent = await makeName({ label: 'cased', owner: 'user' })
+    const parentLabel = parent.replace(/\.eth$/, '')
+    const { registry, occupants } = await setUpRegistry(
+      {
+        version: 'v2',
+        subnames: 3,
+        isAdminElsewhere: true,
+        isUpgraderOwned: true,
+      },
+      parentLabel,
+      (participant) => wallets.account(participant),
+    )
+    mockBigname.setRegistryOccupants(registry, occupants)
+    const before = await readState(registry, parentLabel, fromBlock)
+
+    await connectWithHeadlessWallet(page, wallet)
+    await page.goto(`${PORTAL_APP_URL}/${parent}/registry`)
+    await expect(
+      page.getByText(/Your 3 subnames and their settings will carry over/),
+      'the Case A card',
+    ).toBeVisible({ timeout: 60_000 })
+    const copy = await upgradeInExplorer(page, wallet, parentLabel, registry)
+
+    const after = await readState(copy, parentLabel, fromBlock)
+    expect(
+      compareRegistryRepair(before, after),
+      'the copy matches, except that the name owner is now an admin next to the original one',
+    ).toEqual([
+      {
+        kind: 'root-roles',
+        account: getAddress(wallets.account('owner').address),
+      },
+    ])
+  })
 })
