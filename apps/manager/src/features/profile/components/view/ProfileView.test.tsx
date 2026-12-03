@@ -417,6 +417,26 @@ describe('ProfileView expiry details', () => {
     expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
   })
 
+  it('shows a subname’s parent’s expiry when the subname never expires on its own', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    // ENSv2 reads uint64 max for a subname with no expiry of its own.
+    mocks.expiryByName.set('sub.example.eth', {
+      expiry: 2n ** 64n - 1n,
+      isNonExpiring: false,
+      protocol: 'v2',
+      isSubname: true,
+    })
+    mocks.expiryByName.set('example.eth', {
+      expiry: BigInt(expiresAt.getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v2',
+    })
+    renderProfile('sub.example.eth')
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
+  })
+
   it('shows no expiry for a subname whose parent’s expiry couldn’t be read, rather than its own', async () => {
     vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
     mocks.expiryByName.set('sub.example.eth', {

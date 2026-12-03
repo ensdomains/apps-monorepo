@@ -121,6 +121,28 @@ describe('PrimaryNameCard', () => {
     )
   })
 
+  it('shows a subname’s parent’s expiry when the subname never expires on its own', () => {
+    const parentExpiresAt = new Date('2030-07-20T12:00:00Z')
+    // ENSv2 reads uint64 max for a subname with no expiry of its own.
+    mocks.expiryByName.set('sub.alpha.eth', {
+      expiry: 2n ** 64n - 1n,
+      isNonExpiring: false,
+      protocol: 'v2',
+      isSubname: true,
+    })
+    mocks.expiryByName.set('alpha.eth', {
+      expiry: BigInt(parentExpiresAt.getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v2',
+    })
+
+    render(<PrimaryNameCard primaryName="sub.alpha.eth" />)
+
+    expect(screen.getByText('Expires').nextElementSibling).toHaveTextContent(
+      formatDashboardDate(parentExpiresAt),
+    )
+  })
+
   it('shows no date rather than a subname’s own when its parent’s expiry can’t be read', () => {
     const ownExpiresAt = new Date('2030-12-02T12:00:00Z')
     mocks.expiryByName.set('sub.alpha.eth', {

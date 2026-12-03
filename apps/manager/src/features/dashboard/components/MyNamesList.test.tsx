@@ -330,6 +330,21 @@ describe('MyNamesList', () => {
     expect(sub?.dataset.expiry).toMatch(/2027/)
   })
 
+  it('dates an ENSv2 subname with no expiry of its own by its parent', () => {
+    const parentExpiry = BigInt(Date.UTC(2030, 6, 20, 12) / 1000)
+    expirySecondsByName.set('parent.eth', parentExpiry)
+    mockNames([
+      makeName({ key: '0x04', name: 'parent.eth', expiryDate: parentExpiry }),
+      makeName({ key: '0x05', name: 'sub.parent.eth', expiryDate: 0n }),
+    ])
+
+    renderList()
+
+    const [parent, sub] = screen.getAllByTestId('name-row')
+    expect(sub?.dataset.expiry).toBe(parent?.dataset.expiry)
+    expect(sub?.dataset.expiry).toMatch(/2030/)
+  })
+
   it('shows the names while migration eligibility is still loading', () => {
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
       eligibleKeys: new Set(),
