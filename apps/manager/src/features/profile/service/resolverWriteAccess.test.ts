@@ -1,12 +1,18 @@
-import { okAsync } from 'neverthrow'
-import type { Address } from 'viem'
+import { ok, okAsync } from 'neverthrow'
+import type { Address, CallParameters, PublicClient } from 'viem'
 import {
   ContractFunctionExecutionError,
+  createClient,
+  custom,
   ExecutionRevertedError,
+  encodeErrorResult,
+  parseAbi,
+  RpcRequestError,
   toFunctionSelector,
   zeroAddress,
 } from 'viem'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { call } from 'viem/actions'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hasV2NameEntry, readNameResolver } from './changeResolver'
 import { getProfileEthAddressSnapshot } from './profileEthAddress'
 
@@ -22,9 +28,22 @@ const client = vi.hoisted(() => ({
   call: vi.fn(),
   getCode: vi.fn(async () => '0x6000'),
   readContract: vi.fn(),
+  request: vi.fn(),
 }))
 
+const realCall = vi.hoisted(() => ({ enabled: false }))
+
 vi.mock('@/lib/wagmi', () => ({ publicClient: client }))
+// Route the standalone action to the mocked method unless a case opts into viem's real call.
+vi.mock('viem/actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('viem/actions')>()
+  return {
+    ...actual,
+    call: vi.fn((c: PublicClient, args: CallParameters) =>
+      realCall.enabled ? actual.call(c, args) : c.call(args),
+    ),
+  }
+})
 vi.mock('./changeResolver', () => ({
   resolveNameRegistry: vi.fn(async () => ({
     label: 'leon',
@@ -64,6 +83,26 @@ beforeEach(() => {
   client.call.mockReset()
   client.readContract.mockReset()
   client.readContract.mockResolvedValue(zeroAddress)
+  client.request.mockReset()
+  realCall.enabled = false
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const offchainLookupRevert = encodeErrorResult({
+  abi: parseAbi([
+    'error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)',
+  ]),
+  errorName: 'OffchainLookup',
+  args: [
+    RESOLVER,
+    ['https://gateway.example/{sender}/{data}.json'],
+    '0x',
+    '0x00000000',
+    '0x',
+  ],
 })
 
 describe('getResolverWriteState', () => {
@@ -108,6 +147,38 @@ describe('getResolverWriteState', () => {
     const result = await getResolverWriteState('leon.eth', OWNER)
 
     expect(result._unsafeUnwrap().canWrite).toBe(false)
+  })
+
+  it('reports no access without contacting the gateway of a resolver that answers with an offchain lookup', async () => {
+    supportsNameSetters(false)
+    realCall.enabled = true
+    // The shared client follows offchain lookups, as the production client does.
+    const ccipClient = createClient({
+      transport: custom({ request: client.request }, { retryCount: 0 }),
+    })
+    client.call.mockImplementation((args: CallParameters) =>
+      call(ccipClient, args),
+    )
+    // The callback after a gateway answer succeeds, so a followed lookup ends instead of looping.
+    client.request.mockResolvedValue('0x')
+    client.request.mockRejectedValueOnce(
+      new RpcRequestError({
+        body: {},
+        url: 'http://rpc.test',
+        error: {
+          code: 3,
+          message: 'execution reverted',
+          data: offchainLookupRevert,
+        },
+      }),
+    )
+    const fetch = vi.fn(async () => Response.json({ data: '0x' }))
+    vi.stubGlobal('fetch', fetch)
+
+    const result = await getResolverWriteState('leon.eth', OWNER)
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(result).toEqual(ok({ resolverAddress: RESOLVER, canWrite: false }))
   })
 
   it('surfaces a non-revert failure instead of reporting no access', async () => {
