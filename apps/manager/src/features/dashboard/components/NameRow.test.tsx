@@ -63,6 +63,7 @@ describe('NameRow', () => {
     [3, '3 subnames'],
     [1, '1 subname'],
     ['pending', 'Counting subnames'],
+    ['unavailable', 'Subname count unavailable'],
   ] as const)(
     'shows a %s subname count after the role pills',
     (subnameCount, text) => {
@@ -80,20 +81,13 @@ describe('NameRow', () => {
     },
   )
 
-  it.each([0, 'unavailable'] as const)(
-    'shows no subname count for %s',
-    (subnameCount) => {
-      const { queryByText } = render(
-        <NameRow
-          label="alice.eth"
-          nameRole="owner"
-          subnameCount={subnameCount}
-        />,
-      )
+  it('shows no subname count for a name with none', () => {
+    const { queryByText } = render(
+      <NameRow label="alice.eth" nameRole="owner" subnameCount={0} />,
+    )
 
-      expect(queryByText(/subname/i)).toBeNull()
-    },
-  )
+    expect(queryByText(/subname/i)).toBeNull()
+  })
 
   it('shows the subname count on a row with no other pills', () => {
     const { getByText } = render(<NameRow label="alice.eth" subnameCount={2} />)

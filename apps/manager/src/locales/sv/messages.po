@@ -3395,8 +3395,8 @@ msgstr ""
 msgid "Submitting token approval"
 msgstr ""
 
-#: src/features/dashboard/components/MyNamesList.tsx
-msgid "Subname counts could not be loaded"
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "Subname count unavailable"
 msgstr ""
 
 #: src/features/migration/components/SubnameUpgradeExplanation.tsx

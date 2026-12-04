@@ -436,22 +436,20 @@ describe('MyNamesList', () => {
         ['pokemon.fgeorgescu.eth', '0'],
       ]),
     )
-    expect(
-      screen.queryByText('Subname counts could not be loaded'),
-    ).not.toBeInTheDocument()
   })
 
-  it('says once when the subname counts could not be read', async () => {
+  it('marks every row count unavailable when the subname counts could not be read', async () => {
     subnameCountsMock.read.mockRejectedValue(new Error('bigname is down'))
 
     renderList()
 
-    expect(
-      await screen.findByText('Subname counts could not be loaded'),
-    ).toBeInTheDocument()
-    expect(
-      screen.getAllByTestId('name-row').map((row) => row.dataset.subnameCount),
-    ).toEqual(['unavailable', 'unavailable'])
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId('name-row')
+          .map((row) => row.dataset.subnameCount),
+      ).toEqual(['unavailable', 'unavailable']),
+    )
   })
 
   it('offers bulk renewal only for names the accounts hold', () => {

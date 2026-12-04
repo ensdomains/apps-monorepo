@@ -279,9 +279,6 @@ export const MyNamesList = ({
     name: item.sortName,
     subnameCount: getSubnameCount(subnameCounts, item.sortName),
   }))
-  const isSubnameCountUnavailable = pageRows.some(
-    ({ subnameCount }) => subnameCount === 'unavailable',
-  )
   const pageProfileRecords = useQueries({
     queries: pageRows.map(({ item, metadata, name }) => ({
       ...nameRowRecordsQuery(name),
@@ -330,11 +327,6 @@ export const MyNamesList = ({
         >
           <Trans>Some names could not be loaded</Trans>
         </div>
-      ) : null}
-      {isSubnameCountUnavailable ? (
-        <p className="mb-4 font-sans text-ens-quartz-380 text-sm" role="status">
-          <Trans>Subname counts could not be loaded</Trans>
-        </p>
       ) : null}
 
       <div className={cn('flex w-full flex-col')}>
