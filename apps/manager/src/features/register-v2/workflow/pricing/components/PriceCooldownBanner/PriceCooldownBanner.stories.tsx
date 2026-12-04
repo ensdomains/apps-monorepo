@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { useState } from 'react'
+import { useTickingNowMs } from '@/hooks/useTickingNowMs'
 import { buildPriceCooldownBannerProps } from '../../lib/buildPriceCooldownBannerProps'
 import {
   getPremiumPriceAtInstant,
@@ -11,7 +12,6 @@ import {
 } from '../temporary-premium/TemporaryPremiumChart'
 import { PriceCooldownBanner } from './PriceCooldownBanner'
 import type { PriceCooldownDemand } from './types'
-import { useTickingNowMs } from './useTickingNowMs'
 
 // Mirrors the on-chain StandardRentPriceOracle params the app fetches via
 // getOracleParamsQueryOptions, matching the chart's hardcoded curve:

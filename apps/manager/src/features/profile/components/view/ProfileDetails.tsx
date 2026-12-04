@@ -7,7 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { useNow } from '@/hooks/useNow'
+import { useTickingNowMs } from '@/hooks/useTickingNowMs'
 import { cn, truncateAddress } from '@/lib/utils'
 import { actionTooltipClassName } from './ProfileAction.styles'
 import {
@@ -150,7 +150,7 @@ export const ProfileDetails = ({
   const formattedExpiryDate = formatProfileDetailDate(expiryDate, timeZone)
   const formattedGraceEndDate = formatProfileDetailDate(graceEndDate, timeZone)
   // Viewer's clock, so client-only; ticks at the smallest unit shown
-  const now = useNow(60_000, isHydrated)
+  const now = new Date(useTickingNowMs(60_000, isHydrated))
   const expiryTimeLeft = isHydrated
     ? formatProfileTimeLeft(expiryDate, now, i18n.locale)
     : undefined

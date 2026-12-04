@@ -8,6 +8,7 @@ import {
 import { getOracleParamsQueryOptions } from '@/features/register-v2/data/queries/oracleParams.query'
 import { getRegisterPriceQueryOptions } from '@/features/register-v2/data/queries/pricing.query'
 import { useRegistrationV2Context } from '@/features/register-v2/state/registrationUi.context'
+import { useTickingNowMs } from '@/hooks/useTickingNowMs'
 import { TOKENS } from '@/lib/tokens'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import { decimalBigintToNumber } from '@/utils/formatting/decimalBigintToNumber'
@@ -22,7 +23,6 @@ import {
   PREMIUM_RESOLUTION,
 } from '../temporary-premium/TemporaryPremiumChart'
 import { PriceCooldownBanner } from './PriceCooldownBanner'
-import { useTickingNowMs } from './useTickingNowMs'
 
 export const PriceCooldownBannerSection = () => {
   const { uiActor, label } = useRegistrationV2Context()
