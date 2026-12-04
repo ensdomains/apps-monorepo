@@ -49,7 +49,15 @@ import {
   withManagerRestorationOptIn,
 } from './classifyNames'
 import type { MigrationPreflight } from './computeMigrationPreflight'
-import { assertCopyMigrationReadiness } from './copyMigrationReadiness'
+import {
+  assertCopyMigrationReadiness,
+  CopyMigrationReadinessError,
+} from './copyMigrationReadiness'
+import {
+  completedCopyParentNames,
+  ParentRegistryReadError,
+  readCurrentParentRegistries,
+} from './currentParentRegistries'
 import {
   type DirectMigrationRoute,
   resolveDirectMigrationRoutes,
@@ -82,6 +90,8 @@ import {
   resolveLockedMigrationResolvers,
   resolverWriterFor,
 } from './migrationInvariants'
+import { assertMigrationRecipientsCanReceive } from './migrationRecipient'
+import { getMigrationRecipientAddresses } from './migrationRecipientPolicy'
 import { checkRetainedManagerResolvers } from './retainedManagerResolver'
 import {
   applySubnameRecreation,
@@ -102,6 +112,8 @@ export type MigrationPlan = {
   readonly classified: readonly ClassifiedName[]
   /** Immutable selected tree used to keep deterministic registry routes on retry. */
   readonly registryContext: readonly ClassifiedName[]
+  /** Completed parents whose name now points at a certified replacement registry. */
+  readonly currentParentRegistries?: ReadonlyMap<string, Address>
   readonly ineligible: readonly IneligibleName[]
   readonly groups: GroupedNames
   readonly preflight: MigrationPreflight
@@ -549,6 +561,11 @@ export const buildMigrationPlan = async (params: {
         owner: migrationOwner,
       })
     : ordinaryClassified
+  await assertMigrationRecipientsCanReceive({
+    publicClient,
+    recipients: getMigrationRecipientAddresses(classified, migrationOwner),
+    signal,
+  })
   if (params.subnameRecreation)
     await assertSubnameRecreationUnchanged({
       publicClient,
@@ -587,6 +604,8 @@ export const buildMigrationPlan = async (params: {
       publicClient,
       contracts: [
         'UserRegistryImpl',
+        'UserRegistryFactory',
+        'UserRegistryFactoryProxyLogic',
         'VerifiableFactoryProxyLogic',
         'PermissionedResolverImpl',
       ],
@@ -1113,6 +1132,29 @@ export const buildMigrationRecoveryPlan = async (params: {
   })
   signal?.throwIfAborted()
 
+  // A parent whose registry can't be read stops the plan with a retryable error, not a wrong verdict.
+  const currentParentRegistries = await readCurrentParentRegistries({
+    publicClient,
+    contracts: {
+      userRegistryFactory: V2_CONTRACTS.UserRegistryFactory,
+      userRegistryImpl: V2_CONTRACTS.UserRegistryImpl,
+    },
+    hca: hcaAddress,
+    parentNames: completedCopyParentNames({
+      registryContext,
+      remaining: classified,
+    }),
+    signal,
+  }).catch((cause: unknown) => {
+    if (!(cause instanceof ParentRegistryReadError)) throw cause
+    throw new CopyMigrationReadinessError({
+      message: `Could not read the current registry of "${cause.parentName}"`,
+      reason: 'read-failed',
+      ensName: cause.parentName,
+      cause,
+    })
+  })
+  signal?.throwIfAborted()
   const directMigrationExpiries =
     classified.length > 0
       ? await assertCopyMigrationReadiness({
@@ -1122,6 +1164,7 @@ export const buildMigrationRecoveryPlan = async (params: {
           remaining: classified,
           registryContext,
           recordedAttemptNames,
+          currentParentRegistries,
         })
       : new Map<string, bigint>()
   signal?.throwIfAborted()
@@ -1144,6 +1187,7 @@ export const buildMigrationRecoveryPlan = async (params: {
     wallet: migrationOwner,
     classified,
     registryContext,
+    currentParentRegistries,
     directRoutes,
     profiles: snapshot.profiles,
     defaultResolver: V2_CONTRACTS.DefaultResolver,
@@ -1203,6 +1247,7 @@ export const buildMigrationRecoveryPlan = async (params: {
     migrationOwner,
     classified,
     registryContext,
+    currentParentRegistries,
     ineligible: [],
     groups,
     preflight: {
