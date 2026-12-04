@@ -40,6 +40,7 @@ vi.mock('#core/database/index.js', async (importOriginal) => {
   }
 })
 
+import { PUSH_KEYS } from '#test-utils/push.js'
 import pushApp, { MAX_ACTIVE_PUSH_SUBSCRIPTIONS } from './push.js'
 
 const JWT_SECRET = 'test-jwt-secret'
@@ -51,10 +52,7 @@ const requestBody: {
 } = {
   endpoint: 'https://fcm.googleapis.com/push/subscription-1',
   expirationTime: null,
-  keys: {
-    auth: 'rotating-auth-key',
-    p256dh: 'rotating-p256dh-key',
-  },
+  keys: PUSH_KEYS,
 }
 
 const authHeader = async () => {
@@ -115,6 +113,17 @@ describe('POST /push', () => {
       error: 'Maximum active push subscriptions reached',
     })
     expect(mocks.db.insert).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['auth secret', { ...PUSH_KEYS, auth: 'AAAA' }],
+    ['public key', { ...PUSH_KEYS, p256dh: 'AAAA' }],
+  ])('rejects a malformed %s without storing it', async (_, keys) => {
+    const response = await postSubscription({ ...requestBody, keys })
+
+    expect(response.status).toBe(400)
+    expect(mocks.db.insert).not.toHaveBeenCalled()
+    expect(mocks.db.update).not.toHaveBeenCalled()
   })
 
   it('updates an existing endpoint even when the user is at the cap', async () => {

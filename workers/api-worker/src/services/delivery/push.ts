@@ -1,7 +1,7 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push'
 import { ResultFn } from '@ens-apps/utils/neverthrow'
 import { eq } from 'drizzle-orm'
-import { ok } from 'neverthrow'
+import { fromPromise, ok } from 'neverthrow'
 import type { Database } from '#core/database/index.js'
 import { intoDbResult, TABLE } from '#core/database/index.js'
 import type { PushDeliveryJob } from '#types/delivery.js'
@@ -11,7 +11,14 @@ import {
   PushDeliveryError,
   UnsupportedNotificationTypeError,
 } from './errors.js'
+import {
+  hasValidPushKeys,
+  MAX_PUSH_PLAINTEXT_BYTES,
+  pushPlaintextBytes,
+} from './push-encryption.js'
 import { type PushTemplate, pushTemplates } from './templates/push.js'
+
+const INVALID_KEYS_REASON = 'Push subscription keys are invalid'
 
 export const deliverPushNotification = ResultFn(async function* (
   env: {
@@ -28,6 +35,34 @@ export const deliverPushNotification = ResultFn(async function* (
 
   const { channel } = delivery
 
+  // keys that cannot encrypt will never deliver, so the channel is disabled
+  if (!hasValidPushKeys(channel.data)) {
+    yield* intoDbResult(
+      db.batch([
+        db
+          .update(TABLE.userChannels)
+          .set({ status: 'disabled', status_reason: INVALID_KEYS_REASON })
+          .where(eq(TABLE.userChannels.id, channel.id)),
+        db
+          .update(TABLE.notificationDeliveries)
+          .set({
+            status: 'permanently_failed',
+            failure_category: 'hard_bounce',
+            error: INVALID_KEYS_REASON,
+            updated_at: new Date(),
+          })
+          .where(eq(TABLE.notificationDeliveries.id, job.id)),
+      ]),
+    )
+
+    logger.warn('Push subscription keys invalid, channel disabled', {
+      jobId: job.id,
+      channelId: channel.id,
+    })
+
+    return ok(undefined)
+  }
+
   // 2. get the template
   const template = pushTemplates[job.kind] as PushTemplate<typeof job.kind>
   if (!template) {
@@ -38,6 +73,30 @@ export const deliverPushNotification = ResultFn(async function* (
 
   // 3. generate notification content
   const notificationData = template(delivery.payload)
+
+  // too big for every recipient alike, so only this delivery fails
+  const plaintextBytes = pushPlaintextBytes(notificationData)
+  if (plaintextBytes > MAX_PUSH_PLAINTEXT_BYTES) {
+    yield* intoDbResult(
+      db
+        .update(TABLE.notificationDeliveries)
+        .set({
+          status: 'permanently_failed',
+          failure_category: 'unknown',
+          error: `Push payload is ${plaintextBytes} bytes, the maximum is ${MAX_PUSH_PLAINTEXT_BYTES}`,
+          updated_at: new Date(),
+        })
+        .where(eq(TABLE.notificationDeliveries.id, job.id)),
+    )
+
+    logger.error('Push payload too large, delivery failed', {
+      jobId: job.id,
+      kind: job.kind,
+      plaintextBytes,
+    })
+
+    return ok(undefined)
+  }
 
   // 4. build the Web Push subscription object
   const subscription = {
@@ -50,25 +109,39 @@ export const deliverPushNotification = ResultFn(async function* (
   }
 
   // 5. build encrypted payload
-  const payload = await buildPushPayload(
-    {
-      data: notificationData,
-      options: {
-        topic: job.kind,
-        ttl: 86400, // 24 hours
-        urgency: 'normal' as const,
+  const payload = yield* fromPromise(
+    buildPushPayload(
+      {
+        data: notificationData,
+        options: {
+          topic: job.kind,
+          ttl: 86400, // 24 hours
+          urgency: 'normal' as const,
+        },
       },
-    },
-    subscription,
-    {
-      subject: env.VAPID_SUBJECT,
-      publicKey: env.VAPID_PUBLIC_KEY,
-      privateKey: env.VAPID_PRIVATE_KEY,
-    },
+      subscription,
+      {
+        subject: env.VAPID_SUBJECT,
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY,
+      },
+    ),
+    (cause) =>
+      new PushDeliveryError({
+        message: `Push payload failed: ${cause instanceof Error ? cause.message : 'unknown error'}`,
+        cause,
+      }),
   )
 
   // 6. send to push service
-  const response = await fetch(subscription.endpoint, payload)
+  const response = yield* fromPromise(
+    fetch(subscription.endpoint, payload),
+    (cause) =>
+      new PushDeliveryError({
+        message: `Push request failed: ${cause instanceof Error ? cause.message : 'unknown error'}`,
+        cause,
+      }),
+  )
 
   if (!response.ok) {
     const errorText = await response.text()
