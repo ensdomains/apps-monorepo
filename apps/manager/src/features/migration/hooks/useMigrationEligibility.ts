@@ -15,10 +15,7 @@ import type {
 } from '../service/upgradeReadCoordinator'
 import { useUpgradeReadCoordinator } from '../state/upgradeReadCoordinator.context'
 
-export type {
-  BlockedSubnameMigration,
-  SubnameMigrationBlockReason,
-} from '@/features/migration/service/migratableNames'
+export type { BlockedSubnameMigration } from '@/features/migration/service/migratableNames'
 
 const ELIGIBILITY_STALE_MS = 60_000
 

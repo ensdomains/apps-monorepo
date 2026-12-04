@@ -3,7 +3,6 @@ import type {
   Section,
   SpecialSection,
   StaticRecordKey,
-  TextRecordDef,
 } from './data/records/types'
 import type { AgentRegistrationRecord } from './utils/agentRegistration/transformAgentRegistrationRecord'
 
@@ -43,15 +42,3 @@ export type ProfileRecords = Prettify<
     resolverAddress?: Address
   }
 >
-
-// Helper types
-export type RecordValue = TextRecordValue | AddressRecordValue
-
-// Form field configuration for dynamic rendering
-export type FormFieldConfig = {
-  record: TextRecordDef
-  value: RecordValue
-  onChange: (value: RecordValue) => void
-  onRemove: () => void
-  error?: string
-}

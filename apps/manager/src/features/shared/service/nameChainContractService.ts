@@ -13,7 +13,7 @@ import { durationYearsToSeconds } from '../registration/pricing'
 
 const MIN_REGISTRABLE_LABEL_LENGTH = 3
 
-export interface TokenPriceInfo {
+interface TokenPriceInfo {
   raw: bigint
   formatted: string
   address: Address
@@ -24,9 +24,7 @@ export interface TokenPriceInfo {
   total: bigint
 }
 
-export class NameChainContractError extends TaggedError(
-  'NameChainContractError',
-)<{
+class NameChainContractError extends TaggedError('NameChainContractError')<{
   cause: unknown
 }> {}
 

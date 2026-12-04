@@ -19,7 +19,7 @@ import { FilterBadge } from '@/features/notifications/inbox/filter-badge'
 import { NotificationsList } from '@/features/notifications/inbox/list'
 import { UnreadCount } from '@/features/notifications/inbox/unread-count'
 
-export const AllNotificationsPage = () => {
+const AllNotificationsPage = () => {
   const { t } = useLingui()
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string>('all')

@@ -4,7 +4,7 @@ import { getDurationInSecondsFromYears } from '@/features/register-v2/utils/time
 
 type DurationPresetStyle = 'citrine' | 'peridot' | 'garnet'
 
-export type DurationPresetOption = {
+type DurationPresetOption = {
   readonly years: number
   readonly title: MessageDescriptor
   readonly subtitle: MessageDescriptor
@@ -16,7 +16,7 @@ export type DurationPresetData = DurationPresetOption & {
   readonly duration: number
 }
 
-export const PRESET_YEAR_OPTIONS: readonly DurationPresetOption[] = [
+const PRESET_YEAR_OPTIONS: readonly DurationPresetOption[] = [
   {
     years: 1,
     title: msg`Starter`,

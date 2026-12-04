@@ -26,7 +26,6 @@
       // Build & Temp files
       "!**/.tanstack",
       "!!**/.output",
-      "!!**/.nitro",
       "!!**/.wrangler"
     ]
   },

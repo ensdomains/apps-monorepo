@@ -85,7 +85,7 @@ import {
 } from './registration.stages'
 import type { RegistrationPostRegistrationSetup } from './registrationAutoSetup'
 
-export const REGISTRATION_V2_ACTOR_ID = 'registrationActor'
+const REGISTRATION_V2_ACTOR_ID = 'registrationActor'
 
 type RegistrationSnapshot = SnapshotFrom<typeof registrationMachine>
 type ApprovalOutcome = 'none' | 'failed' | 'rejected'

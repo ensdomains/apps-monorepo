@@ -43,7 +43,7 @@ const requestMessages = {
 type TelegramOperation = keyof typeof requestMessages
 type TelegramResponse = Pick<Response, 'ok' | 'status' | 'json'>
 
-export class TelegramLoginRequestError extends TaggedError(
+class TelegramLoginRequestError extends TaggedError(
   'TelegramLoginRequestError',
 )<{
   readonly operation: TelegramOperation

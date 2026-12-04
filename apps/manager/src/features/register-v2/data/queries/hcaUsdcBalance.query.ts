@@ -8,9 +8,9 @@ import { chain } from '@/config'
 import { publicClient } from '@/lib/wagmi'
 
 /** The smart account's USDC could not be read. */
-export class ReadHcaUsdcBalanceError extends TaggedError(
-  'ReadHcaUsdcBalanceError',
-)<{ cause: ReadContractErrorType }> {}
+class ReadHcaUsdcBalanceError extends TaggedError('ReadHcaUsdcBalanceError')<{
+  cause: ReadContractErrorType
+}> {}
 
 /** The USDC already in the smart account, which a registration spends first. */
 export const getHcaUsdcBalanceQueryOptions = (

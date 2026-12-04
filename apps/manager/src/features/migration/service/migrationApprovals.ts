@@ -88,7 +88,7 @@ export const temporaryMigrationHcaApproval = (
   operatorAddress: hcaAddress,
 })
 
-export const migrationOperatorApprovals = (
+const migrationOperatorApprovals = (
   hcaAddress: Address,
 ): readonly MigrationOperatorApproval[] => [
   {

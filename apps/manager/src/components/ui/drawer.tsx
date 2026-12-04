@@ -81,32 +81,6 @@ function DrawerContent({
   )
 }
 
-function DrawerHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn(
-        'flex flex-col gap-0.5 p-4',
-        'group-data-[vaul-drawer-direction=bottom]/drawer-content:text-center',
-        'group-data-[vaul-drawer-direction=top]/drawer-content:text-center',
-        'md:gap-1.5 md:text-left',
-        className,
-      )}
-      data-slot="drawer-header"
-      {...props}
-    />
-  )
-}
-
-function DrawerFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn('mt-auto flex flex-col gap-2 p-4', className)}
-      data-slot="drawer-footer"
-      {...props}
-    />
-  )
-}
-
 function DrawerTitle({
   className,
   ...props
@@ -120,28 +94,4 @@ function DrawerTitle({
   )
 }
 
-function DrawerDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Description>) {
-  return (
-    <DrawerPrimitive.Description
-      className={cn('text-muted-foreground text-sm', className)}
-      data-slot="drawer-description"
-      {...props}
-    />
-  )
-}
-
-export {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerOverlay,
-  DrawerPortal,
-  DrawerTitle,
-  DrawerTrigger,
-}
+export { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger }

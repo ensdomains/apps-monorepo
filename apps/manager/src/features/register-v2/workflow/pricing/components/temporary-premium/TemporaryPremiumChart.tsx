@@ -37,7 +37,6 @@ export * from './premiumChartHooks'
 export * from './premiumChartMath'
 export {
   TemporaryPremiumChartDebugControls,
-  type TemporaryPremiumChartDebugControlsProps,
   type TemporaryPremiumChartDebugState,
 } from './TemporaryPremiumChartDebugControls'
 
@@ -54,7 +53,7 @@ const DEFAULT_LEADER_CONFIG: LeaderConfig = {
   padding: PADDING,
 }
 
-export type TemporaryPremiumChartDebugProps = {
+type TemporaryPremiumChartDebugProps = {
   showOverlay?: boolean
   onPlacementChange?: (placement: LeaderPlacement | null) => void
   simulatePolling?: {

@@ -24,7 +24,7 @@ import { isFeatureEnabled } from '@/utils/feature-flags'
  * registration still needs the funds, so nothing was sent; `failed` is
  * everything else.
  */
-export type WithdrawLeftoverFundsOutcome =
+type WithdrawLeftoverFundsOutcome =
   | { readonly status: 'withdrawn' }
   | { readonly status: 'declined' }
   | { readonly status: 'held'; readonly registrationName: string }

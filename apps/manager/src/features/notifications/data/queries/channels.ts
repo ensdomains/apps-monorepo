@@ -33,27 +33,6 @@ export const channelsQueryOptions = queryOptions({
   },
 })
 
-export const channelQueryOptions = (channelId: string) =>
-  queryOptions({
-    queryKey: qk('channels', 'channel', {
-      channelId,
-    }),
-    queryFn: async () => {
-      const response = await backendClient.notifications.channels[':id'].$get({
-        param: { id: channelId },
-      })
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch channel: ${response.statusText}`)
-      }
-
-      return response.json()
-    },
-    meta: {
-      dependsOn: ['backend'],
-    },
-  })
-
 // Mutations
 export const addEmailChannelMutationOptions = mutationOptions({
   mutationFn: async ({ email }: { email: string }) => {
@@ -96,25 +75,6 @@ export const deleteChannelMutationOptions = mutationOptions({
   },
   meta: {
     invalidates: [qk('channels', 'list'), qk('preferences', 'list')],
-  },
-})
-
-export const testChannelMutationOptions = mutationOptions({
-  mutationFn: async (channelId: string) => {
-    const response = await backendClient.notifications.channels[
-      ':id'
-    ].test.$post({
-      param: { id: channelId },
-    })
-
-    if (!response.ok) {
-      const error = await response.json()
-      throw new Error(
-        'error' in error ? error.error : 'Failed to send test notification',
-      )
-    }
-
-    return response.json()
   },
 })
 
