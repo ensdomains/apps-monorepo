@@ -3642,6 +3642,10 @@ msgstr ""
 msgid "There was a problem reaching the notification service. Please try again in a moment."
 msgstr ""
 
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "These names are being upgraded in another tab. Finish there, then try again here."
+msgstr ""
+
 #: src/features/migration/components/UnavailableMigrationNames.tsx
 msgid "These names can't be upgraded"
 msgstr ""
