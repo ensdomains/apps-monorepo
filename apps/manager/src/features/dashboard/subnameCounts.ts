@@ -2,13 +2,11 @@ import { match, P } from 'ts-pattern'
 
 /** A row's owned subnames: `pending` until they are read, `unavailable` when the read failed. */
 export type SubnameCount = number | 'pending' | 'unavailable'
-export type ShownSubnameCount = number | 'pending'
 
-/** Zero and an unavailable count show nothing; the list explains a failed read. */
+/** Zero shows nothing, so a failed read must not look like it. */
 export const isSubnameCountShown = (
   count: SubnameCount | undefined,
-): count is ShownSubnameCount =>
-  count === 'pending' || (typeof count === 'number' && count > 0)
+): count is SubnameCount => count !== undefined && count !== 0
 
 const ancestorsOf = (name: string): readonly string[] =>
   name

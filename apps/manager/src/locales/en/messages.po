@@ -3444,9 +3444,9 @@ msgstr "Submitting the registration transaction"
 msgid "Submitting token approval"
 msgstr "Submitting token approval"
 
-#: src/features/dashboard/components/MyNamesList.tsx
-msgid "Subname counts could not be loaded"
-msgstr "Subname counts could not be loaded"
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "Subname count unavailable"
+msgstr "Subname count unavailable"
 
 #: src/features/migration/components/SubnameUpgradeExplanation.tsx
 msgid "Subname records aren't copied. Each subname keeps its current resolver, so its addresses, avatar and other records keep working."
