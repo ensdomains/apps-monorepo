@@ -34,14 +34,14 @@ export const describeRegistryContract = ({
     .when(
       () => isUntrusted === true,
       () => ({
-        type: 'Untrusted ENS V2 permissioned registry',
+        type: 'Untrusted ENSv2 permissioned registry',
         isVerified: false,
       }),
     )
     .when(
       (candidate) => isAddressEqual(candidate, ETH_REGISTRY),
       () => ({
-        type: 'Official ENS V2 .eth registry',
+        type: 'Official ENSv2 .eth registry',
         isVerified: isUntrusted === false,
       }),
     )
@@ -49,19 +49,19 @@ export const describeRegistryContract = ({
       (candidate) =>
         rootAddress !== null && isAddressEqual(candidate, rootAddress),
       () => ({
-        type: 'Official ENS V2 root registry',
+        type: 'Official ENSv2 root registry',
         isVerified: isUntrusted === false,
       }),
     )
     .when(
       () => isVerified === true,
       () => ({
-        type: 'Verified ENS V2 permissioned registry',
+        type: 'Verified ENSv2 permissioned registry',
         isVerified: true,
       }),
     )
     .otherwise(() => ({
-      type: 'ENS V2 permissioned registry',
+      type: 'ENSv2 permissioned registry',
       isVerified: false,
     })),
   docsHref: CONTRACT_DOCS.registry,
