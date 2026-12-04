@@ -20,7 +20,7 @@ describe('describeRegistryContract', () => {
         isUntrusted: false,
         isVerified: false,
       }).type,
-    ).toBe('Official ENS V2 .eth registry')
+    ).toBe('Official ENSv2 .eth registry')
   })
 
   it('names the root registry by the address .eth hangs off', () => {
@@ -31,7 +31,7 @@ describe('describeRegistryContract', () => {
         isUntrusted: false,
         isVerified: false,
       }).type,
-    ).toBe('Official ENS V2 root registry')
+    ).toBe('Official ENSv2 root registry')
   })
 
   it('does not take an unnamed registry for the root', () => {
@@ -42,7 +42,7 @@ describe('describeRegistryContract', () => {
         isUntrusted: false,
         isVerified: true,
       }).type,
-    ).toBe('Verified ENS V2 permissioned registry')
+    ).toBe('Verified ENSv2 permissioned registry')
   })
 
   it('names nothing root while the root address is unknown', () => {
@@ -53,7 +53,7 @@ describe('describeRegistryContract', () => {
         isUntrusted: false,
         isVerified: true,
       }).type,
-    ).toBe('Verified ENS V2 permissioned registry')
+    ).toBe('Verified ENSv2 permissioned registry')
   })
 
   it('labels a registry the factory verifies as a verified permissioned one', () => {
@@ -64,7 +64,7 @@ describe('describeRegistryContract', () => {
       isVerified: true,
     })
 
-    expect(description.type).toBe('Verified ENS V2 permissioned registry')
+    expect(description.type).toBe('Verified ENSv2 permissioned registry')
     expect(description.docsHref).toBe(
       'https://docs.ens.domains/contracts/ensv2/overview/',
     )
@@ -79,7 +79,7 @@ describe('describeRegistryContract', () => {
     })
 
     expect(description).toMatchObject({
-      type: 'Untrusted ENS V2 permissioned registry',
+      type: 'Untrusted ENSv2 permissioned registry',
       isVerified: false,
     })
   })
@@ -93,7 +93,7 @@ describe('describeRegistryContract', () => {
     })
 
     expect(description).toMatchObject({
-      type: 'ENS V2 permissioned registry',
+      type: 'ENSv2 permissioned registry',
       isVerified: false,
     })
   })
@@ -112,7 +112,7 @@ describe('describeRegistryContract', () => {
           isVerified,
         }),
       ).toMatchObject({
-        type: 'ENS V2 permissioned registry',
+        type: 'ENSv2 permissioned registry',
         isVerified: false,
       })
     },
