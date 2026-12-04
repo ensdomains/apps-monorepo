@@ -21,6 +21,7 @@ vi.mock('@ensdomains/ensjs/public', () => ({
 }))
 vi.mock('@/utils/ens/resolveEnsOwner', () => ({
   resolveV2EthOwner: (...args: unknown[]) => mockResolveV2EthOwner(...args),
+  getExpiredV2Token: async () => null,
 }))
 vi.mock('viem/actions', () => ({ readContract: vi.fn() }))
 vi.mock('viem/utils', async (importOriginal) => ({
