@@ -6,6 +6,10 @@ import { requireAuth } from '#app/middleware/auth.js'
 import { injectDb } from '#app/middleware/database.js'
 import { createApp } from '#app/middleware/hono.js'
 import { TABLE } from '#core/database/index.js'
+import {
+  isPushAuthSecret,
+  isPushPublicKey,
+} from '#services/delivery/push-encryption.js'
 import { logger } from '#utils/logger.js'
 import { getPushRegistrationMetadata } from './push-metadata.js'
 
@@ -61,8 +65,14 @@ export default createApp()
         ),
         expirationTime: v.optional(v.nullable(v.number())),
         keys: v.object({
-          auth: v.string(),
-          p256dh: v.string(),
+          auth: v.pipe(
+            v.string(),
+            v.check(isPushAuthSecret, 'Invalid push auth secret'),
+          ),
+          p256dh: v.pipe(
+            v.string(),
+            v.check(isPushPublicKey, 'Invalid push public key'),
+          ),
         }),
       }),
     ),

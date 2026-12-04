@@ -5,6 +5,10 @@ import type {
 } from '@ens-apps/shared-schema/notifications'
 import { match } from 'ts-pattern'
 import {
+  MAX_PUSH_PLAINTEXT_BYTES,
+  pushPlaintextBytes,
+} from '../push-encryption.js'
+import {
   buildNameExpiryDeliveryContext,
   formatDayCount,
   type NameExpiryDeliveryContext,
@@ -24,6 +28,18 @@ export type PushNotificationData = {
 export type PushTemplate<K extends SupportedNotifications<'push'>> = (
   payload: PersonalNotificationPayloads[K],
 ) => PushNotificationData
+
+const SHORT_NAME_LENGTH = 64
+
+const fitsPushPayload = (data: PushNotificationData): boolean =>
+  pushPlaintextBytes(data) <= MAX_PUSH_PLAINTEXT_BYTES
+
+const shortenName = (name: string): string => {
+  const characters = Array.from(name)
+  return characters.length > SHORT_NAME_LENGTH
+    ? `${characters.slice(0, SHORT_NAME_LENGTH - 1).join('')}…`
+    : name
+}
 
 const nameExpiryPushCopy = (context: NameExpiryDeliveryContext) =>
   match(context.noticeKind)
@@ -49,11 +65,10 @@ const nameExpiryPushCopy = (context: NameExpiryDeliveryContext) =>
     }))
     .exhaustive()
 
-export const buildNameExpiryPushNotification = (
+const renderNameExpiryPush = (
+  context: NameExpiryDeliveryContext,
   payload: PersonalNotificationPayloads['name-expiry'],
-  options: NameExpiryRenderOptions,
 ): PushNotificationData => {
-  const context = buildNameExpiryDeliveryContext(payload, options)
   const copy = nameExpiryPushCopy(context)
   return {
     title: copy.title,
@@ -68,6 +83,41 @@ export const buildNameExpiryPushNotification = (
   }
 }
 
+export const buildNameExpiryPushNotification = (
+  payload: PersonalNotificationPayloads['name-expiry'],
+  options: NameExpiryRenderOptions,
+): PushNotificationData => {
+  const context = buildNameExpiryDeliveryContext(payload, options)
+  const notification = renderNameExpiryPush(context, payload)
+  // a shortened name would link to a different name, so it links home
+  return fitsPushPayload(notification)
+    ? notification
+    : renderNameExpiryPush(
+        {
+          ...context,
+          name: shortenName(context.name),
+          renewPath: '/',
+          registerPath: '/',
+        },
+        payload,
+      )
+}
+
+const renderNameTransferredPush = (
+  name: string,
+  url: string,
+  payload: PersonalNotificationPayloads['name-transferred'],
+): PushNotificationData => ({
+  title: 'ENS Name Transferred',
+  body: `${name} was transferred to ${payload.to.slice(0, 6)}...${payload.to.slice(-4)}`,
+  tag: `transfer-${name}`,
+  data: {
+    url,
+    name,
+    txHash: payload.txHash,
+  },
+})
+
 export const pushTemplates: {
   [K in SupportedNotifications<'push'>]: PushTemplate<K>
 } = {
@@ -78,15 +128,13 @@ export const pushTemplates: {
 
   'name-transferred': (payload) => {
     const name = normalizeNotificationName(payload.name)
-    return {
-      title: 'ENS Name Transferred',
-      body: `${name} was transferred to ${payload.to.slice(0, 6)}...${payload.to.slice(-4)}`,
-      tag: `transfer-${name}`,
-      data: {
-        url: `/${encodeNamePathSegment(name)}`,
-        name,
-        txHash: payload.txHash,
-      },
-    }
+    const notification = renderNameTransferredPush(
+      name,
+      `/${encodeNamePathSegment(name)}`,
+      payload,
+    )
+    return fitsPushPayload(notification)
+      ? notification
+      : renderNameTransferredPush(shortenName(name), '/', payload)
   },
 }
