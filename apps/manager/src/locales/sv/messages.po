@@ -2073,6 +2073,10 @@ msgstr ""
 msgid "Network fee"
 msgstr ""
 
+#: src/features/register-v2/workflow/pricing/components/GasRefusalWarning.tsx
+msgid "Network fees are elevated right now, if you'd still like to register this name, please use the <0>Explorer</0>"
+msgstr ""
+
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
 msgid "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
 msgstr ""
@@ -3220,7 +3224,7 @@ msgstr ""
 msgid "Sign-in link copied. Open it in your browser, then return here."
 msgstr ""
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "Signature cancelled. You can try again."
 msgstr ""
 
@@ -4227,11 +4231,11 @@ msgstr ""
 msgid "We could not verify a complete, current list of this name's subnames. Refresh and try again."
 msgstr ""
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't approve your payment. Please try again and approve the payment in your wallet."
 msgstr ""
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't calculate the total. Please try again."
 msgstr ""
 
@@ -4247,7 +4251,7 @@ msgstr ""
 msgid "We couldn't check your upgrade access."
 msgstr ""
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't confirm that {domainName} is still available. Please try again."
 msgstr ""
 
@@ -4267,11 +4271,11 @@ msgstr ""
 msgid "We couldn't safely retry. A transaction may already be pending or confirmed, so check your wallet activity before trying again."
 msgstr ""
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't set up this payment. Please try again."
 msgstr ""
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't start your registration. Please try again."
 msgstr ""
 

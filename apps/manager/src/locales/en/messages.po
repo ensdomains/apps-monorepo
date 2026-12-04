@@ -2068,6 +2068,10 @@ msgstr "Need more help? Visit ENS Support Docs"
 msgid "Network fee"
 msgstr "Network fee"
 
+#: src/features/register-v2/workflow/pricing/components/GasRefusalWarning.tsx
+msgid "Network fees are elevated right now, if you'd still like to register this name, please use the <0>Explorer</0>"
+msgstr "Network fees are elevated right now, if you'd still like to register this name, please use the <0>Explorer</0>"
+
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
 msgid "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
 msgstr "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
@@ -3215,7 +3219,7 @@ msgstr "Sign the gasless payment approval in your wallet"
 msgid "Sign-in link copied. Open it in your browser, then return here."
 msgstr "Sign-in link copied. Open it in your browser, then return here."
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "Signature cancelled. You can try again."
 msgstr "Signature cancelled. You can try again."
 
@@ -4222,11 +4226,11 @@ msgstr "We could not check whether your names and subnames can be safely upgrade
 msgid "We could not verify a complete, current list of this name's subnames. Refresh and try again."
 msgstr "We could not verify a complete, current list of this name's subnames. Refresh and try again."
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't approve your payment. Please try again and approve the payment in your wallet."
 msgstr "We couldn't approve your payment. Please try again and approve the payment in your wallet."
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't calculate the total. Please try again."
 msgstr "We couldn't calculate the total. Please try again."
 
@@ -4242,7 +4246,7 @@ msgstr "We couldn't check your subnames"
 msgid "We couldn't check your upgrade access."
 msgstr "We couldn't check your upgrade access."
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't confirm that {domainName} is still available. Please try again."
 msgstr "We couldn't confirm that {domainName} is still available. Please try again."
 
@@ -4262,11 +4266,11 @@ msgstr "We couldn't remove access. Check your wallet and try again."
 msgid "We couldn't safely retry. A transaction may already be pending or confirmed, so check your wallet activity before trying again."
 msgstr "We couldn't safely retry. A transaction may already be pending or confirmed, so check your wallet activity before trying again."
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't set up this payment. Please try again."
 msgstr "We couldn't set up this payment. Please try again."
 
-#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/lib/pricingWarning.ts
 msgid "We couldn't start your registration. Please try again."
 msgstr "We couldn't start your registration. Please try again."
 
