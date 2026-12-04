@@ -11,7 +11,7 @@ import {
   type ReadNamesForAddress,
 } from '@ens-apps/indexer/reads'
 import { QueryClient } from '@tanstack/react-query'
-import { errAsync, okAsync } from 'neverthrow'
+import { errAsync, ok, okAsync } from 'neverthrow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolverWriteAccessQuery } from '@/features/profile/service/resolverWriteAccess'
 import { bigname } from '@/lib/bigname'
@@ -20,6 +20,7 @@ import { getDashboardNameVisibility } from '../../dashboardNameVisibility'
 import {
   DASHBOARD_CHUNK_SIZE,
   type DashboardNamesQuery,
+  GetDashboardNamesError,
   getDashboardGraceNames,
   getDashboardNamesInfiniteQueryOptions,
   getDashboardOwnedNames,
@@ -481,12 +482,9 @@ describe('getDashboardOwnedNames', () => {
       { address: EOA, relations: ['owner'], pageSize: 200 },
       expect.anything(),
     )
-    expect(result._unsafeUnwrap()).toEqual([
-      'alice.eth',
-      'team.alice.eth',
-      'dev.team.alice.eth',
-      'bob.eth',
-    ])
+    expect(result).toEqual(
+      ok(['alice.eth', 'team.alice.eth', 'dev.team.alice.eth', 'bob.eth']),
+    )
   })
 
   it('fails when a read fails', async () => {
@@ -496,6 +494,8 @@ describe('getDashboardOwnedNames', () => {
 
     const result = await getDashboardOwnedNames(readNames, [EOA])
 
-    expect(result._unsafeUnwrapErr()._tag).toBe('GetDashboardNamesError')
+    expect(result.isErr() && result.error).toBeInstanceOf(
+      GetDashboardNamesError,
+    )
   })
 })
