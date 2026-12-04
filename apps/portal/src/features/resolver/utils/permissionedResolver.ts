@@ -144,6 +144,33 @@ const resolverFactories = (chain: PermissionedResolverChain): Address[] => [
   ),
 ]
 
+export type FactoryAnswersOutcome =
+  | { readonly kind: 'verified' }
+  | { readonly kind: 'unverified' }
+  | { readonly kind: 'failed'; readonly cause: unknown }
+
+/** One factory vouching for `knownImplementation` settles it; otherwise a failed read is not a "no". */
+export const classifyFactoryAnswers = (
+  answers: readonly PromiseSettledResult<Address | null>[],
+  knownImplementation: string,
+): FactoryAnswersOutcome => {
+  if (
+    answers.some(
+      (answer) =>
+        answer.status === 'fulfilled' &&
+        answer.value?.toLowerCase() === knownImplementation.toLowerCase(),
+    )
+  ) {
+    return { kind: 'verified' }
+  }
+  const failed = answers.find(
+    (answer): answer is PromiseRejectedResult => answer.status === 'rejected',
+  )
+  return failed
+    ? { kind: 'failed', cause: failed.reason }
+    : { kind: 'unverified' }
+}
+
 /**
  * Whether `address` is a PermissionedResolver this app will trust.
  *
@@ -185,19 +212,7 @@ export const isVerifiedPermissionedResolver = async ({
       }),
     ),
   )
-  if (
-    answers.some(
-      (answer) =>
-        answer.status === 'fulfilled' &&
-        answer.value?.toLowerCase() === knownImplementation,
-    )
-  ) {
-    return true
-  }
-  // One factory vouching settles it; otherwise a failed read is not a "no".
-  const failed = answers.find(
-    (answer): answer is PromiseRejectedResult => answer.status === 'rejected',
-  )
-  if (failed) throw failed.reason
-  return false
+  const outcome = classifyFactoryAnswers(answers, knownImplementation)
+  if (outcome.kind === 'failed') throw outcome.cause
+  return outcome.kind === 'verified'
 }
