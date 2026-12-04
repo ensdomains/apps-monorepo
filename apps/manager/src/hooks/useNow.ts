@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
 
-/**
- * The current time, refreshed every `intervalMs` while `isEnabled`, so text
- * relative to now (such as time left) doesn't go stale on an open page.
- */
+/** Re-reads the clock so text relative to now doesn't go stale on an open page. */
 export const useNow = (intervalMs: number, isEnabled = true): Date => {
   const [now, setNow] = useState(() => new Date())
 

@@ -133,10 +133,7 @@ const fullMonthsBetween = (from: Date, to: Date) => {
   return addUtcMonths(from, months) > to ? months - 1 : months
 }
 
-/**
- * Time until (or since) `date` in its largest whole unit, e.g. "in 2 years" or
- * "2 months ago". Rounds down so it never promises more time than is left.
- */
+/** Rounds down so it never promises more time than is left. */
 export const formatProfileTimeLeft = (
   date: Date | null | undefined,
   now: Date,

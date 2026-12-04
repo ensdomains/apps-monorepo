@@ -107,7 +107,6 @@ const ProfileDetail = ({
 const expiryTriggerClassName =
   'cursor-default rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-lapis-500 focus-visible:ring-inset'
 
-/** The expiry date, with the time left on hover, on focus and for screen readers. */
 const ProfileExpiryValue = ({
   date,
   formattedDate,
