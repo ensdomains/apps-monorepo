@@ -98,11 +98,9 @@ const useMeasuredHeight = (ref: RefObject<HTMLElement | null>) => {
 
 // The bar is inert while the editor is open, so focus would drop to <body> on close
 const useEditorFocusReturn = ({
-  barRef,
   editorRef,
   isOpen,
 }: {
-  readonly barRef: RefObject<HTMLElement | null>
   readonly editorRef: RefObject<HTMLElement | null>
   readonly isOpen: boolean
 }) => {
@@ -114,12 +112,8 @@ const useEditorFocusReturn = ({
       return
     }
     const returnFocus = returnFocusRef.current
-    if (
-      returnFocus?.isConnected &&
-      !barRef.current?.contains(document.activeElement)
-    )
-      returnFocus.focus({ preventScroll: true })
-  }, [barRef, editorRef, isOpen])
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
+  }, [editorRef, isOpen])
 
   return (event: FocusEvent<HTMLElement>) => {
     if (event.target instanceof HTMLElement)
@@ -161,7 +155,7 @@ export const EditProfileFloatingBar = ({
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   useIntercomClearance(container)
 
-  const handleBarFocus = useEditorFocusReturn({ barRef, editorRef, isOpen })
+  const handleBarFocus = useEditorFocusReturn({ editorRef, isOpen })
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !isOpen) return
