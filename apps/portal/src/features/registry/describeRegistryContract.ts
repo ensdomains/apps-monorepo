@@ -21,31 +21,48 @@ export const describeRegistryContract = ({
   address,
   rootAddress,
   isUntrusted,
+  isVerified,
 }: {
   readonly address: Address
   readonly rootAddress: Address | null
   /** Runs an untrusted UserRegistry implementation (WEB-2028); `undefined` while the check is pending or failed. */
   readonly isUntrusted: boolean | undefined
+  /** The user-registry factory vouches for it on the approved implementation; `undefined` while pending or failed. */
+  readonly isVerified: boolean | undefined
 }): RegistryContractDescription => ({
-  type: match(address)
+  ...match(address)
     .when(
       () => isUntrusted === true,
-      () => 'Untrusted ENS V2 permissioned registry',
+      () => ({
+        type: 'Untrusted ENSv2 permissioned registry',
+        isVerified: false,
+      }),
     )
     .when(
       (candidate) => isAddressEqual(candidate, ETH_REGISTRY),
-      () => 'Official ENS V2 .eth registry',
+      () => ({
+        type: 'Official ENSv2 .eth registry',
+        isVerified: isUntrusted === false,
+      }),
     )
     .when(
       (candidate) =>
         rootAddress !== null && isAddressEqual(candidate, rootAddress),
-      () => 'Official ENS V2 root registry',
+      () => ({
+        type: 'Official ENSv2 root registry',
+        isVerified: isUntrusted === false,
+      }),
     )
     .when(
-      () => isUntrusted === false,
-      () => 'Verified ENS V2 permissioned registry',
+      () => isVerified === true,
+      () => ({
+        type: 'Verified ENSv2 permissioned registry',
+        isVerified: true,
+      }),
     )
-    .otherwise(() => 'ENS V2 permissioned registry'),
-  isVerified: isUntrusted === false,
+    .otherwise(() => ({
+      type: 'ENSv2 permissioned registry',
+      isVerified: false,
+    })),
   docsHref: CONTRACT_DOCS.registry,
 })
