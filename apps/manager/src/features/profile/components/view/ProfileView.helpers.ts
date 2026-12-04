@@ -1,5 +1,11 @@
 import { isEvmCoinType } from '@ensdomains/address-encoder/utils'
-import { match } from 'ts-pattern'
+import {
+  differenceInDays,
+  differenceInHours,
+  differenceInMinutes,
+  differenceInMonths,
+  differenceInYears,
+} from 'date-fns'
 import { mainnet } from 'viem/chains'
 import {
   getAddressPresentation,
@@ -102,37 +108,6 @@ export const formatProfileDetailDate = (
   return `${month} ${dayOfMonth}, ${fullYear}`
 }
 
-const HOUR_MS = 60 * 60 * 1000
-const DAY_MS = 24 * HOUR_MS
-
-const daysInUtcMonth = (year: number, monthIndex: number) =>
-  new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate()
-
-/** Adds calendar months, keeping the day inside shorter months (Jan 31 + 1 → Feb 28). */
-const addUtcMonths = (date: Date, months: number) => {
-  const year = date.getUTCFullYear()
-  const monthIndex = date.getUTCMonth() + months
-  const day = Math.min(date.getUTCDate(), daysInUtcMonth(year, monthIndex))
-  return new Date(
-    Date.UTC(
-      year,
-      monthIndex,
-      day,
-      date.getUTCHours(),
-      date.getUTCMinutes(),
-      date.getUTCSeconds(),
-      date.getUTCMilliseconds(),
-    ),
-  )
-}
-
-const fullMonthsBetween = (from: Date, to: Date) => {
-  const months =
-    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 +
-    (to.getUTCMonth() - from.getUTCMonth())
-  return addUtcMonths(from, months) > to ? months - 1 : months
-}
-
 /** Rounds down so it never promises more time than is left. */
 export const formatProfileTimeLeft = (
   date: Date | null | undefined,
@@ -141,34 +116,18 @@ export const formatProfileTimeLeft = (
 ) => {
   if (!date || Number.isNaN(date.getTime())) return undefined
 
-  const sign = date >= now ? 1 : -1
-  const [from, to] = sign > 0 ? [now, date] : [date, now]
-  const months = fullMonthsBetween(from, to)
-  const elapsedMs = to.getTime() - from.getTime()
-  const [value, unit] = match({ months, elapsedMs })
-    .returnType<readonly [number, Intl.RelativeTimeFormatUnit]>()
-    .when(
-      () => months >= 12,
-      () => [Math.floor(months / 12), 'year'],
-    )
-    .when(
-      () => months >= 1,
-      () => [months, 'month'],
-    )
-    .when(
-      () => elapsedMs >= DAY_MS,
-      () => [Math.floor(elapsedMs / DAY_MS), 'day'],
-    )
-    .when(
-      () => elapsedMs >= HOUR_MS,
-      () => [Math.floor(elapsedMs / HOUR_MS), 'hour'],
-    )
-    .otherwise(() => [Math.floor(elapsedMs / 60_000), 'minute'])
+  const units: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
+    ['year', differenceInYears(date, now)],
+    ['month', differenceInMonths(date, now)],
+    ['day', differenceInDays(date, now)],
+    ['hour', differenceInHours(date, now)],
+  ]
+  const [unit, value] = units.find(([, n]) => n !== 0) ?? [
+    'minute',
+    differenceInMinutes(date, now),
+  ]
 
-  return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(
-    sign * value,
-    unit,
-  )
+  return new Intl.RelativeTimeFormat(locale).format(value, unit)
 }
 
 const toSafeHttpHref = (value: string): string | undefined => {
