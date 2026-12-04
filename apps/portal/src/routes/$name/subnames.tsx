@@ -510,6 +510,7 @@ const SubregistrySubnames = ({
             resourceId: changingExpiration.resourceId,
             expiryDate: changingExpiration.expiryDate,
           }}
+          expiresWith={ancestorExpiry.firstToExpire}
           onClose={() => setChangingExpiration(null)}
         />
       )}
