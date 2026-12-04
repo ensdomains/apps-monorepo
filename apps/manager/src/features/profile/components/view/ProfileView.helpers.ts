@@ -1,4 +1,11 @@
 import { isEvmCoinType } from '@ensdomains/address-encoder/utils'
+import {
+  differenceInDays,
+  differenceInHours,
+  differenceInMinutes,
+  differenceInMonths,
+  differenceInYears,
+} from 'date-fns'
 import { mainnet } from 'viem/chains'
 import {
   getAddressPresentation,
@@ -99,6 +106,28 @@ export const formatProfileDetailDate = (
   if (!month) return undefined
 
   return `${month} ${dayOfMonth}, ${fullYear}`
+}
+
+/** Rounds down so it never promises more time than is left. */
+export const formatProfileTimeLeft = (
+  date: Date | null | undefined,
+  now: Date,
+  locale = 'en',
+) => {
+  if (!date || Number.isNaN(date.getTime())) return undefined
+
+  const units: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
+    ['year', differenceInYears(date, now)],
+    ['month', differenceInMonths(date, now)],
+    ['day', differenceInDays(date, now)],
+    ['hour', differenceInHours(date, now)],
+  ]
+  const [unit, value] = units.find(([, n]) => n !== 0) ?? [
+    'minute',
+    differenceInMinutes(date, now),
+  ]
+
+  return new Intl.RelativeTimeFormat(locale).format(value, unit)
 }
 
 const toSafeHttpHref = (value: string): string | undefined => {
