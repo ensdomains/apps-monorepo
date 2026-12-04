@@ -18,6 +18,7 @@ describe('describeRegistryContract', () => {
         address: ETH_REGISTRY,
         rootAddress: ROOT,
         isUntrusted: false,
+        isVerified: false,
       }).type,
     ).toBe('Official ENS V2 .eth registry')
   })
@@ -28,6 +29,7 @@ describe('describeRegistryContract', () => {
         address: ROOT,
         rootAddress: ROOT,
         isUntrusted: false,
+        isVerified: false,
       }).type,
     ).toBe('Official ENS V2 root registry')
   })
@@ -38,6 +40,7 @@ describe('describeRegistryContract', () => {
         address: OTHER,
         rootAddress: ROOT,
         isUntrusted: false,
+        isVerified: true,
       }).type,
     ).toBe('Verified ENS V2 permissioned registry')
   })
@@ -48,15 +51,17 @@ describe('describeRegistryContract', () => {
         address: OTHER,
         rootAddress: null,
         isUntrusted: false,
+        isVerified: true,
       }).type,
     ).toBe('Verified ENS V2 permissioned registry')
   })
 
-  it('treats every other indexed registry as a verified permissioned one', () => {
+  it('labels a registry the factory verifies as a verified permissioned one', () => {
     const description = describeRegistryContract({
       address: OTHER,
       rootAddress: ROOT,
       isUntrusted: false,
+      isVerified: true,
     })
 
     expect(description.type).toBe('Verified ENS V2 permissioned registry')
@@ -70,6 +75,7 @@ describe('describeRegistryContract', () => {
       address: OTHER,
       rootAddress: ROOT,
       isUntrusted: true,
+      isVerified: true,
     })
 
     expect(description).toMatchObject({
@@ -83,6 +89,7 @@ describe('describeRegistryContract', () => {
       address: OTHER,
       rootAddress: ROOT,
       isUntrusted: undefined,
+      isVerified: undefined,
     })
 
     expect(description).toMatchObject({
@@ -90,4 +97,24 @@ describe('describeRegistryContract', () => {
       isVerified: false,
     })
   })
+
+  it.each<[string, boolean | undefined]>([
+    ['the factory does not vouch for it', false],
+    ['the verification is pending or failed', undefined],
+  ])(
+    'does not call a registry verified when %s, even if it is not untrusted',
+    (_, isVerified) => {
+      expect(
+        describeRegistryContract({
+          address: OTHER,
+          rootAddress: ROOT,
+          isUntrusted: false,
+          isVerified,
+        }),
+      ).toMatchObject({
+        type: 'ENS V2 permissioned registry',
+        isVerified: false,
+      })
+    },
+  )
 })

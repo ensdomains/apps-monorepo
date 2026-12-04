@@ -26,6 +26,7 @@ import { getRegistryHistoryQueryOptions } from '@/features/registry/components/v
 import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { describeRegistryContract } from '@/features/registry/describeRegistryContract'
 import { getIsUntrustedRegistryQueryOptions } from '@/features/registry/hooks/useIsUntrustedRegistry'
+import { getIsVerifiedRegistryQueryOptions } from '@/features/registry/hooks/useIsVerifiedRegistry'
 import { getNameRegistriesQueryOptions } from '@/features/registry/hooks/useNameRegistryDiscovery'
 import {
   getRegistryInfoQueryOptions,
@@ -62,6 +63,9 @@ function RouteComponent() {
   const { data: isUntrusted } = useQuery(
     getIsUntrustedRegistryQueryOptions({ address }),
   )
+  const { data: isVerifiedRegistry } = useQuery(
+    getIsVerifiedRegistryQueryOptions({ address }),
+  )
   if (isLoading) return <LoadingSpinner title="Loading registry" />
   if (error)
     return (
@@ -87,6 +91,7 @@ function RouteComponent() {
     address,
     rootAddress: ethRegistries?.at(-1) ?? null,
     isUntrusted,
+    isVerified: isVerifiedRegistry,
   })
   const deployedDate = registry.createdAt
     ? formatTimestampDate(registry.createdAt)
