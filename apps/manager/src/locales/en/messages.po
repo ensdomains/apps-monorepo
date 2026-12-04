@@ -90,6 +90,7 @@ msgstr "{count, plural, one {# name} other {# names}}"
 msgid "{count, plural, one {# request} other {# requests}}"
 msgstr "{count, plural, one {# request} other {# requests}}"
 
+#: src/features/dashboard/components/DashboardPills.tsx
 #: src/features/migration/components/SubnameMigrationDialog.tsx
 msgid "{count, plural, one {# subname} other {# subnames}}"
 msgstr "{count, plural, one {# subname} other {# subnames}}"
@@ -1158,6 +1159,10 @@ msgstr "Couldn't verify your name records. Please try again."
 #: src/features/wallet/hooks/useLeftoverFunds.ts
 msgid "Couldn't withdraw your leftover funds. Please try again."
 msgstr "Couldn't withdraw your leftover funds. Please try again."
+
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "Counting subnames"
+msgstr "Counting subnames"
 
 #: src/components/HcaFundingConfirmDialog.tsx
 msgid "Covered by your account balance"
@@ -3384,6 +3389,10 @@ msgstr "Submitting the registration transaction"
 #: src/features/renew/workflow/renewing/RenewingStep.tsx
 msgid "Submitting token approval"
 msgstr "Submitting token approval"
+
+#: src/features/dashboard/components/MyNamesList.tsx
+msgid "Subname counts could not be loaded"
+msgstr "Subname counts could not be loaded"
 
 #: src/features/migration/components/SubnameUpgradeExplanation.tsx
 msgid "Subname records aren't copied. Each subname keeps its current resolver, so its addresses, avatar and other records keep working."

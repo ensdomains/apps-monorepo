@@ -37,10 +37,12 @@ import {
   getDashboardNameVisibility,
   type ReadDashboardNameVisibility,
 } from '../../dashboardNameVisibility'
+import { countSubnames } from '../../subnameCounts'
 
 const NAMES_ACTION = 'names'
 const GRACE_NAMES_ACTION = 'grace_names'
 const RENEWABLE_NAMES_ACTION = 'renewable_names'
+const OWNED_NAMES_ACTION = 'owned_names'
 // Reuse permission probes across list variants and the 3s migration poll.
 const RECORD_WRITE_ACCESS_STALE_MS = 30_000
 
@@ -49,6 +51,7 @@ export const DASHBOARD_NAME_ACTIONS = [
   NAMES_ACTION,
   GRACE_NAMES_ACTION,
   RENEWABLE_NAMES_ACTION,
+  OWNED_NAMES_ACTION,
 ] as const
 
 /** Refreshes every dashboard name list, inactive variants too when asked. */
@@ -285,6 +288,48 @@ export const getDashboardGraceNamesQueryOptions = (
         ? ({ signal }) =>
             getDashboardGraceNames(bigname.addressNames, addresses, { signal })
         : skipToken,
+    meta: {
+      dependsOn: ['indexer'],
+    },
+  })
+
+/** Every listed name the connected addresses own, at any depth and in either version. */
+export const getDashboardOwnedNames = (
+  readNames: ReadNamesForAddress,
+  addresses: readonly Address[],
+  signal?: AbortSignal,
+) =>
+  ResultAsync.combine(
+    addresses.map((address) =>
+      readAllNames(readNames, { address, relations: ['owner'] }, { signal }),
+    ),
+  )
+    .map((owned) =>
+      owned
+        .flat()
+        .filter(isListedName)
+        .map(({ name }) => name),
+    )
+    .mapErr((error) => new GetDashboardNamesError({ cause: error }))
+
+/** How many names the connected addresses own below each name; bigname has no such count. */
+export const getDashboardSubnameCountsQueryOptions = (
+  addresses: readonly Address[],
+) =>
+  resultQueryOptions({
+    queryKey: qk('dashboard', OWNED_NAMES_ACTION, {
+      addresses: addresses.map((address) => address.toLowerCase()),
+    }),
+    queryFn:
+      addresses.length > 0
+        ? ({ signal }) =>
+            getDashboardOwnedNames(
+              readNamesForAddress(bigname),
+              addresses,
+              signal,
+            )
+        : skipToken,
+    select: countSubnames,
     meta: {
       dependsOn: ['indexer'],
     },

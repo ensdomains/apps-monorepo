@@ -95,6 +95,7 @@ msgstr ""
 msgid "{count, plural, one {# request} other {# requests}}"
 msgstr ""
 
+#: src/features/dashboard/components/DashboardPills.tsx
 #: src/features/migration/components/SubnameMigrationDialog.tsx
 msgid "{count, plural, one {# subname} other {# subnames}}"
 msgstr ""
@@ -1162,6 +1163,10 @@ msgstr ""
 
 #: src/features/wallet/hooks/useLeftoverFunds.ts
 msgid "Couldn't withdraw your leftover funds. Please try again."
+msgstr ""
+
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "Counting subnames"
 msgstr ""
 
 #: src/components/HcaFundingConfirmDialog.tsx
@@ -3388,6 +3393,10 @@ msgstr ""
 
 #: src/features/renew/workflow/renewing/RenewingStep.tsx
 msgid "Submitting token approval"
+msgstr ""
+
+#: src/features/dashboard/components/MyNamesList.tsx
+msgid "Subname counts could not be loaded"
 msgstr ""
 
 #: src/features/migration/components/SubnameUpgradeExplanation.tsx

@@ -22,6 +22,7 @@ import {
   type DashboardNamesQuery,
   getDashboardGraceNames,
   getDashboardNamesInfiniteQueryOptions,
+  getDashboardOwnedNames,
   getRenewableDashboardNames,
   readDashboardChunks,
 } from './getDashboardNames'
@@ -452,5 +453,49 @@ describe('getRenewableDashboardNames', () => {
         .map(({ name }) => name)
         .sort(),
     ).toEqual(['alapsed.eth', 'alice.eth', 'alpha.eth'])
+  })
+})
+
+describe('getDashboardOwnedNames', () => {
+  it("reads every page of each address's owned names, at any depth and in either version, without the ones the dashboard hides", async () => {
+    const readNames = vi.fn<ReadNamesForAddress>(({ address, cursor }) =>
+      okAsync(
+        address === SMART_ACCOUNT
+          ? page([summary('bob.eth', '0x05')])
+          : cursor
+            ? page([summary('dev.team.alice.eth', '0x03')])
+            : page(
+                [
+                  summary('alice.eth', '0x01'),
+                  summary('team.alice.eth', '0x02', { protocol: 'v1' }),
+                  summary('abc.addr.reverse', '0x04'),
+                ],
+                'next',
+              ),
+      ),
+    )
+
+    const result = await getDashboardOwnedNames(readNames, [EOA, SMART_ACCOUNT])
+
+    expect(readNames).toHaveBeenCalledWith(
+      { address: EOA, relations: ['owner'], pageSize: 200 },
+      expect.anything(),
+    )
+    expect(result._unsafeUnwrap()).toEqual([
+      'alice.eth',
+      'team.alice.eth',
+      'dev.team.alice.eth',
+      'bob.eth',
+    ])
+  })
+
+  it('fails when a read fails', async () => {
+    const readNames = vi.fn<ReadNamesForAddress>(() =>
+      errAsync(new IndexerReadError({ kind: 'unavailable', cause: null })),
+    )
+
+    const result = await getDashboardOwnedNames(readNames, [EOA])
+
+    expect(result._unsafeUnwrapErr()._tag).toBe('GetDashboardNamesError')
   })
 })
