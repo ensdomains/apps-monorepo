@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Mountain } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
@@ -18,6 +18,8 @@ import { canRenewV2Name } from '@/features/renew/utils/renewableName'
 import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
+import { getDashboardSubnameCountsQueryOptions } from '../service/queries/getDashboardNames'
+import { getSubnameCount, type SubnameCount } from '../subnameCounts'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
 import { DASHBOARD_PAGE_SIZE, useDashboardNames } from '../useDashboardNames'
 import { ChoosePrimaryNameDialog } from './ChoosePrimaryNameDialog'
@@ -83,6 +85,7 @@ const AnimatedNameRow = ({
   isV1Renewable,
   isEligibilityPending,
   primaryNameAction,
+  subnameCount,
 }: {
   readonly metadata: MergedNameRowMetadata
   readonly item: MergedItem
@@ -99,6 +102,7 @@ const AnimatedNameRow = ({
   readonly isV1Renewable: boolean
   readonly isEligibilityPending: boolean
   readonly primaryNameAction?: ReactNode
+  readonly subnameCount: SubnameCount
 }) => {
   const {
     label,
@@ -190,6 +194,7 @@ const AnimatedNameRow = ({
         selectable={!isV1 && isRenewable && isHeldName(item.name)}
         showFavoriteButton
         status={status}
+        subnameCount={subnameCount}
         themeColor={profilePreview.themeColor}
         verified={isPrimary}
       />
@@ -239,6 +244,9 @@ export const MyNamesList = ({
     version,
     page,
   })
+  const subnameCounts = useQuery(
+    getDashboardSubnameCountsQueryOptions(addresses),
+  )
 
   const filterKey = `${addresses.join(',')}:${searchQuery}:${version ?? 'all'}:${sort}`
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
@@ -269,6 +277,7 @@ export const MyNamesList = ({
     item,
     metadata: mergedRowMetadata(item, primaryLabel),
     name: item.sortName,
+    subnameCount: getSubnameCount(subnameCounts, item.sortName),
   }))
   const pageProfileRecords = useQueries({
     queries: pageRows.map(({ item, metadata, name }) => ({
@@ -380,6 +389,7 @@ export const MyNamesList = ({
                   profileRecords={profileRecordState?.records}
                   selectedLabels={selectedLabels}
                   shouldReduceMotion={shouldReduceMotion}
+                  subnameCount={row.subnameCount}
                 />
               )
             }),
