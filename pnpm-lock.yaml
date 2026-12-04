@@ -870,6 +870,9 @@ importers:
 
   e2e:
     dependencies:
+      '@ens-apps/migration':
+        specifier: workspace:*
+        version: link:../packages/migration
       '@ens-apps/v1-name-shapes':
         specifier: workspace:*
         version: link:../packages/v1-name-shapes
