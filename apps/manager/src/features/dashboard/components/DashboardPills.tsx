@@ -1,7 +1,8 @@
-import { Trans } from '@lingui/react/macro'
+import { Plural, Trans } from '@lingui/react/macro'
 import { cva } from 'class-variance-authority'
 import ensMarkBadge from '@/assets/ens-mark-badge.svg'
 import type { NameRole } from '../nameRoles'
+import type { ShownSubnameCount } from '../subnameCounts'
 
 export const pillVariants = cva(
   'inline-flex h-5 w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 font-sans text-sm leading-none tracking-[0.28px]',
@@ -12,6 +13,8 @@ export const pillVariants = cva(
         ensv1Only: 'border-[0.5px] border-ens-peridot-500 text-ens-peridot-500',
         owner: 'border-[0.5px] border-ens-peridot-900 text-ens-peridot-900',
         manager: 'border-[0.5px] border-ens-peridot-900 text-ens-peridot-900',
+        // The same hairline as the role pills; Tailwind has no 0.5px border.
+        subnames: 'border-[0.5px] border-ens-quartz-360 text-ens-quartz-550',
       },
     },
   },
@@ -46,3 +49,20 @@ export const RolePill = ({
     {role === 'owner' ? <Trans>Owner</Trans> : <Trans>Manager</Trans>}
   </span>
 )
+
+export const SubnameCountPill = ({
+  count,
+}: {
+  readonly count: ShownSubnameCount
+}) =>
+  count === 'pending' ? (
+    <span className="h-5 w-24 shrink-0 animate-pulse rounded-full bg-gray-200">
+      <span className="sr-only">
+        <Trans>Counting subnames</Trans>
+      </span>
+    </span>
+  ) : (
+    <span className={pillVariants({ tone: 'subnames' })}>
+      <Plural one="# subname" other="# subnames" value={count} />
+    </span>
+  )
