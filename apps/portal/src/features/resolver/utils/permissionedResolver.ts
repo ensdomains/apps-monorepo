@@ -126,24 +126,35 @@ export const getVerifiedProxyImplementation = async ({
     throw error
   })
 
-/**
- * Whether `address` is a PermissionedResolver this app will trust.
- *
- * Both conditions have to hold: the EIP-1967 slot names the implementation we
- * expect, and the factory vouches for the proxy. The slot alone is metadata the
- * contract writes about itself, so it only narrows the candidates.
- *
- * The chain comes off `client` so every caller answers for the chain it is
- * actually reading, rather than one pinned at module scope.
- */
-/** A chain carrying the two contracts this check reads. */
+/** A chain carrying the contracts this check reads. */
 export type PermissionedResolverChain = Chain & {
   readonly contracts: {
     readonly ensPermissionedResolverImpl: { readonly address: Address }
     readonly ensVerifiableFactory: { readonly address: Address }
+    readonly ensUserRegistryFactory: { readonly address: Address }
   }
 }
 
+// Mainnet has two VerifiableFactories and each vouches only for its own proxies; Sepolia uses one for both.
+const resolverFactories = (chain: PermissionedResolverChain): Address[] => [
+  ...new Set(
+    (['ensVerifiableFactory', 'ensUserRegistryFactory'] as const).map(
+      (contract) => getAddress(getChainContractAddress({ chain, contract })),
+    ),
+  ),
+]
+
+/**
+ * Whether `address` is a PermissionedResolver this app will trust.
+ *
+ * Both conditions have to hold: the EIP-1967 slot names the implementation we
+ * expect, and a factory that deploys resolvers vouches for the proxy. The slot
+ * alone is metadata the contract writes about itself, so it only narrows the
+ * candidates.
+ *
+ * The chain comes off `client` so every caller answers for the chain it is
+ * actually reading, rather than one pinned at module scope.
+ */
 export const isVerifiedPermissionedResolver = async ({
   client,
   address,
@@ -165,13 +176,28 @@ export const isVerifiedPermissionedResolver = async ({
   const implementation = decodeImplementationAddress(slotValue)
   if (implementation?.toLowerCase() !== knownImplementation) return false
 
-  const verified = await getVerifiedProxyImplementation({
-    client,
-    factoryAddress: getChainContractAddress({
-      chain: client.chain,
-      contract: 'ensVerifiableFactory',
-    }),
-    proxyAddress: address,
-  })
-  return verified?.toLowerCase() === knownImplementation
+  const answers = await Promise.allSettled(
+    resolverFactories(client.chain).map((factoryAddress) =>
+      getVerifiedProxyImplementation({
+        client,
+        factoryAddress,
+        proxyAddress: address,
+      }),
+    ),
+  )
+  if (
+    answers.some(
+      (answer) =>
+        answer.status === 'fulfilled' &&
+        answer.value?.toLowerCase() === knownImplementation,
+    )
+  ) {
+    return true
+  }
+  // One factory vouching settles it; otherwise a failed read is not a "no".
+  const failed = answers.find(
+    (answer): answer is PromiseRejectedResult => answer.status === 'rejected',
+  )
+  if (failed) throw failed.reason
+  return false
 }
