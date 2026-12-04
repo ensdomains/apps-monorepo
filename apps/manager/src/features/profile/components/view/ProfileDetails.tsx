@@ -103,7 +103,7 @@ const ProfileDetail = ({
   </div>
 )
 
-// A plain-text button so keyboard users can open the time-left tooltip too
+// A button so keyboard users can open the tooltip
 const expiryTriggerClassName =
   'cursor-default rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-lapis-500 focus-visible:ring-inset'
 
@@ -150,8 +150,7 @@ export const ProfileDetails = ({
   )
   const formattedExpiryDate = formatProfileDetailDate(expiryDate, timeZone)
   const formattedGraceEndDate = formatProfileDetailDate(graceEndDate, timeZone)
-  // Relative to the viewer's clock, so only after hydration, like the local
-  // dates; refreshed each minute, the smallest unit shown
+  // Viewer's clock, so client-only; ticks at the smallest unit shown
   const now = useNow(60_000, isHydrated)
   const expiryTimeLeft = isHydrated
     ? formatProfileTimeLeft(expiryDate, now, i18n.locale)

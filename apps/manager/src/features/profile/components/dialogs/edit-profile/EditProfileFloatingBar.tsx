@@ -96,11 +96,7 @@ const useMeasuredHeight = (ref: RefObject<HTMLElement | null>) => {
   return height
 }
 
-/**
- * Moves focus into the editor when it opens and back to the bar control that
- * opened it on close. The bar goes inert while the editor is open, so without
- * this focus would drop to <body>. Returns the bar's onFocus handler.
- */
+// The bar is inert while the editor is open, so focus would drop to <body> on close
 const useEditorFocusReturn = ({
   barRef,
   editorRef,
