@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NameResolver } from '@/features/records/hooks/useNameResolverAddress'
+import type { Transaction } from '@/features/transaction-manager/types'
 import { MAINNET_COIN_TYPE } from '@/lib/coinType'
 import type { ReverseResolutionResult } from '../../hooks/useReverseResolution'
 
@@ -22,6 +23,10 @@ let canEditParams: unknown
 let nameResolverQuery: { status: string; data: NameResolver | undefined }
 /** The resolver read for a name typed into the reverse-name field. */
 let typedNameResolver: NameResolver | null
+/** The ID the "Set primary name" write starts under. */
+let forwardWriteId: string | undefined
+/** The steps the transaction modal was last given. */
+let modalSteps: readonly Transaction[] = []
 
 vi.mock('wagmi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('wagmi')>()),
@@ -91,10 +96,13 @@ vi.mock('../../hooks/useSetReverseResolution', () => ({
   }),
 }))
 vi.mock('../../hooks/useSetForwardResolution', () => ({
-  useSetForwardResolution: () => ({
-    setForwardResolution: vi.fn(),
-    isPending: false,
-  }),
+  useSetForwardResolution: ({ id }: { readonly id: string }) => {
+    forwardWriteId = id
+    return {
+      setForwardResolution: vi.fn(),
+      isPending: false,
+    }
+  },
 }))
 vi.mock('../../hooks/useSetL2ReverseName', () => ({
   useSetL2ReverseName: () => ({
@@ -110,7 +118,14 @@ vi.mock('@/features/transaction-manager/hooks/useTransactionModal', () => ({
   }),
 }))
 vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
-  TransactionModal: () => null,
+  TransactionModal: ({
+    transactions,
+  }: {
+    readonly transactions: readonly Transaction[]
+  }) => {
+    modalSteps = transactions
+    return null
+  },
 }))
 vi.mock('@/components/EntityBadge', () => ({
   EntityBadge: ({ children }: { children: React.ReactNode }) => (
@@ -175,6 +190,8 @@ describe('ReverseResolutionSidebar', () => {
       data: { address: RESOLVER, source: 'lookup' },
     }
     typedNameResolver = null
+    forwardWriteId = undefined
+    modalSteps = []
     vi.clearAllMocks()
   })
 
@@ -237,6 +254,17 @@ describe('ReverseResolutionSidebar', () => {
         'The set address does not resolve back to this name on Mainnet',
       ),
     ).toBeInTheDocument()
+  })
+
+  // The modal reads a step's progress by ID.
+  it('starts the "Set primary name" write under the ID the modal tracks', async () => {
+    renderSidebar(OWNER)
+    const idBeforeStart = modalSteps[0]?.id
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set primary name' }))
+
+    await waitFor(() => expect(modalSteps[0]?.id).not.toBe(idBeforeStart))
+    expect(forwardWriteId).toBe(modalSteps[0]?.id)
   })
 
   it('offers a visitor nothing on someone else’s address', () => {
