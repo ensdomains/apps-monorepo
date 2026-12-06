@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import {
+  getPrimaryNamePlan,
+  type PrimaryNamePlanInput,
+  shouldBundlePrimaryNameCalls,
+} from './primaryNamePlan'
+
+const ACCOUNT = '0xAbCdEf0000000000000000000000000000000001'
+const OTHER = '0x2222222222222222222222222222222222222222'
+
+const plan = (overrides: Partial<PrimaryNamePlanInput> = {}) =>
+  getPrimaryNamePlan({
+    name: 'alice.eth',
+    account: ACCOUNT,
+    isExpired: false,
+    primaryName: null,
+    forwardAddress: ACCOUNT,
+    isOwner: true,
+    canSetAddress: true,
+    reach: 'reachable',
+    hasAddrReverse: false,
+    ...overrides,
+  })
+
+describe('getPrimaryNamePlan', () => {
+  it.each<[string, Partial<PrimaryNamePlanInput>]>([
+    ['no wallet is connected', { account: undefined }],
+    ['the name has expired', { isExpired: true }],
+    ['the name is already the primary name', { primaryName: 'alice.eth' }],
+    ['the primary name is still loading', { primaryName: undefined }],
+    ['the forward record is still loading', { forwardAddress: undefined }],
+    ['ownership is unknown', { isOwner: undefined }],
+    ['address authority is unknown', { canSetAddress: undefined }],
+    ['the addr.reverse read is unknown', { hasAddrReverse: undefined }],
+    [
+      'the name only resolves to the account',
+      { isOwner: false, canSetAddress: false },
+    ],
+    [
+      'the name points elsewhere and the account cannot change it',
+      { forwardAddress: OTHER, canSetAddress: false },
+    ],
+    [
+      'the forward record would go to a resolver lookups do not reach',
+      { forwardAddress: OTHER, reach: 'unreachable' },
+    ],
+    [
+      'reach is still being checked',
+      { forwardAddress: null, reach: 'checking' },
+    ],
+  ])('hides the action when %s', (_, overrides) => {
+    expect(plan(overrides)).toEqual({ kind: 'hidden' })
+  })
+
+  it.each<[string, Partial<PrimaryNamePlanInput>, readonly string[]]>([
+    ['the name already resolves to the account', {}, ['default-reverse']],
+    [
+      'an owner without address authority whose name resolves to them',
+      { canSetAddress: false, reach: 'unreachable' },
+      ['default-reverse'],
+    ],
+    [
+      'the forward record is unset',
+      { forwardAddress: null },
+      ['forward', 'default-reverse'],
+    ],
+    [
+      'a role holder repointing a name it does not own',
+      { forwardAddress: OTHER, isOwner: false },
+      ['forward', 'default-reverse'],
+    ],
+    [
+      'an addr.reverse entry would shadow the default',
+      { forwardAddress: OTHER, hasAddrReverse: true },
+      ['forward', 'default-reverse', 'addr-reverse'],
+    ],
+  ])('plans the writes for %s', (_, overrides, calls) => {
+    expect(plan(overrides)).toEqual({ kind: 'ready', calls })
+  })
+
+  it('compares the forward record case-insensitively', () => {
+    expect(
+      plan({ forwardAddress: '0xabcdef0000000000000000000000000000000001' }),
+    ).toEqual({
+      kind: 'ready',
+      calls: ['default-reverse'],
+    })
+  })
+})
+
+describe('shouldBundlePrimaryNameCalls', () => {
+  it.each([
+    [['forward', 'default-reverse'], true, false, true],
+    [['forward', 'default-reverse'], false, false, false],
+    [['forward', 'default-reverse'], true, true, false],
+    [['default-reverse'], true, false, false],
+  ] as const)(
+    'bundles %j with atomic support %s and a declined upgrade %s: %s',
+    (calls, canBatchAtomically, hasDeclinedUpgrade, expected) => {
+      expect(
+        shouldBundlePrimaryNameCalls({
+          calls,
+          canBatchAtomically,
+          hasDeclinedUpgrade,
+        }),
+      ).toBe(expected)
+    },
+  )
+})
