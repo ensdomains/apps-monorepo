@@ -16,6 +16,25 @@ export type VerifiedRegistryChain = Chain & {
   }
 }
 
+/** Whether the implementation the factory vouches for, if any, is the approved one. */
+export const isApprovedRegistryImplementation = (
+  implementation: Address | null,
+  approvedImplementation: Address,
+): boolean =>
+  implementation !== null &&
+  isAddressEqual(implementation, approvedImplementation)
+
+/** The answer to show: a refetch in flight or a failed one may leave an outdated `data`. */
+export const settledVerification = ({
+  data,
+  isFetching,
+  isError,
+}: {
+  readonly data: boolean | undefined
+  readonly isFetching: boolean
+  readonly isError: boolean
+}): boolean | undefined => (isFetching || isError ? undefined : data)
+
 /**
  * Whether the user-registry factory deployed `address` and it runs the approved
  * UserRegistry implementation. A revert is a "no"; a failed read rejects.
@@ -35,14 +54,11 @@ export const isVerifiedUserRegistry = async ({
     }),
     proxyAddress: address,
   })
-  return (
-    implementation !== null &&
-    isAddressEqual(
-      implementation,
-      getChainContractAddress({
-        chain: client.chain,
-        contract: 'ensUserRegistryImpl',
-      }),
-    )
+  return isApprovedRegistryImplementation(
+    implementation,
+    getChainContractAddress({
+      chain: client.chain,
+      contract: 'ensUserRegistryImpl',
+    }),
   )
 }

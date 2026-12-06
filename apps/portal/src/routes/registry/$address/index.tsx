@@ -32,6 +32,7 @@ import {
   getRegistryInfoQueryOptions,
   type RegistryInfo,
 } from '@/features/registry/hooks/useRegistry'
+import { settledVerification } from '@/features/registry/utils/verifiedRegistry'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { ensChain } from '@/lib/wagmi'
 import { useBlockExplorerTxUrl } from '@/utils/blockExplorer/useBlockExplorerUrl'
@@ -63,9 +64,7 @@ function RouteComponent() {
   const { data: isUntrusted } = useQuery(
     getIsUntrustedRegistryQueryOptions({ address }),
   )
-  const { data: isVerifiedRegistry } = useQuery(
-    getIsVerifiedRegistryQueryOptions({ address }),
-  )
+  const verifiedQuery = useQuery(getIsVerifiedRegistryQueryOptions({ address }))
   if (isLoading) return <LoadingSpinner title="Loading registry" />
   if (error)
     return (
@@ -91,7 +90,7 @@ function RouteComponent() {
     address,
     rootAddress: ethRegistries?.at(-1) ?? null,
     isUntrusted,
-    isVerified: isVerifiedRegistry,
+    isVerified: settledVerification(verifiedQuery),
   })
   const deployedDate = registry.createdAt
     ? formatTimestampDate(registry.createdAt)

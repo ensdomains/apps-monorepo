@@ -11,7 +11,9 @@ import {
 import { mainnet } from 'viem/chains'
 import { describe, expect, it } from 'vitest'
 import {
+  isApprovedRegistryImplementation,
   isVerifiedUserRegistry,
+  settledVerification,
   type VerifiedRegistryChain,
 } from './verifiedRegistry'
 
@@ -97,5 +99,33 @@ describe('isVerifiedUserRegistry', () => {
 
   it('surfaces a failed read instead of answering', async () => {
     await expect(run('transport').verified).rejects.toThrow('fetch failed')
+  })
+})
+
+describe('isApprovedRegistryImplementation', () => {
+  it.each<[string, Address | null, boolean]>([
+    ['the factory vouches for nothing', null, false],
+    ['it is the approved implementation', USER_REGISTRY_IMPL, true],
+    [
+      'it is another implementation',
+      getAddress('0xdeaddeaddeaddeaddeaddeaddeaddeaddeaddead'),
+      false,
+    ],
+  ])('when %s', (_, implementation, expected) => {
+    expect(
+      isApprovedRegistryImplementation(implementation, USER_REGISTRY_IMPL),
+    ).toBe(expected)
+  })
+})
+
+describe('settledVerification', () => {
+  it.each<[string, boolean, boolean, boolean | undefined]>([
+    ['a settled answer', false, false, true],
+    ['a refetch in flight', true, false, undefined],
+    ['a failed refetch', false, true, undefined],
+  ])('for %s', (_, isFetching, isError, expected) => {
+    expect(settledVerification({ data: true, isFetching, isError })).toBe(
+      expected,
+    )
   })
 })
