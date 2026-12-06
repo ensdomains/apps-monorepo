@@ -41,4 +41,6 @@ export const getIsVerifiedRegistryQueryOptions = (
       getIsVerifiedRegistry(queryParams),
     // An upgrade changes the implementation the factory reports, so each mount reads afresh.
     staleTime: 0,
+    // A refetch hides the answer until it settles, so focusing the tab would flicker the label.
+    refetchOnWindowFocus: false,
   })
