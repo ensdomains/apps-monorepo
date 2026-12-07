@@ -2,13 +2,13 @@
  * Standalone-HCA contract manifest.
  *
  * Provenance, per chain:
- *   - Sepolia: the 2026-10-01 Sepolia v2 redeploy, contracts-v2
- *     `contracts/deployments/sepolia` @ `95de2ee0`.
+ *   - Sepolia: the 2026-12-07 Sepolia v2 redeploy, contracts-v2
+ *     `contracts/deployments/sepolia` @ `2d1a5f27` (pull request 511).
  *   - Mainnet: the 2026-10-26 v2 namespace (first written 2026-10-02). It
  *     lists addresses but no deploy blocks, so the factory block below was
  *     read on chain.
  *
- * ENS-side addresses come from ensjs (ensdomains/ensjs#389 for Sepolia, #423
+ * ENS-side addresses come from ensjs (ensdomains/ensjs#461 for Sepolia, #423
  * for mainnet). The rest are pinned below because ensjs does not expose them
  * yet.
  *
@@ -18,7 +18,7 @@
  * single-block edit.
  *
  * SDK patch SHA-256: 805bf1463590449f22dea003cae7f68471945c029cb685406c54af47a18714bf
- * (byte-identical to contracts-v2 `patches/@rhinestone%2Fsdk@1.8.0.patch` @ 95de2ee0,
+ * (byte-identical to contracts-v2 `patches/@rhinestone%2Fsdk@1.8.0.patch` @ 2d1a5f27,
  * the patch built for this deployment's validator). It reads the factory,
  * implementation, validator and proxy logic from the account config, so the
  * same pinned SDK works on both chains.
@@ -76,6 +76,14 @@ export interface DestinationContracts {
   /** The v1 registry, which holds the `addr.reverse` resolver. */
   readonly legacyRegistry: Address
   readonly usdc: Address
+  /**
+   * EIP-712 domain this chain's validator expects on the session
+   * authorization. Unset: the SDK's default Smart Session domain.
+   */
+  readonly sessionAuthorizationDomain?: {
+    readonly name: string
+    readonly version: string
+  }
 }
 
 export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
@@ -99,7 +107,7 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     reverseRegistrarHcaAdapter: ensjsSepolia.ensReverseRegistrarAdapter.address,
     legacyRegistry: ensjsSepolia.ensLegacyRegistry.address,
 
-    // Not in ensjs yet — contracts-v2 `deployments/sepolia` @ 95de2ee0.
+    // Not in ensjs yet — contracts-v2 `deployments/sepolia` @ 2d1a5f27.
     //
     // The validator pins the whole registration batch: it rebuilds the
     // expected `deployProxy` calldata and compares keccak hashes, and only
@@ -111,20 +119,21 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     //
     // The implementation is the one the factory approves
     // (`approvedImplementations`), and was constructed with this validator.
-    standaloneHcaImplementation: '0xC940e5C5bF263C0e097054AECf73826769A72CEE',
-    hcaOwnerAndSessionValidator: '0x4bF641590ab18E31B9F8789A3417A2620f860466',
+    standaloneHcaImplementation: '0x33A32aecf5309Da11d03bf21478e6B7c41D9F75e',
+    hcaOwnerAndSessionValidator: '0xD7B6F9a5778354791184EBdaC88C68e8D737730a',
     // Not deployed as its own artifact — VerifiableFactory creates it in its
     // constructor and exposes it as the immutable `proxyLogic`, so this is read
     // off `ensVerifiableFactory` above. It MUST stay paired with that factory:
     // it is the EIP-1167 runtime hashed into every CREATE2 proxy address.
-    verifiableFactoryProxyLogic: '0xC41576B4B809B99CF0fF2e5B41b4F147cd9b6BDd',
-    verifiableFactoryDeployBlock: 11_820_318n,
+    verifiableFactoryProxyLogic: '0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6',
+    verifiableFactoryDeployBlock: 12_287_099n,
     // Sepolia registries still deploy through `ensVerifiableFactory`.
-    userRegistryFactoryProxyLogic: '0xC41576B4B809B99CF0fF2e5B41b4F147cd9b6BDd',
-    rootRegistry: '0xB458D6a3a77919449d03e7A6903C26827c1eC43f',
-    publicResolverSet: '0x5B2bd5208dac31905106d8e5a4973Ae1Cd7414F2',
-    wrapperRegistryImpl: '0xBe768b63E5fBBFBB0Ae97E9064E0002dF8001880',
-    publicResolverV2: '0xdC4a563d00F5c3012b699794eB9e13A561Be386F',
+    userRegistryFactoryProxyLogic: '0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6',
+    rootRegistry: '0x256E2630f8d137066320Be9c5cD8fa9766E428F0',
+    publicResolverSet: '0xBEc5CDa9e4fA356680779Ef7a7A94b7743A0a56E',
+    wrapperRegistryImpl: '0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC',
+    publicResolverV2: '0x744dA9061F3Bfb2e4FBfBC76d312B590126b471C',
+    sessionAuthorizationDomain: { name: 'ENS HCA Authorization', version: '1' },
 
     // MockUSDC (L1 Sepolia only), the token the Explorer pays in and the
     // api-worker faucet mints. The registrar's oracle accepts it and the

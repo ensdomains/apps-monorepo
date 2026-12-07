@@ -9,9 +9,9 @@
 # BIGNAME_START picks that block:
 #   fork (default)   2 * SLOTS + 16 below Anvil's fork block: a couple of
 #                    minutes, and every name the suite creates is complete
-#   ensv2            just below the 2026-10-01 ENSv2 redeploy, so every ENSv2
+#   ensv2            just below the 2026-12-07 ENSv2 redeploy, so every ENSv2
 #                    registry, name and the Universal Resolver cutover
-#                    (block 11,821,680) are indexed too; an hour or more of
+#                    (block 12,287,625) are indexed too; an hour or more of
 #                    backfill through the public upstream RPC
 #   <number>         that block
 #
@@ -25,7 +25,7 @@ set -eu
 : "${SOURCE_RPC_URL:=$ANVIL_RPC_URL}"
 : "${BIGNAME_START:=fork}"
 : "${ANVIL_SLOTS_IN_AN_EPOCH:=1024}"
-ENSV2_FLOOR=11820280
+ENSV2_FLOOR=12287080
 
 rpc() {
   curl -fsS -X POST -H 'content-type: application/json' \

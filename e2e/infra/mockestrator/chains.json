@@ -6,7 +6,7 @@
         "decimals": 18
       },
       "USDC": {
-        "address": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+        "address": "0xF1ec463D35890E30A0cC58250DB3D10Da59966D6",
         "decimals": 6,
         "balanceSlot": 0,
         "approvalSlot": 1

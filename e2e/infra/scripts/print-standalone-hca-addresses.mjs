@@ -30,9 +30,9 @@
 // `usdc` is ensjs' MockUSDC: the orchestrator accepts it as payment token and
 // the faucet can mint it, so the whole route runs on one token.
 const STANDALONE = {
-  usdc: '0x240b0316Df57887DBBE58b586508b19e633a14aa',
-  ethRegistrar: '0xf633e7FC17e2bbE0D0965D18ec1821dcB754a3d3',
-  ethRegistry: '0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4',
+  usdc: '0xF1ec463D35890E30A0cC58250DB3D10Da59966D6',
+  ethRegistrar: '0xCb652D346b20CddECcae9083Bcf4B3A0a7999E4c',
+  ethRegistry: '0x8883AD83d864B980E4E59616064435a3E4e13Da0',
 }
 
 process.stdout.write(
