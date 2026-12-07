@@ -159,8 +159,8 @@ describe('fetchNameHistoryPage', () => {
 })
 
 describe('fetchContractEventsPage', () => {
-  it('reads one contract’s events, newest first, with their exact total', async () => {
-    listEvents.mockResolvedValue(page([row()], { total_count: 13_587 }))
+  it('reads one contract’s events, newest first, without asking for a total', async () => {
+    listEvents.mockResolvedValue(page([row()], { total_count: null }))
     const result = await fetchContractEventsPage({
       contractAddress: '0xABCdef0000000000000000000000000000000001',
       cursor: 'c2',
@@ -168,14 +168,14 @@ describe('fetchContractEventsPage', () => {
     expect(listEvents).toHaveBeenCalledWith(
       {
         contract_address: '0xabcdef0000000000000000000000000000000001',
-        include: ['data', 'raw', 'total_count'],
+        include: ['data', 'raw'],
         order: 'desc',
         page_size: 100,
         cursor: 'c2',
       },
       expect.anything(),
     )
-    expect(result._unsafeUnwrap().totalCount).toBe(13_587)
+    expect(result._unsafeUnwrap().totalCount).toBeUndefined()
   })
 
   it('reads every registration in a registry feed as a subname', async () => {
