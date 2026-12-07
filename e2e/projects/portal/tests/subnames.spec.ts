@@ -1057,10 +1057,33 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
   }
 
   /**
-   * A three-year 2LD P with `own.<P>` 400 days before it, held by the
+   * The expiry bigname serves for `name`: the route mock's in CI, the index's
+   * locally. Read from the page so the route mock answers it.
+   */
+  const servedExpiry = async (page: Page, name: string) =>
+    BigInt(
+      await page.evaluate(
+        async ({ base, n }) => {
+          const res = await fetch(`${base}/v1/names/${n}?namespace=ens`)
+          const body = await res.json()
+          return String((body.data ?? body).expires_at)
+        },
+        {
+          base: process.env.E2E_BIGNAME_URL ?? 'http://127.0.0.1:5660',
+          n: name,
+        },
+      ),
+    )
+
+  /**
+   * A three-year 2LD P with `own.<P>` 400 days before P's date, held by the
    * connected account: one more year stays inside P's day, two pass it.
+   * P's date is the one bigname serves, which the dialog reads. The route
+   * mock counts it from the wall clock and the chain from its own, which
+   * other specs move, so `own` sits before the earlier of the two.
    */
   async function seed(
+    page: Page,
     makeName: (c: {
       label: string
       owner: 'user'
@@ -1076,8 +1099,11 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
       owner: 'user',
       duration: 3 * 365 * 86_400,
     })
-    const pExpiry = await chainExpiry(ETH_REGISTRY, P.replace(/\.eth$/, ''))
-    const ownExpiry = pExpiry - 400n * DAY
+    const chainP = await chainExpiry(ETH_REGISTRY, P.replace(/\.eth$/, ''))
+    if (isRealBigname) await waitForIndexedName(P)
+    const pExpiry = await servedExpiry(page, P)
+    if (isRealBigname) expect(pExpiry).toBe(chainP)
+    const ownExpiry = (pExpiry < chainP ? pExpiry : chainP) - 400n * DAY
     const { levels } = await makeSubname({
       parent: P,
       levels: [{ label: 'own', expires: ownExpiry }],
@@ -1100,6 +1126,7 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
     tag: ['@smoke'],
   }, async ({ portalPage: page, wallet, makeName, makeSubname, wallets }) => {
     const { P, pExpiry, own, ownExpiry, registry } = await seed(
+      page,
       makeName,
       makeSubname,
       wallets.account('owner'),
@@ -1140,7 +1167,7 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
     await driveTransactionsToSuccess(page, wallet, [CHANGE_EXPIRATION_TX])
     const saved = await chainExpiry(registry, 'own')
     expect(saved).toBe(plusYears(ownExpiry, 2))
-    expect(saved, 'the subname now outlives P').toBeGreaterThan(pExpiry)
+    expect(saved, 'past the date P was shown with').toBeGreaterThan(pExpiry)
   })
 
   test('on a 375px screen the Subnames tab fits a long parent, and its dialog fits and warns', async ({
@@ -1157,6 +1184,7 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
     // `bare` has no expiry of its own, so its row reads "· Expires with
     // {P}", the badge that widened the page.
     const { P, pExpiry, own } = await seed(
+      page,
       makeName,
       makeSubname,
       wallets.account('owner'),
