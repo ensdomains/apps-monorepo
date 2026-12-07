@@ -116,7 +116,7 @@ const checkSubname = ResultFn(async function* (
         ).mapErr(fail(`Could not check ${shown}`))
       : null
   // Its own holder's write only: false when the V1 registry reads it through from the 2017 one.
-  const recordExists =
+  const hasRegistryRecord =
     owner.ownershipLevel === 'registry' && isAddressEqual(owner.owner, account)
       ? yield* fromPromise(
           getAction(
@@ -153,7 +153,7 @@ const checkSubname = ResultFn(async function* (
             },
       subnameCount,
       holder: owner.owner ?? null,
-      isInOldRegistry: !recordExists,
+      isInOldRegistry: !hasRegistryRecord,
     },
     account,
   )

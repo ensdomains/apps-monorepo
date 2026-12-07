@@ -50,6 +50,7 @@ import {
   canExtendExpiry,
   getChangeExpirationBlockedReason,
 } from '@/features/registry/utils/subnameExpiry'
+import { hasV1Subnames } from '@/features/registry/utils/v1SubnameRows'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
@@ -636,18 +637,14 @@ const UnregisteredSubnamesContent = ({
   const { data, isLoading, error } = useInfiniteQuery(
     getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
   )
-  const hasV1Subnames = Boolean(
-    data?.pages.some((page) =>
-      page.subnames.some((subname) => subname.protocol === 'v1'),
-    ),
-  )
+  const hasSubnamesLeft = hasV1Subnames(data?.pages ?? [])
   // Kept once shown: the refresh after the last delete would unmount its transaction modal.
   const [isListed, setIsListed] = useState(false)
-  if (hasV1Subnames && !isListed) setIsListed(true)
+  if (hasSubnamesLeft && !isListed) setIsListed(true)
 
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
-  if (!hasV1Subnames && !isListed) {
+  if (!hasSubnamesLeft && !isListed) {
     return (
       <>
         <NameNotRegisteredMessage

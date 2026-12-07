@@ -36,11 +36,12 @@ vi.mock('wagmi', async (importOriginal) => {
 })
 
 let protocolVersion: 'ENSv1' | 'ENSv2' = 'ENSv2'
-let registered = true
+let isRegistered = true
 vi.mock('@/features/profile/hooks/useEnsOwner', () => ({
   getEnsOwnerQueryOptions: () => ({
-    queryKey: ['ensOwner', NAME, protocolVersion, registered],
-    queryFn: () => (registered ? { protocolVersion, owner: CONNECTED } : null),
+    queryKey: ['ensOwner', NAME, protocolVersion, isRegistered],
+    queryFn: () =>
+      isRegistered ? { protocolVersion, owner: CONNECTED } : null,
   }),
 }))
 
@@ -48,20 +49,20 @@ vi.mock('@/features/profile/hooks/useEnsOwner', () => ({
 // missing Create link can't just mean "not read yet". `null` fails the read.
 let v1State: Record<string, unknown> | null = null
 // Serves the name with no owner, which reads as no state at all.
-let v1Unowned = false
+let isV1Unowned = false
 vi.mock('@/features/transfer/v1/getV1NameState', () => ({
   getV1NameStateQueryOptions: () => ({
     queryKey: ['v1NameState', NAME],
-    queryFn: () => (v1Unowned ? null : Promise.reject(new Error('rpc down'))),
+    queryFn: () => (isV1Unowned ? null : Promise.reject(new Error('rpc down'))),
     ...(v1State ? { initialData: v1State } : {}),
   }),
 }))
 
-let available = false
+let isAvailable = false
 vi.mock('@/features/profile/hooks/useNameAvailability', () => ({
   getNameAvailabilityQueryOptions: () => ({
-    queryKey: ['availability', NAME, available],
-    queryFn: () => ({ isAvailable: available }),
+    queryKey: ['availability', NAME, isAvailable],
+    queryFn: () => ({ isAvailable }),
   }),
 }))
 
@@ -286,10 +287,10 @@ beforeEach(() => {
   hasRootRenew = true
   allowedResources = null
   protocolVersion = 'ENSv2'
-  registered = true
-  available = false
+  isRegistered = true
+  isAvailable = false
   v1State = null
-  v1Unowned = false
+  isV1Unowned = false
   subnamesFail = false
   subregistryIsRegistry = true
   isRegistryParams.mockReset()
@@ -527,8 +528,8 @@ describe('subnames of a name that is not registered', () => {
   const notRegistered = /so there are no subnames to display/i
 
   beforeEach(() => {
-    registered = false
-    v1Unowned = true
+    isRegistered = false
+    isV1Unowned = true
   })
 
   it('lists the V1 subnames left under it, and offers only their own holder a delete', async () => {
@@ -565,8 +566,8 @@ describe('subnames of a name that is not registered', () => {
   })
 
   it('lists them for a name past grace that still has a registry owner', async () => {
-    registered = true
-    available = true
+    isRegistered = true
+    isAvailable = true
     subnames = [row('rainbow', 'v1')]
     renderRoute()
 
