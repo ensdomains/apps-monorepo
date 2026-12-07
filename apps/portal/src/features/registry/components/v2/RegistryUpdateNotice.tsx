@@ -20,7 +20,12 @@ import { RegistryPanel } from './RegistryPanel'
 const updateLabel = (stage: RegistryUpgradeStage) =>
   match(stage)
     .with('planning', () => 'Preparing upgrade…')
-    .with('sending', 'checking', () => 'Finishing the current step…')
+    .with(
+      'sending',
+      'checking',
+      'replanning',
+      () => 'Finishing the current step…',
+    )
     .with('incomplete', () => 'Continue upgrade')
     .otherwise(() => 'Upgrade registry')
 

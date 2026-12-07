@@ -58,6 +58,24 @@ export const getExtendedExpirySeconds = (
   return BigInt(expirySeconds) + BigInt(days * SECONDS_PER_DAY)
 }
 
+/** The first name above a subname to expire, and when. */
+type ExpiresWith = { readonly name: string; readonly date: Date }
+
+/** The name above that a new registry `expires` passes on its UTC day, the day the lists show; the subname still stops resolving with it. */
+export const getPassedExpiresWith = (
+  expires: bigint,
+  expiresWith: ExpiresWith | null | undefined,
+): ExpiresWith | undefined => {
+  if (!expiresWith) return undefined
+  const newDay = unixSecondsToPlainDateUtc(Number(expires))
+  const parentDay = unixSecondsToPlainDateUtc(
+    Math.floor(expiresWith.date.getTime() / 1000),
+  )
+  return Temporal.PlainDate.compare(newDay, parentDay) > 0
+    ? expiresWith
+    : undefined
+}
+
 /** Whether the account can move a subname's expiry later: it has an id and an unlapsed expiry of its own, and the account holds ROLE_RENEW on the registry or on it. */
 export const canChangeSubnameExpiration = ({
   resourceId,

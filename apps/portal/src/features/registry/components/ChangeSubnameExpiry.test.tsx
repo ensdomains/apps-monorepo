@@ -51,7 +51,9 @@ vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
 const { ChangeSubnameExpiry } = await import('./ChangeSubnameExpiry')
 
 const onClose = vi.fn()
-const renderChange = () =>
+const renderChange = (
+  expiresWith?: { readonly name: string; readonly date: Date } | null,
+) =>
   render(
     <ChangeSubnameExpiry
       parentName="chakri.eth"
@@ -61,6 +63,7 @@ const renderChange = () =>
         resourceId: RESOURCE_ID,
         expiryDate: EXPIRY,
       }}
+      expiresWith={expiresWith}
       onClose={onClose}
     />,
   )
@@ -98,4 +101,18 @@ it('closes without a transaction on Cancel', async () => {
 
   expect(onClose).toHaveBeenCalled()
   expect(extendExpiry).not.toHaveBeenCalled()
+})
+
+// The default year from October 13, 2027 lands on October 13, 2028.
+it.each([
+  ['warns when it passes', Date.UTC(2028, 9, 12, 12), true],
+  ['says nothing on the same day', Date.UTC(2028, 9, 13, 3), false],
+])('against the first name above to expire, %s', (_, parentMs, warns) => {
+  renderChange({ name: 'chakri.eth', date: new Date(parentMs) })
+
+  expect(
+    screen.queryByText(
+      /admin\.chakri\.eth stops resolving when chakri\.eth expires on October 1[23], 2028/,
+    ) !== null,
+  ).toBe(warns)
 })
