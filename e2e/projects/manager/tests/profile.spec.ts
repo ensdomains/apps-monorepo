@@ -4,38 +4,64 @@ import { ethRegistrarRenewSnippet } from '@ensdomains/ensjs-abi/v2/ethRegistrar'
 import type { Web3ProviderBackend } from '@ensdomains/headless-web3-provider'
 import { expect, type Page } from '@playwright/test'
 import {
+  type Account,
   type Address,
   decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
   type Hex,
   keccak256,
+  maxUint64,
   maxUint256,
+  namehash,
   parseAbi,
+  parseEther,
   toFunctionSelector,
   toHex,
   zeroHash,
 } from 'viem'
-import { privateKeyToAccount } from 'viem/accounts'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { getDestinationContracts } from '../../../../packages/smart-account/src/providers/rhinestone/manifest.ts'
+import {
+  createMakeSubname,
+  registerSubname,
+} from '../../../fixtures/makeSubname.js'
+import {
+  createMakeV1Name,
+  V1_BASE_REGISTRAR,
+  V1_ENS_REGISTRY,
+  V1_PUBLIC_RESOLVER,
+} from '../../../fixtures/makeV1Name.js'
+import { makeV1RegistrySubname } from '../../../fixtures/makeV1RegistrySubname.js'
+import { makeV1Subname } from '../../../fixtures/makeV1Subname.js'
 import {
   STANDALONE_HCA,
   type V2NameConfig,
 } from '../../../fixtures/makeV2Name.js'
 import {
   authorizeTransaction,
+  connectHeadless,
+  overrideManagerFeatureFlags,
+  PROFILE_FEATURE_FLAGS,
   test,
+  waitForManagerFeatureFlagOverride,
 } from '../../../fixtures/playwright.manager.fixture.js'
 import {
   publicClient,
   testClient,
   walletClient,
 } from '../../../helpers/anvil-client.js'
-import { waitForBignameBlock } from '../../../helpers/bigname-sync.js'
+import {
+  isRealBigname,
+  waitForBignameBlock,
+} from '../../../helpers/bigname-sync.js'
+import { waitForIndexedName } from '../../../helpers/indexer-sync.js'
 import {
   authorizeTransactionsWhile,
   clickThroughEnableSessions,
+  dismissBackendAuthModal,
 } from '../../../helpers/manager-auth.js'
+import { readPrimaryName } from '../../../helpers/primary-name.js'
 import {
   goToEditProfile,
   goToProfile,
@@ -1108,5 +1134,331 @@ test.describe('Renewal retry counts a renewal as landed only at the paid target 
     expect(await readExpiry(label), 'renewed once, not twice').toBe(
       start + paid,
     )
+  })
+})
+
+/**
+ * A subname shows when it actually stops resolving (WEB-2323, #1872).
+ *
+ * Before: the manager showed a subname's own expiry, so it disagreed with the
+ * explorer. A V2 subname renewed past its parent showed its own later date,
+ * one with no expiry of its own showed no date ("Does not expire" in lists,
+ * nothing in the header, "—" on the primary card), and a 4LD ignored a 3LD
+ * that expires first.
+ *
+ * After: the explorer's rule. A V2 subname shows the earliest of its own
+ * expiry and every name above it up to the 2LD; an undated V1 subname shows
+ * its 2LD's; a dated V1 subname keeps its own, since it outlives its parent.
+ * Four surfaces: profile header, address names list, dashboard "My names",
+ * and the dashboard primary-name card.
+ *
+ * What these reach that the unit tests don't: registries whose expiries are
+ * set and renewed on-chain, the protocol and ancestor reads against the real
+ * chain and index, a real verified primary name, and the four surfaces wired
+ * together.
+ */
+test.describe('Manager subname shown expiry (WEB-2323)', () => {
+  test.describe.configure({ timeout: 420_000 })
+
+  const DAY = 86_400n
+  const EXPIRY_ABI = parseAbi([
+    'function getExpiry(uint256 id) view returns (uint64)',
+    'function renew(uint256 id, uint64 expiry)',
+  ])
+  const labelId = (label: string) => BigInt(keccak256(toHex(label)))
+  const chainExpiry = (registryAddress: Address, label: string) =>
+    publicClient.readContract({
+      address: registryAddress,
+      abi: EXPIRY_ABI,
+      functionName: 'getExpiry',
+      args: [labelId(label)],
+    })
+  const v1Expiry = (label: string) =>
+    publicClient.readContract({
+      address: V1_BASE_REGISTRAR,
+      abi: parseAbi(['function nameExpires(uint256) view returns (uint256)']),
+      functionName: 'nameExpires',
+      args: [labelId(label)],
+    })
+
+  async function send(account: Account, to: Address, data: `0x${string}`) {
+    const hash = await walletClient.sendTransaction({ account, to, data })
+    const receipt = await publicClient.waitForTransactionReceipt({ hash })
+    expect(receipt.status).toBe('success')
+  }
+
+  /** Move a subname's own expiry to `expiry`, signed by its registry's admin. */
+  const renewTo = (
+    registryAddress: Address,
+    label: string,
+    expiry: bigint,
+    signer: Account,
+  ) =>
+    send(
+      signer,
+      registryAddress,
+      encodeFunctionData({
+        abi: EXPIRY_ABI,
+        functionName: 'renew',
+        args: [labelId(label), expiry],
+      }),
+    )
+
+  /** The day the page prints for `seconds`, in its own zone: the header's short month, or the lists' long one. */
+  const shownDay = (page: Page, seconds: bigint, month: 'short' | 'long') =>
+    page.evaluate(
+      ({ ms, month }) =>
+        new Intl.DateTimeFormat('en-US', {
+          month,
+          day: 'numeric',
+          year: 'numeric',
+        }).format(new Date(ms)),
+      { ms: Number(seconds) * 1000, month },
+    )
+
+  /** The profile header's "Expires" detail: label and date. The loading skeleton's rows hold no year. */
+  const headerExpires = (page: Page) =>
+    page
+      .locator('main')
+      .getByText('Expires', { exact: true })
+      .locator('xpath=../..')
+      .filter({ hasText: /\d{4}/ })
+
+  /**
+   * A three-year V2 2LD P held by the e2e user, and under it, held by
+   * `holder`: `own` two years before P (control), `bare` with no expiry of
+   * its own, `later` renewed a month past P, and `mid` (two years before P)
+   * with `leaf` under it with no expiry of its own.
+   */
+  async function seedV2Tree(
+    makeV2Name: (c: V2NameConfig) => Promise<string>,
+    user: Account,
+    holder: Address,
+  ) {
+    const P = await makeV2Name({
+      label: 'shown-exp',
+      duration: 3 * 365 * 86_400,
+    })
+    const pExpiry = await readExpiry(P.replace(/\.eth$/, ''))
+    const early = pExpiry - 2n * 365n * DAY
+    const { levels } = await createMakeSubname({ account: user })({
+      parent: P,
+      levels: [
+        { label: 'mid', expires: early },
+        { label: 'leaf', expires: maxUint64, owner: holder },
+      ],
+    })
+    const registry = levels[0].registryAddress
+    for (const [label, expires] of [
+      ['own', early],
+      ['bare', maxUint64],
+      ['later', pExpiry],
+    ] as const)
+      await registerSubname(
+        { registryAddress: registry, label, owner: holder, expires },
+        user,
+      )
+    await renewTo(registry, 'later', pExpiry + 30n * DAY, user)
+    expect(await chainExpiry(registry, 'later')).toBe(pExpiry + 30n * DAY)
+    return { P, pExpiry, early }
+  }
+
+  test('a subname renewed past its parent shows the parent’s date in the profile header', async ({
+    page,
+    makeV2Name,
+    accounts,
+    mockBigname,
+  }) => {
+    const user = privateKeyToAccount(accounts.getPrivateKey('user'))
+    const holder = privateKeyToAccount(generatePrivateKey()).address
+    const { P, pExpiry } = await seedV2Tree(makeV2Name, user, holder)
+    const later = `later.${P}`
+    if (isRealBigname) await waitForIndexedName(later)
+    else
+      mockBigname.addName({
+        name: later,
+        owner: holder,
+        expiryDate: Number(pExpiry + 30n * DAY),
+      })
+
+    await overrideManagerFeatureFlags(page, PROFILE_FEATURE_FLAGS)
+    await page.goto(`${MANAGER_APP_URL}/${later}`)
+    await waitForManagerFeatureFlagOverride(page)
+    await expect(headerExpires(page)).toContainText(
+      await shownDay(page, pExpiry, 'short'),
+      { timeout: 30_000 },
+    )
+    await expect(
+      headerExpires(page),
+      'not the subname’s own, later date',
+    ).not.toContainText(await shownDay(page, pExpiry + 30n * DAY, 'short'))
+  })
+
+  test('every surface shows when each subname stops resolving', async ({
+    page,
+    wallet,
+    makeV2Name,
+    accounts,
+  }) => {
+    test.skip(
+      !isRealBigname,
+      'the route mock cannot serve a subname with no expiry of its own',
+    )
+    const user = privateKeyToAccount(accounts.getPrivateKey('user'))
+    const holderKey = generatePrivateKey()
+    const holderAccount = privateKeyToAccount(holderKey)
+    const holder = holderAccount.address
+    await testClient.setBalance({ address: holder, value: parseEther('1') })
+    const { P, pExpiry, early } = await seedV2Tree(makeV2Name, user, holder)
+
+    // An undated V1 subname, made the holder's verified primary name: a V1
+    // resolver answers its addr, and the holder's reverse record names it.
+    const makeV1Name = createMakeV1Name({ userAccount: user })
+    // 500 days, so no date below falls on the same day as another.
+    const v1Parent = await makeV1Name({
+      label: 'shown-v1',
+      type: 'unwrapped',
+      duration: 500 * 86_400,
+    })
+    const prim = await makeV1RegistrySubname({
+      parentName: v1Parent.replace(/\.eth$/, ''),
+      childLabel: 'prim',
+      ownerAddress: user.address,
+      parentOwnerAccount: user,
+      resolver: V1_PUBLIC_RESOLVER,
+    })
+    await send(
+      user,
+      V1_PUBLIC_RESOLVER,
+      encodeFunctionData({
+        abi: parseAbi(['function setAddr(bytes32 node, address a)']),
+        functionName: 'setAddr',
+        args: [namehash(prim), holder],
+      }),
+    )
+    await send(
+      user,
+      V1_ENS_REGISTRY,
+      encodeFunctionData({
+        abi: parseAbi(['function setOwner(bytes32 node, address owner)']),
+        functionName: 'setOwner',
+        args: [namehash(prim), holder],
+      }),
+    )
+    const reverseRegistrar = await publicClient.readContract({
+      address: V1_ENS_REGISTRY,
+      abi: parseAbi(['function owner(bytes32) view returns (address)']),
+      functionName: 'owner',
+      args: [namehash('addr.reverse')],
+    })
+    await send(
+      holderAccount,
+      reverseRegistrar,
+      encodeFunctionData({
+        abi: parseAbi(['function setName(string name) returns (bytes32)']),
+        functionName: 'setName',
+        args: [prim],
+      }),
+    )
+    expect(await readPrimaryName(holder), 'a verified primary name').toBe(prim)
+    const v1ParentExpiry = await v1Expiry(v1Parent.replace(/\.eth$/, ''))
+
+    // A dated V1 subname, a wrapped child two months past its 2LD's
+    // registrar expiry: it keeps its own date (the guard).
+    const wrappedParent = await makeV1Name({
+      label: 'shown-v1w',
+      type: 'wrapped',
+    })
+    const wrappedExpiry = await v1Expiry(wrappedParent.replace(/\.eth$/, ''))
+    const datedExpiry = wrappedExpiry + 60n * DAY
+    const dated = await makeV1Subname({
+      parentName: wrappedParent.replace(/\.eth$/, ''),
+      childLabel: 'dated',
+      ownerAddress: holder,
+      parentOwnerAccount: user,
+      expiry: datedExpiry,
+    })
+
+    const expected = [
+      { name: `bare.${P}`, date: pExpiry },
+      { name: `later.${P}`, date: pExpiry, not: pExpiry + 30n * DAY },
+      { name: `leaf.mid.${P}`, date: early, not: pExpiry },
+      { name: `own.${P}`, date: early },
+      { name: prim, date: v1ParentExpiry },
+      { name: dated, date: datedExpiry, not: wrappedExpiry },
+    ]
+    for (const { name } of expected) await waitForIndexedName(name)
+
+    await overrideManagerFeatureFlags(page, PROFILE_FEATURE_FLAGS)
+
+    await test.step('profile header', async () => {
+      for (const { name, date, not } of expected) {
+        await page.goto(`${MANAGER_APP_URL}/${name}`)
+        await expect
+          .soft(headerExpires(page), name)
+          .toContainText(await shownDay(page, date, 'short'), {
+            timeout: 30_000,
+          })
+        if (not)
+          await expect
+            .soft(headerExpires(page), name)
+            .not.toContainText(await shownDay(page, not, 'short'))
+      }
+    })
+
+    /** Filter a names list down to `name` and check the date it lists. */
+    async function expectListed(
+      search: string,
+      name: string,
+      date: bigint,
+      not?: bigint,
+    ) {
+      const main = page.locator('main')
+      await main.getByPlaceholder(search).fill(name)
+      await expect
+        .soft(
+          main.getByText(name, { exact: true }).filter({ visible: true }),
+          `${name} is listed`,
+        )
+        .toHaveCount(1, { timeout: 30_000 })
+      // Only one row is left, so the list's date is that row's.
+      await expect
+        .soft(main, name)
+        .toContainText(await shownDay(page, date, 'long'))
+      if (not)
+        await expect
+          .soft(main, name)
+          .not.toContainText(await shownDay(page, not, 'long'))
+      await expect.soft(main, name).not.toContainText('Does not expire')
+    }
+
+    await test.step('address names list', async () => {
+      await page.goto(`${MANAGER_APP_URL}/${holder}`)
+      await expect(page.locator('main')).toContainText('Showing 1-5 of 6', {
+        timeout: 30_000,
+      })
+      for (const { name, date, not } of expected)
+        await expectListed('Search names', name, date, not)
+    })
+
+    await test.step('dashboard My names and primary-name card', async () => {
+      await wallet.changeAccounts([holderKey])
+      await connectHeadless(page, wallet)
+      await dismissBackendAuthModal(page)
+      await page.goto(`${MANAGER_APP_URL}/dashboard`)
+      const main = page.locator('main')
+      await expect(main).toContainText(prim, { timeout: 30_000 })
+      // The card's "Expires"; list rows say "Expires on".
+      await expect
+        .soft(
+          main.getByText('Expires', { exact: true }).locator('..'),
+          'the primary card shows the 2LD’s date',
+        )
+        .toContainText(await shownDay(page, v1ParentExpiry, 'long'), {
+          timeout: 30_000,
+        })
+      for (const { name, date, not } of expected)
+        await expectListed('Search my names', name, date, not)
+    })
   })
 })
