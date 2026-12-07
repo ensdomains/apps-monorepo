@@ -6,6 +6,7 @@ import {
 import { motion } from 'motion/react'
 import { match } from 'ts-pattern'
 import { NameFallbackCard } from '@/components/NameFallbackCard'
+import { AddressLikeNameNotice } from '@/features/profile/components/view/AddressLikeNameNotice'
 import {
   FailureStep,
   getRegistrationV2AvailabilityQueryOptions,
@@ -88,9 +89,14 @@ function RouteComponent() {
   if (fallback) return <NameFallbackCard name={name} reason={fallback} />
 
   return (
-    <RegistrationV2UiProvider label={label}>
-      <PageContent key={label} />
-    </RegistrationV2UiProvider>
+    <>
+      <div className="mx-auto w-full-[32px] max-w-6xl">
+        <AddressLikeNameNotice className="mt-6" name={name} />
+      </div>
+      <RegistrationV2UiProvider label={label}>
+        <PageContent key={label} />
+      </RegistrationV2UiProvider>
+    </>
   )
 }
 
