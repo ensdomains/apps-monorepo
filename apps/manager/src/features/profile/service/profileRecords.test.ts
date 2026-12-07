@@ -74,7 +74,11 @@ vi.mock('../data/records', () => ({
 }))
 
 import { NameRegistryNotFoundError } from './changeResolver'
-import { getProfileRecords, profileRecordsQuery } from './profileRecords'
+import {
+  getProfileRecords,
+  type ProfileRecordsResult,
+  profileRecordsQuery,
+} from './profileRecords'
 
 const resolverAddress = '0x2222222222222222222222222222222222222222'
 const ethAddress = '0x1111111111111111111111111111111111111111'
@@ -443,7 +447,7 @@ describe('profile records', () => {
   ])(
     'keeps a shown record whose read $read: $isKept',
     async ({ read, isKept }) => {
-      const shown = {
+      const shown: ProfileRecordsResult = {
         texts: [{ key: 'com.instagram', value: 'saved' }],
         coins: [],
         resolverAddress,
@@ -470,7 +474,7 @@ describe('profile records', () => {
         ],
       })
 
-      const profile = (
+      const profile: ProfileRecordsResult = (
         await getProfileRecords('saved.eth', shown)
       )._unsafeUnwrap()
 
