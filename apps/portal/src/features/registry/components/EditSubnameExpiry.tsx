@@ -73,6 +73,7 @@ const SubnameExpiryAction = ({
             parentName={parentName}
             registryAddress={registryAddress}
             subname={{ name, resourceId: resource, expiryDate }}
+            expiresWith={firstToExpire}
             onClose={() => setIsEditing(false)}
           />
         )}

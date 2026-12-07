@@ -11,6 +11,7 @@ import { useEligibleV1Names } from '@/features/migration/hooks/useEligibleV1Name
 import { isConnectedProfileOwner } from '@/features/profile/components/view/connectedAccounts.helpers'
 import { useCanEditRecords } from '@/features/profile/hooks/useCanEditRecords'
 import { useLatchedFlag } from '@/features/profile/hooks/useLatchedFlag'
+import { useProfileShownExpiry } from '@/features/profile/hooks/useProfileShownExpiry'
 import { useResolverCopySource } from '@/features/profile/hooks/useResolverCopySource'
 import { getProfileActionsPlacement } from '@/features/profile/service/profileActionsPlacement'
 import { profileDisplayQueryOptions } from '@/features/profile/service/profileDisplayQueryOptions'
@@ -24,6 +25,7 @@ import { profileOwnerQuery } from '@/features/profile/service/profileOwner'
 import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
 import { profileRegistrationQuery } from '@/features/profile/service/profileRegistration'
 import { profileReverseNameQuery } from '@/features/profile/service/profileReverseName'
+import { shownExpiryDate } from '@/features/profile/service/profileShownExpiry'
 import { getDefaultHeaderCover } from '@/features/profile/utils/defaultHeaderCover'
 import { getThemeVars } from '@/features/profile/utils/themeColor'
 import { transformProfileRecords } from '@/features/profile/utils/transformRecords'
@@ -158,6 +160,12 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
   })
 
   const expiry = getProfileExpiryResultStatus(expiryData)
+  const { shownExpiry } = useProfileShownExpiry({
+    name,
+    protocol: ownerData?.protocol,
+    expiryDate: expiry.expiryDate,
+    isExpiryRead: expiryData !== undefined,
+  })
   const imageRecords = expiry.isInGrace ? {} : displayRecords.base
   const avatar = useQuery(imageRecordQuery(imageRecords.avatar?.trim()))
   const header = useQuery(imageRecordQuery(imageRecords.header?.trim()))
@@ -293,7 +301,7 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
               avatarLoading={avatar.isLoading}
               avatarUrl={avatarUrl}
               canEdit={canEditProfile}
-              expiryDate={expiry.expiryDate}
+              expiryDate={shownExpiryDate(shownExpiry)}
               graceEndDate={expiry.graceEndDate}
               name={name}
               owner={owner}

@@ -11,7 +11,9 @@ import {
   type SortDir,
   type SortField,
   toMergedItems,
+  withShownExpiry,
 } from '@/features/dashboard/mergedNames'
+import { useRowShownExpiries } from '@/features/profile/hooks/useRowShownExpiries'
 import type { ProfileRecordsResult } from '@/features/profile/service/profileRecords'
 import { useV1Renewable } from '@/features/renew/data/queries/v1Renewable.query'
 import { canRenewV2Name } from '@/features/renew/utils/renewableName'
@@ -265,11 +267,24 @@ export const MyNamesList = ({
   const hasNames = total > 0
   const hasPartialError =
     ((isNamesError || isGraceError) && hasNames) || isEligibilityError
-  const pageRows = pageItems.map((item) => ({
+  const ownRows = pageItems.map((item) => ({
     item,
     metadata: mergedRowMetadata(item, primaryLabel),
     name: item.sortName,
   }))
+  const shownExpiries = useRowShownExpiries(
+    ownRows.map(({ item, metadata }) => ({
+      name: item.sortName,
+      protocol: item.kind,
+      expiryDate: metadata.expiryDate,
+    })),
+  )
+  const pageRows = ownRows.map((row, index) => {
+    const shown = shownExpiries[index]
+    return shown
+      ? { ...row, metadata: withShownExpiry(row.metadata, shown) }
+      : row
+  })
   const pageProfileRecords = useQueries({
     queries: pageRows.map(({ item, metadata, name }) => ({
       ...nameRowRecordsQuery(name),
