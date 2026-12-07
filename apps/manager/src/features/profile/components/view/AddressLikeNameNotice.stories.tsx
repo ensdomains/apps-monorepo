@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
+import { cn } from '@/lib/utils'
 import { AddressLikeNameNotice } from './AddressLikeNameNotice'
 
 const meta = {
@@ -7,7 +8,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
-      <div className="mx-auto w-full max-w-226.25 p-4 py-10">
+      <div className={cn('mx-auto w-full max-w-226.25 p-4 py-10')}>
         <Story />
       </div>
     ),

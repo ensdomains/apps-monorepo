@@ -32,6 +32,7 @@ import { transformProfileRecords } from '@/features/profile/utils/transformRecor
 import { isAccountPending } from '@/features/register-v2/workflow/pricing/lib/checkoutAvailability'
 import { useMigrationNftEnabled } from '@/lib/posthog/useMigrationNftEnabled'
 import { useSmartAccountContext } from '@/lib/smart-account'
+import { cn } from '@/lib/utils'
 import { AddressLikeNameNotice } from './AddressLikeNameNotice'
 import { ProfileActions, ProfileDesktopActions } from './ProfileActions'
 import { ProfileBanner } from './ProfileBanner'
@@ -283,7 +284,7 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
               protocol={ownerData?.protocol}
             />
             <AddressLikeNameNotice
-              className="mx-5 mb-6 w-auto xl:hidden"
+              className={cn('mx-5 mb-6 w-auto xl:hidden')}
               name={name}
             />
             <ProfileHeader
@@ -310,7 +311,7 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
               registrationDate={registration.data?.registrationDate}
             />
             <AddressLikeNameNotice
-              className="mx-8 mt-6 hidden w-auto xl:flex"
+              className={cn('mx-8 mt-6 hidden w-auto xl:flex')}
               name={name}
             />
             {isExpiryError ? (
