@@ -446,6 +446,7 @@ describe('profile records', () => {
       const shown = {
         texts: [{ key: 'com.instagram', value: 'saved' }],
         coins: [],
+        resolverAddress,
       }
       const failed = {
         success: false,
@@ -478,6 +479,9 @@ describe('profile records', () => {
         { key: 'theme', value: '#123456' },
         ...(isKept ? shown.texts : []),
       ])
+      expect(profile.unconfirmed).toEqual(
+        isKept ? { texts: ['com.instagram'], coins: [] } : undefined,
+      )
     },
   )
 

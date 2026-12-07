@@ -49,6 +49,22 @@ describe('holdPendingRecords', () => {
       },
     },
     {
+      state:
+        'a value kept from the screen after a failed read does not end the hold',
+      read: {
+        texts: [{ key: 'com.instagram', value: 'ig' }],
+        coins: [],
+        unconfirmed: { texts: ['com.instagram'], coins: [] },
+      },
+      held: pending({ texts: [{ key: 'com.instagram', value: 'ig' }] }),
+      result: {
+        texts: [{ key: 'com.instagram', value: 'ig' }],
+        coins: [],
+        unconfirmed: { texts: ['com.instagram'], coins: [] },
+        pending: pending({ texts: [{ key: 'com.instagram', value: 'ig' }] }),
+      },
+    },
+    {
       state: 'a written address a stale read misses is put back',
       read: { texts: [], coins: [{ coinType: 60, value: '0x1' }] },
       held: pending({ coins: [{ coinType: 0, value: 'bc1q' }] }),

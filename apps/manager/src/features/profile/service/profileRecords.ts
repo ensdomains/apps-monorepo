@@ -15,16 +15,9 @@ import {
   getContentHashParameters,
   getTextParameters,
 } from '@ensdomains/ensjs/utils'
-import { err, fromPromise, fromThrowable, ok, okAsync } from 'neverthrow'
+import { err, fromPromise, ok, okAsync } from 'neverthrow'
 import type { PublicClient } from 'viem'
-import {
-  type Address,
-  decodeErrorResult,
-  encodeFunctionData,
-  type Hex,
-  parseAbi,
-  zeroAddress,
-} from 'viem'
+import { type Address, encodeFunctionData, type Hex, zeroAddress } from 'viem'
 import { bigname } from '@/lib/bigname'
 import { publicClient } from '@/lib/wagmi'
 import { safeGetClient } from '@/lib/wagmi/helpers'
@@ -39,8 +32,10 @@ import { decodeCoinResult } from './decodeCoinRecord'
 import {
   holdPendingRecords,
   type PendingProfileRecords,
+  type UnconfirmedProfileRecords,
 } from './pendingProfileRecords'
 import { selectProfileRecordKeys } from './profileRecordKeys'
+import { isNameRejection, selectReadRecords } from './profileRecordRead'
 import { readResolverRecords } from './resolverImport'
 
 class GetProfileRecordsError extends TaggedError('GetProfileRecordsError')<{
@@ -61,24 +56,10 @@ const normalizeContentHash = (
 const MAX_RESOLVER_SPLIT_DEPTH = 1
 const MAX_CONCURRENT_PROFILE_READS = 64
 
-const GATEWAY_ERROR_ABI = parseAbi([
-  'error HttpError(uint16 status, string message)',
-])
-// Statuses a gateway answers for a name it does not know (World answers 400).
-const UNKNOWN_NAME_STATUSES: ReadonlySet<number> = new Set([400, 404])
-
-// A resolver that reverts with no reason, or a gateway that answers 400 or 404,
-// does not know the name. viem encodes every other gateway failure as an
-// HttpError or Error(string).
-const isNameRejection = (returnData: Hex): boolean =>
-  returnData === '0x' ||
-  fromThrowable(() =>
-    decodeErrorResult({ abi: GATEWAY_ERROR_ABI, data: returnData }),
-  )()
-    .map(({ args: [status] }) => UNKNOWN_NAME_STATUSES.has(status))
-    .unwrapOr(false)
-
-type HeldProfileRecords = Pick<ProfileRecordsResult, 'texts' | 'coins'>
+type HeldProfileRecords = Pick<
+  ProfileRecordsResult,
+  'texts' | 'coins' | 'resolverAddress'
+>
 
 // Viewing/editing commonly used fields remains possible while the index
 // is unavailable. Resolver replacement performs a separate warned import.
@@ -212,30 +193,16 @@ export const getProfileRecords = ResultFn(async function* (
     const item = resolution?.resolvedData[index]
     return item?.success ? item.returnData : undefined
   }
-  // A failed read is not an empty record: keep what the profile already shows.
-  const isFailedRead = (index: number) => {
-    const item = resolution?.resolvedData[index]
-    return Boolean(item && !item.success && !isNameRejection(item.returnData))
-  }
+  const reads = selectReadRecords({
+    texts,
+    coins,
+    resolution,
+    shown,
+    decodeText: (data) => decodeTextResult(data, { strict: false }),
+    decodeCoin: decodeCoinResult,
+  })
   const result: ProfileRecordsResult = {
-    texts: texts.flatMap((key, index) => {
-      const shownText = isFailedRead(index)
-        ? shown?.texts.find((text) => text.key === key)
-        : undefined
-      if (shownText) return [shownText]
-      const data = rawResult(index)
-      const value = data ? decodeTextResult(data, { strict: false }) : null
-      return value ? [{ key, value }] : []
-    }),
-    coins: coins.flatMap((coin, index) => {
-      const shownCoin = isFailedRead(texts.length + index)
-        ? shown?.coins.find(({ coinType }) => coinType === coin)
-        : undefined
-      if (shownCoin) return [shownCoin]
-      const data = rawResult(texts.length + index)
-      const record = data ? decodeCoinResult(coin, data) : null
-      return record ? [record] : []
-    }),
+    ...reads,
     resolverAddress: normalizeResolverAddress(
       resolution?.resolverAddress ?? zeroAddress,
     ),
@@ -272,6 +239,8 @@ export type ProfileRecordsResult = {
   abi?: string
   resolverAddress?: Address
   pending?: PendingProfileRecords
+  // Keys whose read failed, so the value shown is the one kept from the screen.
+  unconfirmed?: UnconfirmedProfileRecords
 }
 
 export const profileRecordsQuery = (name: string) =>
