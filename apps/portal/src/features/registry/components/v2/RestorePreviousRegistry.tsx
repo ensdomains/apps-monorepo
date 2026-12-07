@@ -2,7 +2,7 @@ import { scopeTransactionId } from '@ens-apps/transaction-manager'
 import { useQuery } from '@tanstack/react-query'
 import { RotateCcw } from 'lucide-react'
 import { match, P } from 'ts-pattern'
-import { type Address, isAddressEqual, zeroAddress } from 'viem'
+import { type Address, zeroAddress } from 'viem'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import {
   getUpgradeGate,
   settledData,
 } from '@/features/registry/utils/pendingUpgradeRegistry'
+import { isRootRoleHolder } from '@/features/registry/utils/registryRoleAccess'
 import { RoleAccountBadge } from '@/features/roles/components/RoleAccountBadge'
 import {
   getRegistryRootRolesQueryOptions,
@@ -55,6 +56,7 @@ export const RestorePreviousRegistry = ({
       registryAddress: previousRegistry,
     }),
   )
+  const upgradeGate = getUpgradeGate(settledData(pendingUpgrade))
   const rootRoles = useQuery(
     getRegistryRootRolesQueryOptions({ registryAddress: previousRegistry }),
   )
@@ -125,7 +127,7 @@ export const RestorePreviousRegistry = ({
       {match({
         connectedAddress,
         hasRole,
-        upgradeGate: getUpgradeGate(settledData(pendingUpgrade)),
+        upgradeGate,
         areHoldersLoading: rootRoles.isPending,
       })
         .with({ upgradeGate: 'needs-upgrade' }, () => (
@@ -189,6 +191,8 @@ export const RestorePreviousRegistry = ({
                 : undefined,
             },
             onStart: async () => {
+              // The gate can close while the dialog is open; the page then says why.
+              if (upgradeGate !== 'open') return endRestore()
               if (await assertUnset())
                 setSubregistry(previousRegistry, { onSuccess: endRestore })
             },
@@ -227,9 +231,7 @@ const PreviousRegistryControl = ({
           ))}
         </ul>
         {connectedAddress &&
-        !rootRoles.holders.some(({ account }) =>
-          isAddressEqual(account, connectedAddress),
-        ) ? (
+        !isRootRoleHolder(rootRoles.holders, connectedAddress) ? (
           <p className="font-medium">
             Your connected account is not one of them. If you restore it, the
             subnames of {name} will be in a registry you don't control.

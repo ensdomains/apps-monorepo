@@ -133,8 +133,9 @@ const { RestorePreviousRegistry } = await import('./RestorePreviousRegistry')
 
 const run = () => {
   const user = userEvent.setup()
+  const queryClient = createTestQueryClient()
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RestorePreviousRegistry
         name="foo.eth"
         previousRegistry={PREVIOUS_REGISTRY}
@@ -151,6 +152,7 @@ const run = () => {
     },
     startWrite: async () =>
       user.click(screen.getByRole('button', { name: /^start:/ })),
+    queryClient,
   }
 }
 
@@ -370,5 +372,22 @@ describe('RestorePreviousRegistry', () => {
     ).toBeInTheDocument()
     await restore()
     await waitFor(() => expect(openModal).toHaveBeenCalledOnce())
+  })
+
+  it('stops an open restore when the upgrade check fails before it is sent', async () => {
+    readSubregistry.mockResolvedValue(ok(zeroAddress))
+    const { restore, startWrite, queryClient } = run()
+    await restore()
+    await waitFor(() => expect(openModal).toHaveBeenCalledOnce())
+
+    readIsPendingUpgrade.mockRejectedValue(new Error('read failed'))
+    await queryClient.refetchQueries({ queryKey: ['isPendingUpgrade'] })
+    await screen.findByText(
+      /couldn't check whether the previous registry has to be upgraded/i,
+    )
+    await startWrite()
+
+    await waitFor(() => expect(closeModal).toHaveBeenCalledOnce())
+    expect(setSubregistry).not.toHaveBeenCalled()
   })
 })
