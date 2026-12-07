@@ -13,7 +13,7 @@ type PaymentTokenSectionProps = {
   readonly isRegistering?: boolean
   /**
    * Reopens the modal of a registration already under way. Given whenever one
-   * exists: after a reload no token is selected here, so Register alone would
+   * exists: after a reload no token is selected here, so Start alone would
    * leave a closed modal with no way back.
    */
   readonly onViewProgress?: () => void
@@ -70,7 +70,7 @@ export const PaymentTokenSection = ({
           disabled={!selectedTokenData}
           variant="default"
         >
-          Register
+          Start
         </Button>
       )}
       {onViewProgress && (

@@ -45,6 +45,7 @@ import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNam
 import { getProfileQueryOptions } from '@/features/profile/hooks/useProfile'
 import { RegistrationSuccessBanner } from '@/features/register/components/RegistrationSuccessBanner'
 import { readRegistrationSuccessState } from '@/features/register/types/registrationSuccessState'
+import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
 import { ExtendNameButton } from '@/features/renew/components/ExtendNameButton'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
 import { universalResolverAddress } from '@/lib/constants/universalResolver'
@@ -77,10 +78,11 @@ export const Route = createFileRoute('/$name/')({
 })
 
 // Profile | metadata | counters. A multi-track template has no Tailwind token:
-// the profile card column is fixed at 240px and the counter column at 300px.
-// minmax(0,1fr) lets the metadata column shrink below its content width.
+// the profile card column hugs its content up to 240px, leaving the metadata
+// the rest, and the counter column is 300px. minmax(0,1fr) lets the metadata
+// column shrink below its content width.
 const profileGridClassName =
-  'grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_300px] gap-3'
+  'grid grid-cols-1 lg:grid-cols-[fit-content(240px)_minmax(0,1fr)] xl:grid-cols-[fit-content(240px)_minmax(0,1fr)_300px] gap-3'
 
 /** A name with no registry entry has only what its resolver returns. */
 const OffchainNameProfile = ({
@@ -435,6 +437,13 @@ const Profile = ({
           isRefreshing={dnsSync.isRefreshing}
         />
       )}
+
+      <SubnameOwnerNotice
+        name={name}
+        owner={ownerQuery.data.owner}
+        registryAddress={ownerQuery.data.registryAddress}
+        protocolVersion={resolvedProtocolVersion}
+      />
 
       {/* Header */}
       <div className="flex flex-row justify-between items-center">

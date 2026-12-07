@@ -1,6 +1,9 @@
-import { type ClassValue, clsx } from 'clsx'
+import type { ClassValue } from 'clsx'
 import type React from 'react'
 import { createElement } from 'react'
+// A relative path, not @/: .storybook/main.ts imports this file, and
+// Storybook evaluates main.ts in Node without the tsconfig path aliases.
+import { cn } from '../../lib/utils'
 
 type RangeOrValue = `${number}..${number}` | `${number}`
 
@@ -23,6 +26,7 @@ export const MATERIAL_SYMBOLS = [
   'arrow_drop_down',
   'arrow_forward',
   'arrow_outward',
+  'arrow_right_alt',
   'arrow_shape_up_stack',
   'auto_awesome',
   'badge',
@@ -164,7 +168,7 @@ export const MSymbol = ({
 }: MaterialSymbolProps) => {
   return createElement(
     'span',
-    { className: clsx('material-symbol', className), ...props },
+    { className: cn('material-symbol', className), ...props },
     symbol,
   )
 }
