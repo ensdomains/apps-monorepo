@@ -36,6 +36,10 @@ import {
   resolveNameRegistry,
 } from './changeResolver'
 import { decodeCoinResult } from './decodeCoinRecord'
+import {
+  holdPendingRecords,
+  type PendingProfileRecords,
+} from './pendingProfileRecords'
 import { selectProfileRecordKeys } from './profileRecordKeys'
 import { readResolverRecords } from './resolverImport'
 
@@ -267,14 +271,16 @@ export type ProfileRecordsResult = {
   contentHash?: string
   abi?: string
   resolverAddress?: Address
+  pending?: PendingProfileRecords
 }
 
 export const profileRecordsQuery = (name: string) =>
   resultQueryOptions({
     queryKey: qk('profile', 'get_records', { name }),
-    queryFn: ({ client, queryKey }) =>
-      getProfileRecords(
-        queryKey[0].name,
-        client.getQueryData<ProfileRecordsResult>(queryKey),
-      ),
+    queryFn: ({ client, queryKey }) => {
+      const cached = client.getQueryData<ProfileRecordsResult>(queryKey)
+      return getProfileRecords(queryKey[0].name, cached).map((read) =>
+        holdPendingRecords(read, cached?.pending, Date.now()),
+      )
+    },
   })

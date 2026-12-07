@@ -481,6 +481,42 @@ describe('profile records', () => {
     },
   )
 
+  it.each([
+    { state: 'within the hold', until: Date.now() + 60_000, isHeld: true },
+    { state: 'after the hold', until: Date.now() - 1, isHeld: false },
+  ])(
+    'keeps a just-written record a stale read returns empty, $state',
+    async ({ until, isHeld }) => {
+      const written = { key: 'com.instagram', value: 'saved' }
+      const queryClient = new QueryClient()
+      const query = profileRecordsQuery('stale.eth')
+      queryClient.setQueryData(query.queryKey, {
+        texts: [written],
+        coins: [],
+        pending: { texts: [written], coins: [], until },
+      })
+      const resolution = profileResolution()
+      mocks.resolveNameData.mockResolvedValue({
+        ...resolution,
+        resolvedData: [
+          ...resolution.resolvedData.slice(0, 3),
+          {
+            success: true,
+            returnData: encodeAbiParameters([{ type: 'string' }], ['']),
+          },
+          ...resolution.resolvedData.slice(3),
+        ],
+      })
+
+      const profile = await queryClient.fetchQuery(query)
+
+      expect(profile.texts).toEqual([
+        { key: 'theme', value: '#123456' },
+        ...(isHeld ? [written] : []),
+      ])
+    },
+  )
+
   const gatewayError = (status: number) => ({
     success: false,
     returnData: encodeErrorResult({

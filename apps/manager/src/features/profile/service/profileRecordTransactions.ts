@@ -246,6 +246,15 @@ const applyChanges = <K>(
     ([key, value]) => (value ? [[key, value] as const] : []),
   )
 
+/** The text and address records a write of `after` over `before` sets, or clears with `null`. */
+export const getRecordWrites = (before: RecordValues, after: RecordValues) => {
+  const { texts, coins } = computeRecordChanges(before, after)
+  return {
+    texts,
+    coins: coins.map(({ coin, value }) => ({ coinType: coin, value })),
+  }
+}
+
 /** The records on chain after a confirmed write of `after` over `before`. */
 export const getConfirmedRecords = (
   before: RecordValues,

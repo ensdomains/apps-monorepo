@@ -14,6 +14,7 @@ import type { Address, PublicClient } from 'viem'
 import { useAccount, useChainId, useSignTypedData } from 'wagmi'
 import type { Actor } from 'xstate'
 import { NameRegistryNotFoundError } from '@/features/profile/service/changeResolver'
+import { PENDING_RECORDS_HOLD_MS } from '@/features/profile/service/pendingProfileRecords'
 import {
   refreshProfileImageCaches,
   updateProfileImageRecords,
@@ -24,7 +25,10 @@ import {
 } from '@/features/profile/service/profileImageUpload'
 import { withSavedCustomTexts } from '@/features/profile/service/profileRecordKeys'
 import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
-import { getConfirmedRecords } from '@/features/profile/service/profileRecordTransactions'
+import {
+  getConfirmedRecords,
+  getRecordWrites,
+} from '@/features/profile/service/profileRecordTransactions'
 import type {
   ResolverCopySource,
   ResolverImport,
@@ -325,13 +329,17 @@ export const useEditProfileDialogSave = ({
       // The write is confirmed: show what it left on chain, not only the keys bigname has indexed.
       const { queryKey } = profileRecordsQuery(variables.name)
       await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData(
-        queryKey,
-        toConfirmedProfileRecordsResult(
+      // A read served from before the receipt must not undo the save, so hold the writes briefly.
+      queryClient.setQueryData(queryKey, {
+        ...toConfirmedProfileRecordsResult(
           variables.currentRecords,
           getConfirmedRecords(variables.before, variables.after),
         ),
-      )
+        pending: {
+          ...getRecordWrites(variables.before, variables.after),
+          until: Date.now() + PENDING_RECORDS_HOLD_MS,
+        },
+      })
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,

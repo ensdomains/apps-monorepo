@@ -9,6 +9,7 @@ import {
 import {
   buildRecordsUpdateCalls,
   getConfirmedRecords,
+  getRecordWrites,
 } from './profileRecordTransactions'
 
 const RESOLVER = '0x3333333333333333333333333333333333333333' as Address
@@ -240,5 +241,28 @@ describe('getConfirmedRecords', () => {
     },
   ])('$state', ({ before, after, confirmed }) => {
     expect(getConfirmedRecords(before, after)).toEqual(confirmed)
+  })
+})
+
+describe('getRecordWrites', () => {
+  it('lists the trimmed values the write sets and the records it clears', () => {
+    expect(
+      getRecordWrites(
+        {
+          texts: [{ key: 'description', value: 'Old bio' }],
+          coins: [{ coinType: 0, value: 'bc1q' }],
+        },
+        {
+          texts: [{ key: 'com.instagram', value: ' ig ' }],
+          coins: [{ coinType: 0, value: ' ' }],
+        },
+      ),
+    ).toEqual({
+      texts: [
+        { key: 'description', value: null },
+        { key: 'com.instagram', value: 'ig' },
+      ],
+      coins: [{ coinType: 0, value: null }],
+    })
   })
 })
