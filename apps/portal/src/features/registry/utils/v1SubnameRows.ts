@@ -49,6 +49,7 @@ export const toV1SubnameRows = (
             wrapping: subname.v1Wrapping,
             subnameCount: subname.subnameCount,
             holder: subname.owner,
+            isInOldRegistry: subname.isInOldRegistry,
           },
           account,
         )
