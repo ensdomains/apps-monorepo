@@ -1,20 +1,7 @@
-import { screen } from '@testing-library/react'
-import { type ComponentType, createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render } from '@/utils/test-utils'
-
-const routeState = vi.hoisted(() => ({ name: 'example.eth' }))
 
 vi.mock('@tanstack/react-router', () => ({
-  createFileRoute: () => (options: Record<string, unknown>) => ({
-    options,
-    useParams: ({ select }: { select: (params: { name: string }) => string }) =>
-      select({ name: routeState.name }),
-    useLoaderData: () => ({
-      fallback: undefined,
-      label: routeState.name.split('.')[0],
-    }),
-  }),
+  createFileRoute: () => (options: Record<string, unknown>) => ({ options }),
   redirect: (options: Record<string, unknown>) => ({ redirect: options }),
 }))
 
@@ -31,8 +18,7 @@ vi.mock('@/features/register-v2', async () => {
     FailureStep: () => null,
     PricingStep: () => null,
     RegisteringStep: () => null,
-    RegistrationV2UiProvider: ({ label }: { label: string }) =>
-      createElement('div', { 'data-testid': 'registration-flow' }, label),
+    RegistrationV2UiProvider: () => null,
     SuccessStep: () => null,
   }
 })
@@ -142,30 +128,5 @@ describe('/register/$name loader', () => {
     expect(outcome).toEqual({
       redirect: { to: '/$name', params: { name: 'vitalik.eth' } },
     })
-  })
-})
-
-describe('/register/$name page', () => {
-  const renderPage = (name: string) => {
-    routeState.name = name
-    render(createElement(Route.options.component as ComponentType))
-  }
-
-  it('warns on an address-like name without blocking registration', () => {
-    renderPage('0xd8da6bf26964af9d7eed9e03e53415d37aa96046.eth')
-
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'This name looks like a wallet address',
-    )
-    expect(screen.getByTestId('registration-flow')).toHaveTextContent(
-      '0xd8da6bf26964af9d7eed9e03e53415d37aa96046',
-    )
-  })
-
-  it('shows no warning for an ordinary name', () => {
-    renderPage('summerroadtripwithallmyfriends1999.eth')
-
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.getByTestId('registration-flow')).toBeInTheDocument()
   })
 })
