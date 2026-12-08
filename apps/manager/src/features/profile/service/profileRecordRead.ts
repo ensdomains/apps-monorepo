@@ -36,10 +36,6 @@ export const isNameRejection = (returnData: Hex): boolean =>
 
 type ResolvedItem = { readonly success: boolean; readonly returnData: Hex }
 
-export type RecordFromRead<T> =
-  | { readonly source: 'chain'; readonly record: T | null }
-  | { readonly source: 'shown'; readonly record: T }
-
 /** A failed read is not an empty record: keep what the profile shows, if the same resolver produced it. */
 export const selectRecordFromRead = <T>({
   item,
@@ -51,12 +47,11 @@ export const selectRecordFromRead = <T>({
   readonly decode: (data: Hex) => T | null
   readonly shown: T | undefined
   readonly isSameResolver: boolean
-}): RecordFromRead<T> => {
-  if (item?.success) return { source: 'chain', record: decode(item.returnData) }
+}): T | null => {
+  if (item?.success) return decode(item.returnData)
   const isFailedRead = item !== undefined && !isNameRejection(item.returnData)
-  if (isFailedRead && shown && isSameResolver)
-    return { source: 'shown', record: shown }
-  return { source: 'chain', record: null }
+  if (isFailedRead && shown && isSameResolver) return shown
+  return null
 }
 
 type TextRecord = { readonly key: string; readonly value: string }
@@ -119,7 +114,7 @@ export const selectReadRecords = ({
     }),
   )
   return {
-    texts: textReads.flatMap(({ record }) => (record ? [{ ...record }] : [])),
-    coins: coinReads.flatMap(({ record }) => (record ? [{ ...record }] : [])),
+    texts: textReads.flatMap((record) => (record ? [{ ...record }] : [])),
+    coins: coinReads.flatMap((record) => (record ? [{ ...record }] : [])),
   }
 }
