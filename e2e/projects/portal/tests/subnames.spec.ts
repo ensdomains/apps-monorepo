@@ -1238,9 +1238,9 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
  * resolving (as WEB-2122 does elsewhere), and a button beside Delete opens
  * "Change expiration", which signs the registry's `renew(id, expiry)`. The
  * button shows only where `renew` can succeed: the subname has an unlapsed
- * expiry of its own, and the account holds `ROLE_RENEW` at the registry root
- * (or, on mainnet, on that subname; Sepolia's `renew` checks the root only). A subname with no expiry of its own gets a greyed-out
- * hint naming what to extend instead.
+ * expiry of its own, and the account holds `ROLE_RENEW` at the registry root,
+ * the only place `renew` checks it. A subname with no expiry of its own gets a
+ * greyed-out hint naming what to extend instead.
  *
  * What these reach that the unit tests don't: roles granted on-chain at the
  * registry root and on one subname, the real `renew` with the registry's own
@@ -1486,7 +1486,7 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await expect(row(page, names.other)).toContainText(listDay(early))
   })
 
-  test('offers no change to an account granted ROLE_RENEW on one subname, since Sepolia checks the root only', async ({
+  test('offers no change to an account granted ROLE_RENEW on one subname, since renew checks the root only', async ({
     portalPage: page,
     wallet,
     makeName,

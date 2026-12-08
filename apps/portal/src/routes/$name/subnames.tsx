@@ -14,7 +14,6 @@ import { LoadingMessage } from '@/components/LoadingMessage'
 import { NameNotRegisteredMessage } from '@/components/NameNotRegisteredMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { MessageCard } from '@/components/ui/message-card'
-import { chain } from '@/config'
 import {
   type SubnameRow,
   SubnamesTable,
@@ -47,9 +46,7 @@ import {
 } from '@/features/registry/utils/pendingUpgradeRegistry'
 import {
   canChangeSubnameExpiration,
-  canExtendExpiry,
   getChangeExpirationBlockedReason,
-  renewRoleScopeFor,
 } from '@/features/registry/utils/subnameExpiry'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
@@ -330,8 +327,7 @@ const SubregistrySubnames = ({
       enabled: Boolean(connectedAccount),
     })
 
-  // `renew` checks ROLE_RENEW the same way: the root first, then, where it honours a grant on the subname, only the rows that could move later.
-  const renewRoleScope = renewRoleScopeFor(chain.id)
+  // `renew` checks ROLE_RENEW on the registry root only (contracts-v2 #505).
   const { data: hasRootRenewRole } = useQuery({
     ...getHasRolesQueryOptions({
       registryAddress: subregistryAddress,
@@ -339,29 +335,6 @@ const SubregistrySubnames = ({
       account: connectedAccount as Address,
     }),
     enabled: Boolean(connectedAccount),
-  })
-  const renewResources = useMemo(
-    () =>
-      visibleSubnames.flatMap((subname) =>
-        subname.resourceId && canExtendExpiry(subname.expiryDate, Date.now())
-          ? [subname.resourceId.toString()]
-          : [],
-      ),
-    [visibleSubnames],
-  )
-  const { data: perRowRenewRoles } = useQuery({
-    ...getResourceRolesQueryOptions({
-      registryAddress: subregistryAddress,
-      account: connectedAccount as Address,
-      roles: ['ROLE_RENEW'],
-      resources: renewResources,
-    }),
-    enabled:
-      Boolean(connectedAccount) &&
-      renewRoleScope === 'resource' &&
-      hasRootRenewRole === false &&
-      renewResources.length > 0,
-    placeholderData: keepPreviousData,
   })
   const [changingExpiration, setChangingExpiration] =
     useState<SubnameRow | null>(null)
@@ -435,8 +408,6 @@ const SubregistrySubnames = ({
           expiryDate: subname.expiryDate,
           nowMs: Date.now(),
           hasRootRenewRole,
-          perRowRenewRoles,
-          renewRoleScope,
         }),
         changeExpirationBlockedReason: getChangeExpirationBlockedReason({
           expiryDate: subname.expiryDate,
@@ -449,8 +420,6 @@ const SubregistrySubnames = ({
       hasRootUnregisterRole,
       perRowUnregisterRoles,
       hasRootRenewRole,
-      perRowRenewRoles,
-      renewRoleScope,
       expiresWithName,
     ],
   )

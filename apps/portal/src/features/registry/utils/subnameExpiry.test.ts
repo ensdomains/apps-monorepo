@@ -1,5 +1,4 @@
 import { labelhash, maxUint64 } from 'viem'
-import { mainnet, sepolia } from 'viem/chains'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SECONDS_PER_DAY } from '@/lib/constants/duration'
 import { resourceIdFromChainValue } from '@/lib/resource/resourceId'
@@ -13,7 +12,6 @@ import {
   getExtendedExpirySeconds,
   getPassedExpiresWith,
   getSubnameExpirySeconds,
-  renewRoleScopeFor,
   type SubnameExpiry,
 } from './subnameExpiry'
 
@@ -106,8 +104,6 @@ describe('canChangeSubnameExpiration', () => {
       expiryDate: new Date(NOW_MS + 1),
       nowMs: NOW_MS,
       hasRootRenewRole: false,
-      perRowRenewRoles: undefined,
-      renewRoleScope: 'resource',
       ...overrides,
     })
 
@@ -118,22 +114,9 @@ describe('canChangeSubnameExpiration', () => {
       { hasRootRenewRole: true },
     ],
     [
-      'the account renews only that subname',
-      true,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), true]]) },
-    ],
-    [
-      'the account renews only that subname, but renew checks the root only',
+      'the account lacks ROLE_RENEW on the registry',
       false,
-      {
-        perRowRenewRoles: new Map([[RESOURCE_ID.toString(), true]]),
-        renewRoleScope: 'root' as const,
-      },
-    ],
-    [
-      'the account renews neither',
-      false,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), false]]) },
+      { hasRootRenewRole: false },
     ],
     [
       'the registry answer is still loading',
@@ -152,15 +135,6 @@ describe('canChangeSubnameExpiration', () => {
     ],
   ])('when %s: %s', (_, expected, overrides) => {
     expect(change(overrides)).toBe(expected)
-  })
-})
-
-describe('renewRoleScopeFor', () => {
-  it.each([
-    ['mainnet', mainnet.id, 'resource'],
-    ['Sepolia', sepolia.id, 'root'],
-  ] as const)('%s: %s', (_, chainId, expected) => {
-    expect(renewRoleScopeFor(chainId)).toBe(expected)
   })
 })
 

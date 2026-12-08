@@ -3,24 +3,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { match } from 'ts-pattern'
 import { type Address, keccak256, labelhash, toHex } from 'viem'
-import { mainnet, sepolia } from 'viem/chains'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient } from '@/test-utils/providers'
-
-const network = vi.hoisted(() => ({ chainId: 1 }))
-
-vi.mock('@/config', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/config')>()
-  return {
-    ...actual,
-    chain: {
-      ...actual.chain,
-      get id() {
-        return network.chainId
-      },
-    },
-  }
-})
 
 const NAME = 'sugh003.eth'
 const CONNECTED: Address = '0x0000000000000000000000000000000000000011'
@@ -283,7 +267,6 @@ const renderRoute = (queryClient = createTestQueryClient()) => {
 }
 
 beforeEach(() => {
-  network.chainId = mainnet.id
   isRegistryPendingUpgrade.mockReturnValue(true)
   hasRolesParams.mockReset()
   rootRoleParams.mockReset()
@@ -713,23 +696,15 @@ describe('subnames route role checks', () => {
   it.each([
     ['with ROLE_RENEW on the registry', true, null, ['dated']],
     [
-      'with ROLE_RENEW on that subname only',
-      false,
-      new Set([BigInt(labelhash('dated')).toString()]),
-      ['dated'],
-    ],
-    ['without ROLE_RENEW', false, new Set<string>(), []],
-    [
-      'with ROLE_RENEW on that subname only, on Sepolia whose renew checks the root only',
+      'with ROLE_RENEW on that subname only, which renew ignores',
       false,
       new Set([BigInt(labelhash('dated')).toString()]),
       [],
-      sepolia.id,
     ],
+    ['without ROLE_RENEW', false, new Set<string>(), []],
   ])(
     'offers to change the expiration %s, only where its own expiry is still ahead',
-    async (_, hasRenewRole, allowed, offered, chainId: number = mainnet.id) => {
-      network.chainId = chainId
+    async (_, hasRenewRole, allowed, offered) => {
       hasRootRenew = hasRenewRole
       allowedResources = allowed
       const DAY_MS = 86_400_000
