@@ -698,16 +698,25 @@ test.describe('Registry upgrade, Case B: an interrupted upgrade continues (WEB-2
     return { parentLabel, registry, before, fromBlock }
   }
 
-  /** Approves the deploy and the first copy step, then declines what comes next. */
+  /** Approves the deploy, `setParent` and the first subname's `register`, then declines what comes next. */
   async function interrupt(
     page: Page,
     wallet: Web3ProviderBackend,
-    parentLabel: string,
-    registry: Address,
+    {
+      parentLabel,
+      registry,
+      before,
+      fromBlock,
+    }: {
+      readonly parentLabel: string
+      readonly registry: Address
+      readonly before: RegistryRepairState
+      readonly fromBlock: bigint
+    },
   ) {
     const upgradeFrom = await publicClient.getBlockNumber()
     await page.getByRole('button', { name: 'Upgrade registry' }).click()
-    await approveFirst(page, wallet, 2)
+    await approveFirst(page, wallet, 3)
     await declineOpenRequests(page, wallet)
     const [partial, ...others] = await deployedProxies(upgradeFrom)
     expect(partial, 'the first attempt deployed a copy').toBeDefined()
@@ -716,6 +725,12 @@ test.describe('Registry upgrade, Case B: an interrupted upgrade continues (WEB-2
       getAddress(await subregistryOf(ETH_REGISTRY, parentLabel)),
       'interrupted before the switch: the name still points at the old registry',
     ).toBe(getAddress(registry))
+    const copied = (await readState(partial as Address, parentLabel, fromBlock))
+      .names.length
+    expect(
+      copied > 0 && copied < before.names.length,
+      `the copy holds some subnames but not all (${copied} of ${before.names.length})`,
+    ).toBe(true)
     return partial as Address
   }
 
@@ -731,12 +746,12 @@ test.describe('Registry upgrade, Case B: an interrupted upgrade continues (WEB-2
       partial,
       resumeFrom,
     }: {
-      parentLabel: string
-      registry: Address
-      before: RegistryRepairState
-      fromBlock: bigint
-      partial: Address
-      resumeFrom: bigint
+      readonly parentLabel: string
+      readonly registry: Address
+      readonly before: RegistryRepairState
+      readonly fromBlock: bigint
+      readonly partial: Address
+      readonly resumeFrom: bigint
     },
   ) {
     await driveTransactionsUntil(
@@ -776,12 +791,7 @@ test.describe('Registry upgrade, Case B: an interrupted upgrade continues (WEB-2
         { wallet, wallets, makeName, mockBigname },
         way === 'Try again' ? 'casebretry' : 'casebclosed',
       )
-      const partial = await interrupt(
-        page,
-        wallet,
-        start.parentLabel,
-        start.registry,
-      )
+      const partial = await interrupt(page, wallet, start)
       const dialog = page.locator('[data-slot="dialog-content"]')
       await expect(
         dialog.getByRole('button', { name: 'Try again' }),
@@ -856,12 +866,7 @@ test.describe('Registry upgrade, Case B: an interrupted upgrade continues (WEB-2
       { wallet, wallets, makeName, mockBigname },
       'casebreload',
     )
-    const partial = await interrupt(
-      page,
-      wallet,
-      start.parentLabel,
-      start.registry,
-    )
+    const partial = await interrupt(page, wallet, start)
 
     await page.reload()
     // The stopped state isn't kept across a reload; the copy is found on chain.
