@@ -78,7 +78,6 @@ The flow runs in `state/registryUpgrade.machine.ts`; the hook only supplies the 
 ## Known limits
 
 - Reserved labels, ERC1155 approvals and a custom metadata URI are not copied.
-- The Roles page still offers and lists Renew as a per-name role. The grant lands, but `renew` ignores it.
 - A registry whose admins together lack `ROLE_REGISTRAR` and `ROLE_SET_PARENT` (navik.eth on mainnet) is refused up front; its owner has to sort it out by hand.
 
 ## Before changing anything here
