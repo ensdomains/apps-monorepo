@@ -5,7 +5,7 @@ import {
   parseAbi,
 } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { selectRecordFromRead } from './profileRecordRead'
+import { selectReadRecords, selectRecordFromRead } from './profileRecordRead'
 
 const shown = { key: 'com.instagram', value: 'shown' }
 const decodeText = (data: Hex) =>
@@ -87,5 +87,47 @@ describe('selectRecordFromRead', () => {
     expect(
       selectRecordFromRead({ item, decode: decodeText, shown, isSameResolver }),
     ).toEqual(result)
+  })
+})
+
+describe('selectReadRecords', () => {
+  const RESOLVER = '0x2222222222222222222222222222222222222222'
+  const OTHER_RESOLVER = '0x3333333333333333333333333333333333333333'
+  const shownAddress = {
+    coinType: 60,
+    value: '0x1111111111111111111111111111111111111111',
+  }
+  const readText = { key: 'com.instagram', value: 'read_ig' }
+  // The text read succeeds and the address read after it fails.
+  const run = (shownResolver: `0x${string}`) =>
+    selectReadRecords({
+      texts: ['com.instagram'],
+      coins: [60],
+      resolution: {
+        resolverAddress: RESOLVER,
+        resolvedData: [{ success: true, returnData: '0x01' as Hex }, failed],
+      },
+      shown: {
+        texts: [{ key: 'com.instagram', value: 'shown_ig' }],
+        coins: [shownAddress],
+        resolverAddress: shownResolver,
+      },
+      decodeText: () => readText.value,
+      decodeCoin: () => null,
+    })
+
+  it.each([
+    {
+      state: 'keeps the address the same resolver showed',
+      resolver: RESOLVER,
+      coins: [shownAddress],
+    },
+    {
+      state: 'drops the address another resolver showed',
+      resolver: OTHER_RESOLVER,
+      coins: [],
+    },
+  ])('after a failed address read, $state', ({ resolver, coins }) => {
+    expect(run(resolver)).toEqual({ texts: [readText], coins })
   })
 })
