@@ -8,6 +8,25 @@ import {
 } from './validateRecord'
 
 describe('validateRecord', () => {
+  it.each(['BANNER', 'COVER', 'URL', 'EMAIL'])(
+    'checks the format for the raw key %s regardless of case',
+    (key) => {
+      expect(
+        validateRecord({ type: 'text', key, value: 'plain text' }),
+      ).toContain('Invalid')
+    },
+  )
+
+  it('accepts an unformatted social value in the raw editor', () => {
+    expect(
+      validateRecord({
+        type: 'text',
+        key: 'com.twitter',
+        value: '  @value as entered  ',
+      }),
+    ).toBeNull()
+  })
+
   describe('URL validation (avatar, url, banner, header, cover)', () => {
     const urlKeys = ['avatar', 'url', 'banner', 'header', 'cover']
 
@@ -284,6 +303,23 @@ describe('validateRecord', () => {
       }),
     ).toBe('Coin does not match record coin type.')
   })
+
+  it.each([
+    ['Ethereum', 60, null],
+    ['Optimism Sepolia', 2158639068, null],
+    [
+      'Optimism Sepolia',
+      2147483658,
+      'Unsupported coin. Select a supported coin.',
+    ],
+  ])(
+    'checks a new row named %j against coin type %d by its catalog name',
+    (key, id, expected) => {
+      expect(
+        validateRecord({ type: 'address', key, value: '', id, isNew: true }),
+      ).toBe(expected)
+    },
+  )
 
   describe('address validation (coin address-encoder 3.0.0 removed)', () => {
     // An existing Binance Chain (714) record can still be edited: ensjs encodes it.

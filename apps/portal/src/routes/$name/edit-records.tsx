@@ -1,12 +1,13 @@
+import type { AddressRecordOption } from '@ens-apps/record-catalog'
 import { createProfileEditingAnalytics } from '@ens-apps/utils/posthog/profileEditing'
 import type { GetRecordsReturnType } from '@ensdomains/ensjs/public'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertCircle, ArrowLeftIcon, ChevronDown, Search } from 'lucide-react'
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { match, P } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useAccount, useConnection } from 'wagmi'
-import { CoinSelect } from '@/components/CoinSelect'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
 import { NoResultsMessage } from '@/components/NoResultsMessage'
@@ -26,11 +27,26 @@ import { AddRecordButton } from '@/features/records/components/AddRecordButton'
 import { EditRecordsDeniedMessage } from '@/features/records/components/EditRecordsDeniedMessage'
 import { EditRecordsTable } from '@/features/records/components/EditRecordsTable/EditRecordsTable'
 import { PendingChangesBar } from '@/features/records/components/PendingChangesBar'
+import { AddressRecordArtwork } from '@/features/records/components/RecordArtwork'
+import {
+  AddressRecordPicker,
+  TextRecordPicker,
+} from '@/features/records/components/RecordCatalogPicker'
 import { RecordImageUploadDialog } from '@/features/records/components/RecordImageUploadDialog'
 import {
   getAddRecordFeedback,
   getAddRecordStatus,
 } from '@/features/records/helpers/getAddRecordStatus'
+import {
+  getNewRecordConflict,
+  getNewRecordKey,
+} from '@/features/records/helpers/newRecordKey'
+import {
+  getAvailableTextRecordKeys,
+  getEditableCoin,
+  searchEditableAddressRecords,
+  searchEditableTextRecords,
+} from '@/features/records/helpers/recordCatalog'
 import { getRecordImageKind } from '@/features/records/helpers/recordImageUpload'
 import { useCanEditRecords } from '@/features/records/hooks/useCanEditRecords'
 import { useEditRecordsState } from '@/features/records/hooks/useEditRecordsState'
@@ -268,25 +284,30 @@ const EditRecordsContent = ({
       ? pickedType
       : ''
   const [keyInput, setKeyInput] = useState('')
+  const [pickedCoin, setPickedCoin] = useState<AddressRecordOption>()
+  const selectedCoin = getEditableCoin(editableTypes, pickedCoin)
   const [valueInput, setValueInput] = useState('')
   // Set when the value field is left, so an address is not flagged while it is still being typed.
   const [isValueTouched, setIsValueTouched] = useState(false)
   const addRecordStatus = getAddRecordStatus({
     type: selectedType,
-    key: keyInput,
+    key: selectedCoin?.name ?? keyInput,
     value: valueInput,
+    coinType: selectedCoin?.coinType,
   })
   const canAddNewRecord = addRecordStatus.status === 'ready'
   const { disabledReason, error: visibleAddRecordError } = getAddRecordFeedback(
     addRecordStatus,
     isValueTouched,
   )
+  const valueInputRef = useRef<HTMLInputElement>(null)
 
   // Reset key input when type changes (different types have different key requirements)
   const handleTypeChange = (newType: RecordType | '') => {
     setIsValueTouched(false)
     setPickedType(newType)
     setKeyInput('') // Reset key when type changes
+    setPickedCoin(undefined)
   }
 
   // UI state
@@ -311,6 +332,7 @@ const EditRecordsContent = ({
     hasImageRecordDraft,
     keepHostedImage,
     addRecord,
+    addAddressRecord,
     deleteRecord,
     updateRecord,
     discardAll,
@@ -386,20 +408,45 @@ const EditRecordsContent = ({
   const searchRecordsId = useId()
   const typeSelectId = useId()
   const keyInputId = useId()
+  const keyLabelId = useId()
   const valueInputId = useId()
   const addRecordErrorId = useId()
+
+  const newRecordKey = getNewRecordKey(selectedType, keyInput, selectedCoin)
+  const newRecordConflict = getNewRecordConflict(records, newRecordKey)
+  // A taken slot is reported at once; other invalid input waits until the value field is left.
+  const addRecordDisabledReason = newRecordConflict ?? disabledReason
+  const addRecordError = newRecordConflict ?? visibleAddRecordError
 
   const addImageKind = getRecordImageKind({ type: selectedType, key: keyInput })
   const addImageChoice = getImageChoice(addImageKind)
 
   const handleAddRecord = () => {
-    if (operation.current || !selectedType || !canAddNewRecord) return
+    if (
+      operation.current ||
+      !newRecordKey ||
+      !canAddNewRecord ||
+      newRecordConflict
+    )
+      return
 
-    addRecord(selectedType, keyInput, valueInput)
+    // Address records keep the exact coin type picked, not one looked up from a name.
+    match(newRecordKey)
+      .with({ type: 'address' }, ({ coin }) =>
+        addAddressRecord(coin.coinType, coin.name, valueInput),
+      )
+      .with({ type: 'text' }, ({ type, key }) =>
+        addRecord(type, key, valueInput),
+      )
+      .with({ type: P.union('abi', 'contentHash') }, ({ type }) =>
+        addRecord(type, '', valueInput),
+      )
+      .exhaustive()
 
     // Reset form
     setPickedType('')
     setKeyInput('')
+    setPickedCoin(undefined)
     setValueInput('')
     setIsValueTouched(false)
   }
@@ -457,27 +504,52 @@ const EditRecordsContent = ({
             </div>
           </div>
 
-          {/* Key Input - dropdown for address, text input for text, hidden for contentHash and abi */}
+          {/* Key: a catalog picker for address; a key field with a catalog browser for text; none for contentHash and abi */}
           {selectedType === 'address' && (
-            <div className="flex flex-col gap-1 min-w-[220px]">
+            <div className="flex flex-col gap-1 flex-1 min-w-[220px]">
               <label
+                id={keyLabelId}
                 htmlFor={keyInputId}
                 className="text-small text-muted-foreground flex items-center gap-1"
               >
                 Coin
               </label>
-              <CoinSelect
-                value={keyInput}
-                onChange={setKeyInput}
-                placeholder="Select coin..."
-                coinTypes={
-                  editableTypes.address === 'all'
-                    ? undefined
-                    : editableTypes.address
+              <AddressRecordPicker
+                search={(query) =>
+                  searchEditableAddressRecords(editableTypes, query, records)
                 }
-                // Sits in a row of plain inputs, so it takes their flat fill
-                // rather than the outline button's dark tint.
-                className="dark:bg-background dark:hover:bg-accent"
+                onSelect={setPickedCoin}
+                focusAfterSelectRef={valueInputRef}
+                isDisabled={isEditorLocked}
+                trigger={
+                  <Button
+                    id={keyInputId}
+                    variant="outline"
+                    aria-labelledby={`${keyLabelId} ${keyInputId}`}
+                    // Sits in a row of plain inputs, so it takes their flat fill
+                    // rather than the outline button's dark tint.
+                    className="min-w-0 flex-1 justify-between gap-3 px-3 font-normal dark:bg-background dark:hover:bg-accent"
+                  >
+                    {selectedCoin ? (
+                      // Artwork only after a pick, so the unopened editor loads none.
+                      <span className="flex min-w-0 items-center gap-2">
+                        <AddressRecordArtwork option={selectedCoin} />
+                        <span className="flex min-w-0 items-baseline gap-2">
+                          <span className="truncate">{selectedCoin.name}</span>
+                          <span className="font-mono text-small text-muted-foreground">
+                            <span className="sr-only">coin type </span>
+                            {selectedCoin.coinType}
+                          </span>
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        Select coin...
+                      </span>
+                    )}
+                    <Search aria-hidden="true" className="text-primary" />
+                  </Button>
+                }
               />
             </div>
           )}
@@ -489,33 +561,55 @@ const EditRecordsContent = ({
               >
                 Key
               </label>
-              {editableTypes.text === 'all' ? (
-                <input
-                  id={keyInputId}
-                  type="text"
-                  value={keyInput}
-                  onChange={(e) => setKeyInput(e.target.value)}
-                  placeholder=""
-                  className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-                />
-              ) : (
-                <div className="relative">
-                  <select
+              <TextRecordPicker
+                search={(query) =>
+                  searchEditableTextRecords(editableTypes, query, records)
+                }
+                onSelect={(option) => setKeyInput(option.key)}
+                focusAfterSelectRef={valueInputRef}
+                isDisabled={isEditorLocked}
+                trigger={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0 text-primary dark:bg-background dark:hover:bg-accent"
+                  >
+                    <Search aria-hidden="true" />
+                    <span className="sr-only">Browse text records</span>
+                  </Button>
+                }
+              >
+                {editableTypes.text === 'all' ? (
+                  <input
                     id={keyInputId}
+                    type="text"
                     value={keyInput}
                     onChange={(e) => setKeyInput(e.target.value)}
-                    className="h-9 w-full appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] cursor-pointer"
-                  >
-                    <option value="">Select...</option>
-                    {[...editableTypes.text].toSorted().map((key) => (
-                      <option key={key} value={key}>
-                        {key}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                </div>
-              )}
+                    placeholder="Type or browse"
+                    className="h-9 w-full min-w-0 flex-1 rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                  />
+                ) : (
+                  <div className="relative min-w-0 flex-1">
+                    <select
+                      id={keyInputId}
+                      value={keyInput}
+                      onChange={(e) => setKeyInput(e.target.value)}
+                      className="h-9 w-full appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] cursor-pointer"
+                    >
+                      <option value="">Select...</option>
+                      {getAvailableTextRecordKeys(
+                        editableTypes.text,
+                        records,
+                      ).map((key) => (
+                        <option key={key} value={key}>
+                          {key}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                )}
+              </TextRecordPicker>
             </div>
           )}
 
@@ -528,15 +622,14 @@ const EditRecordsContent = ({
               Value
             </label>
             <input
+              ref={valueInputRef}
               id={valueInputId}
               type="text"
               value={valueInput}
               onChange={(e) => setValueInput(e.target.value)}
               onBlur={() => setIsValueTouched(true)}
-              aria-invalid={visibleAddRecordError ? true : undefined}
-              aria-describedby={
-                visibleAddRecordError ? addRecordErrorId : undefined
-              }
+              aria-invalid={addRecordError ? true : undefined}
+              aria-describedby={addRecordError ? addRecordErrorId : undefined}
               placeholder=""
               className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
             />
@@ -553,12 +646,12 @@ const EditRecordsContent = ({
               </Button>
             )}
             <AddRecordButton
-              disabledReason={disabledReason}
+              disabledReason={addRecordDisabledReason}
               onClick={handleAddRecord}
             />
           </div>
         </div>
-        {visibleAddRecordError && (
+        {addRecordError && (
           <Alert
             id={addRecordErrorId}
             variant="destructive"
@@ -566,7 +659,7 @@ const EditRecordsContent = ({
           >
             <AlertCircle />
             <AlertDescription className="min-w-0 wrap-anywhere">
-              {visibleAddRecordError}
+              {addRecordError}
             </AlertDescription>
           </Alert>
         )}

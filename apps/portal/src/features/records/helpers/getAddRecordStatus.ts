@@ -1,3 +1,4 @@
+import { ok } from 'neverthrow'
 import { match } from 'ts-pattern'
 import {
   getAddressRecordCoinType,
@@ -9,6 +10,8 @@ type AddRecordInput = {
   readonly type: RecordType | ''
   readonly key: string
   readonly value: string
+  /** The exact coin picked; without it an address key is looked up by coin name. */
+  readonly coinType?: number
 }
 
 /** Incomplete rows are still being filled in; invalid rows hold input that can never be added. */
@@ -24,8 +27,15 @@ const incomplete = (reason: string): AddRecordStatus => ({
   reason,
 })
 
-const getAddressStatus = (key: string, value: string): AddRecordStatus => {
-  const coinType = getAddressRecordCoinType(key)
+const getAddressStatus = (
+  key: string,
+  value: string,
+  pickedCoinType: number | undefined,
+): AddRecordStatus => {
+  const coinType =
+    pickedCoinType === undefined
+      ? getAddressRecordCoinType(key)
+      : ok(pickedCoinType)
   if (coinType.isErr()) {
     const { kind, message } = coinType.error
     return kind === 'missing'
@@ -49,6 +59,7 @@ export const getAddRecordStatus = ({
   type,
   key,
   value,
+  coinType,
 }: AddRecordInput): AddRecordStatus =>
   match(type)
     .with('', () => incomplete('Select a record type.'))
@@ -57,7 +68,7 @@ export const getAddRecordStatus = ({
       if (!value.trim()) return incomplete('Enter a value.')
       return READY
     })
-    .with('address', () => getAddressStatus(key, value))
+    .with('address', () => getAddressStatus(key, value, coinType))
     .with('abi', 'contentHash', () => READY)
     .exhaustive()
 

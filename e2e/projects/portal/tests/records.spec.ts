@@ -83,31 +83,26 @@ async function setResolver(
   await publicClient.waitForTransactionReceipt({ hash })
 }
 
-/**
- * Pick a coin in the `CoinSelect` popover. It is a search-and-click list, not
- * a native select, so the coin has to be filtered to before it is clickable.
- */
-async function selectCoin(page: import('@playwright/test').Page, coin: string) {
-  // Three elements carry role=combobox here — the header search (an input),
-  // the Type picker (a native select) and this one. Only CoinSelect renders
-  // its trigger as a button, and it exposes no accessible name, so the
-  // element type is what distinguishes it.
-  await page.locator('button[role="combobox"]').click()
-  await page.getByPlaceholder('Search coins...').fill(coin)
+/** Pick a coin by its coin type in the address record picker. */
+async function selectCoin(
+  page: import('@playwright/test').Page,
+  coinType: number,
+) {
+  await page.getByRole('button', { name: /^Coin\b/ }).click()
   await page
-    .getByRole('button', { name: new RegExp(`^${coin}\\b`, 'i') })
-    .first()
-    .click()
+    .getByPlaceholder('Search by name, coin type or chain ID')
+    .fill(String(coinType))
+  await page.locator(`[cmdk-item][data-value="${coinType}"]`).click()
 }
 
 /** Queue one address record in the editor. Does not save. */
 async function addAddressRecord(
   page: import('@playwright/test').Page,
-  coin: string,
+  coinType: number,
   value: string,
 ) {
   await page.getByLabel('Type', { exact: true }).selectOption('address')
-  await selectCoin(page, coin)
+  await selectCoin(page, coinType)
   await page.getByLabel('Value', { exact: true }).fill(value)
   await page.getByRole('button', { name: 'Add record' }).click()
 }
@@ -170,8 +165,11 @@ test.describe('Portal resolver records', () => {
     expect(await readText(name, 'description')).toBe('original')
 
     await page.goto(`${PORTAL_APP_URL}/${name}/edit-records`)
-    // Re-adding an existing key is how the editor models an update.
-    await addTextRecord(page, 'description', 'rewritten')
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'description' })
+      .getByRole('textbox')
+      .fill('rewritten')
 
     await page
       .getByRole('button', { name: 'Save 1 change' })
@@ -269,8 +267,8 @@ test.describe('Portal resolver records', () => {
     const BTC_ADDRESS = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'
 
     await page.goto(`${PORTAL_APP_URL}/${name}/edit-records`)
-    await addAddressRecord(page, 'ETH', EVM_ADDRESS)
-    await addAddressRecord(page, 'BTC', BTC_ADDRESS)
+    await addAddressRecord(page, 60, EVM_ADDRESS)
+    await addAddressRecord(page, 0, BTC_ADDRESS)
 
     await page
       .getByRole('button', { name: 'Save 2 changes' })
