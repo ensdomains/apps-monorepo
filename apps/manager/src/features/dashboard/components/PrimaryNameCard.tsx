@@ -12,11 +12,19 @@ import {
   formatDashboardDate,
   NON_EXPIRING_DATE_LABEL,
 } from '@/features/dashboard/utils'
+import { useProfileShownExpiry } from '@/features/profile/hooks/useProfileShownExpiry'
 import {
   getProfileExpiryResultStatus,
+  type ProfileExpiryResult,
   profileExpiryQuery,
 } from '@/features/profile/service/profileExpiry'
+import { profileOwnerQuery } from '@/features/profile/service/profileOwner'
 import { profileRegistrationQuery } from '@/features/profile/service/profileRegistration'
+import {
+  isEthSubname,
+  type ShownExpiry,
+  shownExpiryDate,
+} from '@/features/profile/service/profileShownExpiry'
 import { getThemeVars } from '@/features/profile/utils/themeColor'
 import { cn } from '@/lib/utils'
 import { ChoosePrimaryNameDialog } from './ChoosePrimaryNameDialog'
@@ -61,14 +69,44 @@ const PrimaryNameNameplate = ({
 }
 
 const getExpiryLabel = (params: {
-  readonly expiryDate: Date | null
+  readonly shownExpiry: ShownExpiry
   readonly isLoading: boolean
   readonly isNonExpiring?: boolean
   readonly loadingLabel: string
 }) => {
   if (params.isLoading) return params.loadingLabel
   if (params.isNonExpiring) return NON_EXPIRING_DATE_LABEL
-  return formatDashboardDate(params.expiryDate)
+  return formatDashboardDate(shownExpiryDate(params.shownExpiry))
+}
+
+/** When the primary name stops resolving, and whether that or its own expiry is still being read. */
+const usePrimaryShownExpiry = ({
+  primaryName,
+  expiry,
+  expiryDate,
+  isExpiryLoading,
+}: {
+  readonly primaryName: string | null | undefined
+  readonly expiry: ProfileExpiryResult | null | undefined
+  readonly expiryDate: Date | null
+  readonly isExpiryLoading: boolean
+}) => {
+  const name = primaryName ?? ''
+  // A subname's protocol decides which names above it it stops resolving with.
+  const { data: owner, isLoading: isOwnerLoading } = useQuery({
+    ...profileOwnerQuery(name),
+    enabled: isEthSubname(name),
+  })
+  const { shownExpiry, isLoading } = useProfileShownExpiry({
+    name,
+    protocol: owner?.protocol,
+    expiryDate,
+    isExpiryRead: expiry !== undefined && !isOwnerLoading,
+  })
+  return {
+    shownExpiry,
+    isLoading: isExpiryLoading || isOwnerLoading || isLoading,
+  }
 }
 
 export const PrimaryNameCard = ({
@@ -90,6 +128,13 @@ export const PrimaryNameCard = ({
   })
   const { isInGrace, expiryDate, graceEndDate } =
     getProfileExpiryResultStatus(reverseExpiry)
+  const { shownExpiry, isLoading: isShownExpiryLoading } =
+    usePrimaryShownExpiry({
+      primaryName,
+      expiry: reverseExpiry,
+      expiryDate,
+      isExpiryLoading: isReverseExpiryLoading,
+    })
 
   const registeredDate =
     registration?.registrationDate == null
@@ -101,8 +146,8 @@ export const PrimaryNameCard = ({
     ? t`Loading...`
     : formatDashboardDate(registeredDate)
   const expiryLabel = getExpiryLabel({
-    expiryDate,
-    isLoading: isReverseExpiryLoading,
+    shownExpiry,
+    isLoading: isShownExpiryLoading,
     isNonExpiring: reverseExpiry?.isNonExpiring,
     loadingLabel: t`Loading...`,
   })
