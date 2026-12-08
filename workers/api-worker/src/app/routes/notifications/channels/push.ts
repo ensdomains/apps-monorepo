@@ -1,11 +1,15 @@
 import type { ChannelData } from '@ens-apps/shared-schema/notifications'
 import { vValidator } from '@hono/valibot-validator'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import * as v from 'valibot'
 import { requireAuth } from '#app/middleware/auth.js'
 import { injectDb } from '#app/middleware/database.js'
 import { createApp } from '#app/middleware/hono.js'
 import { TABLE } from '#core/database/index.js'
+import {
+  isPushExpirationAhead,
+  pushExpirationAheadSql,
+} from '#services/delivery/channel.js'
 import {
   INVALID_PUSH_KEYS_REASON,
   isPushAuthSecret,
@@ -23,6 +27,8 @@ const ALLOWED_PUSH_ENDPOINTS = [
 ] as const
 
 export const MAX_ACTIVE_PUSH_SUBSCRIPTIONS = 10
+// Push service endpoints are a few hundred characters.
+export const MAX_PUSH_ENDPOINT_LENGTH = 2048
 
 const isAllowedPushEndpoint = (url: string): boolean => {
   // check common prefixes first
@@ -61,10 +67,18 @@ export default createApp()
       v.object({
         endpoint: v.pipe(
           v.string(),
+          v.maxLength(MAX_PUSH_ENDPOINT_LENGTH),
           v.url(),
           v.check(isAllowedPushEndpoint, 'Invalid push service endpoint'),
         ),
-        expirationTime: v.optional(v.nullable(v.number())),
+        expirationTime: v.pipe(
+          v.optional(v.nullable(v.number())),
+          v.check(
+            (expirationTime) =>
+              isPushExpirationAhead(expirationTime ?? null, Date.now()),
+            'Push subscription has already expired',
+          ),
+        ),
         keys: v.object({
           auth: v.pipe(
             v.string(),
@@ -129,10 +143,7 @@ export default createApp()
             eq(TABLE.userChannels.user_id, userId),
             eq(TABLE.userChannels.channel, 'push'),
             eq(TABLE.userChannels.status, 'verified'),
-            sql`(
-              ${TABLE.userChannels.data}->>'expirationTime' is null
-              or (${TABLE.userChannels.data}->>'expirationTime')::double precision > ${now}
-            )`,
+            pushExpirationAheadSql(now),
           ),
         )
 
