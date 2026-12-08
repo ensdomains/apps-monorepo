@@ -100,6 +100,9 @@ function readExpiry(label: string): Promise<bigint> {
   })
 }
 
+// The manager's hold on just-saved records (PENDING_RECORDS_HOLD_MS in pendingProfileRecords.ts).
+const PENDING_RECORDS_HOLD_MS = 60_000
+
 test.describe('ENS profile', () => {
   test.describe.configure({ timeout: 300_000 })
 
@@ -211,8 +214,9 @@ test.describe('ENS profile', () => {
     await saveProfileChanges(page, wallet)
     await waitForProfileUpdated(page)
     await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
+    const savedAt = await page.evaluate(() => Date.now())
     // The app refetches on window focus once data is 30 seconds old, still inside the 60-second hold.
-    await page.waitForTimeout(31_000)
+    await page.clock.fastForward(31_000)
 
     // From here every read is answered as of the block before the save, as a lagging RPC node would.
     const INSTAGRAM_KEY = toHex('com.instagram').slice(2)
@@ -243,6 +247,10 @@ test.describe('ENS profile', () => {
 
     await expect(page.getByText('stale_x')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
+    expect(
+      (await page.evaluate(() => Date.now())) - savedAt,
+      'the checks above ran after the hold had ended',
+    ).toBeLessThan(PENDING_RECORDS_HOLD_MS)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
