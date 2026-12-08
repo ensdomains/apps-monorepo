@@ -69,4 +69,15 @@ describe('pushTemplates', () => {
       expect(notification.data?.url).toBe('/')
     },
   )
+
+  it.each(Object.entries(renderWithName))(
+    '%s keeps separate tags for shortened names that share a prefix',
+    (_, render) => {
+      const first = render(`${'😀'.repeat(2000)}a.eth`)
+      const second = render(`${'😀'.repeat(2000)}b.eth`)
+
+      expect(first.body).toBe(second.body)
+      expect(first.tag).not.toBe(second.tag)
+    },
+  )
 })

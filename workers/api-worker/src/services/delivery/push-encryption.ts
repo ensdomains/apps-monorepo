@@ -10,6 +10,8 @@ const P256_B =
 // @block65/webcrypto-web-push sends one 4096-byte record: 86 header bytes, 17 for delimiter and tag
 export const MAX_PUSH_PLAINTEXT_BYTES = 3993
 
+export const INVALID_PUSH_KEYS_REASON = 'Push subscription keys are invalid'
+
 export const pushPlaintextBytes = (data: object): number =>
   new TextEncoder().encode(JSON.stringify(data)).byteLength
 

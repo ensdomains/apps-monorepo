@@ -13,12 +13,11 @@ import {
 } from './errors.js'
 import {
   hasValidPushKeys,
+  INVALID_PUSH_KEYS_REASON,
   MAX_PUSH_PLAINTEXT_BYTES,
   pushPlaintextBytes,
 } from './push-encryption.js'
 import { type PushTemplate, pushTemplates } from './templates/push.js'
-
-const INVALID_KEYS_REASON = 'Push subscription keys are invalid'
 
 export const deliverPushNotification = ResultFn(async function* (
   env: {
@@ -41,14 +40,14 @@ export const deliverPushNotification = ResultFn(async function* (
       db.batch([
         db
           .update(TABLE.userChannels)
-          .set({ status: 'disabled', status_reason: INVALID_KEYS_REASON })
+          .set({ status: 'disabled', status_reason: INVALID_PUSH_KEYS_REASON })
           .where(eq(TABLE.userChannels.id, channel.id)),
         db
           .update(TABLE.notificationDeliveries)
           .set({
             status: 'permanently_failed',
             failure_category: 'hard_bounce',
-            error: INVALID_KEYS_REASON,
+            error: INVALID_PUSH_KEYS_REASON,
             updated_at: new Date(),
           })
           .where(eq(TABLE.notificationDeliveries.id, job.id)),

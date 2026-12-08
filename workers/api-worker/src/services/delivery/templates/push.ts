@@ -4,6 +4,7 @@ import type {
   SupportedNotifications,
 } from '@ens-apps/shared-schema/notifications'
 import { match } from 'ts-pattern'
+import { namehash } from 'viem'
 import {
   MAX_PUSH_PLAINTEXT_BYTES,
   pushPlaintextBytes,
@@ -68,12 +69,13 @@ const nameExpiryPushCopy = (context: NameExpiryDeliveryContext) =>
 const renderNameExpiryPush = (
   context: NameExpiryDeliveryContext,
   payload: PersonalNotificationPayloads['name-expiry'],
+  tagId: string,
 ): PushNotificationData => {
   const copy = nameExpiryPushCopy(context)
   return {
     title: copy.title,
     body: copy.body,
-    tag: `expiry-${context.name}`,
+    tag: `expiry-${tagId}`,
     data: {
       url: copy.url,
       name: context.name,
@@ -88,7 +90,7 @@ export const buildNameExpiryPushNotification = (
   options: NameExpiryRenderOptions,
 ): PushNotificationData => {
   const context = buildNameExpiryDeliveryContext(payload, options)
-  const notification = renderNameExpiryPush(context, payload)
+  const notification = renderNameExpiryPush(context, payload, context.name)
   // a shortened name would link to a different name, so it links home
   return fitsPushPayload(notification)
     ? notification
@@ -100,17 +102,19 @@ export const buildNameExpiryPushNotification = (
           registerPath: '/',
         },
         payload,
+        namehash(context.name),
       )
 }
 
 const renderNameTransferredPush = (
   name: string,
   url: string,
+  tagId: string,
   payload: PersonalNotificationPayloads['name-transferred'],
 ): PushNotificationData => ({
   title: 'ENS Name Transferred',
   body: `${name} was transferred to ${payload.to.slice(0, 6)}...${payload.to.slice(-4)}`,
-  tag: `transfer-${name}`,
+  tag: `transfer-${tagId}`,
   data: {
     url,
     name,
@@ -131,10 +135,16 @@ export const pushTemplates: {
     const notification = renderNameTransferredPush(
       name,
       `/${encodeNamePathSegment(name)}`,
+      name,
       payload,
     )
     return fitsPushPayload(notification)
       ? notification
-      : renderNameTransferredPush(shortenName(name), '/', payload)
+      : renderNameTransferredPush(
+          shortenName(name),
+          '/',
+          namehash(name),
+          payload,
+        )
   },
 }
