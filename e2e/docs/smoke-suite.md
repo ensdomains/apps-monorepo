@@ -113,6 +113,7 @@ They are cheap: most need one seeded name and no indexer.
 | offers the handover on by default for an unwrapped 2LD, warning when it is switched off | `transfer.spec.ts` | #1559, see [the test plan](./transfer-manager-handover-1559-test-plan.md) |
 | registers a name after connecting from the pricing page | manager `registration.spec.ts` | the connect-from-pricing registration path |
 | a duplicated tab does not free the original’s claim, and is told to wait for it | `registration-rhinestone.spec.ts` | WEB-1702, see [the test plan](./registration-tab-lock-web1702-test-plan.md) |
+| Try again renews when the expiry moved, but only by a shorter renewal | `profile.spec.ts` | #1847 (WEB-2194): a retry counted any expiry increase as its own renewal and showed "Renewal Complete!" without renewing, see [the test plan](./renewal-retry-target-web2194-test-plan.md) |
 | a grace-period name is offered for renewal from the dashboard and listed on /upgrade | `migration-grace.spec.ts` | WEB-424, see [the test plan](./migration-grace-web424-test-plan.md) |
 | switching accounts clears active records but keeps the archive (the report repro) | `transaction-history.spec.ts` | WEB-1223, see [the test plan](./transaction-history-web1223-test-plan.md) |
 

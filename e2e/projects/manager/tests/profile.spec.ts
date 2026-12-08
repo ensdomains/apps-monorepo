@@ -1,14 +1,20 @@
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { permissionedRegistryGetExpirySnippet } from '@ensdomains/ensjs-abi/v2'
+import { ethRegistrarRenewSnippet } from '@ensdomains/ensjs-abi/v2/ethRegistrar'
 import type { Web3ProviderBackend } from '@ensdomains/headless-web3-provider'
 import { expect, type Page } from '@playwright/test'
 import {
   type Address,
+  decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
+  type Hex,
   keccak256,
+  maxUint256,
   parseAbi,
+  toFunctionSelector,
   toHex,
+  zeroHash,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { getDestinationContracts } from '../../../../packages/smart-account/src/providers/rhinestone/manifest.ts'
@@ -42,6 +48,8 @@ const MANAGER_APP_URL = process.env.MANAGER_APP_URL ?? 'http://localhost:3000'
 
 const ETH_REGISTRY =
   ensL1Contracts[supportedL1Chains.sepolia].ensRegistry.address
+const ETH_REGISTRAR =
+  ensL1Contracts[supportedL1Chains.sepolia].ensEthRegistrar.address
 // The USDC the app pays with: ensjs's MockUSDC on Sepolia, an OZ ERC20 that
 // keeps balances at slot 0.
 const USDC = getDestinationContracts(supportedL1Chains.sepolia).usdc
@@ -49,6 +57,7 @@ const USDC_BALANCE_SLOT = 0n
 const ERC20_ABI = parseAbi([
   'function balanceOf(address) view returns (uint256)',
   'function transfer(address to, uint256 amount) returns (bool)',
+  'function approve(address spender, uint256 amount) returns (bool)',
 ])
 
 /** On-chain expiry (seconds) for a 2LD `label`, per the current V2 registry. */
@@ -914,5 +923,190 @@ test.describe('ENS profile', () => {
       .toBe(agentRecordKey)
 
     console.log(`[profile] ✅ Agent-record card displayed & copied for ${name}`)
+  })
+})
+
+/**
+ * WEB-2194 (PR #1847): after a failed renewal, Try again re-reads the expiry to
+ * tell whether the failed attempt landed after all. It used to count any
+ * increase over the starting expiry as landed, so an expiry moved for another
+ * reason (an earlier, shorter renewal landing late, or a third party's) showed
+ * "Renewal Complete!" without renewing. The fix counts it as landed only once
+ * the expiry reached the starting expiry plus the duration being paid for.
+ *
+ * The PR's unit tests mock the expiry read and the submit. These run the real
+ * machine against the chain: the orchestrator refuses the first intent, a third
+ * party renews on-chain while the page shows "Renewal Failed", and the oracle is
+ * the registry's expiry plus the intents the retry sent. The paid duration is
+ * decoded from the refused intent's own `renew` calldata, not assumed.
+ */
+test.describe('Renewal retry counts a renewal as landed only at the paid target (WEB-2194)', () => {
+  test.describe.configure({ timeout: 300_000 })
+
+  const RENEW_SELECTOR = toFunctionSelector(
+    'renew((string,uint64,bytes32),address)',
+  ).slice(2)
+  const INTENT_SUBMIT = '**/orchestrator/intent-operations'
+  const DAY = 86_400n
+
+  /** The `renew` duration inside an intent submission's body. */
+  const paidDurationIn = (body: string): bigint => {
+    const at = body.toLowerCase().indexOf(RENEW_SELECTOR)
+    if (at < 0) throw new Error('the intent carries no renew call')
+    const data = `0x${body.slice(at).match(/^[0-9a-fA-F]+/)?.[0]}` as Hex
+    const { args } = decodeFunctionData({ abi: ethRegistrarRenewSnippet, data })
+    return args[0].duration
+  }
+
+  /**
+   * Open `/renew/<name>` with its default duration, have the orchestrator
+   * refuse every intent until "Renewal Failed" shows, and return the duration
+   * the refused intent paid for.
+   */
+  async function failFirstRenewal(page: Page, name: string): Promise<bigint> {
+    const bodies: string[] = []
+    const refuse = (route: import('@playwright/test').Route) => {
+      bodies.push(route.request().postData() ?? '')
+      return route.fulfill({
+        status: 500,
+        json: { error: 'refused by e2e (WEB-2194)' },
+      })
+    }
+    await page.route(INTENT_SUBMIT, refuse)
+    await page.goto(`${MANAGER_APP_URL}/renew/${name}`)
+    await page
+      .getByRole('button', { name: 'Continue to payment', exact: true })
+      .click()
+    await clickThroughEnableSessions(page)
+    const usdc = page.getByRole('button', { name: /USDC/ }).first()
+    if (await usdc.isVisible().catch(() => false)) await usdc.click()
+    await page
+      .getByRole('button', { name: /^(renew name|sign approval)$/i })
+      .click()
+    await expect(
+      page.locator('main').getByRole('alert').getByText('Renewal Failed'),
+    ).toBeVisible({ timeout: 120_000 })
+    await page.unroute(INTENT_SUBMIT, refuse)
+    expect(bodies.length, 'the app submitted an intent').toBeGreaterThan(0)
+    return paidDurationIn(bodies[0])
+  }
+
+  /** A third party renews `label` for `duration` straight on the registrar. */
+  async function renewOnChain(
+    payer: ReturnType<typeof privateKeyToAccount>,
+    label: string,
+    duration: bigint,
+  ) {
+    const send = async (to: Address, data: Hex) =>
+      publicClient.waitForTransactionReceipt({
+        hash: await walletClient.sendTransaction({ account: payer, to, data }),
+      })
+    // MockUSDC keeps balances at slot 0; give the payer enough for any price.
+    await testClient.setStorageAt({
+      address: USDC,
+      index: keccak256(
+        encodeAbiParameters(
+          [{ type: 'address' }, { type: 'uint256' }],
+          [payer.address, USDC_BALANCE_SLOT],
+        ),
+      ),
+      value: toHex(1_000_000_000_000n, { size: 32 }),
+    })
+    await send(
+      USDC,
+      encodeFunctionData({
+        abi: ERC20_ABI,
+        functionName: 'approve',
+        args: [ETH_REGISTRAR, maxUint256],
+      }),
+    )
+    const receipt = await send(
+      ETH_REGISTRAR,
+      encodeFunctionData({
+        abi: ethRegistrarRenewSnippet,
+        functionName: 'renew',
+        args: [{ label, duration, referrer: zeroHash }, USDC],
+      }),
+    )
+    expect(receipt.status, 'the third-party renewal landed').toBe('success')
+  }
+
+  /** Count intent submissions from now on. */
+  const countIntentSubmissions = (page: Page) => {
+    let count = 0
+    page.on('request', (request) => {
+      if (
+        request.method() === 'POST' &&
+        request.url().includes('/orchestrator/intent-operations')
+      )
+        count++
+    })
+    return () => count
+  }
+
+  test('Try again renews when the expiry moved, but only by a shorter renewal', {
+    tag: ['@smoke'],
+  }, async ({ profileConnectedPage: page, makeV2Name, accounts }) => {
+    const name = await makeV2Name({ label: 'web2194short' })
+    const label = name.replace(/\.eth$/, '')
+    const start = await readExpiry(label)
+
+    const paid = await failFirstRenewal(page, name)
+    expect(await readExpiry(label), 'the refused intent renewed nothing').toBe(
+      start,
+    )
+    expect(paid, 'the default renewal pays for about a year').toBeGreaterThan(
+      28n * DAY,
+    )
+
+    // The report: an earlier, shorter renewal lands while this one failed.
+    const shorter = 28n * DAY
+    await renewOnChain(
+      privateKeyToAccount(accounts.getPrivateKey('user2')),
+      label,
+      shorter,
+    )
+    expect(await readExpiry(label)).toBe(start + shorter)
+
+    const submissions = countIntentSubmissions(page)
+    await page.getByRole('button', { name: 'Try Again', exact: true }).click()
+    await expect(page.getByText('Renewal Complete!')).toBeVisible({
+      timeout: 120_000,
+    })
+
+    // The retry paid for its own duration on top of the shorter renewal.
+    expect(
+      await readExpiry(label),
+      `expiry = start + ${shorter}s (shorter renewal) + ${paid}s (this renewal); pre-fix the retry counted the shorter renewal as its own and stopped at start + ${shorter}s`,
+    ).toBe(start + shorter + paid)
+    expect(submissions(), 'the retry sent a new intent').toBe(1)
+  })
+
+  test('Try again does not pay twice when the expiry reached the paid target (guard)', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    accounts,
+  }) => {
+    const name = await makeV2Name({ label: 'web2194landed' })
+    const label = name.replace(/\.eth$/, '')
+    const start = await readExpiry(label)
+
+    const paid = await failFirstRenewal(page, name)
+    // As if the failed attempt had landed: exactly the duration it paid for.
+    await renewOnChain(
+      privateKeyToAccount(accounts.getPrivateKey('user2')),
+      label,
+      paid,
+    )
+
+    const submissions = countIntentSubmissions(page)
+    await page.getByRole('button', { name: 'Try Again', exact: true }).click()
+    await expect(page.getByText('Renewal Complete!')).toBeVisible({
+      timeout: 60_000,
+    })
+    expect(submissions(), 'no second intent').toBe(0)
+    expect(await readExpiry(label), 'renewed once, not twice').toBe(
+      start + paid,
+    )
   })
 })
