@@ -1,7 +1,12 @@
+import {
+  BignameError,
+  type PermissionRow,
+  type Power,
+} from '@ens-apps/indexer/bigname'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { eacRolesChangedEventSnippet } from '@ensdomains/ensjs-abi/v2/enhancedAccessControl'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { ok } from 'neverthrow'
+import { errAsync, ok, okAsync } from 'neverthrow'
 import {
   type Address,
   createClient,
@@ -91,6 +96,59 @@ const node: Record<string, (params: readonly unknown[]) => unknown> = {
       : factoryRefusal(),
 }
 
+const ADMIN_POWERS: readonly Power[] = [
+  'admin_set_addr',
+  'admin_set_text',
+  'admin_set_contenthash',
+  'admin_set_abi',
+  'admin_set_interface',
+  'admin_set_name',
+  'admin_set_data',
+  'admin_link',
+  'admin_can_name',
+  'admin_upgrade',
+]
+
+const grantRow = (
+  resolver: Address,
+  overrides: Partial<PermissionRow> = {},
+): PermissionRow => ({
+  address: WALLET,
+  grant_scope: {
+    kind: 'resolver',
+    detail: { resolver: { chain_id: ensChain.id, address: resolver } },
+  },
+  powers: ADMIN_POWERS,
+  ...overrides,
+})
+
+const indexerDown = () =>
+  errAsync(new BignameError({ code: 'internal_error', message: 'down' }))
+
+let permissionsResponse: (query: { cursor?: string }) => unknown = indexerDown
+
+const indexed = (
+  rows: readonly PermissionRow[],
+  nextCursor: string | null = null,
+) =>
+  okAsync({
+    data: rows,
+    page: {
+      cursor: null,
+      next_cursor: nextCursor,
+      page_size: rows.length,
+      total_count: null,
+      has_more: nextCursor !== null,
+    },
+    meta: { as_of: {} },
+  })
+
+vi.mock('@/lib/bigname', () => ({
+  bigname: {
+    permissions: (query: { cursor?: string }) => permissionsResponse(query),
+  },
+}))
+
 vi.mock('@/lib/wagmi/helpers', () => ({
   safeGetClient: () =>
     ok(
@@ -117,6 +175,33 @@ describe('getUserPermissionedResolvers', () => {
   beforeEach(() => {
     getLogsFilters = []
     logsResponse = () => []
+    permissionsResponse = indexerDown
+  })
+
+  it('lists the verified resolvers bigname reports, without scanning the node', async () => {
+    permissionsResponse = () =>
+      indexed([grantRow(RESOLVER), grantRow(IMPOSTOR), grantRow(REGISTRY)])
+
+    const result = await getUserPermissionedResolvers({ account: WALLET })
+
+    expect(result._unsafeUnwrap()).toEqual([getAddress(RESOLVER)])
+    expect(getLogsFilters).toEqual([])
+  })
+
+  it.each([
+    ['fails', indexerDown],
+    [
+      'returns more rows than the indexed read takes',
+      () => indexed(Array(1001).fill(grantRow(IMPOSTOR))),
+    ],
+  ])('falls back to the node when bigname %s', async (_, response) => {
+    permissionsResponse = response
+    logsResponse = () => [roleLog(RESOLVER, 0)]
+
+    const result = await getUserPermissionedResolvers({ account: WALLET })
+
+    expect(result._unsafeUnwrap()).toEqual([getAddress(RESOLVER)])
+    expect(getLogsFilters).toHaveLength(1)
   })
 
   it('lists the verified resolvers granting the wallet its roles', async () => {
@@ -143,7 +228,7 @@ describe('getUserPermissionedResolvers', () => {
   })
 
   // An empty list reads as "no resolvers", so a failed scan must not become one.
-  it('fails rather than listing nothing when the log read fails', async () => {
+  it('fails rather than listing nothing when bigname and the log read both fail', async () => {
     logsResponse = () => {
       throw new Error('ranges over 10000 blocks are not supported')
     }

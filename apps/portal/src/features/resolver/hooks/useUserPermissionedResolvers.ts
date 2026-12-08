@@ -1,16 +1,25 @@
+import {
+  type BignameError,
+  MAX_PAGE_SIZE,
+  type PermissionRow,
+  readAllCollectionPages,
+} from '@ens-apps/indexer/bigname'
+import { logger } from '@ens-apps/utils/logger'
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { eacRolesChangedEventSnippet } from '@ensdomains/ensjs-abi/v2/enhancedAccessControl'
 import { skipToken } from '@tanstack/react-query'
-import { fromPromise, ok } from 'neverthrow'
-import type { Address } from 'viem'
+import { err, fromPromise, ok } from 'neverthrow'
+import type { Address, Client } from 'viem'
 import { type GetLogsErrorType, getLogs } from 'viem/actions'
 import { getAction } from 'viem/utils'
 import {
   isVerifiedPermissionedResolver,
   selectContractsHoldingRoles,
+  toRootResolverGrants,
 } from '@/features/resolver/utils/permissionedResolver'
+import { bigname } from '@/lib/bigname'
 import {
   encodeResolverRoleBitmap,
   ROOT_RESOURCE,
@@ -24,6 +33,16 @@ import { safeGetClient } from '@/lib/wagmi/helpers'
 const RESOLVER_ADMIN_ROLES_BITMAP = encodeResolverRoleBitmap(
   resolverPermissions.map(({ key }) => resolverAdminRoleOf(key)),
 )
+
+/** Rows the indexed read takes before handing over to the node. */
+const INDEXED_PERMISSIONS_MAX_ROWS = 1000
+/** How long the indexed read may take across every page before the node answers. */
+const INDEXED_PERMISSIONS_TIMEOUT_MS = 8_000
+
+class IndexedRootGrantsError extends TaggedError('IndexedRootGrantsError')<{
+  reason: 'failed' | 'truncated'
+  cause: BignameError | undefined
+}> {}
 
 class GetUserRoleLogsError extends TaggedError('GetUserRoleLogsError')<{
   cause: GetLogsErrorType
@@ -39,13 +58,38 @@ interface GetUserPermissionedResolversParams {
   readonly account: Address
 }
 
-// Any contract can emit a role event naming `account`, so each candidate must pass the factory's verification.
-export const getUserPermissionedResolvers = ResultFn(async function* ({
-  account,
-}: GetUserPermissionedResolversParams) {
-  const client = yield* safeGetClient()
+/** The account's root resolver grants from bigname, or why the node has to answer instead. */
+const readIndexedRootGrants = (account: Address, chainId: number) =>
+  readAllCollectionPages<PermissionRow>(
+    (cursor, signal) =>
+      bigname.permissions(
+        {
+          address: account,
+          page_size: MAX_PAGE_SIZE,
+          ...(cursor && { cursor }),
+        },
+        { signal },
+      ),
+    {
+      limit: INDEXED_PERMISSIONS_MAX_ROWS,
+      signal: AbortSignal.timeout(INDEXED_PERMISSIONS_TIMEOUT_MS),
+    },
+  )
+    .mapErr((cause) => new IndexedRootGrantsError({ reason: 'failed', cause }))
+    .andThen((rows) =>
+      rows.length > INDEXED_PERMISSIONS_MAX_ROWS
+        ? err(
+            new IndexedRootGrantsError({
+              reason: 'truncated',
+              cause: undefined,
+            }),
+          )
+        : ok(toRootResolverGrants(rows, chainId)),
+    )
 
-  const logs = yield* fromPromise(
+/** The account's root role changes on every contract, read straight from the node. */
+const readNodeRootGrants = (client: Client, account: Address) =>
+  fromPromise(
     getAction(
       client,
       getLogs,
@@ -60,8 +104,24 @@ export const getUserPermissionedResolvers = ResultFn(async function* ({
     (e) => new GetUserRoleLogsError({ cause: e as GetLogsErrorType }),
   )
 
+// Read from bigname first; the node's address-less log scan is the fallback. Either way, any contract can claim a grant, so each candidate must pass the factory's verification.
+export const getUserPermissionedResolvers = ResultFn(async function* ({
+  account,
+}: GetUserPermissionedResolversParams) {
+  const client = yield* safeGetClient()
+
+  const grants = yield* readIndexedRootGrants(account, client.chain.id).orElse(
+    (error) => {
+      logger.warn('Permissioned resolver read fell back to the node', {
+        reason: error.reason,
+        cause: error.cause,
+      })
+      return readNodeRootGrants(client, account)
+    },
+  )
+
   const candidates = selectContractsHoldingRoles(
-    logs,
+    grants,
     RESOLVER_ADMIN_ROLES_BITMAP,
   )
 

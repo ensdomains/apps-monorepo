@@ -1,3 +1,4 @@
+import type { PermissionRow } from '@ens-apps/indexer/bigname'
 import {
   type Address,
   createClient,
@@ -15,6 +16,7 @@ import {
   decodeImplementationAddress,
   getVerifiedProxyImplementation,
   selectContractsHoldingRoles,
+  toRootResolverGrants,
 } from './permissionedResolver'
 
 describe('decodeImplementationAddress', () => {
@@ -84,6 +86,55 @@ describe('selectContractsHoldingRoles', () => {
     ],
   ])('lists %s', (_, logs, expected) => {
     expect(selectContractsHoldingRoles(logs, REQUIRED)).toEqual(expected)
+  })
+})
+
+describe('toRootResolverGrants', () => {
+  const CHAIN = 1
+  const RESOLVER = getAddress('0xa111111111111111111111111111111111111111')
+  const row = (overrides: Partial<PermissionRow> = {}): PermissionRow => ({
+    address: '0x173e184a4cabe64778f7662d756d042ea6767fd6',
+    grant_scope: {
+      kind: 'resolver',
+      detail: { resolver: { chain_id: CHAIN, address: RESOLVER } },
+    },
+    powers: ['set_addr', 'admin_set_addr'],
+    ...overrides,
+  })
+
+  it('turns a root resolver grant into its role bitmap', () => {
+    expect(toRootResolverGrants([row()], CHAIN)).toEqual([
+      { address: RESOLVER, args: { newRoleBitmap: 1n | (1n << 128n) } },
+    ])
+  })
+
+  it.each([
+    [
+      'an argument-scoped grant',
+      row({
+        record_resource: { kind: 'text', hash: '0x01', key: 'avatar' },
+      }),
+    ],
+    [
+      'a grant on another chain',
+      row({
+        grant_scope: {
+          kind: 'resolver',
+          detail: { resolver: { chain_id: 10, address: RESOLVER } },
+        },
+      }),
+    ],
+    [
+      'a registry grant',
+      row({
+        grant_scope: {
+          kind: 'root',
+          detail: { registry: { chain_id: CHAIN, address: RESOLVER } },
+        },
+      }),
+    ],
+  ])('leaves out %s', (_, grant) => {
+    expect(toRootResolverGrants([grant], CHAIN)).toEqual([])
   })
 })
 
