@@ -1,4 +1,5 @@
 import { scopeTransactionId } from '@ens-apps/transaction-manager'
+import { useQuery } from '@tanstack/react-query'
 import { RotateCcw } from 'lucide-react'
 import { match, P } from 'ts-pattern'
 import { type Address, zeroAddress } from 'viem'
@@ -9,9 +10,21 @@ import { prepareSetSubregistryTransaction } from '@/features/registry/helpers/se
 import { useHasSetSubregistryRole } from '@/features/registry/hooks/useHasSetSubregistryRole'
 import { useSetSubregistry } from '@/features/registry/hooks/useSetSubregistry'
 import { useSubregistryWriteGuard } from '@/features/registry/hooks/useSubregistryWriteGuard'
+import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
+import {
+  getUpgradeGate,
+  settledData,
+} from '@/features/registry/utils/pendingUpgradeRegistry'
+import { isRootRoleHolder } from '@/features/registry/utils/registryRoleAccess'
+import { RoleAccountBadge } from '@/features/roles/components/RoleAccountBadge'
+import {
+  getRegistryRootRolesQueryOptions,
+  type RegistryRootRoles,
+} from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { UntrustedRegistryAlert } from './UntrustedRegistryWarning'
 
 const RESTORE_SUBREGISTRY_TX_ID = 'tx-restore-subregistry'
 
@@ -37,6 +50,16 @@ export const RestorePreviousRegistry = ({
     connectedAddress,
     resourceId,
   } = useHasSetSubregistryRole(name)
+
+  const pendingUpgrade = useQuery(
+    getIsRegistryPendingUpgradeQueryOptions({
+      registryAddress: previousRegistry,
+    }),
+  )
+  const upgradeGate = getUpgradeGate(settledData(pendingUpgrade))
+  const rootRoles = useQuery(
+    getRegistryRootRolesQueryOptions({ registryAddress: previousRegistry }),
+  )
 
   const { writeBlock, assertUnset } = useSubregistryWriteGuard({
     name,
@@ -81,12 +104,53 @@ export const RestorePreviousRegistry = ({
 
   return (
     <>
-      {match({ connectedAddress, hasRole })
+      {match(rootRoles)
+        .with({ data: P.nonNullable }, ({ data }) => (
+          <PreviousRegistryControl
+            name={name}
+            rootRoles={data}
+            connectedAddress={connectedAddress}
+          />
+        ))
+        .with({ error: P.nonNullable }, () => (
+          <ErrorMessage
+            compact
+            description="Couldn't check who controls the previous registry. Refresh the page to try again."
+          />
+        ))
+        .otherwise(() => (
+          <LoadingSpinner title="Checking who controls the previous registry..." />
+        ))}
+      <UntrustedRegistryAlert address={previousRegistry}>
+        Restore it only if you trust whoever can upgrade it.
+      </UntrustedRegistryAlert>
+      {match({
+        connectedAddress,
+        hasRole,
+        upgradeGate,
+        areHoldersLoading: rootRoles.isPending,
+      })
+        .with({ upgradeGate: 'needs-upgrade' }, () => (
+          <RestoreUnavailable reason="This registry has to be upgraded before a name can use it, so it can't be restored." />
+        ))
+        .with({ upgradeGate: 'checking' }, () => (
+          <RestoreUnavailable
+            reason={
+              pendingUpgrade.error
+                ? "Couldn't check whether the previous registry has to be upgraded. Refresh the page to try again."
+                : 'Checking the previous registry...'
+            }
+          />
+        ))
         .with({ connectedAddress: P.nullish }, () => (
           <RestoreUnavailable reason="Connect a wallet holding the Set Subregistry role to restore it." />
         ))
         .with({ hasRole: P.not(true) }, () => (
           <RestoreUnavailable reason="You need the Set Subregistry role to restore it. Ask an admin to grant it." />
+        ))
+        // Waits for the list so it is read before restoring; a failed read doesn't block.
+        .with({ areHoldersLoading: true }, () => (
+          <RestoreUnavailable reason="Checking the previous registry..." />
         ))
         .with({ connectedAddress: P.string }, ({ connectedAddress }) => (
           <Button
@@ -127,6 +191,8 @@ export const RestorePreviousRegistry = ({
                 : undefined,
             },
             onStart: async () => {
+              // The gate can close while the dialog is open; the page then says why.
+              if (upgradeGate !== 'open') return endRestore()
               if (await assertUnset())
                 setSubregistry(previousRegistry, { onSuccess: endRestore })
             },
@@ -137,6 +203,50 @@ export const RestorePreviousRegistry = ({
     </>
   )
 }
+
+/** Who holds the previous registry's root roles, and so controls the registry a restore points the name at. */
+const PreviousRegistryControl = ({
+  name,
+  rootRoles,
+  connectedAddress,
+}: {
+  readonly name: string
+  readonly rootRoles: RegistryRootRoles
+  readonly connectedAddress: Address | undefined
+}) => (
+  <div className="flex flex-col gap-2 text-p">
+    {rootRoles.holders.length === 0 ? (
+      <p>No account holds root roles on the previous registry.</p>
+    ) : (
+      <>
+        <p>
+          These accounts hold root roles on the previous registry, so they
+          control it:
+        </p>
+        <ul className="flex flex-wrap gap-2">
+          {rootRoles.holders.map(({ account }) => (
+            <li key={account}>
+              <RoleAccountBadge account={account} />
+            </li>
+          ))}
+        </ul>
+        {connectedAddress &&
+        !isRootRoleHolder(rootRoles.holders, connectedAddress) ? (
+          <p className="font-medium">
+            Your connected account is not one of them. If you restore it, the
+            subnames of {name} will be in a registry you don't control.
+          </p>
+        ) : null}
+      </>
+    )}
+    {rootRoles.areOperatorRolesUnlisted ? (
+      <p className="text-muted-foreground">
+        Some roles inherited from a parent registry or granted by this
+        registry's contract may not be listed.
+      </p>
+    ) : null}
+  </div>
+)
 
 const RestoreUnavailable = ({ reason }: { readonly reason: string }) => (
   <div className="flex flex-col gap-2">

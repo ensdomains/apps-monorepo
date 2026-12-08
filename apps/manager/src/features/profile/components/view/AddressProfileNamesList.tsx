@@ -21,7 +21,11 @@ import {
   type SortOption,
 } from '@/features/dashboard/components/SortMenu'
 import { getV1NameStatus } from '@/features/dashboard/dashboardMigrationEligibility'
-import type { SortDir, SortField } from '@/features/dashboard/mergedNames'
+import {
+  formatShownExpiry,
+  type SortDir,
+  type SortField,
+} from '@/features/dashboard/mergedNames'
 import { addFavoriteMutationOptions } from '@/features/dashboard/service/mutations/addFavorite'
 import { removeFavoriteMutationOptions } from '@/features/dashboard/service/mutations/removeFavorite'
 import { favoritesQueryOptions } from '@/features/dashboard/service/queries/getFavorites'
@@ -32,16 +36,18 @@ import {
   toDateFromSeconds,
 } from '@/features/dashboard/utils'
 import { useProfileAddressNames } from '@/features/profile/hooks/useProfileAddressNames'
+import { useRowShownExpiries } from '@/features/profile/hooks/useRowShownExpiries'
 import {
   PROFILE_NAMES_PAGE_SIZE,
   type ProfileAddressName,
 } from '@/features/profile/service/profileAddressNames'
 import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
+import type { ShownExpiry } from '@/features/profile/service/profileShownExpiry'
 import { useV1Renewable } from '@/features/renew/data/queries/v1Renewable.query'
 import { canRenewV2Name } from '@/features/renew/utils/renewableName'
 import { useDebounce } from '@/hooks/useDebounce'
+import { cn } from '@/lib/utils'
 import { isBackendAuthed } from '@/utils/backend-client'
-import { tw } from '@/utils/tailwind'
 
 type RoleFilter = 'owned' | 'managed'
 type Sort = `${SortField}-${SortDir}`
@@ -86,6 +92,7 @@ const AddressNameRow = ({
   isConnectedView,
   shouldReduceMotion,
   status,
+  shownExpiry,
   onToggleFavorite,
 }: {
   readonly name: ProfileAddressName
@@ -99,6 +106,8 @@ const AddressNameRow = ({
   readonly shouldReduceMotion: boolean | null
   /** The ENSv1 label, or null for an ENSv2 name or while it is checked. */
   readonly status: NameStatus | null
+  /** When a subname stops resolving with the names above it, or null for a name that keeps its own expiry. */
+  readonly shownExpiry: ShownExpiry | null
   readonly onToggleFavorite: () => void
 }) => {
   const isPrimary = primaryName?.toLowerCase() === name.label.toLowerCase()
@@ -127,7 +136,11 @@ const AddressNameRow = ({
         avatarRecord={profilePreview.avatarRecord}
         canRenew={canRenew}
         cta={canRenew ? 'renew' : null}
-        expiryLabel={formatExpiryLabel(name.expiryDate)}
+        expiryLabel={
+          shownExpiry
+            ? formatShownExpiry(shownExpiry)
+            : formatExpiryLabel(name.expiryDate)
+        }
         isAuthenticated={isAuthed}
         isFavorite={isFavorite}
         label={name.label}
@@ -231,6 +244,13 @@ export const AddressProfileNamesList = ({
         isLoading: result.isLoading,
       })),
   })
+  const shownExpiries = useRowShownExpiries(
+    pageItems.map((name) => ({
+      name: name.label,
+      protocol: name.protocol,
+      expiryDate: name.expiryDate ? toDateFromSeconds(name.expiryDate) : null,
+    })),
+  )
   const {
     eligibleKeys,
     upgradeableKeys,
@@ -325,6 +345,7 @@ export const AddressProfileNamesList = ({
             isLoading: pageProfileRecords[index]?.isLoading,
           })}
           shouldReduceMotion={shouldReduceMotion}
+          shownExpiry={shownExpiries[index] ?? null}
           status={statusOf(name)}
         />
       )),
@@ -378,7 +399,7 @@ export const AddressProfileNamesList = ({
       </div>
 
       <div
-        className={tw(
+        className={cn(
           'flex w-full flex-col',
           isPlaceholderData && 'opacity-50 transition-opacity',
         )}

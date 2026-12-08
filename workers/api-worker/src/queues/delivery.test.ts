@@ -3,6 +3,7 @@ import { err, ok } from 'neverthrow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDatabase } from '#core/database/index.js'
 import { makeMockEnv, makeMockQueue } from '#test-utils/env.js'
+import { PUSH_KEYS } from '#test-utils/push.js'
 import { runQueue } from '#test-utils/queue.js'
 
 const providers = vi.hoisted(() => ({
@@ -48,41 +49,40 @@ const deliveryDb = (
   error: string | null = null,
 ) => {
   const set = vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) }))
+  const row = {
+    id: job.id,
+    channel,
+    channel_id: `${channel}-channel`,
+    status,
+    error,
+    dlq_attempts: 1,
+    notification: {
+      payload: {
+        name: 'alpha.eth',
+        expiryDate: 1700000000000,
+        isOwner: true,
+        watchReason: 'owned',
+      },
+    },
+    sourceChannel: {
+      id: `${channel}-channel`,
+      channel,
+      target: targets[channel],
+      status: 'verified',
+      data: channel === 'push' ? { ...PUSH_KEYS, expirationTime: null } : null,
+    },
+  }
   const db = {
     query: {
       notificationDeliveries: {
-        findFirst: vi.fn().mockResolvedValue({
-          id: job.id,
-          channel,
-          channel_id: `${channel}-channel`,
-          status,
-          error,
-          dlq_attempts: 1,
-          notification: {
-            payload: {
-              name: 'alpha.eth',
-              expiryDate: 1700000000000,
-              isOwner: true,
-              watchReason: 'owned',
-            },
-          },
-          sourceChannel: {
-            id: `${channel}-channel`,
-            channel,
-            target: targets[channel],
-            status: 'verified',
-            data:
-              channel === 'push'
-                ? { auth: 'auth', p256dh: 'key', expirationTime: null }
-                : null,
-          },
-        }),
+        findFirst: vi.fn().mockResolvedValue(row),
       },
     },
     update: vi.fn(() => ({ set })),
+    batch: vi.fn().mockResolvedValue([]),
   }
   vi.mocked(getDatabase).mockReturnValue(db as never)
-  return { db, set }
+  return { db, set, row }
 }
 
 beforeEach(() => {
@@ -176,8 +176,125 @@ describe.each(['email', 'push', 'telegram'] as const)(
       expect(result.explicitAcks).toEqual([])
       expect(result.retryMessages).toEqual([{ msgId: 'message-0' }])
     })
+
+    it('records and retries only the message whose delivery throws', async () => {
+      const { set } = deliveryDb(channel)
+      if (channel === 'push')
+        set.mockImplementationOnce(() => ({
+          where: vi.fn().mockRejectedValue(new Error('provider threw')),
+        }))
+      else
+        providers[channel].mockImplementationOnce(() => {
+          throw new Error('provider threw')
+        })
+      const result = await runQueue(
+        `app-api-worker-${channel}-delivery`,
+        [job, job, job],
+        settings(),
+      )
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'failed',
+          error: expect.stringContaining('provider threw'),
+          attempts: 2,
+        }),
+      )
+      expect(result.retryMessages).toEqual([{ msgId: 'message-0' }])
+      expect(result.explicitAcks).toEqual(['message-1', 'message-2'])
+    })
   },
 )
+
+it.each([
+  [
+    'payload',
+    () => providers.encrypt.mockRejectedValueOnce(new Error('invalid key')),
+    'Push payload failed: invalid key',
+  ],
+  [
+    'request',
+    () => providers.push.mockRejectedValueOnce(new TypeError('network down')),
+    'Push request failed: network down',
+  ],
+])(
+  'records a rejected push %s and retries only that message',
+  async (_, reject, error) => {
+    const { set } = deliveryDb('push')
+    reject()
+    const result = await runQueue(
+      'app-api-worker-push-delivery',
+      [job, job],
+      settings(),
+    )
+    expect(set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed', error, attempts: 2 }),
+    )
+    expect(result.retryMessages).toEqual([{ msgId: 'message-0' }])
+    expect(result.explicitAcks).toEqual(['message-1'])
+  },
+)
+
+it('disables a push channel whose keys cannot encrypt and still delivers the rest of the batch', async () => {
+  const { db, set, row } = deliveryDb('push')
+  db.query.notificationDeliveries.findFirst.mockResolvedValueOnce({
+    ...row,
+    sourceChannel: {
+      ...row.sourceChannel,
+      data: { auth: 'AAAA', p256dh: 'AAAA', expirationTime: null },
+    },
+  })
+  const result = await runQueue(
+    'app-api-worker-push-delivery',
+    [job, job],
+    settings(),
+  )
+  expect(set).toHaveBeenCalledWith(
+    expect.objectContaining({ status: 'disabled' }),
+  )
+  expect(set).toHaveBeenCalledWith(
+    expect.objectContaining({
+      status: 'permanently_failed',
+      failure_category: 'hard_bounce',
+    }),
+  )
+  expect(db.batch).toHaveBeenCalledOnce()
+  expect(providers.encrypt).toHaveBeenCalledOnce()
+  expect(providers.push).toHaveBeenCalledOnce()
+  expect(result.explicitAcks).toEqual(['message-0', 'message-1'])
+  expect(result.retryMessages).toEqual([])
+})
+
+it('fails an oversized push payload once without disabling the channel', async () => {
+  const { db, set, row } = deliveryDb('push')
+  db.query.notificationDeliveries.findFirst.mockResolvedValueOnce({
+    ...row,
+    notification: {
+      payload: {
+        name: 'alpha.eth',
+        to: '0x1234567890abcdef1234567890abcdef12345678',
+        txHash: `0x${'a'.repeat(4000)}`,
+      },
+    },
+  })
+  const result = await runQueue(
+    'app-api-worker-push-delivery',
+    [{ ...job, kind: 'name-transferred' }],
+    settings(),
+  )
+  expect(set).toHaveBeenCalledWith(
+    expect.objectContaining({
+      status: 'permanently_failed',
+      error: expect.stringContaining('the maximum is 3993'),
+    }),
+  )
+  expect(set).not.toHaveBeenCalledWith(
+    expect.objectContaining({ status: 'disabled' }),
+  )
+  expect(db.batch).not.toHaveBeenCalled()
+  expect(providers.encrypt).not.toHaveBeenCalled()
+  expect(result.explicitAcks).toEqual(['message-0'])
+  expect(result.retryMessages).toEqual([])
+})
 
 it('ACKs an already-delivered email job without contacting the provider', async () => {
   const { set } = deliveryDb('email', 'delivered')
