@@ -14,12 +14,18 @@ export type PendingProfileRecords = {
     readonly coinType: number
     readonly value: string | null
   }[]
+  // Absent when the save did not write it, `null` when it cleared it.
+  readonly contentHash?: string | null
+  readonly abi?: string | null
   readonly until: number
   // The resolver the writes went to: a read from any other resolver does not get them back.
   readonly resolverAddress: Address | undefined
 }
 
-type RecordWrites = Pick<PendingProfileRecords, 'texts' | 'coins'>
+type RecordWrites = Pick<
+  PendingProfileRecords,
+  'texts' | 'coins' | 'contentHash' | 'abi'
+>
 
 const isSameResolver = (
   a: Address | undefined,
@@ -39,8 +45,15 @@ type ReadRecords = {
     readonly coinType: number
     readonly value: string
   }[]
+  readonly contentHash?: string
+  readonly abi?: string
   readonly resolverAddress?: Address
 }
+
+const holdValue = (
+  written: string | null | undefined,
+  read: string | undefined,
+): string | undefined => (written === undefined ? read : (written ?? undefined))
 
 const putBack = <K, T>(
   read: readonly T[],
@@ -100,9 +113,21 @@ export const holdPendingRecords = <T extends ReadRecords>(
         record: value === null ? null : { coinType, value },
       })),
     ),
+    ...(pending.contentHash === undefined
+      ? {}
+      : { contentHash: holdValue(pending.contentHash, read.contentHash) }),
+    ...(pending.abi === undefined
+      ? {}
+      : { abi: holdValue(pending.abi, read.abi) }),
     pending,
   }
 }
+
+// `null` is a cleared record, a write like any other; only `undefined` means not written.
+const newerWrite = (
+  write: string | null | undefined,
+  earlier: string | null | undefined,
+): string | null | undefined => (write === undefined ? earlier : write)
 
 /** A save's writes held on top of an earlier save's hold that is still running on the same resolver; the newer write wins a shared key. */
 export const mergePendingWrites = ({
@@ -124,6 +149,8 @@ export const mergePendingWrites = ({
     isSameResolver(previous.resolverAddress, resolverAddress)
       ? previous
       : undefined
+  const contentHash = newerWrite(writes.contentHash, earlier?.contentHash)
+  const abi = newerWrite(writes.abi, earlier?.abi)
   const writtenTexts = new Set(writes.texts.map(({ key }) => key))
   const writtenCoins = new Set(writes.coins.map(({ coinType }) => coinType))
   return {
@@ -137,6 +164,8 @@ export const mergePendingWrites = ({
       ) ?? []),
       ...writes.coins,
     ],
+    ...(contentHash === undefined ? {} : { contentHash }),
+    ...(abi === undefined ? {} : { abi }),
     until,
     resolverAddress,
   }

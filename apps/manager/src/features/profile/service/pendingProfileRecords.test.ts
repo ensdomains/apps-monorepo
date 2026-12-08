@@ -112,6 +112,39 @@ describe('holdPendingRecords', () => {
   })
 
   it.each([
+    {
+      state: 'a stale old content hash gives way to the written one',
+      read: { contentHash: 'ipfs://old' },
+      held: { contentHash: 'ipfs://new' },
+      result: { contentHash: 'ipfs://new' },
+    },
+    {
+      state: 'a cleared ABI stays cleared while a stale read still has it',
+      read: { abi: '[]' },
+      held: { abi: null },
+      result: { abi: undefined },
+    },
+    {
+      state: 'a content hash the save did not write is left to the read',
+      read: { contentHash: 'ipfs://read' },
+      held: {},
+      result: { contentHash: 'ipfs://read' },
+    },
+  ])('$state', ({ read, held, result }) => {
+    const output = holdPendingRecords(
+      { texts: [], coins: [], resolverAddress: RESOLVER, ...read },
+      pending(held),
+      NOW,
+    )
+
+    expect({ contentHash: output.contentHash, abi: output.abi }).toEqual({
+      contentHash: undefined,
+      abi: undefined,
+      ...result,
+    })
+  })
+
+  it.each([
     { state: 'another resolver', resolverAddress: OTHER_RESOLVER },
     { state: 'no resolver', resolverAddress: undefined },
   ])('drops the hold for a read from $state', ({ resolverAddress }) => {
@@ -179,6 +212,25 @@ describe('mergePendingWrites', () => {
       coins: writes.coins,
       until: NOW + 60_000,
       resolverAddress,
+    })
+  })
+
+  it('keeps the earlier save’s content hash when the newer save does not write one', () => {
+    expect(
+      mergePendingWrites({
+        previous: pending({ contentHash: 'ipfs://first' }),
+        writes: { texts: [], coins: [], abi: null },
+        resolverAddress: RESOLVER,
+        now: NOW,
+        until: NOW + 60_000,
+      }),
+    ).toEqual({
+      texts: [],
+      coins: [],
+      contentHash: 'ipfs://first',
+      abi: null,
+      until: NOW + 60_000,
+      resolverAddress: RESOLVER,
     })
   })
 })

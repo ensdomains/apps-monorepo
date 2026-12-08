@@ -245,16 +245,20 @@ describe('getConfirmedRecords', () => {
 })
 
 describe('getRecordWrites', () => {
-  it('lists the trimmed values the write sets and the records it clears', () => {
+  it('lists the trimmed values the write sets and the records it clears, leaving out unchanged ones', () => {
     expect(
       getRecordWrites(
         {
           texts: [{ key: 'description', value: 'Old bio' }],
           coins: [{ coinType: 0, value: 'bc1q' }],
+          contentHash: 'ipfs://old',
+          abi: '[]',
         },
         {
           texts: [{ key: 'com.instagram', value: ' ig ' }],
           coins: [{ coinType: 0, value: ' ' }],
+          contentHash: ' ipfs://new ',
+          abi: '[]',
         },
       ),
     ).toEqual({
@@ -263,6 +267,7 @@ describe('getRecordWrites', () => {
         { key: 'com.instagram', value: 'ig' },
       ],
       coins: [{ coinType: 0, value: null }],
+      contentHash: 'ipfs://new',
     })
   })
 })
