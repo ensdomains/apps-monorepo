@@ -2,7 +2,7 @@ import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { getAddressRecord, getTextRecord } from '@ensdomains/ensjs/public'
 import { getOwner, hasRoles } from '@ensdomains/ensjs/public/v2'
 import { labelToCanonicalId } from '@ensdomains/ensjs/utils/v2'
-import { setRecords } from '@ensdomains/ensjs/wallet/v2'
+import { setRecords, setSubregistry } from '@ensdomains/ensjs/wallet/v2'
 import {
   permissionedRegistryGetResolverSnippet,
   permissionedRegistryGetSubregistrySnippet,
@@ -31,6 +31,10 @@ import {
 } from 'viem/accounts'
 import { withChainSnapshot } from '../../../fixtures/chain-snapshot.js'
 import {
+  installLegacyRegistryImplementations,
+  LEGACY_REGISTRY_IMPLEMENTATIONS,
+} from '../../../fixtures/legacyUserRegistry.js'
+import {
   registerSubname as createSubname,
   attachSubregistry as deployAndAttachSubregistry,
   FULL_ROLE_BITMAP,
@@ -56,14 +60,20 @@ import {
   testClient,
   walletClient,
 } from '../../../helpers/anvil-client.js'
+import { isRealBigname } from '../../../helpers/bigname-sync.js'
 import { preserveWalletRpcErrors } from '../../../helpers/headless-wallet-errors.js'
-import { waitForIndexedRegistry } from '../../../helpers/indexer-sync.js'
+import {
+  waitForIndexedBlock,
+  waitForIndexedRegistry,
+} from '../../../helpers/indexer-sync.js'
+import type { createBignameMock } from '../../../helpers/mock-bigname.js'
 import {
   authorizeTransaction,
   switchWalletToSepolia,
   switchWalletToUndeclaredChain,
 } from '../../../helpers/portal-auth.js'
 import {
+  accountHasRoles,
   assertLacksRoles,
   assertRoleBitmap,
   grantNameRoles,
@@ -71,8 +81,10 @@ import {
 } from '../../../helpers/role-assertions.js'
 import {
   driveTransactionsToSuccess,
+  driveTransactionsUntil,
   transferTxId,
 } from '../../../helpers/transaction-modal.js'
+import { transferV2Name } from '../../../helpers/v2-transfer.js'
 
 const PORTAL_APP_URL = process.env.PORTAL_APP_URL ?? 'http://localhost:3001'
 
@@ -4987,5 +4999,296 @@ test.describe('Portal name transfer — ETH address record ahead of the move (WE
     } finally {
       await testClient.setCode({ address: recipient, bytecode: '0x' })
     }
+  })
+})
+
+/**
+ * WEB-2199 (#1886): restoring a detached name's previous registry.
+ *
+ * Bug: on a detached name, "Restore previous registry" pointed the name back
+ * at its old registry without saying who controls that registry, and without
+ * the checks a pasted registry gets. A new holder (after a transfer that
+ * detached the registry) could restore a registry the previous holder still
+ * controls, or one that has to be upgraded before a name can use it.
+ *
+ * Fix: the notice lists the previous registry's root role holders and says
+ * when the connected account is not one of them; the restore waits for that
+ * list and is blocked while the registry needs an upgrade.
+ *
+ * Reached here and not in the unit tests: the real detach and transfer on the
+ * fork, the real Set Subregistry role read, the real implementation-slot read
+ * behind the upgrade gate, and the restore transaction landing on chain. The
+ * holder list comes from the bigname mock in CI, and from the local bigname
+ * when `E2E_MOCK_BIGNAME` is not `true`; either way each test checks the list
+ * against the registry's on-chain root roles.
+ */
+test.describe('Portal registry detach — restoring the previous registry (WEB-2199)', () => {
+  test.use({ mockBignameEnabled: !isRealBigname })
+
+  const rootRolesAbi = parseAbi([
+    'function roles(uint256 resource, address account) view returns (uint256)',
+  ])
+  const ROOT_RESOURCE = 0n
+  /** A subset of the deployer's root powers; the notice lists accounts, not powers. */
+  const DEPLOYER_POWERS = ['registrar', 'set_subregistry', 'upgrade']
+  const RESTORE_BUTTON = { name: 'Restore previous registry' } as const
+
+  const rootRolesOf = (registry: Address, account: Address) =>
+    publicClient.readContract({
+      address: registry,
+      abi: rootRolesAbi,
+      functionName: 'roles',
+      args: [ROOT_RESOURCE, account],
+    })
+
+  const subregistryOf = async (label: string) =>
+    (await readResolverAndSubregistry(label))[1]
+
+  /**
+   * `user` deploys a registry under the name, then clears the link, as a
+   * detach transfer does. Returns the registry the name pointed at.
+   */
+  async function detachFromNewRegistry(
+    label: string,
+    ownerKey: Hash,
+    implAddress?: Address,
+  ): Promise<Address> {
+    const registry = await deployAndAttachSubregistry(
+      { label, ...(implAddress && { implAddress }) },
+      privateKeyToAccount(ownerKey),
+    )
+    const hash = await setSubregistry(
+      getOwnerClient(ownerKey) as never,
+      {
+        registryAddress: ETH_REGISTRY,
+        label,
+        subregistryAddress: zeroAddress,
+      } as never,
+    )
+    await publicClient.waitForTransactionReceipt({ hash: hash as Hash })
+    expect(await subregistryOf(label), 'the detach must land').toBe(zeroAddress)
+    return registry
+  }
+
+  /** The holder list under the notice: one item per account. */
+  const holderList = (page: Page) =>
+    page
+      .getByRole('main')
+      .getByText('These accounts hold root roles on the previous registry')
+      .locator('xpath=following-sibling::ul[1]')
+
+  /** A holder's badge carries an "Address" chip linking to `/addr/<account>`. */
+  const holderItem = (page: Page, account: Address) =>
+    holderList(page)
+      .getByRole('listitem')
+      .filter({ has: page.locator(`a[href$="/addr/${account}" i]`) })
+
+  const NOT_A_HOLDER = /Your connected account is not one of them/
+
+  /**
+   * Has the explorer's indexer report the detach and `holders` as the
+   * registry's root role holders: the mock is told, the real bigname is waited
+   * for (it indexes the same chain writes).
+   */
+  async function indexDetach(
+    serve: Pick<
+      ReturnType<typeof createBignameMock>,
+      'setSubregistryHistory' | 'setRootRoleHolders'
+    >,
+    name: string,
+    registry: Address,
+    holders: readonly Address[],
+  ) {
+    serve.setSubregistryHistory(namehash(name), { previousRegistry: registry })
+    serve.setRootRoleHolders(
+      registry,
+      holders.map((address) => ({ address, powers: DEPLOYER_POWERS })),
+    )
+    await waitForIndexedBlock()
+  }
+
+  test('shows the previous holder still controls the registry, then restores it on chain', async ({
+    portalPage: page,
+    wallet,
+    accounts,
+    makeName,
+    mockBigname,
+  }) => {
+    test.setTimeout(240_000)
+
+    const previousHolder = accounts.getAddress('user')
+    const newHolder = accounts.getAddress('user2')
+    const name = await makeName({
+      label: 'test-web2199-restore',
+      owner: 'user',
+    })
+    const label = name.replace(/\.eth$/, '')
+
+    const registry = await detachFromNewRegistry(
+      label,
+      accounts.getPrivateKey('user'),
+    )
+    await transferV2Name({
+      label,
+      from: privateKeyToAccount(accounts.getPrivateKey('user')),
+      to: newHolder,
+      detachResolver: false,
+    })
+
+    // The served holder list must be the chain's: the deployer holds root
+    // roles on the old registry and the new holder holds none.
+    expect(await rootRolesOf(registry, previousHolder)).not.toBe(0n)
+    expect(await rootRolesOf(registry, newHolder)).toBe(0n)
+    // The transfer handed the new holder the right to restore.
+    expect(
+      await accountHasRoles({ label }, newHolder, ['ROLE_SET_SUBREGISTRY']),
+    ).toBe(true)
+
+    await indexDetach(mockBigname, name, registry, [previousHolder])
+
+    // Disconnected: the holders are listed, nobody is singled out.
+    await page.goto(`${PORTAL_APP_URL}/${name}/registry`)
+    const main = page.getByRole('main')
+    await expect(main.getByText('Registry detached')).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(
+      holderItem(page, previousHolder),
+      'the account that controls the previous registry must be listed before the restore',
+    ).toHaveCount(1, { timeout: 30_000 })
+    await expect(holderList(page).getByRole('listitem')).toHaveCount(1)
+    await expect(
+      main.getByText(
+        'Connect a wallet holding the Set Subregistry role to restore it.',
+      ),
+    ).toBeVisible()
+    await expect(main.getByText(NOT_A_HOLDER)).toHaveCount(0)
+
+    // Connected as the new holder, who holds no root role on it.
+    await connectWithHeadlessWallet(page, wallet)
+    await wallet.changeAccounts([accounts.getPrivateKey('user2')])
+    await page.goto(`${PORTAL_APP_URL}/${name}/registry`)
+    await expect(holderItem(page, previousHolder)).toHaveCount(1, {
+      timeout: 30_000,
+    })
+    await expect(
+      main.getByText(NOT_A_HOLDER),
+      'the new holder must be told the registry is not theirs',
+    ).toBeVisible()
+    await expect(
+      main.getByText(
+        `the subnames of ${name} will be in a registry you don't control`,
+      ),
+    ).toBeVisible()
+
+    // The warning informs; it does not take the restore away.
+    const restore = main.getByRole('button', RESTORE_BUTTON)
+    await expect(restore).toBeEnabled({ timeout: 30_000 })
+    await restore.click()
+    await driveTransactionsUntil(
+      page,
+      wallet,
+      async () => (await subregistryOf(label)) === registry,
+      120_000,
+    )
+    expect(
+      await subregistryOf(label),
+      'the name must point at the previous registry again',
+    ).toBe(registry)
+  })
+
+  test('restores without a warning when the connected account controls the previous registry', async ({
+    portalPage: page,
+    wallet,
+    accounts,
+    makeName,
+    mockBigname,
+  }) => {
+    test.setTimeout(180_000)
+
+    const holder = accounts.getAddress('user')
+    const name = await makeName({
+      label: 'test-web2199-own-registry',
+      owner: 'user',
+    })
+    const label = name.replace(/\.eth$/, '')
+    const registry = await detachFromNewRegistry(
+      label,
+      accounts.getPrivateKey('user'),
+    )
+    expect(await rootRolesOf(registry, holder)).not.toBe(0n)
+
+    await indexDetach(mockBigname, name, registry, [holder])
+
+    await connectWithHeadlessWallet(page, wallet)
+    await page.goto(`${PORTAL_APP_URL}/${name}/registry`)
+    const main = page.getByRole('main')
+    await expect(main.getByText('Registry detached')).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(
+      holderItem(page, holder),
+      'the connected account must be listed as controlling the previous registry',
+    ).toHaveCount(1, { timeout: 30_000 })
+    const restore = main.getByRole('button', RESTORE_BUTTON)
+    await expect(restore).toBeEnabled({ timeout: 30_000 })
+    // Listed and the restore offered: only now does the missing line mean something.
+    await expect(
+      main.getByText(NOT_A_HOLDER),
+      'a holder of the root roles must not be told the registry is not theirs',
+    ).toHaveCount(0)
+
+    await restore.click()
+    await driveTransactionsUntil(
+      page,
+      wallet,
+      async () => (await subregistryOf(label)) === registry,
+      120_000,
+    )
+    expect(await subregistryOf(label)).toBe(registry)
+  })
+
+  test('keeps the restore disabled while the previous registry has to be upgraded', {
+    tag: ['@smoke'],
+  }, async ({ portalPage: page, wallet, accounts, makeName, mockBigname }) => {
+    test.setTimeout(180_000)
+    await installLegacyRegistryImplementations()
+
+    const holder = accounts.getAddress('user')
+    const name = await makeName({
+      label: 'test-web2199-upgrade',
+      owner: 'user',
+    })
+    const label = name.replace(/\.eth$/, '')
+    const registry = await detachFromNewRegistry(
+      label,
+      accounts.getPrivateKey('user'),
+      LEGACY_REGISTRY_IMPLEMENTATIONS.v1,
+    )
+    expect(await rootRolesOf(registry, holder)).not.toBe(0n)
+
+    await indexDetach(mockBigname, name, registry, [holder])
+
+    await connectWithHeadlessWallet(page, wallet)
+    await page.goto(`${PORTAL_APP_URL}/${name}/registry`)
+    const main = page.getByRole('main')
+    // Loaded: the notice and the restore control are up.
+    await expect(main.getByText('Registry detached')).toBeVisible({
+      timeout: 30_000,
+    })
+    const restore = main.getByRole('button', RESTORE_BUTTON)
+    await expect(restore).toBeVisible({ timeout: 30_000 })
+
+    await expect(
+      main.getByText(
+        "This registry has to be upgraded before a name can use it, so it can't be restored.",
+      ),
+      'a registry on an outdated implementation must not be restorable',
+    ).toBeVisible({ timeout: 30_000 })
+    await expect(restore).toBeDisabled()
+    // The connected account holds the root roles, so it isn't warned.
+    await expect(holderItem(page, holder)).toHaveCount(1, { timeout: 30_000 })
+    await expect(main.getByText(NOT_A_HOLDER)).toHaveCount(0)
+    expect(await subregistryOf(label)).toBe(zeroAddress)
   })
 })

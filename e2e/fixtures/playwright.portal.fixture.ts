@@ -247,6 +247,7 @@ export type PortalFixtures = {
   mockBigname: {
     setRegistryOccupants: typeof bignameMock.setRegistryOccupants
     setSubregistryHistory: typeof bignameMock.setSubregistryHistory
+    setRootRoleHolders: typeof bignameMock.setRootRoleHolders
     enabled: boolean
   }
 }
@@ -361,6 +362,7 @@ export const test = base.extend<PortalFixtures>({
     await use({
       setRegistryOccupants: bignameMock.setRegistryOccupants,
       setSubregistryHistory: bignameMock.setSubregistryHistory,
+      setRootRoleHolders: bignameMock.setRootRoleHolders,
       enabled: mockBignameEnabled,
     })
   },

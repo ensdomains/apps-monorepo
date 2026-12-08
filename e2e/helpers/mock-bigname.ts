@@ -16,6 +16,10 @@
  * subregistry bigname has not indexed:
  *   bignameMock.setRegistryOccupants(subregistryAddress, { count: 2, thirdPartyCount: 1 })
  *   bignameMock.setSubregistryHistory(namehash(name), 1)
+ *
+ * and what the portal's restore-previous-registry notice reads (WEB-2199):
+ *   bignameMock.setSubregistryHistory(namehash(name), { previousRegistry })
+ *   bignameMock.setRootRoleHolders(previousRegistry, [{ address, powers }])
  */
 import type { Page, Route } from '@playwright/test'
 import { type Address, namehash } from 'viem'
@@ -52,6 +56,22 @@ export type MockDomain = {
 export type MockRegistryOccupants = {
   count: number
   thirdPartyCount: number
+}
+
+/**
+ * A name whose newest subregistry write cleared the link to
+ * `previousRegistry`, in the registration the name holds now: the history the
+ * portal reads as a restorable detach.
+ */
+export type MockRestorableHistory = {
+  readonly previousRegistry: Address
+}
+
+/** One account's current root powers on a registry, as `/v1/permissions` lists them. */
+export type MockRootRoleHolder = {
+  readonly address: Address
+  /** bigname power names, e.g. `set_subregistry`, `admin_registrar`. */
+  readonly powers: readonly string[]
 }
 
 /**
@@ -119,7 +139,19 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
 
   /** `namehash.toLowerCase()` -> configured `SubregistryUpdated` count, or
    * `null` for "the indexer declined to answer" (an error, not a zero). */
-  const subregistryHistory = new Map<string, number | null>()
+  const subregistryHistory = new Map<
+    string,
+    number | MockRestorableHistory | null
+  >()
+
+  /** `registryAddress.toLowerCase()` -> its root role holders, and whether bigname marks the list partial. */
+  const rootRoleHolders = new Map<
+    string,
+    {
+      readonly holders: readonly MockRootRoleHolder[]
+      readonly isPartial: boolean
+    }
+  >()
 
   /**
    * Configure the label counts bigname reports for `registryAddress`.
@@ -146,9 +178,26 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
    * — the common case for tests that don't care about registry history.
    * Passing `null` reproduces the indexer's "declined to answer" state
    * (`useSubregistrySlot` reads that as `error`, not `never-configured`).
+   * A {@link MockRestorableHistory} serves a link to its registry followed by
+   * a clear, both in the registration the name's detail reports.
    */
-  function setSubregistryHistory(nameHash: string, totalCount: number | null) {
-    subregistryHistory.set(nameHash.toLowerCase(), totalCount)
+  function setSubregistryHistory(
+    nameHash: string,
+    history: number | MockRestorableHistory | null,
+  ) {
+    subregistryHistory.set(nameHash.toLowerCase(), history)
+  }
+
+  /**
+   * Configure the root role holders bigname lists for `registryAddress`.
+   * Unset registries list none, completely.
+   */
+  function setRootRoleHolders(
+    registryAddress: Address,
+    holders: readonly MockRootRoleHolder[],
+    { isPartial = false }: { readonly isPartial?: boolean } = {},
+  ) {
+    rootRoleHolders.set(registryAddress.toLowerCase(), { holders, isPartial })
   }
 
   // -------------------------------------------------------------------------
@@ -409,9 +458,27 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
       path: /^\/v1\/names\/([^/]+)\/history$/,
       reply: ({ match, params }) => {
         if (params.get('type') !== 'subregistry') return ok(EMPTY_PAGE)
-        const links = subregistryHistory.get(
-          namehash(decodeURIComponent(match[1] ?? '')).toLowerCase(),
-        )
+        const name = decodeURIComponent(match[1] ?? '')
+        const links = subregistryHistory.get(namehash(name).toLowerCase())
+        if (typeof links === 'object' && links !== null) {
+          // Newest first: the clear, then the link it cleared. Both in the
+          // registration `nameFields` reports, so the clear is undoable.
+          const row = (blockNumber: number, subregistry?: Address) => ({
+            type: 'subregistry',
+            name,
+            block_number: blockNumber,
+            log_index: 0,
+            contract_address: null,
+            registration_id: `mock-registration-${namehash(name)}`,
+            data: subregistry
+              ? { subregistry: { chain_id: CHAIN_ID, address: subregistry } }
+              : {},
+          })
+          return ok({
+            ...EMPTY_PAGE,
+            data: [row(2), row(1, links.previousRegistry)],
+          })
+        }
         // null is the indexer declining to answer: no rows, but more to read.
         if (links === null)
           return ok({
@@ -468,12 +535,34 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
       path: /^\/v1\/(registries|resolvers)\/[^/]+\/[^/]+$/,
       reply: () => notFound,
     },
-    // Root role holders: none the mock knows of, and the list is complete.
+    // Root role holders: those set for the registry, otherwise none, completely.
     {
       method: 'GET',
       path: /^\/v1\/permissions$/,
-      reply: () =>
-        ok({ ...EMPTY_PAGE, meta: { ...META, completeness: 'full' } }),
+      reply: ({ params }) => {
+        const registry = params.get('registry')?.split(':').at(-1) ?? ''
+        const set = rootRoleHolders.get(registry.toLowerCase())
+        if (!set)
+          return ok({ ...EMPTY_PAGE, meta: { ...META, completeness: 'full' } })
+        return ok({
+          ...EMPTY_PAGE,
+          data: set.holders.map(({ address, powers }) => ({
+            address,
+            grant_scope: {
+              kind: 'root',
+              detail: { registry: { chain_id: CHAIN_ID, address: registry } },
+            },
+            powers,
+          })),
+          meta: set.isPartial
+            ? {
+                ...META,
+                completeness: 'partial',
+                unlisted_permission_surfaces: ['ens_v2_registry_operators'],
+              }
+            : { ...META, completeness: 'full' },
+        })
+      },
     },
     {
       method: 'GET',
@@ -563,5 +652,6 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
     enabled,
     setRegistryOccupants,
     setSubregistryHistory,
+    setRootRoleHolders,
   }
 }
