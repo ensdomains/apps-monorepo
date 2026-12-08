@@ -1,5 +1,6 @@
 import { match } from 'ts-pattern'
 import { maxUint64 } from 'viem'
+import { mainnet } from 'viem/chains'
 import {
   holdsRolesOn,
   type ResourceRoles,
@@ -76,23 +77,34 @@ export const getPassedExpiresWith = (
     : undefined
 }
 
-/** Whether the account can move a subname's expiry later: it has an id and an unlapsed expiry of its own, and the account holds ROLE_RENEW on the registry or on it. */
+/** Where the registry's `renew` looks for ROLE_RENEW: also on the subname itself, or on the registry root only. */
+export type RenewRoleScope = 'resource' | 'root'
+
+/** Mainnet's PermissionedRegistry also honours a grant on the subname; contracts-v2 #505 (Sepolia) checks the root only. */
+export const renewRoleScopeFor = (chainId: number): RenewRoleScope =>
+  chainId === mainnet.id ? 'resource' : 'root'
+
+/** Whether the account can move a subname's expiry later: it has an id and an unlapsed expiry of its own, and the account holds ROLE_RENEW on the registry or, where `renew` honours it, on the subname. */
 export const canChangeSubnameExpiration = ({
   resourceId,
   expiryDate,
   nowMs,
   hasRootRenewRole,
   perRowRenewRoles,
+  renewRoleScope,
 }: {
   readonly resourceId: ResourceId | null
   readonly expiryDate: Date | null | undefined
   readonly nowMs: number
   readonly hasRootRenewRole: boolean | undefined
   readonly perRowRenewRoles: ResourceRoles | undefined
+  readonly renewRoleScope: RenewRoleScope
 }): boolean =>
   resourceId !== null &&
   canExtendExpiry(expiryDate, nowMs) &&
-  (hasRootRenewRole === true || holdsRolesOn(perRowRenewRoles, resourceId))
+  (hasRootRenewRole === true ||
+    (renewRoleScope === 'resource' &&
+      holdsRolesOn(perRowRenewRoles, resourceId)))
 
 /** Why a subname's expiration can't be changed: with none of its own it lasts as long as `expiresWithName`, so that's what to extend. */
 export const getChangeExpirationBlockedReason = ({

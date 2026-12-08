@@ -1239,7 +1239,7 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
  * "Change expiration", which signs the registry's `renew(id, expiry)`. The
  * button shows only where `renew` can succeed: the subname has an unlapsed
  * expiry of its own, and the account holds `ROLE_RENEW` at the registry root
- * or on that subname. A subname with no expiry of its own gets a greyed-out
+ * (or, on mainnet, on that subname; Sepolia's `renew` checks the root only). A subname with no expiry of its own gets a greyed-out
  * hint naming what to extend instead.
  *
  * What these reach that the unit tests don't: roles granted on-chain at the
@@ -1486,7 +1486,7 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await expect(row(page, names.other)).toContainText(listDay(early))
   })
 
-  test('offers the change to an account granted ROLE_RENEW on one subname, on that row only', async ({
+  test('offers no change to an account granted ROLE_RENEW on one subname, since Sepolia checks the root only', async ({
     portalPage: page,
     wallet,
     makeName,
@@ -1507,16 +1507,19 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await connectWithHeadlessWallet(page, wallet)
     await wallets.switchTo('manager')
     await openSubnames(page, parent, names.dated)
-    await expect(changeButton(page, names.dated)).toBeVisible({
-      timeout: 30_000,
-    })
+    // The controls stay hidden while the role reads are pending.
+    await page.waitForLoadState('networkidle')
+    await expect(
+      changeButton(page, names.dated),
+      'a grant on the subname alone does not pass Sepolia’s root-only renew check',
+    ).toHaveCount(0)
     await expect(
       changeButton(page, names.other),
       'no ROLE_RENEW on other',
     ).toHaveCount(0)
   })
 
-  test('offers the change to a ROLE_RENEW holder on a subname that was deleted and registered again', async ({
+  test('offers no change to a ROLE_RENEW holder on a subname that was deleted and registered again', async ({
     portalPage: page,
     wallet,
     makeName,
@@ -1551,10 +1554,11 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await connectWithHeadlessWallet(page, wallet)
     await wallets.switchTo('manager')
     await openSubnames(page, parent, names.dated)
+    await page.waitForLoadState('networkidle')
     await expect(
       changeButton(page, names.dated),
-      'the per-subname grant is found under the subname’s current resource version',
-    ).toBeVisible({ timeout: 30_000 })
+      'a grant on the subname alone does not pass Sepolia’s root-only renew check',
+    ).toHaveCount(0)
   })
 })
 

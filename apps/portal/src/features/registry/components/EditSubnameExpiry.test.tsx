@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type Address, labelhash } from 'viem'
+import { mainnet, sepolia } from 'viem/chains'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { resourceIdFromChainValue } from '@/lib/resource/resourceId'
 import { createTestQueryClient } from '@/test-utils/providers'
@@ -12,6 +13,20 @@ const OWN_EXPIRY = Date.UTC(2099, 9, 13) / 1000
 
 let ownExpiry: number | null = OWN_EXPIRY
 const hasRoles = vi.hoisted(() => vi.fn())
+const network = vi.hoisted(() => ({ chainId: 1 }))
+
+vi.mock('@/config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/config')>()
+  return {
+    ...actual,
+    chain: {
+      ...actual.chain,
+      get id() {
+        return network.chainId
+      },
+    },
+  }
+})
 
 vi.mock('wagmi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('wagmi')>()),
@@ -76,6 +91,7 @@ const renderEdit = (name: string, queryClient = createTestQueryClient()) =>
   )
 
 beforeEach(() => {
+  network.chainId = mainnet.id
   ownExpiry = OWN_EXPIRY
   hasRoles.mockReset().mockReturnValue(true)
 })
@@ -94,6 +110,23 @@ it('opens the change for a renewer, asking about ROLE_RENEW on the subname', asy
     expect.objectContaining({
       registryAddress: REGISTRY,
       resource: RESOURCE,
+      roles: ['ROLE_RENEW'],
+    }),
+  )
+})
+
+it('asks about ROLE_RENEW on the registry root on Sepolia, whose renew ignores a grant on the subname', async () => {
+  network.chainId = sepolia.id
+  renderEdit('admin.chakri.eth')
+
+  await screen.findByRole('button', { name: 'Edit' })
+
+  expect(hasRoles).toHaveBeenCalledWith(
+    expect.not.objectContaining({ resource: expect.anything() }),
+  )
+  expect(hasRoles).toHaveBeenCalledWith(
+    expect.objectContaining({
+      registryAddress: REGISTRY,
       roles: ['ROLE_RENEW'],
     }),
   )

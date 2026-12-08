@@ -10,13 +10,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { chain } from '@/config'
 import { useFirstToExpire } from '@/features/profile/hooks/useFirstToExpire'
 import { getRegistrationDataQueryOptions } from '@/features/profile/hooks/useRegistrationData'
 import { getVersionedResourceQueryOptions } from '@/features/roles/hooks/useVersionedResource'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { ethAncestorsOf } from '@/utils/names/addressNames'
 import { getHasRolesQueryOptions } from '../hooks/useHasRoles'
-import { getExpiryChange } from '../utils/subnameExpiry'
+import { getExpiryChange, renewRoleScopeFor } from '../utils/subnameExpiry'
 import { ChangeSubnameExpiry } from './ChangeSubnameExpiry'
 
 type SubnameExpiryActionProps = {
@@ -43,12 +44,20 @@ const SubnameExpiryAction = ({
   )
   const { firstToExpire } = useFirstToExpire(namesAbove)
   const { data: canRenew } = useQuery({
-    ...getHasRolesQueryOptions({
-      registryAddress,
-      resource,
-      roles: ['ROLE_RENEW'],
-      account: account as Address,
-    }),
+    ...getHasRolesQueryOptions(
+      renewRoleScopeFor(chain.id) === 'resource'
+        ? {
+            registryAddress,
+            resource,
+            roles: ['ROLE_RENEW'],
+            account: account as Address,
+          }
+        : {
+            registryAddress,
+            roles: ['ROLE_RENEW'],
+            account: account as Address,
+          },
+    ),
     enabled: Boolean(account),
   })
 
@@ -101,7 +110,7 @@ const SubnameExpiryAction = ({
     .exhaustive()
 }
 
-/** "Edit" beside an ENSv2 subname's expiry, for an account that holds ROLE_RENEW on it. */
+/** "Edit" beside an ENSv2 subname's expiry, for an account whose ROLE_RENEW the registry's `renew` accepts for it. */
 export const EditSubnameExpiry = ({
   name,
   registryAddress,
