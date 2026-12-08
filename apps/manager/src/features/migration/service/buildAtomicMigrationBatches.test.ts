@@ -204,13 +204,13 @@ describe('direct reservation expiry snapshots', () => {
     },
   )
 
-  // contracts-v2 #475 (mainnet) gives such a child the maximum expiry instead
-  // of ROLE_RENEW; Sepolia still runs the earlier receiver.
+  // contracts-v2 #475 gives such a child the maximum expiry instead of
+  // ROLE_RENEW; mainnet and Sepolia both run it.
   it.each([
     ['locked-child', FUSES.CANNOT_UNWRAP | FUSES.PARENT_CANNOT_CONTROL],
     ['detached-child', FUSES.PARENT_CANNOT_CONTROL],
   ] as const)(
-    "expects the deployment's expiry for a %s that can extend its own expiry",
+    'expects the maximum expiry for a %s that can extend its own expiry on both networks',
     async (tokenType, fuses) => {
       const parent = makeName('parent.eth', {
         tokenType: 'locked-2ld',
@@ -231,7 +231,7 @@ describe('direct reservation expiry snapshots', () => {
 
       expect(
         sepoliaExpectations.find((item) => item.type === 'name-expiry'),
-      ).toMatchObject({ expectedExpiry: BigInt(WRAPPED_CHILD_EXPIRY) })
+      ).toMatchObject({ expectedExpiry: maxUint64 })
       expect(
         mainnetExpectations.find((item) => item.type === 'name-expiry'),
       ).toMatchObject({ expectedExpiry: maxUint64 })
@@ -270,7 +270,7 @@ describe('direct reservation expiry snapshots', () => {
     },
   )
 
-  it('expects ROLE_RENEW for a locked child that can extend its own expiry only on Sepolia', async () => {
+  it('grants no ROLE_RENEW to a locked child that can extend its own expiry', async () => {
     const parent = makeName('parent.eth', {
       tokenType: 'locked-2ld',
       parentName: 'eth',
@@ -296,7 +296,7 @@ describe('direct reservation expiry snapshots', () => {
       return expectation.roleBitmap
     }
 
-    expect((await ownerRolesOn(sepolia.id)) & ROLE_RENEW).toBe(ROLE_RENEW)
+    expect((await ownerRolesOn(sepolia.id)) & ROLE_RENEW).toBe(0n)
     expect((await ownerRolesOn(mainnet.id)) & ROLE_RENEW).toBe(0n)
   })
 })
