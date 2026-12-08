@@ -24,6 +24,7 @@ Paths are relative to this folder unless they start with `packages/`, which are 
 | A pasted registry can't be used as a subregistry until it is confirmed not to need an upgrade. | `utils/pendingUpgradeRegistry.test.ts` (`isPastedRegistryBlocked`) |
 | A detached name's previous registry can't be restored until it is confirmed not to need an upgrade; while that check loads or has failed, the restore stays paused. | `components/v2/RestorePreviousRegistry.test.tsx` "blocks the restore while the previous registry has to be upgraded", "waits for the $pending before offering the restore", "pauses the restore when the upgrade check fails" |
 | Roles can't change on a registry that needs an upgrade: the registry's Roles page and a name's Roles page are read-only, and admins see "Upgrade required". The Case A controller sees the upgrade card there instead, only while the name still points at that registry. A failed check keeps them read-only without the note. | `../roles/components/RoleContractGate.test.tsx` "keeps an outdated registry read-only and says it must be upgraded", "stays read-only when the update check fails after an earlier answer"; `utils/pendingUpgradeRegistry.test.ts` (`getRoleEditing`), `utils/registryRepairCase.test.ts` (`isUpgradeCardForPage`) |
+| A subname's expiry change is offered to an account with `ROLE_RENEW` on the registry root. On mainnet a grant on that subname also counts; on Sepolia (contracts-v2 #505) `renew` checks the root only, so it does not. | `utils/subnameExpiry.test.ts` (`canChangeSubnameExpiration`, `renewRoleScopeFor`), `../../routes/$name/subnames.test.tsx`, `components/EditSubnameExpiry.test.tsx` "asks about ROLE_RENEW on the registry root on Sepolia, whose renew ignores a grant on the subname" |
 | The transfer flow doesn't revoke other accounts' roles on a registry that needs an upgrade: the option is hidden, the form says everyone else keeps their permissions, and the transfer goes ahead with them in place. While that isn't known yet, the transfer waits. | `../transfer/components/SendNameForm.test.tsx` "leaves the grants in place on a registry that must be upgraded first", "waits while it isn't known whether the registry must be upgraded" |
 
 ## Who sees what
@@ -77,6 +78,7 @@ The flow runs in `state/registryUpgrade.machine.ts`; the hook only supplies the 
 ## Known limits
 
 - Reserved labels, ERC1155 approvals and a custom metadata URI are not copied.
+- On Sepolia the Roles page still offers Renew as a per-name role. The grant lands, but that registry's `renew` ignores it.
 - A registry whose admins together lack `ROLE_REGISTRAR` and `ROLE_SET_PARENT` (navik.eth on mainnet) is refused up front; its owner has to sort it out by hand.
 
 ## Before changing anything here
