@@ -50,6 +50,7 @@ Nightly runs every manager and migration spec.
 | Add 3LD (paused) | Explorer | V2 | `subnames.spec.ts`: redirects 3LD creation and disables the action on its parent | per PR |
 | Add 4LD (paused) | Explorer | V2 | `subnames.spec.ts`: redirects 4LD creation and disables the action on its 3LD parent (per PR); `v2-4ld.spec.ts`: redirects native 4LD creation and disables the action (local, real bigname) | per PR |
 | Add 3LD / 4LD | Explorer | V1 | **gap** | — |
+| Upgrade an outdated registry (Case B) | Explorer | V2 | `registry-upgrade.spec.ts`: v2, 1 subname (per PR); the other 10 setup types (nightly) | per PR |
 | Subname expiry shown | Explorer | V2 | `subnames.spec.ts`: a subname renewed past its parent shows the parent’s date on the Ownership tab, and names it (WEB-2122, about 11s; see [the test plan](./subname-expiry-dates-web2122-test-plan.md)) | per PR |
 | Renew | Explorer | V2 | `registration.spec.ts`: Extend approves exactly the renewal price and leaves no allowance behind | per PR |
 | Renew | Explorer | V1 | `registration.spec.ts`: renewing a V1 name approves ETHRenewerV1 exactly its price | per PR |

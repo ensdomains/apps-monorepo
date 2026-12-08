@@ -123,7 +123,7 @@ const SubnameExpiration = ({
   readonly expiryDate: Date | null
   readonly parentExpiry?: ParentExpiry
 }) => (
-  <span className="flex flex-wrap items-center gap-x-1.5">
+  <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
     <SubnameExpiryText
       expiryDate={expiryDate}
       parentExpiry={parentExpiry}
