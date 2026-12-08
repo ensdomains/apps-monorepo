@@ -27,6 +27,7 @@ import {
 } from '../state/registryUpgrade.machine'
 import {
   getRegistryUpdateDetails,
+  getRegistryUpdateStepKey,
   type RegistryUpdateStep,
   toStepIntent,
 } from '../utils/registryUpdate'
@@ -63,8 +64,11 @@ export const useRegistryUpdate = ({
   const attempt = useFlowAttempt()
   const { isOpen, closeModal, clearTransaction } = useTransactionModal()
 
-  const idOf = (index: number) =>
-    scopeTransactionId(`${TX_ID_PREFIX}-${name}-${index}`, attempt.scope)
+  const idOf = (index: number, step: RegistryUpdateStep) =>
+    scopeTransactionId(
+      `${TX_ID_PREFIX}-${name}-${index}-${getRegistryUpdateStepKey(step)}`,
+      attempt.scope,
+    )
 
   const runtime: RegistryUpgradeRuntime = {
     plan: () => {
@@ -89,7 +93,7 @@ export const useRegistryUpdate = ({
         toStepIntent({ from: walletClient.account.address, step, chainId }),
         createEOASigner(walletClient),
         {
-          id: idOf(index),
+          id: idOf(index, step),
           description: `Upgrade the registry of ${name}`,
           publicClient,
           chainId,
@@ -155,7 +159,7 @@ export const useRegistryUpdate = ({
   // The machine sends each step once the one before it lands; the modal only starts or retries the current one.
   const transactions: readonly Transaction[] = isInModal
     ? steps.map((step, index) => ({
-        id: idOf(index),
+        id: idOf(index, step),
         title: stepTitle(step, index, copySteps),
         transactionName: `Upgrade the registry of ${name}`,
         ...(index === 0 && details.length > 0 && { details }),
