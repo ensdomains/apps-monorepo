@@ -46,8 +46,16 @@ case "$BIGNAME_START" in
 esac
 
 # Verify runs up to Anvil's finalized block (latest - 2 * slots); a start above
-# it fails with "verification target ... below scan start".
-finalized=$((fork_block - 2 * ANVIL_SLOTS_IN_AN_EPOCH))
+# it fails with "verification target ... below scan start". Read the live tag:
+# start-local-env.sh mines 2 * slots blocks before starting this runner.
+finalized_hex=$(curl -fsS -X POST -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["finalized",false]}' \
+  "$ANVIL_RPC_URL" | sed -n 's/.*"number":"\(0x[0-9a-fA-F]*\)".*/\1/p')
+if [ -z "$finalized_hex" ]; then
+  echo "[bigname] Anvil reports no finalized block" >&2
+  exit 1
+fi
+finalized=$((finalized_hex))
 if [ "$start" -gt "$finalized" ]; then
   echo "[bigname] start $start is above the finalized block $finalized" >&2
   exit 1

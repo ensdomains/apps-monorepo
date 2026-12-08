@@ -104,10 +104,8 @@ const FULL_ROLE_BITMAP = BigInt(
  * it last changed with the 2026-12-07 redeploy, and matches what
  * `StandaloneHCAFactory.deploy(owner, impl, 0)` returns on Sepolia.
  *
- * Hardcoded for the same reason as the addresses in
- * `infra/scripts/print-standalone-hca-addresses.mjs`: the derivation lives in
- * `@ens-apps/smart-account`, which ships un-built `.ts` and is not an e2e
- * dependency. `infra/scripts/fund-rhinestone-account.sh` funds this very
+ * Hardcoded because the derivation lives in `@ens-apps/smart-account`, which
+ * ships un-built `.ts` and is not an e2e dependency. `infra/scripts/fund-rhinestone-account.sh` funds this very
  * address for mockestrator impersonation gas — keep the two in sync.
  */
 export const STANDALONE_HCA = '0x9136ff8FBc58dcf33ff956F6F22FC4419ADB229C'
