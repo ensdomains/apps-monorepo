@@ -67,6 +67,19 @@ describe('selectRecordFromRead', () => {
       result: { source: 'chain', record: null },
     },
     {
+      state: 'an UnreachableName revert does not know the name',
+      item: {
+        success: false,
+        returnData: encodeErrorResult({
+          abi: parseAbi(['error UnreachableName(bytes name)']),
+          errorName: 'UnreachableName',
+          args: ['0x00'],
+        }),
+      },
+      isSameResolver: true,
+      result: { source: 'chain', record: null },
+    },
+    {
       state: 'a gateway 404 does not know the name',
       item: gatewayRejection(404),
       isSameResolver: true,

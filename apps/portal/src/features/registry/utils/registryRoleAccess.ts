@@ -13,7 +13,7 @@ import type {
   Role,
   registryRoles,
 } from '@ensdomains/ensjs/utils/v2'
-import type { Address } from 'viem'
+import { type Address, isAddressEqual } from 'viem'
 import type { RootRoleHolder } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { isRegistryRole } from '@/lib/roles/permissions'
 
@@ -38,6 +38,14 @@ const rolesForAccount = (
       ?.roles.filter(isRegistryRole) ?? []
   )
 }
+
+/** Whether `account` is one of the listed root role holders, whatever roles it holds. */
+export const isRootRoleHolder = (
+  holders: readonly RootRoleHolder[],
+  account: Address | undefined,
+): boolean =>
+  account !== undefined &&
+  holders.some((holder) => isAddressEqual(holder.account, account))
 
 /**
  * Subset of `currentRoles` whose `_ADMIN` counterpart is in `callerAdminRoles`

@@ -1,4 +1,5 @@
 import { fromThrowable } from 'neverthrow'
+import { match } from 'ts-pattern'
 import {
   type Address,
   decodeErrorResult,
@@ -7,21 +8,30 @@ import {
   parseAbi,
 } from 'viem'
 
-const GATEWAY_ERROR_ABI = parseAbi([
+const NAME_REJECTION_ABI = parseAbi([
   'error HttpError(uint16 status, string message)',
+  'error UnreachableName(bytes name)',
 ])
 // Statuses a gateway answers for a name it does not know (World answers 400).
 const UNKNOWN_NAME_STATUSES: ReadonlySet<number> = new Set([400, 404])
 
-// A resolver that reverts with no reason, or a gateway that answers 400 or 404,
-// does not know the name. viem encodes every other gateway failure as an
+// A resolver that reverts with no reason or UnreachableName (the ENSv2 resolver
+// for a reserved name with no v1 resolver), or a gateway that answers 400 or
+// 404, does not know the name. viem encodes every other gateway failure as an
 // HttpError or Error(string).
 export const isNameRejection = (returnData: Hex): boolean =>
   returnData === '0x' ||
   fromThrowable(() =>
-    decodeErrorResult({ abi: GATEWAY_ERROR_ABI, data: returnData }),
+    decodeErrorResult({ abi: NAME_REJECTION_ABI, data: returnData }),
   )()
-    .map(({ args: [status] }) => UNKNOWN_NAME_STATUSES.has(status))
+    .map((error) =>
+      match(error)
+        .with({ errorName: 'UnreachableName' }, () => true)
+        .with({ errorName: 'HttpError' }, ({ args: [status] }) =>
+          UNKNOWN_NAME_STATUSES.has(status),
+        )
+        .otherwise(() => false),
+    )
     .unwrapOr(false)
 
 type ResolvedItem = { readonly success: boolean; readonly returnData: Hex }
