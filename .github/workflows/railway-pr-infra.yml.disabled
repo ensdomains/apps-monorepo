@@ -1,7 +1,7 @@
 # Per-PR e2e infra on Railway.
 #
 # On PR open/reopen: duplicates the Railway base environment into `pr-<number>`
-# (anvil snapshot, alto, paymaster, mockestrator, dqa), points the
+# (anvil, alto, paymaster, mockestrator, dqa), points the
 # dqa service at the PR branch, generates public domains, and posts the URLs
 # as a PR comment.
 # On PR close/merge: deletes the environment.
