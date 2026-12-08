@@ -13,6 +13,13 @@ describe('getNewRecordKey', () => {
       coin: undefined,
       expected: { type: 'text', key: 'avatar' },
     },
+    {
+      type: 'text',
+      key: ' avatar ',
+      coin: undefined,
+      expected: { type: 'text', key: 'avatar' },
+    },
+    { type: 'text', key: '  ', coin: undefined, expected: undefined },
     // A typed text key is never read as a coin.
     { type: 'address', key: 'base', coin: undefined, expected: undefined },
     {

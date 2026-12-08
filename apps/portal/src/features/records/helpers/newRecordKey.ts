@@ -20,7 +20,9 @@ export const getNewRecordKey = (
   match(type)
     .with('', () => undefined)
     .with('address', (type) => (coin ? { type, coin } : undefined))
-    .with('text', (type) => (key ? { type, key } : undefined))
+    .with('text', (type) =>
+      key.trim() ? { type, key: key.trim() } : undefined,
+    )
     .with('abi', 'contentHash', (type) => ({ type }))
     .exhaustive()
 
