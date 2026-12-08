@@ -15,14 +15,15 @@ import {
   type PersistedRegistrationRecord,
 } from '@ens-apps/transaction-manager'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
+import { ethRegistrarCommitmentsSnippet } from '@ensdomains/ensjs-abi/v2/ethRegistrar'
 import { ResultAsync } from 'neverthrow'
 import { type Address, type Client, erc20Abi, type Hash, parseAbi } from 'viem'
 import { getBlock, readContract } from 'viem/actions'
 import { ensChain } from '@/lib/wagmi'
 import { PAYMENT_TOKENS, type PaymentToken } from '../constants/paymentTokens'
 
-const registrarAbi = parseAbi([
-  'function commitmentAt(bytes32 commitment) view returns (uint64)',
+// Stopgap until ENSjs ships an ETHRegistrar `MAX_COMMITMENT_AGE` snippet.
+const maxCommitmentAgeAbi = parseAbi([
   'function MAX_COMMITMENT_AGE() view returns (uint256)',
 ])
 
@@ -92,13 +93,13 @@ const readCommitment = (
     Promise.all([
       readContract(client, {
         address: ethRegistrar,
-        abi: registrarAbi,
+        abi: ethRegistrarCommitmentsSnippet,
         functionName: 'commitmentAt',
         args: [commitment],
       }),
       readContract(client, {
         address: ethRegistrar,
-        abi: registrarAbi,
+        abi: maxCommitmentAgeAbi,
         functionName: 'MAX_COMMITMENT_AGE',
       }),
       getBlock(client),

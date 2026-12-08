@@ -602,12 +602,6 @@ importers:
       '@ens-apps/config':
         specifier: workspace:^
         version: link:../../packages/config
-      '@ens-apps/dev-dqa-overlay':
-        specifier: workspace:*
-        version: link:../../packages/dev-dqa-overlay
-      '@ens-apps/dev-migration-tool':
-        specifier: workspace:*
-        version: link:../../packages/dev-migration-tool
       '@ens-apps/dev-time-travel':
         specifier: workspace:*
         version: link:../../packages/dev-time-travel
@@ -653,12 +647,6 @@ importers:
       '@intercom/messenger-js-sdk':
         specifier: ^0.0.20
         version: 0.0.20
-      '@radix-ui/react-accordion':
-        specifier: ^1.3.1
-        version: 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-avatar':
-        specifier: ^1.3.1
-        version: 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-checkbox':
         specifier: ^1.4.1
         version: 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -743,9 +731,6 @@ importers:
       i18next-browser-languagedetector:
         specifier: ^8.2.1
         version: 8.2.1
-      lucide:
-        specifier: ^0.542.0
-        version: 0.542.0
       lucide-react:
         specifier: ^0.542.0
         version: 0.542.0(react@19.3.1)
@@ -810,9 +795,6 @@ importers:
       '@ensdomains/vite-plugin-i18next-loader':
         specifier: ^4.0.3
         version: 4.0.3(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      '@statelyai/inspect':
-        specifier: ^0.4.0
-        version: 0.4.0(ws@8.22.0)(xstate@5.33.3(patch_hash=e93cf3ef96ce4349c3662071e9d49d95ca4d654a3d2cb90112d8abe588a5db38))
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -864,12 +846,12 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(esbuild@0.28.1)(happy-dom@20.14.6)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      web-vitals:
-        specifier: ^5.3.0
-        version: 5.3.0
 
   e2e:
     dependencies:
+      '@ens-apps/migration':
+        specifier: workspace:*
+        version: link:../packages/migration
       '@ens-apps/v1-name-shapes':
         specifier: workspace:*
         version: link:../packages/v1-name-shapes
@@ -11857,14 +11839,6 @@ snapshots:
       '@vitest/pretty-format': 4.1.12
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
-
-  '@wagmi/connectors@8.2.0(@wagmi/core@3.6.5(@tanstack/query-core@5.104.4)(@types/react@19.3.0)(react@19.3.1)(typescript@7.0.2)(use-sync-external-store@1.4.0(react@19.3.1))(viem@2.57.7(typescript@7.0.2)(zod@4.6.7)))(@walletconnect/ethereum-provider@2.21.8(@types/react@19.3.0)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(typescript@7.0.2)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))':
-    dependencies:
-      '@wagmi/core': 3.6.5(@tanstack/query-core@5.104.4)(@types/react@19.3.0)(react@19.3.1)(typescript@7.0.2)(use-sync-external-store@1.4.0(react@19.3.1))(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
-      viem: 2.57.7(typescript@7.0.2)(zod@4.6.7)
-    optionalDependencies:
-      '@walletconnect/ethereum-provider': 2.21.8(@types/react@19.3.0)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
-      typescript: 7.0.2
 
   '@wagmi/connectors@8.2.0(@wagmi/core@3.6.5(@tanstack/query-core@5.104.4)(@types/react@19.3.0)(react@19.3.1)(typescript@7.0.2)(use-sync-external-store@1.7.0(react@19.3.1))(viem@2.57.7(typescript@7.0.2)(zod@4.6.7)))(@walletconnect/ethereum-provider@2.21.8(@types/react@19.3.0)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(typescript@7.0.2)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))':
     dependencies:

@@ -1,13 +1,8 @@
 import { createSetForwardResolutionRequest } from '@ens-apps/l2-primary/utils'
 import type { CustomTransactionIntent } from '@ens-apps/transaction-manager'
+import { permissionedRegistryUnsafeTransferSnippet } from '@ensdomains/ensjs-abi/v2/permissionedRegistry'
 import { match, P } from 'ts-pattern'
-import {
-  type Address,
-  encodeFunctionData,
-  erc1155Abi,
-  parseAbi,
-  zeroAddress,
-} from 'viem'
+import { type Address, encodeFunctionData, erc1155Abi, zeroAddress } from 'viem'
 import { normalize } from 'viem/ens'
 import { prepareSetSubregistryTransaction } from '@/features/registry/helpers/setSubregistry'
 import { prepareChangeResolverTransaction } from '@/features/resolver/helpers/changeResolver'
@@ -25,11 +20,6 @@ import {
   prepareTransferV1NameTransaction,
 } from '../v1/writes'
 import type { TransferStep } from './buildTransferPlan'
-
-// `IUnsafeTransferable.unsafeTransfer`, which ensjs-abi doesn't export yet.
-const unsafeTransferAbi = parseAbi([
-  'function unsafeTransfer(address to, uint256 tokenId, bytes data)',
-])
 
 export type TransferStepContext = IntentContext & {
   readonly name: string
@@ -186,7 +176,7 @@ export const buildTransferStepIntent = (
             from: walletClient.account.address,
             to: registryAddress,
             data: encodeFunctionData({
-              abi: unsafeTransferAbi,
+              abi: permissionedRegistryUnsafeTransferSnippet,
               functionName: 'unsafeTransfer',
               args: [recipient, tokenId, '0x'],
             }),
