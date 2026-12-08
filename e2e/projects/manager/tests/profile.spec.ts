@@ -4,7 +4,7 @@ import {
   type Web3ProviderBackend,
   Web3RequestKind,
 } from '@ensdomains/headless-web3-provider'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 import {
   type Address,
   encodeAbiParameters,
@@ -155,6 +155,60 @@ test.describe('ENS profile', () => {
     await expect(page.getByText('together_ig')).toBeVisible({
       timeout: 10_000,
     })
+  })
+
+  test('saved records survive a stale read after the first refetch', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    wallet,
+  }) => {
+    const name = await makeV2Name({ label: 'profilestale' })
+    const beforeSave = toHex(await publicClient.getBlockNumber())
+
+    await goToEditProfile(page, name)
+    await page.getByRole('tab', { name: 'Contact' }).click()
+    await page.getByLabel('Twitter', { exact: true }).fill('stale_x')
+    await page
+      .getByRole('button', { name: 'Instagram' })
+      .and(page.locator(':not([aria-pressed])'))
+      .click()
+    await page.getByLabel('Instagram', { exact: true }).fill('stale_ig')
+    await saveProfileChanges(page, wallet)
+    await waitForProfileUpdated(page)
+    await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
+    // The app refetches on window focus once data is 30 seconds old, still inside the 60-second hold.
+    await page.waitForTimeout(31_000)
+
+    // From here every read is answered as of the block before the save, as a lagging RPC node would.
+    const INSTAGRAM_KEY = toHex('com.instagram').slice(2)
+    let recordReads = 0
+    const toStaleRead = async (route: Route) => {
+      const pin = (call: { method: string; params: unknown[] }) =>
+        call.method === 'eth_call'
+          ? {
+              ...call,
+              params: [call.params[0], beforeSave, ...call.params.slice(2)],
+            }
+          : call
+      const body = route.request().postDataJSON()
+      if (route.request().postData()?.includes(INSTAGRAM_KEY)) recordReads += 1
+      await route.continue({
+        postData: JSON.stringify(
+          Array.isArray(body) ? body.map(pin) : pin(body),
+        ),
+      })
+    }
+    await page.route('**/rpc', toStaleRead)
+    await page.route('http://127.0.0.1:8545/**', toStaleRead)
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('visibilitychange')),
+    )
+    await expect.poll(() => recordReads, { timeout: 15_000 }).toBeGreaterThan(0)
+    await page.waitForLoadState('networkidle')
+
+    await expect(page.getByText('stale_x')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test('a rejected save leaves the saved records as they were', async ({

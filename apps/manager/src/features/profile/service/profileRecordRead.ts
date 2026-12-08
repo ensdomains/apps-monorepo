@@ -108,15 +108,8 @@ export const selectReadRecords = ({
       isSameResolver,
     }),
   )
-  const unconfirmed = {
-    texts: texts.filter((_, index) => textReads[index]?.source === 'shown'),
-    coins: coins.filter((_, index) => coinReads[index]?.source === 'shown'),
-  }
   return {
     texts: textReads.flatMap(({ record }) => (record ? [{ ...record }] : [])),
     coins: coinReads.flatMap(({ record }) => (record ? [{ ...record }] : [])),
-    ...(unconfirmed.texts.length > 0 || unconfirmed.coins.length > 0
-      ? { unconfirmed }
-      : {}),
   }
 }

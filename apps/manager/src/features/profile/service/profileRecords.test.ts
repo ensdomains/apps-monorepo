@@ -483,9 +483,6 @@ describe('profile records', () => {
         { key: 'theme', value: '#123456' },
         ...(isKept ? shown.texts : []),
       ])
-      expect(profile.unconfirmed).toEqual(
-        isKept ? { texts: ['com.instagram'], coins: [] } : undefined,
-      )
     },
   )
 

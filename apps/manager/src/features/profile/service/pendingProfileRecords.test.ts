@@ -17,10 +17,14 @@ const pending = (
 describe('holdPendingRecords', () => {
   it.each([
     {
-      state: 'a read that has caught up ends the hold',
+      state: 'a read that has caught up is used as is and the hold stays',
       read: { texts: [{ key: 'description', value: 'New' }], coins: [] },
       held: pending({ texts: [{ key: 'description', value: 'New' }] }),
-      result: { texts: [{ key: 'description', value: 'New' }], coins: [] },
+      result: {
+        texts: [{ key: 'description', value: 'New' }],
+        coins: [],
+        pending: pending({ texts: [{ key: 'description', value: 'New' }] }),
+      },
     },
     {
       state: 'a stale old value gives way to the written one',
@@ -49,22 +53,6 @@ describe('holdPendingRecords', () => {
       },
     },
     {
-      state:
-        'a value kept from the screen after a failed read does not end the hold',
-      read: {
-        texts: [{ key: 'com.instagram', value: 'ig' }],
-        coins: [],
-        unconfirmed: { texts: ['com.instagram'], coins: [] },
-      },
-      held: pending({ texts: [{ key: 'com.instagram', value: 'ig' }] }),
-      result: {
-        texts: [{ key: 'com.instagram', value: 'ig' }],
-        coins: [],
-        unconfirmed: { texts: ['com.instagram'], coins: [] },
-        pending: pending({ texts: [{ key: 'com.instagram', value: 'ig' }] }),
-      },
-    },
-    {
       state: 'a written address a stale read misses is put back',
       read: { texts: [], coins: [{ coinType: 60, value: '0x1' }] },
       held: pending({ coins: [{ coinType: 0, value: 'bc1q' }] }),
@@ -79,5 +67,22 @@ describe('holdPendingRecords', () => {
     },
   ])('$state', ({ read, held, result }) => {
     expect(holdPendingRecords(read, held, NOW)).toEqual(result)
+  })
+
+  it('keeps a write through a stale read that follows a caught-up one', () => {
+    const written = { key: 'com.instagram', value: 'ig' }
+    const caughtUp = holdPendingRecords(
+      { texts: [written], coins: [] },
+      pending({ texts: [written] }),
+      NOW,
+    )
+
+    const afterStale = holdPendingRecords(
+      { texts: [], coins: [] },
+      caughtUp.pending,
+      NOW,
+    )
+
+    expect(afterStale.texts).toEqual([written])
   })
 })

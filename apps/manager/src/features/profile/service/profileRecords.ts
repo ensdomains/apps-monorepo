@@ -32,7 +32,6 @@ import { decodeCoinResult } from './decodeCoinRecord'
 import {
   holdPendingRecords,
   type PendingProfileRecords,
-  type UnconfirmedProfileRecords,
 } from './pendingProfileRecords'
 import { selectProfileRecordKeys } from './profileRecordKeys'
 import { isNameRejection, selectReadRecords } from './profileRecordRead'
@@ -239,8 +238,6 @@ export type ProfileRecordsResult = {
   abi?: string
   resolverAddress?: Address
   pending?: PendingProfileRecords
-  // Keys whose read failed, so the value shown is the one kept from the screen.
-  unconfirmed?: UnconfirmedProfileRecords
 }
 
 export const profileRecordsQuery = (name: string) =>

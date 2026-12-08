@@ -13,18 +13,12 @@ export type PendingProfileRecords = {
   readonly until: number
 }
 
-export type UnconfirmedProfileRecords = {
-  readonly texts: readonly string[]
-  readonly coins: readonly number[]
-}
-
 type ReadRecords = {
   readonly texts: readonly { readonly key: string; readonly value: string }[]
   readonly coins: readonly {
     readonly coinType: number
     readonly value: string
   }[]
-  readonly unconfirmed?: UnconfirmedProfileRecords
 }
 
 const putBack = <K, T>(
@@ -39,7 +33,7 @@ const putBack = <K, T>(
   return [...records.values()].flatMap((record) => (record ? [record] : []))
 }
 
-/** A read with the confirmed writes it has not caught up with put back, until the hold ends. */
+/** A read with the confirmed writes put back wherever it disagrees with them, until the hold ends. */
 export const holdPendingRecords = <T extends ReadRecords>(
   read: T,
   pending: PendingProfileRecords | undefined,
@@ -50,19 +44,13 @@ export const holdPendingRecords = <T extends ReadRecords>(
   const readCoins = new Map(
     read.coins.map(({ coinType, value }) => [coinType, value]),
   )
-  // A value kept from the screen after a failed read has not been read back, so it confirms nothing.
-  const unconfirmedTexts = new Set(read.unconfirmed?.texts)
-  const unconfirmedCoins = new Set(read.unconfirmed?.coins)
+  // Every write stays held until the window ends: a caught-up read can still be followed by a stale one.
   const texts = pending.texts.filter(
-    ({ key, value }) =>
-      unconfirmedTexts.has(key) || (readTexts.get(key) ?? null) !== value,
+    ({ key, value }) => (readTexts.get(key) ?? null) !== value,
   )
   const coins = pending.coins.filter(
-    ({ coinType, value }) =>
-      unconfirmedCoins.has(coinType) ||
-      (readCoins.get(coinType) ?? null) !== value,
+    ({ coinType, value }) => (readCoins.get(coinType) ?? null) !== value,
   )
-  if (texts.length === 0 && coins.length === 0) return read
   return {
     ...read,
     texts: putBack(
@@ -81,6 +69,6 @@ export const holdPendingRecords = <T extends ReadRecords>(
         record: value === null ? null : { coinType, value },
       })),
     ),
-    pending: { ...pending, texts, coins },
+    pending,
   }
 }
