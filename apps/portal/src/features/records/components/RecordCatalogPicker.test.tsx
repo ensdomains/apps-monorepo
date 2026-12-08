@@ -2,7 +2,7 @@ import {
   type AddressRecordOption,
   searchAddressRecords,
 } from '@ens-apps/record-catalog'
-import { getAddressRecordIcon } from '@ens-apps/record-catalog/address-icons'
+import { getAddressRecordIcon } from '@ens-apps/record-catalog/addressIcons'
 import { searchTextRecords } from '@ens-apps/record-catalog/text'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -1,4 +1,4 @@
-import { SOCIAL_CONTACT_ICONS } from '@ens-apps/record-catalog/social-contact-icons'
+import { SOCIAL_CONTACT_ICONS } from '@ens-apps/record-catalog/socialContactIcons'
 import { createSocialProfileValueNormalizer } from './social'
 import {
   PROFILE_DETAIL_RECORDS,

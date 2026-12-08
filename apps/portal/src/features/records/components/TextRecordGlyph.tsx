@@ -1,4 +1,4 @@
-import { getTextRecordIcon } from '@ens-apps/record-catalog/text-icons'
+import { getTextRecordIcon } from '@ens-apps/record-catalog/textIcons'
 import type { ReactNode } from 'react'
 
 /** The shared logo for a text record key, or `fallback` when it has none. */

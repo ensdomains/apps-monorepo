@@ -1,6 +1,6 @@
 import { getCoinTypeForReverseRegistrarChainId } from '@ens-apps/l2-primary/v1'
 import { describe, expect, it } from 'vitest'
-import { getAddressRecordIcon } from './address-icons'
+import { getAddressRecordIcon } from './addressIcons'
 
 describe('getAddressRecordIcon', () => {
   it.each([

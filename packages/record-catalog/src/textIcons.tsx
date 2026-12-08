@@ -7,13 +7,10 @@ import {
   PaletteIcon,
   UserRoundIcon,
 } from 'lucide-react'
-import {
-  SOCIAL_CONTACT_ICONS,
-  type TextRecordIcon,
-} from './social-contact-icons'
+import { SOCIAL_CONTACT_ICONS, type TextRecordIcon } from './socialContactIcons'
 import { getTextRecordDescriptor, type TextRecordIconId } from './text'
 
-export type { TextRecordIcon } from './social-contact-icons'
+export type { TextRecordIcon } from './socialContactIcons'
 
 const TEXT_RECORD_ICONS: Readonly<Record<TextRecordIconId, TextRecordIcon>> = {
   ...SOCIAL_CONTACT_ICONS,

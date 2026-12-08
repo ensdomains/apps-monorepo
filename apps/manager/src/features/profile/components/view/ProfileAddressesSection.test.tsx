@@ -1,5 +1,5 @@
 import { getCoinTypeForReverseRegistrarChainId } from '@ens-apps/l2-primary/v1'
-import { addressIconUrls as coinIcons } from '@ens-apps/record-catalog/address-icons'
+import { addressIconUrls as coinIcons } from '@ens-apps/record-catalog/addressIcons'
 import { fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProfileRecords } from '@/features/profile/types'

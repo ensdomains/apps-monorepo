@@ -1,4 +1,4 @@
-import { getAddressRecordIcon } from '@ens-apps/record-catalog/address-icons'
+import { getAddressRecordIcon } from '@ens-apps/record-catalog/addressIcons'
 import type { ReactNode } from 'react'
 
 /** The shared logo for a coin type, or `fallback` when it has none. */

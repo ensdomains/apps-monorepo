@@ -1,4 +1,4 @@
-import { addressIconUrls as coinIcons } from '@ens-apps/record-catalog/address-icons'
+import { addressIconUrls as coinIcons } from '@ens-apps/record-catalog/addressIcons'
 import { coinTypeToNameMap } from '@ensdomains/address-encoder'
 import { describe, expect, it } from 'vitest'
 import { getAddressPresentation } from './address'

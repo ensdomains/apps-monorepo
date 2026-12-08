@@ -17,8 +17,8 @@ import {
   PhoneIcon,
 } from 'lucide-react'
 import type { FC } from 'react'
+import { LinkedInIcon } from './LinkedInIcon'
 import type { TextRecordDescriptor } from './text'
-import { LinkedInIcon } from './text-linkedin-icon'
 
 type SocialContactIconId = Extract<
   TextRecordDescriptor,
