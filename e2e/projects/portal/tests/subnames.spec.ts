@@ -1412,6 +1412,8 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
 
     await wallets.switchTo('stranger')
     await openSubnames(page, parent, names.dated)
+    // The controls stay hidden while the role reads are pending.
+    await page.waitForLoadState('networkidle')
     await expect(
       anyExpiryControl(page),
       'a stranger is offered no change and no hint',
@@ -1441,7 +1443,6 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     )
     await connectWithHeadlessWallet(page, wallet)
     await openSubnames(page, parent, names.dated)
-    const loadedAt = Date.now()
 
     await expect(changeButton(page, names.dated)).toBeVisible()
     await changeButton(page, names.dated).click()
@@ -1479,9 +1480,6 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
       'the other subname is untouched',
     ).toBe(early)
 
-    // bigname's responses are cacheable for 60s, so a refetch before then
-    // returns the old row (WEB-2316). Reload once that window has passed.
-    await page.waitForTimeout(Math.max(0, 62_000 - (Date.now() - loadedAt)))
     await page.reload()
     await expect(row(page, names.dated)).toContainText(listDay(renewed), {
       timeout: 30_000,
