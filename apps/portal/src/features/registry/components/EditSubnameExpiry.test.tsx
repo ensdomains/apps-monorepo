@@ -53,11 +53,16 @@ vi.mock('./ChangeSubnameExpiry', () => ({
   ChangeSubnameExpiry: ({
     parentName,
     subname,
+    expiresWith,
   }: {
     readonly parentName: string
     readonly subname: { readonly name: string; readonly expiryDate: Date }
+    readonly expiresWith?: { readonly name: string } | null
   }) => (
-    <p>{`Changing ${subname.name} under ${parentName} from ${subname.expiryDate.toISOString()}`}</p>
+    <>
+      <p>{`Changing ${subname.name} under ${parentName} from ${subname.expiryDate.toISOString()}`}</p>
+      <p>{`Warns past ${expiresWith?.name ?? 'nothing'}`}</p>
+    </>
   ),
 }))
 
@@ -92,6 +97,14 @@ it('opens the change for a renewer, asking about ROLE_RENEW on the subname', asy
       roles: ['ROLE_RENEW'],
     }),
   )
+})
+
+it('hands the change the first name above to expire, to warn past', async () => {
+  renderEdit('admin.chakri.eth')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+
+  expect(screen.getByText('Warns past chakri.eth')).toBeInTheDocument()
 })
 
 it('greys Edit out and says why for a subname with no expiry of its own', async () => {
