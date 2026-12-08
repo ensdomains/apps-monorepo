@@ -139,6 +139,7 @@ const LoadingArtwork = () => (
 
 /** Stands in for a record without a logo: its first letter on a muted disc. */
 const MonogramArtwork = ({ name }: { readonly name: string }) => (
+  // 10px: the smallest type token (text-small, 12px) crowds the 20px disc.
   <span
     data-slot="record-artwork-monogram"
     className="flex size-full items-center justify-center rounded-full border border-border bg-muted text-[0.625rem] leading-none font-medium text-muted-foreground uppercase"

@@ -64,6 +64,7 @@ const TEXT_CATALOG: Catalog<TextRecordOption> = {
   placeholder: 'Search by name or key',
   nameLabel: 'Name',
   details: [{ label: 'Key', getValue: (option) => option.key }],
+  // Keys such as com.twitter run longer than their names, so the key column is wider.
   columns: 'grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]',
   getId: (option) => option.key,
   // Text glyphs are inline SVG, so they need no viewport.
@@ -352,6 +353,7 @@ const RecordCatalogPicker = <T extends { readonly name: string }>({
         align="start"
         collisionPadding={16}
         aria-label={catalog.title}
+        // Room for the three address columns, never past the 1rem collision padding.
         className="w-[min(36rem,calc(100vw-2rem))] overflow-hidden border p-0"
         onCloseAutoFocus={handleCloseAutoFocus}
       >
