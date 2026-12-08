@@ -1,4 +1,5 @@
 import {
+  type Address,
   encodeAbiParameters,
   encodeErrorResult,
   type Hex,
@@ -91,15 +92,15 @@ describe('selectRecordFromRead', () => {
 })
 
 describe('selectReadRecords', () => {
-  const RESOLVER = '0x2222222222222222222222222222222222222222'
-  const OTHER_RESOLVER = '0x3333333333333333333333333333333333333333'
+  const RESOLVER: Address = '0x2222222222222222222222222222222222222222'
+  const OTHER_RESOLVER: Address = '0x3333333333333333333333333333333333333333'
   const shownAddress = {
     coinType: 60,
     value: '0x1111111111111111111111111111111111111111',
   }
   const readText = { key: 'com.instagram', value: 'read_ig' }
   // The text read succeeds and the address read after it fails.
-  const run = (shownResolver: `0x${string}`) =>
+  const run = (shownResolver: Address) =>
     selectReadRecords({
       texts: ['com.instagram'],
       coins: [60],
