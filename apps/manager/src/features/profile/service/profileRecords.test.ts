@@ -495,11 +495,13 @@ describe('profile records', () => {
       const written = { key: 'com.instagram', value: 'saved' }
       const queryClient = new QueryClient()
       const query = profileRecordsQuery('stale.eth')
-      queryClient.setQueryData(query.queryKey, {
+      const cached: ProfileRecordsResult = {
         texts: [written],
         coins: [],
-        pending: { texts: [written], coins: [], until },
-      })
+        resolverAddress,
+        pending: { texts: [written], coins: [], until, resolverAddress },
+      }
+      queryClient.setQueryData(query.queryKey, cached)
       const resolution = profileResolution()
       mocks.resolveNameData.mockResolvedValue({
         ...resolution,

@@ -1,10 +1,14 @@
+import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
   holdPendingRecords,
+  mergePendingWrites,
   type PendingProfileRecords,
 } from './pendingProfileRecords'
 
 const NOW = 1_000
+const RESOLVER: Address = '0x2222222222222222222222222222222222222222'
+const OTHER_RESOLVER: Address = '0x3333333333333333333333333333333333333333'
 // The EIP-55 test vector.
 const CHECKSUMMED = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 const pending = (
@@ -13,6 +17,7 @@ const pending = (
   texts: [],
   coins: [],
   until: NOW + 1,
+  resolverAddress: RESOLVER,
   ...overrides,
 })
 
@@ -68,19 +73,21 @@ describe('holdPendingRecords', () => {
       },
     },
   ])('$state', ({ read, held, result }) => {
-    expect(holdPendingRecords(read, held, NOW)).toEqual(result)
+    expect(
+      holdPendingRecords({ ...read, resolverAddress: RESOLVER }, held, NOW),
+    ).toEqual({ ...result, resolverAddress: RESOLVER })
   })
 
   it('keeps a write through a stale read that follows a caught-up one', () => {
     const written = { key: 'com.instagram', value: 'ig' }
     const caughtUp = holdPendingRecords(
-      { texts: [written], coins: [] },
+      { texts: [written], coins: [], resolverAddress: RESOLVER },
       pending({ texts: [written] }),
       NOW,
     )
 
     const afterStale = holdPendingRecords(
-      { texts: [], coins: [] },
+      { texts: [], coins: [], resolverAddress: RESOLVER },
       caughtUp.pending,
       NOW,
     )
@@ -96,11 +103,82 @@ describe('holdPendingRecords', () => {
     { state: 'is put back checksummed when a stale read misses it', read: [] },
   ])('an address written in lowercase $state', ({ read }) => {
     const result = holdPendingRecords(
-      { texts: [], coins: read },
+      { texts: [], coins: read, resolverAddress: RESOLVER },
       pending({ coins: [{ coinType: 60, value: CHECKSUMMED.toLowerCase() }] }),
       NOW,
     )
 
     expect(result.coins).toEqual([{ coinType: 60, value: CHECKSUMMED }])
+  })
+
+  it.each([
+    { state: 'another resolver', resolverAddress: OTHER_RESOLVER },
+    { state: 'no resolver', resolverAddress: undefined },
+  ])('drops the hold for a read from $state', ({ resolverAddress }) => {
+    const read = { texts: [], coins: [], resolverAddress }
+
+    expect(
+      holdPendingRecords(
+        read,
+        pending({ coins: [{ coinType: 60, value: CHECKSUMMED }] }),
+        NOW,
+      ),
+    ).toEqual(read)
+  })
+})
+
+describe('mergePendingWrites', () => {
+  const earlier = pending({
+    texts: [
+      { key: 'com.instagram', value: 'first_ig' },
+      { key: 'description', value: 'first bio' },
+    ],
+  })
+  const writes = {
+    texts: [{ key: 'description', value: 'second bio' }],
+    coins: [{ coinType: 60, value: CHECKSUMMED }],
+  }
+  const run = (
+    previous: PendingProfileRecords | undefined,
+    resolverAddress: Address = RESOLVER,
+  ) =>
+    mergePendingWrites({
+      previous,
+      writes,
+      resolverAddress,
+      now: NOW,
+      until: NOW + 60_000,
+    })
+
+  it.each([
+    {
+      state:
+        'keeps the earlier save’s writes, the newer save winning a shared key',
+      previous: earlier,
+      resolverAddress: RESOLVER,
+      texts: [
+        { key: 'com.instagram', value: 'first_ig' },
+        { key: 'description', value: 'second bio' },
+      ],
+    },
+    {
+      state: 'drops an earlier hold that has ended',
+      previous: { ...earlier, until: NOW },
+      resolverAddress: RESOLVER,
+      texts: writes.texts,
+    },
+    {
+      state: 'drops an earlier hold on another resolver',
+      previous: earlier,
+      resolverAddress: OTHER_RESOLVER,
+      texts: writes.texts,
+    },
+  ])('$state', ({ previous, resolverAddress, texts }) => {
+    expect(run(previous, resolverAddress)).toEqual({
+      texts,
+      coins: writes.coins,
+      until: NOW + 60_000,
+      resolverAddress,
+    })
   })
 })

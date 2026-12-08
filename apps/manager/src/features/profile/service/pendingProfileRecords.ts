@@ -1,5 +1,6 @@
 import { getCoderFromCoin } from '@ensdomains/ensjs/utils'
 import { fromThrowable } from 'neverthrow'
+import { type Address, isAddressEqual } from 'viem'
 
 // Covers an RPC that answers from a block before the save's receipt; bigname's lag is covered by the held keys.
 export const PENDING_RECORDS_HOLD_MS = 60_000
@@ -14,7 +15,16 @@ export type PendingProfileRecords = {
     readonly value: string | null
   }[]
   readonly until: number
+  // The resolver the writes went to: a read from any other resolver does not get them back.
+  readonly resolverAddress: Address | undefined
 }
+
+type RecordWrites = Pick<PendingProfileRecords, 'texts' | 'coins'>
+
+const isSameResolver = (
+  a: Address | undefined,
+  b: Address | undefined,
+): boolean => Boolean(a && b && isAddressEqual(a, b))
 
 // The read returns an address re-encoded by its coder (checksummed for EVM coins), so hold writes in that form.
 const toDecodedForm = (coinType: number, value: string): string =>
@@ -29,6 +39,7 @@ type ReadRecords = {
     readonly coinType: number
     readonly value: string
   }[]
+  readonly resolverAddress?: Address
 }
 
 const putBack = <K, T>(
@@ -49,7 +60,12 @@ export const holdPendingRecords = <T extends ReadRecords>(
   pending: PendingProfileRecords | undefined,
   now: number,
 ): T & { readonly pending?: PendingProfileRecords } => {
-  if (!pending || now >= pending.until) return read
+  if (
+    !pending ||
+    now >= pending.until ||
+    !isSameResolver(pending.resolverAddress, read.resolverAddress)
+  )
+    return read
   const readTexts = new Map(read.texts.map(({ key, value }) => [key, value]))
   const readCoins = new Map(
     read.coins.map(({ coinType, value }) => [coinType, value]),
@@ -85,5 +101,43 @@ export const holdPendingRecords = <T extends ReadRecords>(
       })),
     ),
     pending,
+  }
+}
+
+/** A save's writes held on top of an earlier save's hold that is still running on the same resolver; the newer write wins a shared key. */
+export const mergePendingWrites = ({
+  previous,
+  writes,
+  resolverAddress,
+  now,
+  until,
+}: {
+  readonly previous: PendingProfileRecords | undefined
+  readonly writes: RecordWrites
+  readonly resolverAddress: Address | undefined
+  readonly now: number
+  readonly until: number
+}): PendingProfileRecords => {
+  const earlier =
+    previous &&
+    now < previous.until &&
+    isSameResolver(previous.resolverAddress, resolverAddress)
+      ? previous
+      : undefined
+  const writtenTexts = new Set(writes.texts.map(({ key }) => key))
+  const writtenCoins = new Set(writes.coins.map(({ coinType }) => coinType))
+  return {
+    texts: [
+      ...(earlier?.texts.filter(({ key }) => !writtenTexts.has(key)) ?? []),
+      ...writes.texts,
+    ],
+    coins: [
+      ...(earlier?.coins.filter(
+        ({ coinType }) => !writtenCoins.has(coinType),
+      ) ?? []),
+      ...writes.coins,
+    ],
+    until,
+    resolverAddress,
   }
 }
