@@ -1457,17 +1457,15 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     ])
 
     const from = new Date(Number(early) * 1000)
+    const [y, m, day] = [
+      from.getUTCFullYear(),
+      from.getUTCMonth(),
+      from.getUTCDate(),
+    ]
+    // Like Temporal's add, February 29 becomes February 28 in a year without one.
+    const lastDay = new Date(Date.UTC(y + 1, m + 1, 0)).getUTCDate()
     const days = Math.round(
-      (Date.UTC(
-        from.getUTCFullYear() + 1,
-        from.getUTCMonth(),
-        from.getUTCDate(),
-      ) -
-        Date.UTC(
-          from.getUTCFullYear(),
-          from.getUTCMonth(),
-          from.getUTCDate(),
-        )) /
+      (Date.UTC(y + 1, m, Math.min(day, lastDay)) - Date.UTC(y, m, day)) /
         86_400_000,
     )
     const renewed = await chainExpiry(registry, 'dated')
@@ -1480,6 +1478,7 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
       'the other subname is untouched',
     ).toBe(early)
 
+    await waitForIndexedBlock()
     await page.reload()
     await expect(row(page, names.dated)).toContainText(listDay(renewed), {
       timeout: 30_000,
