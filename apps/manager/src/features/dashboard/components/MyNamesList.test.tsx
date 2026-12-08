@@ -1,3 +1,4 @@
+import { skipToken } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -53,6 +54,23 @@ const eligibilityMock = vi.hoisted(() => ({
   useDashboardMigrationEligibility: vi.fn(),
 }))
 
+const expirySecondsByName = vi.hoisted(() => new Map<string, bigint>())
+
+vi.mock('@/features/profile/service/profileExpiry', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/profile/service/profileExpiry')
+  >()),
+  profileExpiryQuery: (name: string) => ({
+    queryKey: ['profile-expiry', name],
+    queryFn: skipToken,
+    initialData: {
+      expiry: expirySecondsByName.get(name) ?? null,
+      isNonExpiring: false,
+      protocol: 'v2',
+    },
+  }),
+}))
+
 vi.mock('./ChoosePrimaryNameDialog', () => ({
   ChoosePrimaryNameDialog: ({ open }: { readonly open?: boolean }) =>
     open ? <div aria-label="Choose Primary Name" role="dialog" /> : null,
@@ -80,6 +98,7 @@ vi.mock('./DashboardPagination', () => ({
 vi.mock('./NameRow', () => ({
   NameRow: ({
     cta,
+    expiryLabel,
     isSelected,
     label,
     nameRole,
@@ -89,6 +108,7 @@ vi.mock('./NameRow', () => ({
     status,
   }: {
     readonly cta?: string | null
+    readonly expiryLabel?: string
     readonly isSelected?: boolean
     readonly label: string
     readonly nameRole?: string | null
@@ -99,6 +119,7 @@ vi.mock('./NameRow', () => ({
   }) => (
     <div
       data-cta={cta ?? ''}
+      data-expiry={expiryLabel ?? ''}
       data-role={nameRole ?? ''}
       data-roles={nameRoles?.join(',') ?? ''}
       data-selectable={String(selectable ?? false)}
@@ -158,6 +179,7 @@ describe('MyNamesList', () => {
     router = makeRouter()
     await router.load()
     vi.clearAllMocks()
+    expirySecondsByName.clear()
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
       eligibleKeys: new Set(),
       isPending: false,
@@ -354,6 +376,40 @@ describe('MyNamesList', () => {
     ])
     expect(rows.every((row) => row.dataset.status === 'ensv1Only')).toBe(true)
     expect(rows.every((row) => row.dataset.cta === 'manageExplorer')).toBe(true)
+  })
+
+  it('dates an ENSv2 subname by its parent when the parent expires first', () => {
+    const parentExpiry = BigInt(Date.UTC(2027, 10, 26, 12) / 1000)
+    expirySecondsByName.set('parent.eth', parentExpiry)
+    mockNames([
+      makeName({ key: '0x04', name: 'parent.eth', expiryDate: parentExpiry }),
+      makeName({
+        key: '0x05',
+        name: 'sub.parent.eth',
+        expiryDate: BigInt(Date.UTC(2030, 11, 2, 12) / 1000),
+      }),
+    ])
+
+    renderList()
+
+    const [parent, sub] = screen.getAllByTestId('name-row')
+    expect(sub?.dataset.expiry).toBe(parent?.dataset.expiry)
+    expect(sub?.dataset.expiry).toMatch(/2027/)
+  })
+
+  it('dates an ENSv2 subname with no expiry of its own by its parent', () => {
+    const parentExpiry = BigInt(Date.UTC(2030, 6, 20, 12) / 1000)
+    expirySecondsByName.set('parent.eth', parentExpiry)
+    mockNames([
+      makeName({ key: '0x04', name: 'parent.eth', expiryDate: parentExpiry }),
+      makeName({ key: '0x05', name: 'sub.parent.eth', expiryDate: 0n }),
+    ])
+
+    renderList()
+
+    const [parent, sub] = screen.getAllByTestId('name-row')
+    expect(sub?.dataset.expiry).toBe(parent?.dataset.expiry)
+    expect(sub?.dataset.expiry).toMatch(/2030/)
   })
 
   it('shows the names while migration eligibility is still loading', () => {

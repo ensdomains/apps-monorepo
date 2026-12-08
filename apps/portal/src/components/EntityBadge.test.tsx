@@ -473,3 +473,77 @@ describe('EntityBadge address highlight', () => {
     expect(badge('b')).not.toHaveAttribute('data-address-highlighted')
   })
 })
+
+describe('EntityBadge touch chips', () => {
+  const TOUCH = { pointerType: 'touch' }
+
+  const tap = (element: HTMLElement) => {
+    fireEvent.pointerDown(element, TOUCH)
+    return fireEvent.click(element, { detail: 1 })
+  }
+  const badge = () =>
+    screen.getByText('alice-content').closest('[data-entity-badge]')
+
+  const renderBadge = () =>
+    render(
+      <>
+        <EntityBadge variant="name" name="alice.eth">
+          alice-content
+        </EntityBadge>
+        <p>elsewhere</p>
+      </>,
+    )
+
+  it('opens the chips on a tap instead of following the pill, and closes them on the next', () => {
+    const onPageClick = vi.fn()
+    document.body.addEventListener('click', onPageClick)
+    renderBadge()
+
+    const isFollowed = tap(screen.getByText('alice-content'))
+    expect(isFollowed).toBe(false)
+    expect(onPageClick).not.toHaveBeenCalled()
+    expect(badge()).toHaveAttribute('data-chips-open')
+
+    tap(screen.getByText('alice-content'))
+    expect(badge()).not.toHaveAttribute('data-chips-open')
+    document.body.removeEventListener('click', onPageClick)
+  })
+
+  it('runs a tapped chip, then closes the chips', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    renderBadge()
+    tap(screen.getByText('alice-content'))
+
+    await act(async () => {
+      tap(screen.getByRole('button', { name: 'Copy' }))
+    })
+    expect(writeText).toHaveBeenCalledWith('alice.eth')
+    expect(badge()).not.toHaveAttribute('data-chips-open')
+  })
+
+  it('lets a keyboard click follow the pill after a tap, a cancelled touch or a touch that never clicked', () => {
+    renderBadge()
+    const pill = screen.getByText('alice-content')
+    tap(pill)
+    expect(fireEvent.click(pill)).toBe(true)
+
+    fireEvent.pointerDown(pill, TOUCH)
+    fireEvent.pointerCancel(pill)
+    expect(fireEvent.click(pill)).toBe(true)
+
+    fireEvent.pointerDown(pill, TOUCH)
+    expect(fireEvent.click(pill)).toBe(true)
+  })
+
+  it('closes the chips on a tap elsewhere', () => {
+    renderBadge()
+    tap(screen.getByText('alice-content'))
+
+    fireEvent.pointerDown(screen.getByText('elsewhere'), TOUCH)
+    expect(badge()).not.toHaveAttribute('data-chips-open')
+  })
+})
