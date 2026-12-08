@@ -9,10 +9,8 @@ import {
   isStale,
   MAX_PAGE_SIZE,
   type NameRecord,
-  type Power,
   type RecordResource,
   type RecordResourceSelector,
-  type ResolverPower,
   readAllEnvelopes,
   retryStale,
   toUnixSeconds,
@@ -33,14 +31,13 @@ import {
   timelinePageParams,
 } from '@/features/history/timelineEventPage'
 import { bigname } from '@/lib/bigname'
-import {
-  encodeResolverRoleBitmap,
-  type ResolverRole as ResolverRoleName,
-} from '@/lib/roles/resolverRoles'
+import { powersToResolverRoleBitmap } from '@/lib/roles/resolverRoles'
 import { flattenHistoryData } from '@/utils/history/historyEventsToTableEvents'
 import { NODES_WITH_RECORDS } from './useNodesWithRecords'
 import { RESOLVER_ROLES_FOR_ACCOUNT } from './useResolverCallerAdminRoles'
 import { userPermissionedResolversQueryKey } from './useUserPermissionedResolvers'
+
+export { powersToResolverRoleBitmap }
 
 /**
  * A name that shares its record with at least one other name on this resolver.
@@ -203,46 +200,6 @@ const toLinkedName = (row: BignameResolverLink): LinkedName[] =>
   row.default || !row.name
     ? []
     : [{ name: row.name, namehash: row.namehash, recordId: row.record_id }]
-
-/**
- * bigname's power names for a `PermissionedResolver` role, mapped onto the
- * role names its bitmap is built from. `set_pubkey`, `set_alias` and
- * `clear_records` have no bit on this resolver generation.
- */
-const RESOLVER_ROLE_BY_POWER: Readonly<
-  Record<ResolverPower, ResolverRoleName>
-> = {
-  set_addr: 'ROLE_SET_ADDRESS',
-  set_text: 'ROLE_SET_TEXT',
-  set_contenthash: 'ROLE_SET_CONTENTHASH',
-  set_abi: 'ROLE_SET_ABI',
-  set_interface: 'ROLE_SET_INTERFACE',
-  set_name: 'ROLE_SET_NAME',
-  set_data: 'ROLE_SET_DATA',
-  link: 'ROLE_LINK',
-  can_name: 'ROLE_CAN_NAME',
-  upgrade: 'ROLE_UPGRADE',
-  admin_set_addr: 'ROLE_SET_ADDRESS_ADMIN',
-  admin_set_text: 'ROLE_SET_TEXT_ADMIN',
-  admin_set_contenthash: 'ROLE_SET_CONTENTHASH_ADMIN',
-  admin_set_abi: 'ROLE_SET_ABI_ADMIN',
-  admin_set_interface: 'ROLE_SET_INTERFACE_ADMIN',
-  admin_set_name: 'ROLE_SET_NAME_ADMIN',
-  admin_set_data: 'ROLE_SET_DATA_ADMIN',
-  admin_link: 'ROLE_LINK_ADMIN',
-  admin_can_name: 'ROLE_CAN_NAME_ADMIN',
-  admin_upgrade: 'ROLE_UPGRADE_ADMIN',
-}
-
-const isResolverPower = (power: Power): power is ResolverPower =>
-  Object.hasOwn(RESOLVER_ROLE_BY_POWER, power)
-
-export const powersToResolverRoleBitmap = (powers: readonly Power[]): bigint =>
-  encodeResolverRoleBitmap(
-    powers.flatMap((power) =>
-      isResolverPower(power) ? [RESOLVER_ROLE_BY_POWER[power]] : [],
-    ),
-  )
 
 /** The setter argument a scoped grant is about; an `argument` resource names its first. */
 const readingOf = (
