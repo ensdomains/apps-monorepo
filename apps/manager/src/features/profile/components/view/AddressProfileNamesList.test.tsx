@@ -1,3 +1,4 @@
+import { skipToken } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProfileAddressName } from '@/features/profile/service/buildProfileAddressNames'
@@ -17,6 +18,24 @@ vi.mock(
   () => eligibilityMock,
 )
 
+const expirySecondsByName = vi.hoisted(() => new Map<string, bigint>())
+
+// The names above a subname are read for when it stops resolving.
+vi.mock('@/features/profile/service/profileExpiry', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/profile/service/profileExpiry')
+  >()),
+  profileExpiryQuery: (name: string) => ({
+    queryKey: ['profile-expiry', name],
+    queryFn: skipToken,
+    initialData: {
+      expiry: expirySecondsByName.get(name) ?? null,
+      isNonExpiring: false,
+      protocol: 'v2',
+    },
+  }),
+}))
+
 // Reads the smart-account context, which this component does not otherwise need.
 vi.mock('@/hooks/useFeatureFlag', () => ({ useFeatureFlag: () => false }))
 
@@ -24,12 +43,18 @@ vi.mock('@/hooks/useFeatureFlag', () => ({ useFeatureFlag: () => false }))
 // just its label.
 vi.mock('@/features/dashboard/components/NameRow', () => ({
   NameRow: ({
+    expiryLabel,
     label,
     status,
   }: {
+    readonly expiryLabel?: string | null
     readonly label: string
     readonly status?: string | null
-  }) => <span data-status={status ?? 'none'}>{label}</span>,
+  }) => (
+    <span data-expiry={expiryLabel ?? ''} data-status={status ?? 'none'}>
+      {label}
+    </span>
+  ),
   NameRowSkeleton: () => null,
 }))
 
@@ -54,6 +79,7 @@ const name = (
 const PAGE = [name('alpha.eth'), name('beta.eth'), name('gamma.eth')]
 
 beforeEach(() => {
+  expirySecondsByName.clear()
   eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
     eligibleKeys: new Set(),
     upgradeableKeys: new Set(),
@@ -261,5 +287,35 @@ describe('AddressProfileNamesList ENSv1 labels', () => {
     renderList(false)
 
     expect(statuses()).toEqual(['none', 'none', 'none', 'none'])
+  })
+})
+
+describe('AddressProfileNamesList expiry', () => {
+  it('dates an ENSv2 subname by its parent when the parent expires first', () => {
+    const parentExpiry = Date.UTC(2027, 10, 26, 12) / 1000
+    expirySecondsByName.set('parent.eth', BigInt(parentExpiry))
+    const names = [
+      { ...name('parent.eth'), expiryDate: parentExpiry },
+      {
+        ...name('sub.parent.eth'),
+        expiryDate: Date.UTC(2030, 11, 2, 12) / 1000,
+      },
+    ]
+    namesMock.useProfileAddressNames.mockReturnValue({
+      pageNames: names,
+      total: names.length,
+      counts: { owned: 2, managed: 0 },
+      isPending: false,
+      isPagePending: false,
+      isError: false,
+      isPlaceholderData: false,
+      loadPage: vi.fn(),
+    })
+
+    renderList(false)
+
+    const parent = screen.getByText('parent.eth').dataset.expiry
+    expect(screen.getByText('sub.parent.eth').dataset.expiry).toBe(parent)
+    expect(parent).toMatch(/2027/)
   })
 })

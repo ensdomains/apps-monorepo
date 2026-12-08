@@ -207,6 +207,12 @@ export const getSecondarySocialRecords = (
   )
 }
 
+// A row still missing its key or value while being edited is not a record yet.
+export const getOtherRecords = (records: ProfileRecords): TextRecordValue[] =>
+  records.unknown.filter(
+    ({ key, value }) => key.trim() !== '' && value.trim() !== '',
+  )
+
 const toAddressItem = (
   address: AddressRecordValue,
   sourceIndex: number,
@@ -300,4 +306,10 @@ export const getChainSpecificAddresses = (
         !mainAddress || !sharesReceivingAddress(address, mainAddress),
     )
     .map(omitSourceIndex)
+}
+
+/** The parent a subname shows under its details; a second-level name's TLD isn't one. */
+export const getProfileParentName = (name: string): string | null => {
+  const labels = name.split('.')
+  return labels.length > 2 ? labels.slice(1).join('.') : null
 }
