@@ -30,7 +30,10 @@ import {
   zeroAddress,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { registerSubname } from '../../../fixtures/makeSubname.js'
+import {
+  type MakeSubname,
+  registerSubname,
+} from '../../../fixtures/makeSubname.js'
 import {
   createMakeV1Name,
   V1_BASE_REGISTRAR,
@@ -997,6 +1000,231 @@ test.describe('Portal subname expiry dates (WEB-2122)', () => {
     await expect(row).toContainText(listDay(parentExpiry), { timeout: 30_000 })
     await expectCredits(row, parent, name)
     await expect(row).not.toContainText('(Expires with parent)')
+  })
+})
+
+/**
+ * Change expiration warns past the first name above to expire (WEB-2323, #1872).
+ *
+ * Before: the dialog let an owner move a subname's expiry past its parent's
+ * with no word that the subname still stops resolving when the parent
+ * expires. The Subnames tab didn't pass the parent's expiry to the dialog at
+ * all. At 375px a long "Expires with {name}" badge widened the page (452px),
+ * and the dialog with it. The duration picker's + and − had no names.
+ *
+ * After: once the picked date falls on a later UTC day than the first name
+ * above to expire, the dialog warns, from both entry points. The badge
+ * truncates, so the page and dialog fit a 375px screen. The buttons are
+ * "Add a year" and "Remove a year".
+ *
+ * What these reach that the unit tests don't: the first name above read from
+ * a real index, both real entry points (the Subnames tab has no route test),
+ * a real save past the parent checked against the registry, and real layout
+ * widths.
+ */
+test.describe('Portal change expiration past the parent (WEB-2323)', () => {
+  test.describe.configure({ timeout: 300_000 })
+
+  const DAY = 86_400n
+  const CHANGE_EXPIRATION_TX = 'tx-change-subname-expiration'
+  const EXPIRY_ABI = parseAbi([
+    'function getExpiry(uint256 id) view returns (uint64)',
+  ])
+  const chainExpiry = (registryAddress: Address, label: string) =>
+    publicClient.readContract({
+      address: registryAddress,
+      abi: EXPIRY_ABI,
+      functionName: 'getExpiry',
+      args: [BigInt(keccak256(toHex(label)))],
+    })
+
+  /** The dialog's day: the expiry's UTC day, long month. */
+  const utcDay = (seconds: bigint) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'UTC',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(Number(seconds) * 1000))
+
+  /** `seconds` moved on by whole calendar years from its UTC day, as the dialog counts. */
+  const plusYears = (seconds: bigint, years: number) => {
+    const d = new Date(Number(seconds) * 1000)
+    const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]
+    // Like Temporal's add, February 29 becomes February 28 in a year without one.
+    const lastDay = new Date(Date.UTC(y + years, m + 1, 0)).getUTCDate()
+    const days =
+      (Date.UTC(y + years, m, Math.min(day, lastDay)) - Date.UTC(y, m, day)) /
+      86_400_000
+    return seconds + BigInt(days) * DAY
+  }
+
+  /**
+   * The expiry bigname serves for `name`: the route mock's in CI, the index's
+   * locally. Read from the page so the route mock answers it.
+   */
+  const servedExpiry = async (page: Page, name: string) =>
+    BigInt(
+      await page.evaluate(
+        async ({ base, n }) => {
+          const res = await fetch(`${base}/v1/names/${n}?namespace=ens`)
+          const body = await res.json()
+          return String((body.data ?? body).expires_at)
+        },
+        {
+          base: process.env.E2E_BIGNAME_URL ?? 'http://127.0.0.1:5660',
+          n: name,
+        },
+      ),
+    )
+
+  /**
+   * A three-year 2LD P with `own.<P>` 400 days before P's date, held by the
+   * connected account: one more year stays inside P's day, two pass it.
+   * P's date is the one bigname serves, which the dialog reads. The route
+   * mock counts it from the wall clock and the chain from its own, which
+   * other specs move, so `own` sits before the earlier of the two.
+   */
+  async function seed(
+    page: Page,
+    makeName: (c: {
+      readonly label: string
+      readonly owner: 'user'
+      readonly duration: number
+    }) => Promise<string>,
+    makeSubname: MakeSubname,
+    signer: Account,
+    label: string,
+    extra: readonly { readonly label: string; readonly expires: bigint }[] = [],
+  ) {
+    const P = await makeName({
+      label,
+      owner: 'user',
+      duration: 3 * 365 * 86_400,
+    })
+    const chainP = await chainExpiry(ETH_REGISTRY, P.replace(/\.eth$/, ''))
+    if (isRealBigname) await waitForIndexedName(P)
+    const pExpiry = await servedExpiry(page, P)
+    if (isRealBigname) expect(pExpiry).toBe(chainP)
+    const ownExpiry = (pExpiry < chainP ? pExpiry : chainP) - 400n * DAY
+    const { levels } = await makeSubname({
+      parent: P,
+      levels: [{ label: 'own', expires: ownExpiry }],
+    })
+    const registry = levels[0].registryAddress
+    for (const sub of extra)
+      await registerSubname(
+        { registryAddress: registry, label: sub.label, expires: sub.expires },
+        signer,
+      )
+    expect(plusYears(ownExpiry, 1)).toBeLessThan(pExpiry)
+    expect(plusYears(ownExpiry, 2)).toBeGreaterThan(pExpiry)
+    return { P, pExpiry, own: `own.${P}`, ownExpiry, registry }
+  }
+
+  const warningFor = (own: string, P: string, pExpiry: bigint) =>
+    `${own} stops resolving when ${P} expires on ${utcDay(pExpiry)}, even with a later expiration. To keep it longer, extend ${P} too.`
+
+  test('the Ownership tab dialog warns once the new date passes the parent’s, and still saves it', {
+    tag: ['@smoke'],
+  }, async ({ portalPage: page, wallet, makeName, makeSubname, wallets }) => {
+    const { P, pExpiry, own, ownExpiry, registry } = await seed(
+      page,
+      makeName,
+      makeSubname,
+      wallets.account('owner'),
+      'exp-warn',
+    )
+    if (isRealBigname) await waitForIndexedName(own)
+    else
+      portalBignameMock.addName({
+        name: own,
+        owner: wallets.address('owner'),
+        expiryDate: Number(ownExpiry),
+      })
+    await connectWithHeadlessWallet(page, wallet)
+    await page.goto(`${PORTAL_APP_URL}/${own}/ownership`)
+    await page
+      .locator('main')
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click({ timeout: 30_000 })
+    const dialog = page.getByRole('dialog', { name: 'Change expiration' })
+    const alert = dialog.getByRole('alert')
+
+    // One more year stays inside P's day: the dialog is up, with no warning.
+    await expect(dialog).toContainText(`own expiration is ${utcDay(ownExpiry)}`)
+    await expect(dialog).toContainText('1.00 year')
+    await expect(alert).toHaveCount(0)
+
+    await dialog.getByRole('button', { name: 'Add a year' }).click()
+    await expect(dialog).toContainText('2.00 years')
+    await expect(alert).toHaveText(warningFor(own, P, pExpiry))
+    await dialog.getByRole('button', { name: 'Remove a year' }).click()
+    await expect(dialog).toContainText('1.00 year')
+    await expect(alert, 'back inside P’s day, the warning goes').toHaveCount(0)
+
+    // The warning is advice, not a block: saving past P still writes.
+    await dialog.getByRole('button', { name: 'Add a year' }).click()
+    await expect(alert).toBeVisible()
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await driveTransactionsToSuccess(page, wallet, [CHANGE_EXPIRATION_TX])
+    const saved = await chainExpiry(registry, 'own')
+    expect(saved).toBe(plusYears(ownExpiry, 2))
+    expect(saved, 'past the date P was shown with').toBeGreaterThan(pExpiry)
+  })
+
+  test('on a 375px screen the Subnames tab fits a long parent, and its dialog fits and warns', async ({
+    portalPage: page,
+    wallet,
+    makeName,
+    makeSubname,
+    wallets,
+  }) => {
+    test.skip(
+      !isRealBigname,
+      'the route mock cannot serve a subname with no expiry of its own',
+    )
+    // `bare` has no expiry of its own, so its row reads "· Expires with
+    // {P}", the badge that widened the page.
+    const { P, pExpiry, own } = await seed(
+      page,
+      makeName,
+      makeSubname,
+      wallets.account('owner'),
+      'exp-narrow-a-long-parent-label-that-overflows',
+      [{ label: 'bare', expires: maxUint64 }],
+    )
+    await waitForIndexedName(own)
+    await waitForIndexedName(`bare.${P}`)
+    await connectWithHeadlessWallet(page, wallet)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto(`${PORTAL_APP_URL}/${P}/subnames`)
+
+    const main = page.locator('main')
+    await expect(
+      main.getByText('· Expires with').filter({ visible: true }),
+      'the long badge is on screen',
+    ).toBeVisible({ timeout: 30_000 })
+    const pageWidth = () =>
+      page.evaluate(() => document.documentElement.scrollWidth)
+    expect(await pageWidth(), 'the page is no wider than the screen').toBe(375)
+
+    await main
+      .getByRole('button', { name: `Change the expiration of ${own}` })
+      .filter({ visible: true })
+      .click()
+    const dialog = page.getByRole('dialog', { name: 'Change expiration' })
+    await expect(dialog).toContainText('1.00 year')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Add a year' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText(
+      warningFor(own, P, pExpiry),
+    )
+    const box = await dialog.boundingBox()
+    expect(box, 'the dialog is laid out').not.toBeNull()
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+    expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(375)
+    expect(await pageWidth(), 'the open dialog does not widen it').toBe(375)
   })
 })
 

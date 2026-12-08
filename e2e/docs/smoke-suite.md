@@ -53,6 +53,7 @@ Nightly runs every manager and migration spec.
 | Upgrade an outdated registry (Case B) | Explorer | V2 | `registry-upgrade.spec.ts`: v2, 1 subname (per PR); the other 10 setup types (nightly) | per PR |
 | Subname expiry shown | Explorer | V2 | `subnames.spec.ts`: a subname renewed past its parent shows the parent’s date on the Ownership tab, and names it (WEB-2122, about 11s; see [the test plan](./subname-expiry-dates-web2122-test-plan.md)) | per PR |
 | Subname expiry picked | Explorer | V2 | `subnames.spec.ts`: stores a picked expiry at midday UTC on the day picked, where the local date is not the UTC date (WEB-2315, about 18s; see [the test plan](./subname-expiry-utc-day-web2315-test-plan.md)) | per PR |
+| Change a subname's expiration | Explorer | V2 | `subnames.spec.ts`: the Ownership tab dialog warns once the new date passes the parent’s, and still saves it (WEB-2323, about 9s; see [the test plan](./subname-shown-expiry-web2323-test-plan.md)) | per PR |
 | Renew | Explorer | V2 | `registration.spec.ts`: Extend approves exactly the renewal price and leaves no allowance behind | per PR |
 | Renew | Explorer | V1 | `registration.spec.ts`: renewing a V1 name approves ETHRenewerV1 exactly its price | per PR |
 | Renew | Manager | V2 | `profile.spec.ts`: extend owned name by 28 days | per PR |
