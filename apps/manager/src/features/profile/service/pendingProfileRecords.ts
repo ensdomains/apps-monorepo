@@ -1,3 +1,6 @@
+import { getCoderFromCoin } from '@ensdomains/ensjs/utils'
+import { fromThrowable } from 'neverthrow'
+
 // Covers an RPC that answers from a block before the save's receipt; bigname's lag is covered by the held keys.
 export const PENDING_RECORDS_HOLD_MS = 60_000
 
@@ -12,6 +15,13 @@ export type PendingProfileRecords = {
   }[]
   readonly until: number
 }
+
+// The read returns an address re-encoded by its coder (checksummed for EVM coins), so hold writes in that form.
+const toDecodedForm = (coinType: number, value: string): string =>
+  fromThrowable(() => {
+    const coder = getCoderFromCoin(coinType)
+    return coder.encode(coder.decode(value))
+  })().unwrapOr(value)
 
 type ReadRecords = {
   readonly texts: readonly { readonly key: string; readonly value: string }[]
@@ -48,9 +58,14 @@ export const holdPendingRecords = <T extends ReadRecords>(
   const texts = pending.texts.filter(
     ({ key, value }) => (readTexts.get(key) ?? null) !== value,
   )
-  const coins = pending.coins.filter(
-    ({ coinType, value }) => (readCoins.get(coinType) ?? null) !== value,
-  )
+  const coins = pending.coins
+    .map(({ coinType, value }) => ({
+      coinType,
+      value: value === null ? null : toDecodedForm(coinType, value),
+    }))
+    .filter(
+      ({ coinType, value }) => (readCoins.get(coinType) ?? null) !== value,
+    )
   return {
     ...read,
     texts: putBack(

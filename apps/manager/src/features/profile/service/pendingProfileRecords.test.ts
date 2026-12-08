@@ -5,6 +5,8 @@ import {
 } from './pendingProfileRecords'
 
 const NOW = 1_000
+// The EIP-55 test vector.
+const CHECKSUMMED = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 const pending = (
   overrides: Partial<PendingProfileRecords> = {},
 ): PendingProfileRecords => ({
@@ -84,5 +86,21 @@ describe('holdPendingRecords', () => {
     )
 
     expect(afterStale.texts).toEqual([written])
+  })
+
+  it.each([
+    {
+      state: 'matches the checksummed chain value',
+      read: [{ coinType: 60, value: CHECKSUMMED }],
+    },
+    { state: 'is put back checksummed when a stale read misses it', read: [] },
+  ])('an address written in lowercase $state', ({ read }) => {
+    const result = holdPendingRecords(
+      { texts: [], coins: read },
+      pending({ coins: [{ coinType: 60, value: CHECKSUMMED.toLowerCase() }] }),
+      NOW,
+    )
+
+    expect(result.coins).toEqual([{ coinType: 60, value: CHECKSUMMED }])
   })
 })
