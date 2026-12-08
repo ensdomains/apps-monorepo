@@ -23,6 +23,7 @@ import type { BaseDeliveryJob } from '#types/delivery.js'
 import { type ExpiryEvent, expiryEventSchema } from '#types/events/index.js'
 import { chunk } from '#utils/chunk.js'
 import { logger } from '#utils/logger.js'
+import { catchThrown } from '#utils/result.js'
 
 const CHANNEL_TO_QUEUE: Partial<Record<string, keyof CloudflareBindings>> = {
   telegram: 'TELEGRAM_QUEUE',
@@ -931,12 +932,14 @@ export const handleEventIngestionQueue = async (
     const ownerUserId = event.owner
       ? ownerResult.value.get(event.owner.toLowerCase())
       : undefined
-    const result = await processExpiryEvent({
-      db,
-      env,
-      event,
-      ownerUserId,
-    })
+    const result = await catchThrown(() =>
+      processExpiryEvent({
+        db,
+        env,
+        event,
+        ownerUserId,
+      }),
+    )
 
     if (result.isErr()) {
       logger.error('Failed to process expiry event', {
