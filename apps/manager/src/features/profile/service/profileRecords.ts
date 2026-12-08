@@ -237,7 +237,7 @@ export type ProfileRecordsResult = {
   contentHash?: string
   abi?: string
   resolverAddress?: Address
-  pending?: PendingProfileRecords
+  readonly pending?: PendingProfileRecords
 }
 
 export const profileRecordsQuery = (name: string) =>
