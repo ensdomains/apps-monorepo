@@ -1051,8 +1051,11 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
   const plusYears = (seconds: bigint, years: number) => {
     const d = new Date(Number(seconds) * 1000)
     const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]
+    // Like Temporal's add, February 29 becomes February 28 in a year without one.
+    const lastDay = new Date(Date.UTC(y + years, m + 1, 0)).getUTCDate()
     const days =
-      (Date.UTC(y + years, m, day) - Date.UTC(y, m, day)) / 86_400_000
+      (Date.UTC(y + years, m, Math.min(day, lastDay)) - Date.UTC(y, m, day)) /
+      86_400_000
     return seconds + BigInt(days) * DAY
   }
 
@@ -1085,14 +1088,14 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
   async function seed(
     page: Page,
     makeName: (c: {
-      label: string
-      owner: 'user'
-      duration: number
+      readonly label: string
+      readonly owner: 'user'
+      readonly duration: number
     }) => Promise<string>,
     makeSubname: MakeSubname,
     signer: Account,
     label: string,
-    extra: { label: string; expires: bigint }[] = [],
+    extra: readonly { readonly label: string; readonly expires: bigint }[] = [],
   ) {
     const P = await makeName({
       label,

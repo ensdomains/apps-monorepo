@@ -1413,23 +1413,27 @@ test.describe('Manager subname shown expiry (WEB-2323)', () => {
       date: bigint,
       not?: bigint,
     ) {
-      const main = page.locator('main')
-      await main.getByPlaceholder(search).fill(name)
+      const searchBox = page.locator('main').getByPlaceholder(search)
+      await searchBox.fill(name)
+      // The list is the search box's nearest ancestor holding the name, which leaves out the primary-name card.
+      const list = searchBox.locator(
+        `xpath=ancestor::*[.//*[normalize-space(text())="${name}"]][1]`,
+      )
       await expect
         .soft(
-          main.getByText(name, { exact: true }).filter({ visible: true }),
+          list.getByText(name, { exact: true }).filter({ visible: true }),
           `${name} is listed`,
         )
         .toHaveCount(1, { timeout: 30_000 })
       // Only one row is left, so the list's date is that row's.
       await expect
-        .soft(main, name)
+        .soft(list, name)
         .toContainText(await shownDay(page, date, 'long'))
       if (not)
         await expect
-          .soft(main, name)
+          .soft(list, name)
           .not.toContainText(await shownDay(page, not, 'long'))
-      await expect.soft(main, name).not.toContainText('Does not expire')
+      await expect.soft(list, name).not.toContainText('Does not expire')
     }
 
     await test.step('address names list', async () => {
