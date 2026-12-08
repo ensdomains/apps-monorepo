@@ -94,7 +94,9 @@ export function asyncRes<T, E>(promise: Promise<Result<T, E>>) {
   return new ResultAsync<T, E>(promise)
 }
 
-class UnexpectedThrowError extends TaggedError('UNEXPECTED_THROW') {}
+class UnexpectedThrowError extends TaggedError('UNEXPECTED_THROW')<{
+  cause: unknown
+}> {}
 
 /**
  * Runs a function that returns a Result and turns a throw or rejection into an
