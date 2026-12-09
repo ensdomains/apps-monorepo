@@ -3479,6 +3479,7 @@ msgstr "Swaps up to {0} ETH"
 #: src/features/navigation/Header/account/WalletSection.tsx
 #: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
 #: src/features/wallet/components/EnableSessionModal.tsx
 msgid "Switch over to your wallet to confirm"
 msgstr "Switch over to your wallet to confirm"
