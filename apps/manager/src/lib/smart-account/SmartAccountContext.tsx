@@ -118,8 +118,10 @@ export interface SmartAccountContextValue extends RhinestoneAccountState {
    * IntentExecutor, until `validUntil`.
    */
   readonly hasActiveSession: boolean
-  /** True while the one-time ENABLE signature is in flight. */
+  /** True from the first session read until the ENABLE signature settles. */
   readonly isEnablingSession: boolean
+  /** True only while the wallet holds the ENABLE signature request. */
+  readonly isAwaitingSessionSignature: boolean
   /** Last session-enable error message, if any. */
   readonly sessionError: string | null
   /**
@@ -640,7 +642,11 @@ export const SmartAccountContextProvider = ({
   const baseClient = snapshot.context.client
   const infrastructure = snapshot.context.infrastructure
 
-  const [isEnablingSession, setIsEnablingSession] = useState(false)
+  const [sessionEnablePhase, setSessionEnablePhase] = useState<
+    'idle' | 'preparing' | 'signing'
+  >('idle')
+  const isEnablingSession = sessionEnablePhase !== 'idle'
+  const isAwaitingSessionSignature = sessionEnablePhase === 'signing'
   const [sessionError, setSessionError] = useState<string | null>(null)
   // Mirrors `accountAddress` for async callbacks that must know the CURRENT
   // account rather than the one captured when they started.
@@ -762,7 +768,7 @@ export const SmartAccountContextProvider = ({
         return new Error(message)
       }
 
-      setIsEnablingSession(true)
+      setSessionEnablePhase('preparing')
       setSessionError(null)
       // The session salt depends on the HCA's on-chain nonce (0 when undeployed).
       const alreadyDeployed = await rhinestoneAccount.isDeployed(appChain)
@@ -775,8 +781,9 @@ export const SmartAccountContextProvider = ({
         alreadyDeployed,
         replaceWithCaps,
         refundToken,
+        onSignatureRequested: () => setSessionEnablePhase('signing'),
       })
-      setIsEnablingSession(false)
+      setSessionEnablePhase('idle')
 
       if (result.isErr()) {
         setSessionError(result.error.message)
@@ -1085,6 +1092,7 @@ export const SmartAccountContextProvider = ({
             infrastructure: 'warp',
             hasActiveSession: false,
             isEnablingSession: false,
+            isAwaitingSessionSignature: false,
             sessionError: null,
             enableSession,
             reauthorizeSession,
@@ -1124,6 +1132,7 @@ export const SmartAccountContextProvider = ({
             infrastructure,
             hasActiveSession: !!activeSession && !isActiveSessionRevoked,
             isEnablingSession,
+            isAwaitingSessionSignature,
             sessionError,
             enableSession,
             reauthorizeSession,
@@ -1159,6 +1168,7 @@ export const SmartAccountContextProvider = ({
       infrastructure,
       activeSession,
       isEnablingSession,
+      isAwaitingSessionSignature,
       sessionError,
       enableSession,
       reauthorizeSession,

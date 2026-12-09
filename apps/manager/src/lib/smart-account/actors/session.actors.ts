@@ -81,6 +81,8 @@ export interface CreateSessionInput {
   readonly alreadyDeployed: boolean
   /** The token the session refunds gas in. Defaults to the deployment's USDC. */
   readonly refundToken?: Address
+  /** Called when the wallet is asked to sign the session authorization. */
+  readonly onSignatureRequested?: () => void
   readonly config?: {
     readonly validUntil?: number
     /**
@@ -153,6 +155,9 @@ export function createSessionActor(
         alreadyDeployed: input.alreadyDeployed,
         refundCaps,
         ...(input.refundToken ? { refundToken: input.refundToken } : {}),
+        ...(input.onSignatureRequested
+          ? { onSignatureRequested: input.onSignatureRequested }
+          : {}),
       }),
     )
     .map((result) => {
@@ -219,6 +224,8 @@ export interface ResolveSessionInput {
   readonly replaceWithCaps?: RefundCaps
   /** The token the session refunds gas in. Defaults to the deployment's USDC. */
   readonly refundToken?: Address
+  /** Called when the wallet is asked to sign; a reused session never calls it. */
+  readonly onSignatureRequested?: () => void
 }
 
 export interface ResolvedSession {
@@ -277,6 +284,9 @@ function createAndResolve(
     publicClient: input.publicClient,
     alreadyDeployed: input.alreadyDeployed,
     ...(input.refundToken ? { refundToken: input.refundToken } : {}),
+    ...(input.onSignatureRequested
+      ? { onSignatureRequested: input.onSignatureRequested }
+      : {}),
     ...(input.replaceWithCaps
       ? { config: { refundCaps: input.replaceWithCaps } }
       : {}),

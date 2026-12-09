@@ -96,6 +96,8 @@ export interface DestinationSessionParams {
   readonly refundCaps?: RefundCaps
   /** The token its intents refund gas in, and the only one their permit may pull; default the deployment's USDC. */
   readonly refundToken?: Address
+  /** Called once the reads are done and the wallet is asked to sign. */
+  readonly onSignatureRequested?: () => void
 }
 
 export interface DestinationSessionResult {
@@ -214,6 +216,7 @@ export function createDestinationSession(
         ]),
         getDestinationContracts(params.chain.id).sessionAuthorizationDomain,
       )
+      params.onSignatureRequested?.()
       const userSignature =
         await params.rhinestoneAccount.experimental_signEnableSession(details)
 

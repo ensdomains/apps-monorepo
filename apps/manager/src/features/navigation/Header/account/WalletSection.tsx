@@ -37,6 +37,7 @@ export const WalletSection = ({ onAction }: WalletSectionProps) => {
     isLoading,
     hasActiveSession,
     isEnablingSession,
+    isAwaitingSessionSignature,
     enableSession,
     isRevokingSession,
     revokeError,
@@ -191,11 +192,19 @@ export const WalletSection = ({ onAction }: WalletSectionProps) => {
               disabled={isEnablingSession}
               onClick={() => void handleEnableSessions()}
             >
-              {isEnablingSession ? (
-                <Trans>Switch over to your wallet to confirm</Trans>
-              ) : (
-                <Trans>Enable smart sessions</Trans>
-              )}
+              {match({ isAwaitingSessionSignature, isEnablingSession })
+                .with({ isAwaitingSessionSignature: true }, () => (
+                  // The menu row truncates; this instruction must be read whole
+                  <span className="whitespace-normal">
+                    <Trans>Switch over to your wallet to confirm</Trans>
+                  </span>
+                ))
+                .with({ isEnablingSession: true }, () => (
+                  <Trans>Enabling smart sessions…</Trans>
+                ))
+                .otherwise(() => (
+                  <Trans>Enable smart sessions</Trans>
+                ))}
             </AccountMenuItemButton>
           )}
           <AccountMenuItemButton

@@ -1376,6 +1376,14 @@ msgstr "Enable smart sessions"
 msgid "Enable Smart Sessions"
 msgstr "Enable Smart Sessions"
 
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "Enabling sessions…"
+msgstr "Enabling sessions…"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Enabling smart sessions…"
+msgstr "Enabling smart sessions…"
+
 #: src/features/navigation/Header/navigation/NavigationContent.tsx
 msgid "ENS App"
 msgstr "ENS App"

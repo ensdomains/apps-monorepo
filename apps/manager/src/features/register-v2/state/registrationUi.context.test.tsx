@@ -113,6 +113,7 @@ const account: SmartAccountContextValue = {
   infrastructure: 'warp',
   hasActiveSession: true,
   isEnablingSession: false,
+  isAwaitingSessionSignature: false,
   sessionError: null,
   enableSession: unused,
   reauthorizeSession: unused,

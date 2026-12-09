@@ -6,7 +6,11 @@ import { EnableSessionModal } from './EnableSessionModal'
 const WALLET_MESSAGE = 'Switch over to your wallet to confirm'
 
 const renderModal = (
-  props: { readonly isEnabling?: boolean; readonly hasError?: boolean } = {},
+  props: {
+    readonly isEnabling?: boolean
+    readonly isAwaitingSignature?: boolean
+    readonly hasError?: boolean
+  } = {},
 ) =>
   render(
     <EnableSessionModal
@@ -19,9 +23,18 @@ const renderModal = (
 
 describe('EnableSessionModal', () => {
   it('tells the user to switch to their wallet while the session signature is pending', () => {
-    renderModal({ isEnabling: true })
+    renderModal({ isEnabling: true, isAwaitingSignature: true })
 
     expect(screen.getByRole('button', { name: WALLET_MESSAGE })).toBeDisabled()
+  })
+
+  it('keeps the enabling copy while the session is still being prepared', () => {
+    renderModal({ isEnabling: true })
+
+    expect(
+      screen.getByRole('button', { name: 'Enabling sessions…' }),
+    ).toBeDisabled()
+    expect(screen.queryByText(WALLET_MESSAGE)).not.toBeInTheDocument()
   })
 
   it.each([

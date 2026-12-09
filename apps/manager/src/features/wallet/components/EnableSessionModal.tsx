@@ -19,8 +19,10 @@ type EnableSessionModalProps = {
   /** Close control, Escape or a click outside: the page stays usable without a session. */
   readonly onDismiss: () => void
   readonly onEnableSession: () => Promise<void>
-  /** True while the ENABLE signature is in flight. */
+  /** True from the first session read until the ENABLE signature settles. */
   readonly isEnabling?: boolean
+  /** True only while the wallet holds the ENABLE signature request. */
+  readonly isAwaitingSignature?: boolean
   /** True when the last attempt in this dialog failed. */
   readonly hasError?: boolean
 }
@@ -30,16 +32,18 @@ export const EnableSessionModal = ({
   onDismiss,
   onEnableSession,
   isEnabling = false,
+  isAwaitingSignature = false,
   hasError = false,
 }: EnableSessionModalProps) => {
-  const status: 'idle' | 'signing' | 'error' = (() => {
-    if (isEnabling) return 'signing'
+  const status: 'idle' | 'preparing' | 'signing' | 'error' = (() => {
+    if (isEnabling && isAwaitingSignature) return 'signing'
+    if (isEnabling) return 'preparing'
     if (hasError) return 'error'
     return 'idle'
   })()
 
   const handleEnable = async () => {
-    if (status === 'signing') return
+    if (isEnabling) return
     try {
       await onEnableSession()
     } catch (error) {
@@ -57,7 +61,7 @@ export const EnableSessionModal = ({
       <DialogContent className="gap-6 border-ens-gray-two p-6 sm:max-w-sm sm:p-8">
         <DialogHeader className="items-center gap-0 text-center sm:text-center">
           <div className="mb-5 flex h-12 items-center justify-center text-ens-blue">
-            {status === 'signing' ? (
+            {isEnabling ? (
               <Loader2 className="size-10 animate-spin" />
             ) : (
               <EnsMobileIcon className="h-12 w-11" />
@@ -73,7 +77,7 @@ export const EnableSessionModal = ({
           )}
           <DialogDescription className="mt-2 text-balance text-ens-gray text-sm leading-normal">
             {match(status)
-              .with('signing', () => (
+              .with('preparing', 'signing', () => (
                 <Trans>
                   Approve the signature in your wallet, then wait for on-chain
                   confirmation.
@@ -105,7 +109,7 @@ export const EnableSessionModal = ({
             // The wallet prompt is longer than the dialog is wide, so it wraps
             status === 'signing' && 'whitespace-normal',
           )}
-          disabled={status === 'signing'}
+          disabled={isEnabling}
           onClick={handleEnable}
           size="lg"
           type="button"
@@ -114,6 +118,7 @@ export const EnableSessionModal = ({
             .with('signing', () => (
               <Trans>Switch over to your wallet to confirm</Trans>
             ))
+            .with('preparing', () => <Trans>Enabling sessions…</Trans>)
             .with('error', () => <Trans>Try Again</Trans>)
             .with('idle', () => <Trans>Enable Sessions</Trans>)
             .exhaustive()}
