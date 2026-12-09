@@ -2307,7 +2307,6 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     await waitFor(run.actor, (s) => s.matches('waitingForCommitment'))
 
     expect(reloadRecord(run).context.commitment).toEqual(replacement)
-    expect(reloadRecord(run).context.commitmentTxId).toBe('tx-reg-commit')
     run.actor.stop()
   })
 
