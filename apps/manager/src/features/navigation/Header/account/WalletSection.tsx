@@ -192,7 +192,7 @@ export const WalletSection = ({ onAction }: WalletSectionProps) => {
               onClick={() => void handleEnableSessions()}
             >
               {isEnablingSession ? (
-                <Trans>Enabling smart sessions…</Trans>
+                <Trans>Switch over to your wallet to confirm</Trans>
               ) : (
                 <Trans>Enable smart sessions</Trans>
               )}

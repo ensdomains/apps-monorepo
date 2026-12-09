@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
 
 type EnableSessionModalProps = {
   readonly open: boolean
@@ -99,14 +100,20 @@ export const EnableSessionModal = ({
         </DialogHeader>
 
         <Button
-          className="w-full bg-ens-blue uppercase tracking-wider hover:bg-ens-blue-hover"
+          className={cn(
+            'w-full bg-ens-blue uppercase tracking-wider hover:bg-ens-blue-hover',
+            // The wallet prompt is longer than the dialog is wide, so it wraps
+            status === 'signing' && 'whitespace-normal',
+          )}
           disabled={status === 'signing'}
           onClick={handleEnable}
           size="lg"
           type="button"
         >
           {match(status)
-            .with('signing', () => <Trans>Enabling sessions…</Trans>)
+            .with('signing', () => (
+              <Trans>Switch over to your wallet to confirm</Trans>
+            ))
             .with('error', () => <Trans>Try Again</Trans>)
             .with('idle', () => <Trans>Enable Sessions</Trans>)
             .exhaustive()}

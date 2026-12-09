@@ -13,7 +13,7 @@ describe('getRegistrationStageMessages', () => {
 
       expect(message.stageLabel.message).toBe('Confirm updated network fees')
       expect(message.stageDescription?.message).toBe(
-        'Network fees changed since you authorized this registration. Sign once more in your wallet to continue.',
+        'Network fees changed since you authorized this registration. Switch over to your wallet to confirm.',
       )
     },
   )
@@ -56,7 +56,7 @@ describe('getRegistrationStageMessages', () => {
 
     expect(message.stageLabel.message).toBe('Approve payment')
     expect(message.stageDescription?.message).toBe(
-      'Sign the gasless payment approval in your wallet',
+      'Switch over to your wallet to confirm',
     )
   })
 

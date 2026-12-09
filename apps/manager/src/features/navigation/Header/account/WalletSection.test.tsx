@@ -256,7 +256,7 @@ describe('WalletSection smart session safety controls', () => {
     render(<WalletSection onAction={vi.fn()} />)
 
     const button = screen.getByRole('button', {
-      name: 'Enabling smart sessions…',
+      name: 'Switch over to your wallet to confirm',
     })
     expect(button).toBeDisabled()
     fireEvent.click(button)

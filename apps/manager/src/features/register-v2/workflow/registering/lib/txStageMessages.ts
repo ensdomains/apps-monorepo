@@ -123,11 +123,11 @@ export const getRegistrationStageMessages = (
     }))
     .with({ stage: 'signingFundingPermit' }, () => ({
       stageLabel: msg`Approve payment`,
-      stageDescription: msg`Sign the gasless payment approval in your wallet`,
+      stageDescription: msg`Switch over to your wallet to confirm`,
     }))
     .with({ stage: 'reauthorizingSession' }, () => ({
       stageLabel: msg`Confirm updated network fees`,
-      stageDescription: msg`Network fees changed since you authorized this registration. Sign once more in your wallet to continue.`,
+      stageDescription: msg`Network fees changed since you authorized this registration. Switch over to your wallet to confirm.`,
     }))
     .with({ stage: 'submittingRhinestoneBundle' }, () => ({
       stageLabel: msg`Submitting approval and registration`,

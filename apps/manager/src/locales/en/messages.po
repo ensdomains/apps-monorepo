@@ -1376,14 +1376,6 @@ msgstr "Enable smart sessions"
 msgid "Enable Smart Sessions"
 msgstr "Enable Smart Sessions"
 
-#: src/features/wallet/components/EnableSessionModal.tsx
-msgid "Enabling sessions…"
-msgstr "Enabling sessions…"
-
-#: src/features/navigation/Header/account/WalletSection.tsx
-msgid "Enabling smart sessions…"
-msgstr "Enabling smart sessions…"
-
 #: src/features/navigation/Header/navigation/NavigationContent.tsx
 msgid "ENS App"
 msgstr "ENS App"
@@ -2090,8 +2082,8 @@ msgid "Network fee"
 msgstr "Network fee"
 
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
-msgid "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
-msgstr "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
+msgid "Network fees changed since you authorized this registration. Switch over to your wallet to confirm."
+msgstr "Network fees changed since you authorized this registration. Switch over to your wallet to confirm."
 
 #: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
 msgid "Never lose your name to expiry."
@@ -3261,10 +3253,6 @@ msgstr "Sign payment approval"
 msgid "Sign renewal"
 msgstr "Sign renewal"
 
-#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
-msgid "Sign the gasless payment approval in your wallet"
-msgstr "Sign the gasless payment approval in your wallet"
-
 #: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
 msgid "Sign-in link copied. Open it in your browser, then return here."
 msgstr "Sign-in link copied. Open it in your browser, then return here."
@@ -3481,7 +3469,11 @@ msgstr "Swaps to USDC"
 msgid "Swaps up to {0} ETH"
 msgstr "Swaps up to {0} ETH"
 
+#: src/components/HcaFundingApprovalDialog.tsx
+#: src/features/navigation/Header/account/WalletSection.tsx
 #: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+#: src/features/wallet/components/EnableSessionModal.tsx
 msgid "Switch over to your wallet to confirm"
 msgstr "Switch over to your wallet to confirm"
 
@@ -4250,10 +4242,6 @@ msgstr "Waiting for the USDC approval to confirm. Your renewal has not been subm
 #: src/features/renew/workflow/renewing/RenewingStep.tsx
 msgid "Waiting for token approval"
 msgstr "Waiting for token approval"
-
-#: src/components/HcaFundingApprovalDialog.tsx
-msgid "Waiting for your wallet"
-msgstr "Waiting for your wallet"
 
 #: src/lib/smart-account/SmartAccountContext.tsx
 msgid "Wallet {address} funded successfully"
