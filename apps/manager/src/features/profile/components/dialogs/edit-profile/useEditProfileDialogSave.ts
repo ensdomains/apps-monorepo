@@ -44,12 +44,12 @@ import {
   OwnedResolverNotReadyError,
   ResolverChangeNotAuthorizedError,
 } from '@/features/profile/service/setupControlledResolver'
-import { isAwaitingWalletSignature } from '@/features/profile/service/walletSignaturePrompt'
 import type { ProfileRecords } from '@/features/profile/types'
 import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import type {
   editProfileDialogMachine,
   PendingSave,

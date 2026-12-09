@@ -478,10 +478,6 @@ msgid "Approve renewal payment"
 msgstr "Approve renewal payment"
 
 #: src/features/migration/components/GameStep.tsx
-msgid "Approve renewal payment in your wallet"
-msgstr "Approve renewal payment in your wallet"
-
-#: src/features/migration/components/GameStep.tsx
 msgid "Approve restoring your managers in your wallet"
 msgstr "Approve restoring your managers in your wallet"
 
@@ -3478,6 +3474,7 @@ msgid "Swaps up to {0} ETH"
 msgstr "Swaps up to {0} ETH"
 
 #: src/components/HcaFundingApprovalDialog.tsx
+#: src/features/migration/components/GameStep.tsx
 #: src/features/navigation/Header/account/WalletSection.tsx
 #: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts

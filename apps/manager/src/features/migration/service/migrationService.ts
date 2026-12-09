@@ -235,6 +235,8 @@ export type MigrationProgress = {
   readonly description: string
   readonly txHash?: Hex
   readonly isAwaitingConfirmation?: boolean
+  /** The wallet holds this request and has not returned a hash yet. */
+  readonly isAwaitingWallet?: boolean
   readonly operations?: readonly MigrationJournalOperation[]
   readonly migratedCount?: number
   readonly copiedCount?: number
@@ -252,6 +254,7 @@ export type MigrationResult = {
 }
 
 type Tracker = {
+  awaitingWallet: (description: string) => void
   submitted: (description: string, txHash: Hex) => void
   emit: (
     description: string,
@@ -323,6 +326,7 @@ const createTracker = (
     operations?: readonly MigrationJournalOperation[],
     isRecovering?: boolean,
     isAwaitingConfirmation = false,
+    isAwaitingWallet = false,
   ) => {
     const migratedCount = operations?.filter(
       ({ action }) => action === 'migrate',
@@ -332,6 +336,7 @@ const createTracker = (
       description,
       txHash,
       ...(isAwaitingConfirmation ? { isAwaitingConfirmation } : {}),
+      ...(isAwaitingWallet ? { isAwaitingWallet } : {}),
       ...(isRecovering ? { isRecovering } : {}),
       ...(operations
         ? {
@@ -344,6 +349,9 @@ const createTracker = (
   }
   return {
     emit,
+    awaitingWallet(description) {
+      emit(description, undefined, undefined, false, false, true)
+    },
     submitted(description, txHash) {
       emit(description, txHash, undefined, false, true)
     },
@@ -611,7 +619,7 @@ const submitRequest = async (
       retryCount: 0,
     },
   )
-  ctx.tracker.emit(description)
+  ctx.tracker.awaitingWallet(description)
   const submittedHash = (await waitForTransactionHash(txId)) as Hex
   await onSubmitted?.(submittedHash)
   ctx.tracker.submitted(description, submittedHash)

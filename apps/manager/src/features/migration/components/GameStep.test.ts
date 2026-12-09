@@ -92,7 +92,7 @@ describe('migration transaction progress', () => {
     const { rerender } = render(renewalScene(0, false), { wrapper })
     expect(screen.getByText('Step 1 of 3')).toBeDefined()
     expect(
-      screen.getByText('Approve renewal payment in your wallet'),
+      screen.getByText('Switch over to your wallet to confirm'),
     ).toBeDefined()
     expect(screen.queryByText('Renewing 9 names...')).toBeNull()
 
@@ -115,5 +115,29 @@ describe('migration transaction progress', () => {
     rerender(renewalScene(2, false))
     expect(screen.getByText('Step 3 of 3')).toBeDefined()
     expect(screen.getByText('Upgrading 22 names...')).toBeDefined()
+  })
+
+  it('tells the user to switch to their wallet only while it holds the upgrade request', () => {
+    const upgradeScene = (isAwaitingWallet: boolean) =>
+      createElement(GameStepView, {
+        hasCollapsed: false,
+        selectedNameCount: 2,
+        stepDescriptors: [],
+        progress: {
+          currentStep: 0,
+          totalSteps: 2,
+          description: 'Grant upgrade permission',
+          ...(isAwaitingWallet ? { isAwaitingWallet } : {}),
+        },
+      })
+    const { rerender } = render(upgradeScene(true), { wrapper })
+    expect(
+      screen.getByText('Switch over to your wallet to confirm'),
+    ).toBeDefined()
+    expect(screen.queryByText('Grant upgrade permission')).toBeNull()
+
+    // The old line animates out, so only the new one is asserted.
+    rerender(upgradeScene(false))
+    expect(screen.getByText('Grant upgrade permission')).toBeDefined()
   })
 })

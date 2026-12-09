@@ -198,6 +198,15 @@ describe('describeNextStep', () => {
       { kind: 'preparing' },
     ],
     [
+      'a request the wallet still holds wins over its description',
+      {
+        progressDescription: 'Approving…',
+        descriptor: descriptor({ type: 'deploy-hca' }),
+        isAwaitingWallet: true,
+      },
+      { kind: 'awaiting-wallet' },
+    ],
+    [
       'no descriptor → preparing',
       { descriptor: undefined },
       { kind: 'preparing' },

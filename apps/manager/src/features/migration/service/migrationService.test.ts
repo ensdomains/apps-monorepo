@@ -2033,6 +2033,24 @@ describe('executeMigration HCA orchestration', () => {
     expect(progressEvents.at(-1)?.isAwaitingConfirmation).toBeUndefined()
   })
 
+  it('marks a request as awaiting the wallet only until it returns a hash', async () => {
+    const onProgress = vi.fn()
+    mocks.waitForTransactionHash.mockImplementationOnce(async () => {
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBe(true)
+      return hashFor(1)
+    })
+    mocks.waitForTransaction.mockImplementationOnce(async () => {
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBeUndefined()
+      return { hash: hashFor(1) }
+    })
+
+    const { progressEvents } = await runExecute({ onProgress })
+    expect(
+      progressEvents.some(({ isAwaitingWallet }) => isAwaitingWallet),
+    ).toBe(true)
+    expect(progressEvents.at(-1)?.isAwaitingWallet).toBeUndefined()
+  })
+
   it('replays records from the wallet before submitting the atomic batch', async () => {
     const plan = planFor()
     const walletCall = { to: RESOLVER, data: '0xrecords' as Hex, value: 0n }
