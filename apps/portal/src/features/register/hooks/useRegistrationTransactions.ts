@@ -1,12 +1,11 @@
 import type { RegistrationMachineActor } from '@ens-apps/transaction-manager'
 import {
-  computeDedicatedResolverAddress,
+  type DedicatedResolverPlan,
   encodeCommitCall,
   encodeDeployDedicatedResolverCall,
   encodeRegisterCall,
   encodeSetEthAddressCall,
   getResumeTarget,
-  hasDeployedCode,
   REGISTRATION_TX_IDS,
   registrationMachine,
   subscribeRegistrationPersistence,
@@ -21,16 +20,17 @@ import { useActorRef, useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Address, erc20Abi, keccak256, toHex } from 'viem'
 import {
-  useBytecode,
   useConfig,
   useConnection,
   usePublicClient,
   useReadContract,
 } from 'wagmi'
 import { waitFor } from 'xstate'
+import { useWalletResolverPlan } from '@/features/register/hooks/useWalletResolverPlan'
 import { isRunAtEthAddressRetry } from '@/features/register/utils/registrationPage'
 import { formatPriceDisplay } from '@/features/register/utils/registrationPrice'
 import { getTokenMetadataWithAddress } from '@/features/register/utils/tokenLookup'
+import { walletResolverSteps } from '@/features/register/utils/walletResolverSteps'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import {
   buildApproveIntent,
@@ -88,6 +88,7 @@ function buildSetupSteps({
   name,
   owner,
   deploy,
+  resolverNonce,
   commit,
   resumed,
   onStart,
@@ -96,6 +97,8 @@ function buildSetupSteps({
   readonly name: string
   readonly owner: Address | undefined
   readonly deploy: boolean
+  /** The nonce the machine deploys at, so the estimate matches it. */
+  readonly resolverNonce: bigint
   readonly commit: boolean
   readonly resumed: boolean
   readonly onStart: () => void
@@ -119,6 +122,7 @@ function buildSetupSteps({
                 ...encodeDeployDedicatedResolverCall({
                   owner,
                   chain: ensChain,
+                  nonce: resolverNonce,
                 }),
                 chainId: ensChain.id,
               })
@@ -151,6 +155,7 @@ function buildSetupBundleStep({
   name,
   owner,
   deploy,
+  resolverNonce,
   approval,
   resumed,
   onStart,
@@ -159,6 +164,8 @@ function buildSetupBundleStep({
   readonly name: string
   readonly owner: Address | undefined
   readonly deploy: boolean
+  /** The nonce the machine deploys at, so the estimate matches it. */
+  readonly resolverNonce: bigint
   readonly approval:
     | {
         readonly tokenSymbol: string
@@ -197,6 +204,7 @@ function buildSetupBundleStep({
                         ...encodeDeployDedicatedResolverCall({
                           owner,
                           chain: ensChain,
+                          nonce: resolverNonce,
                         }),
                         chainId: ensChain.id,
                       }),
@@ -301,11 +309,9 @@ export const useRegistrationTransactions = ({
   // changes under a running flow misleads either way.
   const [approvalPlanned, setApprovalPlanned] = useState<boolean | null>(null)
 
-  // Whether this run deploys the wallet's resolver, fixed when it starts for
-  // the same reason. Only a wallet's first registration does.
-  const [isResolverDeployPlanned, setIsResolverDeployPlanned] = useState<
-    boolean | null
-  >(null)
+  // Which resolver this run uses and whether it deploys it, fixed when it starts.
+  const [plannedResolver, setPlannedResolver] =
+    useState<DedicatedResolverPlan | null>(null)
 
   // Whether the wallet bundles the pre-cooldown steps (EIP-5792), fixed when
   // the run starts or resumes so a late capabilities answer can't reshape it.
@@ -415,32 +421,22 @@ export const useRegistrationTransactions = ({
   const { refetch: refetchAllowance } = allowanceQuery
   const showApprovalStep = approvalPlanned ?? needsApproval
 
-  // The wallet's resolver lives at a fixed address. Code there means an earlier
-  // registration deployed it, and this one reuses it.
-  const walletResolverAddress = connection.address
-    ? computeDedicatedResolverAddress({
-        chainId,
-        deployer: connection.address,
-        owner: connection.address,
-      })
-    : undefined
-  const walletResolverQuery = useBytecode({
-    address: walletResolverAddress,
+  // The wallet's resolver as the machine picks it, fresh when the current one lost its roles.
+  const walletResolverQuery = useWalletResolverPlan({
+    publicClient,
     chainId,
-    // Deployed by the previous registration on this page, so a cached "no
-    // code" would list the deploy step again.
-    query: { staleTime: 0 },
+    wallet: connection.address as Address | undefined,
   })
-  // Judged as the machine's own check judges it, and only on a read that
-  // succeeded: a pending or failed one says nothing either way, and listing the
-  // step then would estimate a deploy against a resolver that may exist.
-  const shouldDeployResolver =
-    walletResolverQuery.isSuccess && !hasDeployedCode(walletResolverQuery.data)
   const { refetch: refetchWalletResolver } = walletResolverQuery
-  const showResolverDeployStep = isResolverDeployPlanned ?? shouldDeployResolver
-  // Not `!shouldDeployResolver`: a pending or failed read says nothing either way.
-  const isWalletResolverDeployed =
-    walletResolverQuery.isSuccess && hasDeployedCode(walletResolverQuery.data)
+  const {
+    resolverAddress: walletResolverAddress,
+    deployNonce: resolverDeployNonce,
+    shouldDeploy: showResolverDeployStep,
+    isDeployed: isWalletResolverDeployed,
+  } = walletResolverSteps({
+    planned: plannedResolver,
+    read: walletResolverQuery.isSuccess ? walletResolverQuery.data : undefined,
+  })
   const isEthAddressBundled = isEthAddressInRegisterBundle(
     shouldBundleSetup,
     resumed,
@@ -517,7 +513,7 @@ export const useRegistrationTransactions = ({
       refetchAllowance(),
       refetchWalletResolver(),
     ])
-    // The machine reads the same code before it deploys. Without an answer
+    // The machine reads the same resolvers before it deploys. Without an answer
     // here the step list can't match what it does, and its own read would
     // most likely fail the same way.
     if (!walletResolverRead.isSuccess) {
@@ -526,7 +522,7 @@ export const useRegistrationTransactions = ({
     setApprovalPlanned(
       allowance === undefined || allowance < savedParams.tokenPrice,
     )
-    setIsResolverDeployPlanned(!hasDeployedCode(walletResolverRead.data))
+    setPlannedResolver(walletResolverRead.data)
     setIsSetupBundled(canBatchAtomically)
 
     transactionManager.clear()
@@ -675,6 +671,7 @@ export const useRegistrationTransactions = ({
           name,
           owner: connection.address as Address | undefined,
           deploy: !resumed && showResolverDeployStep,
+          resolverNonce: resolverDeployNonce,
           approval: setupBundleApproval,
           resumed: Boolean(resumed),
           onStart: handleStart,
@@ -689,6 +686,7 @@ export const useRegistrationTransactions = ({
       name,
       owner: connection.address as Address | undefined,
       deploy: !resumed && showResolverDeployStep,
+      resolverNonce: resolverDeployNonce,
       commit: isSetupAhead,
       resumed: Boolean(resumed),
       onStart: handleStart,
@@ -731,6 +729,7 @@ export const useRegistrationTransactions = ({
     resumed,
     shouldBundleSetup,
     showResolverDeployStep,
+    resolverDeployNonce,
     showApprovalStep,
     setupBundleApproval,
     registerStep,
@@ -812,7 +811,7 @@ export const useRegistrationTransactions = ({
     actor.send({ type: 'SUSPEND' })
     setResumed(null)
     setApprovalPlanned(null)
-    setIsResolverDeployPlanned(null)
+    setPlannedResolver(null)
     setIsSetupBundled(null)
     closeModal()
     clearTransaction()
@@ -822,7 +821,7 @@ export const useRegistrationTransactions = ({
     actor.send({ type: 'CANCEL' })
     setResumed(null)
     setApprovalPlanned(null)
-    setIsResolverDeployPlanned(null)
+    setPlannedResolver(null)
     setIsSetupBundled(null)
     closeModal()
     clearTransaction()

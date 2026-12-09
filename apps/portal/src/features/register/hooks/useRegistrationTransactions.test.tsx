@@ -1,11 +1,13 @@
 import {
   buildRegistrationRecord,
   type EOASigner,
+  encodeDeployDedicatedResolverCall,
   REGISTRATION_TX_IDS,
   type Signer,
   type TransactionRequest,
   transactionManager,
 } from '@ens-apps/transaction-manager'
+import { ensL1Contracts, extendChainWithEns } from '@ensdomains/ensjs/chain'
 import { act, renderHook } from '@testing-library/react'
 import {
   type Address,
@@ -19,12 +21,13 @@ import {
 } from 'viem'
 import { sepolia } from 'viem/chains'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useBytecode } from 'wagmi'
 import { waitFor } from 'xstate'
 import { PAYMENT_TOKENS } from '../constants/paymentTokens'
 import { useRegistrationTransactions } from './useRegistrationTransactions'
+import { useWalletResolverPlan } from './useWalletResolverPlan'
 
 const OWNER = '0x1111111111111111111111111111111111111111' as Address
+const CONTRACTS = ensL1Contracts[sepolia.id]
 const wallet = vi.hoisted(() => ({ canBatchAtomically: false }))
 
 vi.mock('@ens-apps/transaction-manager', async (importOriginal) => ({
@@ -43,8 +46,19 @@ vi.mock('wagmi', async (importOriginal) => ({
   useConnection: () => ({ address: OWNER }),
   usePublicClient: () => publicClient,
   useReadContract: () => ({ data: undefined }),
-  // No code at the wallet's resolver address unless a test says otherwise.
-  useBytecode: vi.fn(() => ({ data: null, isSuccess: true })),
+}))
+const RESOLVER = '0x2222222222222222222222222222222222222222' as Address
+/** What the resolver read answers: `true` deployed, `false` not, `undefined` no answer. */
+const resolverPlan = (deployed: boolean | undefined) =>
+  deployed === undefined
+    ? { data: undefined, isSuccess: false }
+    : {
+        data: { resolverAddress: RESOLVER, nonce: 0n, deployed },
+        isSuccess: true,
+      }
+// No resolver deployed for the wallet unless a test says otherwise.
+vi.mock('./useWalletResolverPlan', () => ({
+  useWalletResolverPlan: vi.fn(() => resolverPlan(false)),
 }))
 vi.mock('@/features/transaction-manager/hooks/useTransactionModal', () => ({
   useTransactionModal: () => ({
@@ -266,7 +280,9 @@ describe('useRegistrationTransactions before a run', () => {
     ).result
 
   afterEach(() => {
-    vi.mocked(useBytecode).mockReset()
+    vi.mocked(useWalletResolverPlan).mockImplementation(
+      () => resolverPlan(false) as never,
+    )
   })
 
   it("lists the deploy step for the wallet's first registration", () => {
@@ -282,21 +298,17 @@ describe('useRegistrationTransactions before a run', () => {
   })
 
   it.each([
-    [
-      'estimates the ETH address against a deployed resolver',
-      '0x6080',
-      true,
-      true,
-    ],
-    ["doesn't estimate it against a resolver with no code", null, true, false],
+    ['estimates the ETH address against a deployed resolver', true, true],
+    ["doesn't estimate it against a resolver with no code", false, false],
     [
       "doesn't estimate it while the resolver read has no answer",
       undefined,
       false,
-      false,
     ],
-  ])('%s', (_, code, isSuccess, isEstimated) => {
-    vi.mocked(useBytecode).mockReturnValue({ data: code, isSuccess } as never)
+  ])('%s', (_, deployed, isEstimated) => {
+    vi.mocked(useWalletResolverPlan).mockReturnValue(
+      resolverPlan(deployed) as never,
+    )
     const result = render()
 
     const isEstimatedById = Object.fromEntries(
@@ -332,11 +344,36 @@ describe('useRegistrationTransactions before a run', () => {
     }
   })
 
-  it('drops the deploy step once the wallet has a resolver', () => {
-    vi.mocked(useBytecode).mockReturnValue({
-      data: '0x6080',
+  // WEB-1649: a wallet whose resolver lost its roles moves to the next nonce;
+  // the estimate must price the deploy the machine will send.
+  it('estimates the deploy at the nonce the resolver read picked', () => {
+    vi.mocked(useWalletResolverPlan).mockReturnValue({
+      data: { resolverAddress: RESOLVER, nonce: 1n, deployed: false },
       isSuccess: true,
     } as never)
+    const result = render()
+
+    const deploy = result.current.transactions.find(
+      ({ id }) => id === REGISTRATION_TX_IDS.deployResolver,
+    )
+    const intent = deploy?.intent?.prepare?.({
+      walletClient: { account: { address: OWNER } },
+    } as never)
+
+    expect(intent?.request).toMatchObject({
+      to: CONTRACTS.ensVerifiableFactory.address,
+      data: encodeDeployDedicatedResolverCall({
+        owner: OWNER,
+        chain: extendChainWithEns(sepolia),
+        nonce: 1n,
+      }).data,
+    })
+  })
+
+  it('drops the deploy step once the wallet has a resolver', () => {
+    vi.mocked(useWalletResolverPlan).mockReturnValue(
+      resolverPlan(true) as never,
+    )
     const result = render()
 
     expect(result.current.transactions.map(({ id }) => id)).toEqual([
@@ -350,10 +387,9 @@ describe('useRegistrationTransactions before a run', () => {
   it('leaves the deploy step out while the resolver read has no answer', () => {
     // Pending or failed: the wallet may have a resolver already, and an
     // estimate against it would fail.
-    vi.mocked(useBytecode).mockReturnValue({
-      data: undefined,
-      isSuccess: false,
-    } as never)
+    vi.mocked(useWalletResolverPlan).mockReturnValue(
+      resolverPlan(undefined) as never,
+    )
     const result = render()
 
     expect(result.current.transactions.map(({ id }) => id)).toEqual([
