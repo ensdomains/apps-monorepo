@@ -1,36 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { isAwaitingWalletSignature } from './walletSignaturePrompt'
 
-const snapshot = (value: unknown, signerType?: 'eoa' | 'rhinestone') => ({
+const snapshot = (value: unknown, isAwaitingWallet?: boolean) => ({
   value,
-  context: { signer: signerType ? { type: signerType } : undefined },
+  context: isAwaitingWallet === undefined ? {} : { isAwaitingWallet },
 })
 
 describe('isAwaitingWalletSignature', () => {
-  it.each([
-    { state: 'preparing', value: 'preparing' },
-    { state: 'retrying', value: 'retrying' },
-    { state: 'pending', value: 'pending' },
-    { state: 'success', value: 'success' },
-    { state: 'a rejected signature', value: { error: 'submission' } },
-  ])('is false for an EOA transaction in $state', ({ value }) => {
-    expect(isAwaitingWalletSignature(snapshot(value, 'eoa'))).toBe(false)
-  })
-
-  it('is true while an EOA transaction is with the wallet', () => {
-    expect(isAwaitingWalletSignature(snapshot('submitting', 'eoa'))).toBe(true)
-  })
-
-  it('is false for a smart-account intent, which a session can sign', () => {
-    expect(
-      isAwaitingWalletSignature(snapshot('submitting', 'rhinestone')),
-    ).toBe(false)
+  it('is true once the wallet has been asked to sign', () => {
+    expect(isAwaitingWalletSignature(snapshot('submitting', true))).toBe(true)
   })
 
   it.each([
+    {
+      label: 'submitting before the wallet is asked (chain read pending)',
+      input: snapshot('submitting', false),
+    },
+    { label: 'a context without the flag', input: snapshot('submitting') },
+    { label: 'preparing', input: snapshot('preparing', false) },
+    { label: 'pending a receipt', input: snapshot('pending', false) },
+    { label: 'a rejected signature', input: snapshot({ error: 'submission' }) },
     { label: 'no transaction', input: undefined },
-    { label: 'no signer', input: snapshot('submitting') },
-  ])('is false with $label', ({ input }) => {
+  ])('is false for $label', ({ input }) => {
     expect(isAwaitingWalletSignature(input)).toBe(false)
   })
 })

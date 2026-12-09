@@ -27,6 +27,7 @@ import {
   type PublicClient,
   type TransactionReceipt,
 } from 'viem'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import {
   BASE_REGISTRAR_ABI,
   NAME_WRAPPER_ABI,
@@ -601,6 +602,25 @@ const submitCalls = (
   )
 }
 
+/** Reports once when the wallet is asked to sign `txId`; returns a stop. */
+const reportWalletRequest = (
+  txId: string,
+  report: () => void,
+): (() => void) => {
+  const actor = transactionManager.getTransaction(txId)
+  if (!actor) return () => undefined
+  if (isAwaitingWalletSignature(actor.getSnapshot())) {
+    report()
+    return () => undefined
+  }
+  const subscription = actor.subscribe((snapshot) => {
+    if (!isAwaitingWalletSignature(snapshot)) return
+    subscription.unsubscribe()
+    report()
+  })
+  return () => subscription.unsubscribe()
+}
+
 const submitRequest = async (
   ctx: MigrationCtx,
   request: TransactionRequest,
@@ -619,8 +639,13 @@ const submitRequest = async (
       retryCount: 0,
     },
   )
-  ctx.tracker.awaitingWallet(description)
-  const submittedHash = (await waitForTransactionHash(txId)) as Hex
+  ctx.tracker.emit(description)
+  const stopReporting = reportWalletRequest(txId, () =>
+    ctx.tracker.awaitingWallet(description),
+  )
+  const submittedHash = (await waitForTransactionHash(txId).finally(
+    stopReporting,
+  )) as Hex
   await onSubmitted?.(submittedHash)
   ctx.tracker.submitted(description, submittedHash)
   const result = await waitForTransaction(txId)

@@ -1,16 +1,14 @@
-import type { Signer } from '@ens-apps/transaction-manager'
-
 interface TransactionSignatureSnapshot {
   readonly value: unknown
-  readonly context: { readonly signer?: { readonly type: Signer['type'] } }
+  readonly context: { readonly isAwaitingWallet?: boolean }
 }
 
 /**
- * True while the wallet holds the request: an EOA transaction sits in
- * `submitting` until the user signs or rejects it. Smart-account intents can
- * be session-signed with no prompt, so they never count.
+ * True while the wallet holds the request: the transaction manager sets
+ * `isAwaitingWallet` inside `submitting` only once it has asked the wallet to
+ * sign, after its chain checks. Smart-account intents never set it.
  */
 export const isAwaitingWalletSignature = (
   snapshot: TransactionSignatureSnapshot | undefined,
 ): boolean =>
-  snapshot?.value === 'submitting' && snapshot.context.signer?.type === 'eoa'
+  snapshot?.value === 'submitting' && snapshot.context.isAwaitingWallet === true

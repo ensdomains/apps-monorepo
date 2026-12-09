@@ -100,6 +100,8 @@ export async function getAtomicBatchSupport(params: {
 export function submitEOABatch(input: {
   readonly request: TransactionRequest
   readonly signer: EOASigner
+  /** Called just before the wallet is asked to sign; nothing else is pending then. */
+  readonly onWalletRequest?: () => void
 }): ResultAsync<
   string,
   | TransactionSubmissionError
@@ -135,8 +137,9 @@ export function submitEOABatch(input: {
         ? okAsync(undefined)
         : errAsync(new AtomicBatchUnsupportedError(chain.id)),
     )
-    .andThen(() =>
-      fromPromise(
+    .andThen(() => {
+      input.onWalletRequest?.()
+      return fromPromise(
         sendCalls(walletClient, {
           account: request.from,
           chain,
@@ -162,8 +165,8 @@ export function submitEOABatch(input: {
           logger.error('EOA batch submission failed', error)
           return new TransactionSubmissionError(request, error)
         },
-      ),
-    )
+      )
+    })
     .map(({ id }) => id)
 }
 

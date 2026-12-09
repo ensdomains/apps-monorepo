@@ -1,5 +1,12 @@
 import { logger } from '@ens-apps/utils/logger'
-import { err, errAsync, ok, type Result, type ResultAsync } from 'neverthrow'
+import {
+  err,
+  errAsync,
+  fromPromise,
+  ok,
+  type Result,
+  type ResultAsync,
+} from 'neverthrow'
 import { type Chain, type Hash, isAddressEqual, type WalletClient } from 'viem'
 import {
   ChainIdMismatchError,
@@ -25,6 +32,8 @@ import type {
 export function submitEOATransaction(input: {
   request: TransactionRequest
   signer: EOASigner
+  /** Called just before the wallet is asked to sign; nothing else is pending then. */
+  onWalletRequest?: () => void
 }): ResultAsync<
   Hash,
   | TransactionSubmissionError
@@ -58,18 +67,29 @@ export function submitEOATransaction(input: {
     txParams.gasPrice = eoaRequest.gasPrice
   }
 
-  return safeSendTransaction(signer.walletClient, txParams).mapErr((error) => {
-    // Matched by name, not `instanceof`: the app builds the wallet client, and
-    // its errors are instances of this package's viem classes only while pnpm
-    // resolves both to one viem copy. Unrecognised, a declined send is retried
-    // as a submission failure, which puts the declined prompt straight back up.
-    if (isUserRejectionError(error)) {
-      return new TransactionUserRejectedError(eoaRequest, error)
-    }
+  // viem reads `eth_chainId` before `eth_sendTransaction`. Reading it here
+  // instead, and handing viem that value, keeps its chain guard while marking
+  // the exact moment the wallet is asked to sign.
+  return fromPromise(signer.walletClient.getChainId(), (error) => error)
+    .andThen((liveChainId) => {
+      const walletClient = signer.walletClient.extend(() => ({
+        getChainId: async () => liveChainId,
+      }))
+      input.onWalletRequest?.()
+      return safeSendTransaction(walletClient, txParams)
+    })
+    .mapErr((error) => {
+      // Matched by name, not `instanceof`: the app builds the wallet client, and
+      // its errors are instances of this package's viem classes only while pnpm
+      // resolves both to one viem copy. Unrecognised, a declined send is retried
+      // as a submission failure, which puts the declined prompt straight back up.
+      if (isUserRejectionError(error)) {
+        return new TransactionUserRejectedError(eoaRequest, error)
+      }
 
-    logger.error('EOA transaction submission failed', error)
-    return new TransactionSubmissionError(eoaRequest, error)
-  })
+      logger.error('EOA transaction submission failed', error)
+      return new TransactionSubmissionError(eoaRequest, error)
+    })
 }
 
 /**
