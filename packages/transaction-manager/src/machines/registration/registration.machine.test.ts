@@ -21,6 +21,10 @@ import {
   registrationMachine,
   type UnsettledL2Bridge,
 } from './registration.machine'
+import {
+  buildRegistrationRecord,
+  getResumeTarget,
+} from './registration.persistence'
 
 const HCA = '0xaaaa000000000000000000000000000000000001' as Address
 const WALLET = '0x1111111111111111111111111111111111111111' as Address
@@ -2059,12 +2063,12 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
 
   /** Resumes a smart-account run in the cooldown whose `commitmentAt` read then fails. */
   const resumeIntoFailedCommitCheck = (overrides: {
-    readHcaUsdcBalance?: ReturnType<typeof vi.fn>
-    estimateHcaBudget?: ReturnType<typeof vi.fn>
-    signFundingPermit?: ReturnType<typeof vi.fn>
-    submitFundingAndCommit?: ReturnType<typeof vi.fn>
-    l2Funding?: L2FundingSource
-    ethFunding?: EthFunding
+    readonly readHcaUsdcBalance?: ReturnType<typeof vi.fn>
+    readonly estimateHcaBudget?: ReturnType<typeof vi.fn>
+    readonly signFundingPermit?: ReturnType<typeof vi.fn>
+    readonly submitFundingAndCommit?: ReturnType<typeof vi.fn>
+    readonly l2Funding?: L2FundingSource
+    readonly ethFunding?: EthFunding
   }) => {
     const validateCommitment = vi.fn(async () => {
       throw new Error('Commitment timestamp not recorded')
@@ -2089,6 +2093,9 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
           submitFundingAndCommit: fromPromise(submitFundingAndCommit) as never,
           submitL2Bridge: fromPromise(submitL2Bridge) as never,
           swapEthForUsdc: fromPromise(swapEthForUsdc) as never,
+          pollTransactionStatus: fromPromise(
+            () => new Promise(() => {}),
+          ) as never,
         },
       }),
       { input: { chainId: sepolia.id } },
@@ -2106,6 +2113,7 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
         signerType: 'rhinestone',
         accountAddress: HCA,
         ownerAddress: WALLET,
+        resolverAddress: RESOLVER,
         commitment: { commitment: COMMITMENT, secret: SECRET },
         ...(overrides.l2Funding ? { l2FundingChainId: 84532 } : {}),
         ...(overrides.ethFunding ? { ethFunding: overrides.ethFunding } : {}),
@@ -2216,6 +2224,77 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     expect(run.signFundingPermit.mock.calls[0][0].input.value).toBe(
       BUDGET - balance,
     )
+    run.actor.stop()
+  })
+
+  const reloadRecord = (
+    run: ReturnType<typeof resumeIntoFailedCommitCheck>,
+  ) => {
+    const snapshot = run.actor.getSnapshot()
+    return buildRegistrationRecord(
+      String(snapshot.value),
+      snapshot.context,
+      Date.now(),
+    )
+  }
+
+  it.each([
+    [
+      'quoting the budget',
+      'computingHcaBudget',
+      { estimateHcaBudget: vi.fn(() => new Promise(() => {})) },
+    ],
+    [
+      'awaiting the permit',
+      'signingFundingPermit',
+      { signFundingPermit: vi.fn(() => new Promise(() => {})) },
+    ],
+    ['it sends the new commit', 'submittingSetupBundle', {}],
+    [
+      'the new commit fails',
+      'error',
+      {
+        submitFundingAndCommit: vi.fn(async () => {
+          throw new Error('send failed')
+        }),
+      },
+    ],
+  ] as const)(
+    'keeps the confirmed commitment resumable when %s',
+    async (_step, state, overrides) => {
+      const run = resumeIntoFailedCommitCheck(overrides)
+      await failThenRetry(run)
+
+      await waitFor(run.actor, (s) => s.matches(state))
+
+      const record = reloadRecord(run)
+      expect(record.context.commitment).toEqual({
+        commitment: COMMITMENT,
+        secret: SECRET,
+      })
+      expect(record.context.resolverAddress).toBe(RESOLVER)
+      expect(getResumeTarget(record)).toBe('validatingCommitment')
+      run.actor.stop()
+    },
+  )
+
+  it('replaces the old commitment once the new commit is sent', async () => {
+    const replacement = {
+      commitment: `0x${'ef'.repeat(32)}`,
+      secret: `0x${'12'.repeat(32)}`,
+    } as const
+    const run = resumeIntoFailedCommitCheck({
+      submitFundingAndCommit: vi.fn(async () => ({
+        commitment: replacement,
+        txId: 'tx-reg-commit',
+        resolverAddress: RESOLVER,
+      })),
+    })
+    await failThenRetry(run)
+
+    await waitFor(run.actor, (s) => s.matches('waitingForCommitment'))
+
+    expect(reloadRecord(run).context.commitment).toEqual(replacement)
     run.actor.stop()
   })
 
