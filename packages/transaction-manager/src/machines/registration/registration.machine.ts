@@ -408,6 +408,8 @@ export type RegistrationContext = {
   // Flow state
   /** Bundled setup: whether the wallet's resolver already has code. */
   isResolverDeployed?: boolean
+  /** Which of the wallet's resolvers this run registers on (WEB-1649). */
+  resolverNonce?: bigint
   resolverTxId?: string
   resolverSalt?: bigint
   resolverAddress?: Address
@@ -759,6 +761,7 @@ export const registrationMachine = setup({
         owner: Address
         signer: Signer
         publicClient: PublicClient
+        nonce?: bigint
         id?: string
       }) => {
         return submitResolverDeploymentActor(input)
@@ -1175,6 +1178,7 @@ export const registrationMachine = setup({
     resolverAddress: undefined,
     resolverTxId: undefined,
     resolverSalt: undefined,
+    resolverNonce: undefined,
   }),
 
   on: {
@@ -1265,6 +1269,7 @@ export const registrationMachine = setup({
               resolverAddress: () => undefined,
               resolverTxId: () => undefined,
               resolverSalt: () => undefined,
+              resolverNonce: () => undefined,
               commitment: () => undefined,
               commitmentTxId: () => undefined,
               permit: () => undefined,
@@ -1852,6 +1857,7 @@ export const registrationMachine = setup({
             target: 'preparingCommitment',
             actions: assign({
               resolverAddress: ({ event }) => event.output.resolverAddress,
+              resolverNonce: ({ event }) => event.output.nonce,
               isResolverDeployed: () => true,
             }),
           },
@@ -1862,10 +1868,16 @@ export const registrationMachine = setup({
             target: 'preparingCommitment',
             actions: assign({
               resolverAddress: ({ event }) => event.output.resolverAddress,
+              resolverNonce: ({ event }) => event.output.nonce,
               isResolverDeployed: () => false,
             }),
           },
-          { target: 'deployingResolver' },
+          {
+            target: 'deployingResolver',
+            actions: assign({
+              resolverNonce: ({ event }) => event.output.nonce,
+            }),
+          },
         ],
         onError: {
           target: 'error',
@@ -1907,6 +1919,7 @@ export const registrationMachine = setup({
           signer: context.signer!,
           // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
           publicClient: context.publicClient!,
+          nonce: context.resolverNonce,
           id: REGISTRATION_TX_IDS.deployResolver,
         }),
         onDone: {
@@ -2099,6 +2112,7 @@ export const registrationMachine = setup({
             // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
             context.accountAddress!,
           shouldDeployResolver: context.isResolverDeployed === false,
+          resolverNonce: context.resolverNonce,
           // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
           owner: context.ownerAddress ?? context.accountAddress!,
           duration: context.duration,
@@ -2531,6 +2545,7 @@ export const registrationMachine = setup({
                 resolverAddress: () => undefined,
                 resolverTxId: () => undefined,
                 resolverSalt: () => undefined,
+                resolverNonce: () => undefined,
                 commitment: () => undefined,
                 commitmentTxId: () => undefined,
                 registrationIntentId: () => undefined,
@@ -3221,6 +3236,7 @@ export const registrationMachine = setup({
               resolverAddress: undefined,
               resolverTxId: undefined,
               resolverSalt: undefined,
+              resolverNonce: undefined,
               commitment: undefined,
               commitmentTxId: undefined,
               registrationIntentId: undefined,
@@ -3236,6 +3252,7 @@ export const registrationMachine = setup({
               resolverAddress: undefined,
               resolverTxId: undefined,
               resolverSalt: undefined,
+              resolverNonce: undefined,
               commitment: undefined,
               commitmentTxId: undefined,
               approvalTxId: undefined,

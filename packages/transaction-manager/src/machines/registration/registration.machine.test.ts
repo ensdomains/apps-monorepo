@@ -1031,6 +1031,48 @@ describe('registrationMachine — pure-EOA resolver reuse', () => {
   })
 })
 
+// WEB-1649: the resolver check picks a fresh nonce when the wallet's current
+// resolver no longer grants it its roles; the deploy must use that nonce.
+describe('registrationMachine — pure-EOA resolver nonce', () => {
+  const FRESH_RESOLVER = '0xcccc000000000000000000000000000000000009' as Address
+  const movesToNonce1 = () =>
+    vi.fn(async () => ({
+      resolverAddress: FRESH_RESOLVER,
+      deployed: false,
+      nonce: 1n,
+    }))
+
+  it('deploys at the nonce the check picked, and commits to that resolver', async () => {
+    const { actor, deployResolver, generateCommitment } = startEoaRegistration({
+      checkResolverDeployment: movesToNonce1(),
+      resolveResolverDeployment: vi.fn(async () => ({
+        resolverAddress: FRESH_RESOLVER,
+      })),
+    })
+
+    await waitFor(actor, (s) => s.matches('committingTransaction'))
+
+    expect(deployResolver.mock.calls[0][0].input.nonce).toBe(1n)
+    expect(generateCommitment.mock.calls[0][0].input.resolverAddress).toBe(
+      FRESH_RESOLVER,
+    )
+  })
+
+  it('bundles the deploy at that nonce on a wallet that bundles', async () => {
+    const { actor, submitEoaSetupBundle } = startEoaRegistration({
+      canBatchAtomically: true,
+      checkResolverDeployment: movesToNonce1(),
+    })
+
+    await waitFor(actor, (s) => s.matches('registeringDomain'))
+
+    expect(submitEoaSetupBundle.mock.calls[0][0].input).toMatchObject({
+      shouldDeployResolver: true,
+      resolverNonce: 1n,
+    })
+  })
+})
+
 describe('registrationMachine — pure-EOA ETH address', () => {
   const lands = (txId: string) => vi.fn(async () => txId)
 

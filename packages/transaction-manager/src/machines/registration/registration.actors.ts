@@ -26,6 +26,7 @@ import {
   permissionedRegistryGetSubregistrySnippet,
 } from '@ensdomains/ensjs-abi/v2/permissionedRegistry'
 import {
+  permissionedResolverHasRootRolesSnippet,
   permissionedResolverInitializeSnippet,
   permissionedResolverResolveSnippet,
   permissionedResolverSetAddressSnippet,
@@ -79,6 +80,11 @@ import {
 import { waitForTransactionReceiptById } from '../../helpers/transaction-status.helpers'
 import { transactionManager } from '../../providers/transactionManager'
 import type { Call, TransactionRequest } from '../../types/transaction.types'
+import {
+  chooseRegistrationResolver,
+  MAX_RESOLVER_NONCES,
+  type ResolverNonceFacts,
+} from './registration.resolverNonce'
 
 type CommitmentData = {
   commitment: Hash
@@ -408,13 +414,15 @@ export function computeDedicatedResolverAddress(input: {
   readonly deployer: Address
   /** The account the resolver grants its roles to. */
   readonly owner: Address
+  /** Which of the wallet's resolvers; see {@link readDedicatedResolverPlan}. */
+  readonly nonce?: bigint
 }): Address {
   const contracts = getDestinationContracts(input.chainId)
   return computeVerifiableProxyAddress({
     factory: contracts.verifiableFactory,
     proxyLogic: contracts.verifiableFactoryProxyLogic,
     deployer: input.deployer,
-    salt: computeResolverSalt(input.owner),
+    salt: computeResolverSalt(input.owner, input.nonce),
   })
 }
 
@@ -426,27 +434,76 @@ export function hasDeployedCode(code: Hex | null | undefined): boolean {
   return Boolean(code && code !== '0x')
 }
 
-/**
- * Find the wallet's resolver and whether it still has to be deployed.
- */
+/** Root roles the owner needs to write a new name's records: every record setter plus link. */
+const REGISTRATION_RESOLVER_ROLE_BITMAP = 0x11111111n
+
+/** Which of the wallet's resolvers a registration uses, and whether it deploys it. */
+export type DedicatedResolverPlan = {
+  readonly resolverAddress: Address
+  readonly nonce: bigint
+  readonly deployed: boolean
+}
+
+/** Read the wallet's resolvers nonce by nonce until one has no code, then pick one. */
+export function readDedicatedResolverPlan(input: {
+  readonly publicClient: PublicClient
+  readonly deployer: Address
+  readonly owner: Address
+}): ResultAsync<DedicatedResolverPlan, Error> {
+  const { publicClient, deployer, owner } = input
+  return fromPromise(
+    (async () => {
+      const chainId = requireChainId(publicClient, 'registration')
+      const addressAt = (nonce: number) =>
+        computeDedicatedResolverAddress({
+          chainId,
+          deployer,
+          owner,
+          nonce: BigInt(nonce),
+        })
+      const readSlots = async (
+        nonce: number,
+      ): Promise<readonly ResolverNonceFacts[]> => {
+        if (nonce >= MAX_RESOLVER_NONCES) return []
+        const address = addressAt(nonce)
+        const deployed = hasDeployedCode(
+          await publicClient.getCode({ address }),
+        )
+        if (!deployed) return [{ deployed, hasRequiredRoles: false }]
+        const hasRequiredRoles = await readContract(publicClient, {
+          address,
+          abi: permissionedResolverHasRootRolesSnippet,
+          functionName: 'hasRootRoles',
+          args: [REGISTRATION_RESOLVER_ROLE_BITMAP, owner],
+        })
+        return [{ deployed, hasRequiredRoles }, ...(await readSlots(nonce + 1))]
+      }
+      return { slots: await readSlots(0), addressAt }
+    })(),
+    (error) => new Error(`Failed to check resolver deployment: ${error}`),
+  ).andThen(({ slots, addressAt }) =>
+    chooseRegistrationResolver({ nonces: slots }).map(({ type, nonce }) => ({
+      resolverAddress: addressAt(Number(nonce)),
+      nonce,
+      deployed: type === 'reuse',
+    })),
+  )
+}
+
+/** Find the wallet's resolver and whether it still has to be deployed. */
 export function checkResolverDeploymentActor(input: {
   readonly owner: Address
   readonly signer: Signer
   readonly publicClient: PublicClient
-}): ResultAsync<{ resolverAddress: Address; deployed: boolean }, Error> {
-  return fromPromise(
-    (async () => {
-      const resolverAddress = computeDedicatedResolverAddress({
-        chainId: requireChainId(input.publicClient, 'registration'),
-        deployer: getSignerAddress(input.signer),
-        owner: input.owner,
-      })
-      const code = await input.publicClient.getCode({
-        address: resolverAddress,
-      })
-      return { resolverAddress, deployed: hasDeployedCode(code) }
-    })(),
-    (error) => new Error(`Failed to check resolver deployment: ${error}`),
+}): ResultAsync<DedicatedResolverPlan, Error> {
+  return fromThrowable(getSignerAddress, (error) =>
+    error instanceof Error ? error : new Error(String(error)),
+  )(input.signer).asyncAndThen((deployer) =>
+    readDedicatedResolverPlan({
+      publicClient: input.publicClient,
+      deployer,
+      owner: input.owner,
+    }),
   )
 }
 
@@ -458,12 +515,14 @@ export function submitResolverDeploymentActor(input: {
   owner: Address
   signer: import('../..').Signer
   publicClient: PublicClient
+  /** The nonce the resolver check picked. */
+  nonce?: bigint
   id?: string
 }): ResultAsync<{ txId: string; salt: bigint }, Error> {
   return ResultAsync.fromPromise(
     Promise.resolve().then(() => {
       const accountAddress = getSignerAddress(input.signer)
-      const salt = computeResolverSalt(input.owner)
+      const salt = computeResolverSalt(input.owner, input.nonce)
       const chain = requireEnsChain(input.publicClient, 'registration')
 
       const request = createTransactionRequest({
@@ -471,7 +530,11 @@ export function submitResolverDeploymentActor(input: {
         from: accountAddress,
         chainId: chain.id,
         calls: [
-          encodeDeployDedicatedResolverCall({ owner: input.owner, chain }),
+          encodeDeployDedicatedResolverCall({
+            owner: input.owner,
+            chain,
+            nonce: input.nonce,
+          }),
         ],
       })
 
@@ -505,6 +568,8 @@ export function submitResolverDeploymentActor(input: {
 export function encodeDeployDedicatedResolverCall(input: {
   owner: Address
   chain: Chain
+  /** Which of the wallet's resolvers to deploy; defaults to the first. */
+  nonce?: bigint
 }): { to: Address; data: Hex; value: bigint } {
   return {
     to: getChainContractAddress({
@@ -519,7 +584,7 @@ export function encodeDeployDedicatedResolverCall(input: {
           chain: input.chain,
           contract: 'ensPermissionedResolverImpl',
         }),
-        computeResolverSalt(input.owner),
+        computeResolverSalt(input.owner, input.nonce),
         getResolverInitCalldata(input.owner),
       ],
     }),
@@ -1335,6 +1400,8 @@ export function submitEoaSetupBundleActor(input: {
   /** The account the resolver grants its roles to. */
   readonly resolverOwner: Address
   readonly shouldDeployResolver: boolean
+  /** The nonce the resolver check picked for the deploy. */
+  readonly resolverNonce?: bigint
   /** The name owner, who pays the registrar. */
   readonly owner: Address
   readonly duration: bigint
@@ -1380,6 +1447,7 @@ export function submitEoaSetupBundleActor(input: {
                 encodeDeployDedicatedResolverCall({
                   owner: input.resolverOwner,
                   chain,
+                  nonce: input.resolverNonce,
                 }),
               ]
             : []),
