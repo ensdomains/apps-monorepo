@@ -3254,13 +3254,15 @@ export const registrationMachine = setup({
             // partial attempt — `checkingHcaFunding` detects the balance) or
             // re-signs a fresh permit via `signingFundingPermit`.
             // The last commitment and its resolver stay until the new commit
-            // replaces them, so a reload meanwhile can still resume it.
+            // replaces them, so a reload meanwhile can still resume it. Its
+            // transaction id goes: apps read one as "this run's commit is sent".
             target: 'checkingHcaFunding',
             actions: assign(({ context }) => ({
               ...context,
               error: undefined,
               retryTarget: undefined,
               permit: undefined,
+              commitmentTxId: undefined,
               resolverTxId: undefined,
               resolverSalt: undefined,
               registrationIntentId: undefined,
