@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { skipToken } from '@tanstack/react-query'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/utils/test-utils'
@@ -9,8 +10,29 @@ const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
 }))
 
+const rolesMock = vi.hoisted(() => ({
+  read: vi.fn(() => Promise.resolve(new Map())),
+}))
+
 const eligibilityMock = vi.hoisted(() => ({
   useDashboardMigrationEligibility: vi.fn(),
+}))
+
+const expirySecondsByName = vi.hoisted(() => new Map<string, bigint>())
+
+vi.mock('@/features/profile/service/profileExpiry', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/profile/service/profileExpiry')
+  >()),
+  profileExpiryQuery: (name: string) => ({
+    queryKey: ['profile-expiry', name],
+    queryFn: skipToken,
+    initialData: {
+      expiry: expirySecondsByName.get(name) ?? null,
+      isNonExpiring: false,
+      protocol: 'v2',
+    },
+  }),
 }))
 
 vi.mock('./ChoosePrimaryNameDialog', () => ({
@@ -22,6 +44,12 @@ vi.mock('../useDashboardNames', () => ({
   DASHBOARD_PAGE_SIZE: 5,
 }))
 vi.mock('../useDashboardMigrationEligibility', () => eligibilityMock)
+vi.mock('../service/queries/getDashboardRoles', () => ({
+  getDashboardRolesQueryOptions: () => ({
+    queryKey: ['dashboard', 'roles'],
+    queryFn: rolesMock.read,
+  }),
+}))
 vi.mock('./DashboardPagination', () => ({
   DashboardPagination: ({
     onPageChange,
@@ -40,15 +68,19 @@ vi.mock('./DashboardPagination', () => ({
 vi.mock('./NameRow', () => ({
   NameRow: ({
     cta,
+    expiryLabel,
     isSelected,
     label,
     nameRole,
+    heldRoles,
     nameRoles,
     primaryNameAction,
     selectable,
     status,
   }: {
+    readonly heldRoles?: string | { readonly count: number }
     readonly cta?: string | null
+    readonly expiryLabel?: string
     readonly isSelected?: boolean
     readonly label: string
     readonly nameRole?: string | null
@@ -59,6 +91,10 @@ vi.mock('./NameRow', () => ({
   }) => (
     <div
       data-cta={cta ?? ''}
+      data-expiry={expiryLabel ?? ''}
+      data-held-roles={
+        typeof heldRoles === 'object' ? heldRoles.count : (heldRoles ?? '')
+      }
       data-role={nameRole ?? ''}
       data-roles={nameRoles?.join(',') ?? ''}
       data-selectable={String(selectable ?? false)}
@@ -117,6 +153,7 @@ const renderList = (
 describe('MyNamesList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    expirySecondsByName.clear()
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
       eligibleKeys: new Set(),
       isPending: false,
@@ -289,6 +326,40 @@ describe('MyNamesList', () => {
     expect(rows.every((row) => row.dataset.cta === 'manageExplorer')).toBe(true)
   })
 
+  it('dates an ENSv2 subname by its parent when the parent expires first', () => {
+    const parentExpiry = BigInt(Date.UTC(2027, 10, 26, 12) / 1000)
+    expirySecondsByName.set('parent.eth', parentExpiry)
+    mockNames([
+      makeName({ key: '0x04', name: 'parent.eth', expiryDate: parentExpiry }),
+      makeName({
+        key: '0x05',
+        name: 'sub.parent.eth',
+        expiryDate: BigInt(Date.UTC(2030, 11, 2, 12) / 1000),
+      }),
+    ])
+
+    renderList()
+
+    const [parent, sub] = screen.getAllByTestId('name-row')
+    expect(sub?.dataset.expiry).toBe(parent?.dataset.expiry)
+    expect(sub?.dataset.expiry).toMatch(/2027/)
+  })
+
+  it('dates an ENSv2 subname with no expiry of its own by its parent', () => {
+    const parentExpiry = BigInt(Date.UTC(2030, 6, 20, 12) / 1000)
+    expirySecondsByName.set('parent.eth', parentExpiry)
+    mockNames([
+      makeName({ key: '0x04', name: 'parent.eth', expiryDate: parentExpiry }),
+      makeName({ key: '0x05', name: 'sub.parent.eth', expiryDate: 0n }),
+    ])
+
+    renderList()
+
+    const [parent, sub] = screen.getAllByTestId('name-row')
+    expect(sub?.dataset.expiry).toBe(parent?.dataset.expiry)
+    expect(sub?.dataset.expiry).toMatch(/2030/)
+  })
+
   it('shows the names while migration eligibility is still loading', () => {
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
       eligibleKeys: new Set(),
@@ -361,6 +432,24 @@ describe('MyNamesList', () => {
       'owner,manager',
     ])
     expect(rows.every((row) => row.dataset.role === '')).toBe(true)
+  })
+
+  it('passes each row its ENSv2 roles', async () => {
+    mockNames([
+      makeName({ key: '0x06', name: 'roles.eth', nameRoles: ['roles'] }),
+      makeName({ key: '0x07', name: 'unread.eth', nameRoles: ['roles'] }),
+    ])
+    rolesMock.read.mockResolvedValue(
+      new Map([['roles.eth', { count: 2, roles: [] }]]),
+    )
+
+    renderList()
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('name-row').map((row) => row.dataset.heldRoles),
+      ).toEqual(['2', 'unavailable']),
+    )
   })
 
   it('shows an error when names fail and none are available', () => {

@@ -75,6 +75,10 @@ import {
 } from '../../../helpers/portal-auth.js'
 import { driveTransactionsToSuccess } from '../../../helpers/transaction-modal.js'
 import { serveV1Names } from '../../../helpers/v1-names.js'
+import {
+  factoryDeployment,
+  wrapFactoryReceipts,
+} from '../../../helpers/wrapped-receipt.js'
 
 const PORTAL_APP_URL = process.env.PORTAL_APP_URL ?? 'http://localhost:3001'
 const DOMAIN_TO_REGISTER =
@@ -110,11 +114,11 @@ test.describe('Portal ENS name registration', () => {
     await usdcOption.waitFor({ state: 'visible', timeout: 10_000 })
     await usdcOption.click()
 
-    const registerButton = paymentSection.getByRole('button', {
-      name: /^Register$/i,
+    const paymentStartButton = paymentSection.getByRole('button', {
+      name: /^Start$/i,
     })
-    await registerButton.waitFor({ state: 'visible', timeout: 10_000 })
-    await registerButton.click()
+    await paymentStartButton.waitFor({ state: 'visible', timeout: 10_000 })
+    await paymentStartButton.click()
 
     // ── 5. Review transaction steps and start registration ───────
     const transactionDialog = page.locator('[data-slot="dialog-content"]')
@@ -264,7 +268,7 @@ test.describe('Portal ENS name registration', () => {
     )
     await expect(paymentSectionA).toBeVisible({ timeout: 10_000 })
     await paymentSectionA.getByRole('button', { name: 'USDC' }).first().click()
-    await paymentSectionA.getByRole('button', { name: /^Register$/i }).click()
+    await paymentSectionA.getByRole('button', { name: /^Start$/i }).click()
 
     const transactionDialog = page.locator('[data-slot="dialog-content"]')
     await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
@@ -420,7 +424,7 @@ test.describe('Portal ENS name registration', () => {
     )
     await expect(paymentSectionB).toBeVisible({ timeout: 10_000 })
     await paymentSectionB.getByRole('button', { name: 'USDC' }).first().click()
-    await paymentSectionB.getByRole('button', { name: /^Register$/i }).click()
+    await paymentSectionB.getByRole('button', { name: /^Start$/i }).click()
 
     await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
     await transactionDialog.getByRole('button', { name: /^Start$/i }).click()
@@ -551,7 +555,7 @@ async function registerThroughUi(
   )
   await expect(paymentSection).toBeVisible({ timeout: 10_000 })
   await paymentSection.getByRole('button', { name: 'USDC' }).first().click()
-  await paymentSection.getByRole('button', { name: /^Register$/i }).click()
+  await paymentSection.getByRole('button', { name: /^Start$/i }).click()
 
   const transactionDialog = page.locator('[data-slot="dialog-content"]')
   await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
@@ -1452,7 +1456,7 @@ async function startWithResubmittedCommit(
   )
   await expect(paymentSection).toBeVisible({ timeout: 30_000 })
   await paymentSection.getByRole('button', { name: 'USDC' }).first().click()
-  await paymentSection.getByRole('button', { name: /^Register$/i }).click()
+  await paymentSection.getByRole('button', { name: /^Start$/i }).click()
 
   const dialog = page.locator('[data-slot="dialog-content"]')
   await expect(overviewRow(dialog, 'Submit commitment')).toBeVisible()
@@ -1855,7 +1859,7 @@ async function openRegistrationOverview(page: Page) {
   )
   await expect(paymentSection).toBeVisible({ timeout: 30_000 })
   await paymentSection.getByRole('button', { name: 'USDC' }).first().click()
-  await paymentSection.getByRole('button', { name: /^Register$/i }).click()
+  await paymentSection.getByRole('button', { name: /^Start$/i }).click()
   const dialog = page.locator('[data-slot="dialog-content"]')
   await expect(dialog.getByText('Transaction overview')).toBeVisible({
     timeout: 30_000,
@@ -2461,7 +2465,7 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
       ),
     ).toBeVisible()
     await expect(
-      section.getByRole('button', { name: /^Register$/i }),
+      section.getByRole('button', { name: /^Start$/i }),
     ).toBeDisabled()
     expect(pendingSends(wallet)).toBe(0)
 
@@ -2491,13 +2495,13 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
     ).toBeVisible()
     await section.getByRole('button', { name: /^USDC\b/ }).click()
     await expect(
-      section.getByRole('button', { name: /^Register$/i }),
+      section.getByRole('button', { name: /^Start$/i }),
     ).toBeEnabled()
   })
 
   // A new duration is the only way the real page re-reads a price it already
   // has (retry is off and prices stay fresh for an hour), and a new duration
-  // already cleared the pick before the fix — so the Register check below is a
+  // already cleared the pick before the fix — so the Start check below is a
   // guard here. What goes red on the old code is the token list: the new,
   // unread price was offered at $0. The PR's unit test covers a held pick
   // surviving a failed re-read of the *same* price.
@@ -2514,8 +2518,8 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
     const section = checkoutOf(page)
     await expect(tokenRows(section).first()).toBeVisible({ timeout: 30_000 })
     await section.getByRole('button', { name: /^USDC\b/ }).click()
-    const register = section.getByRole('button', { name: /^Register$/i })
-    await expect(register).toBeEnabled()
+    const start = section.getByRole('button', { name: /^Start$/i })
+    await expect(start).toBeEnabled()
 
     // A new duration is a new price read — and this one fails.
     isFailing = true
@@ -2527,7 +2531,7 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
 
     // Guard: the pick made at the old price is gone.
     await expect(
-      register,
+      start,
       'the selection made at the old price must not survive a failed read',
     ).toBeDisabled()
     // ── The bug: the unread price was offered at $0 ──
@@ -2542,9 +2546,9 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
     isFailing = false
     await section.getByRole('button', { name: 'Try again' }).click()
     await expect(tokenRows(section).first()).toBeVisible({ timeout: 30_000 })
-    await expect(register).toBeDisabled()
+    await expect(start).toBeDisabled()
     await section.getByRole('button', { name: /^USDC\b/ }).click()
-    await expect(register).toBeEnabled()
+    await expect(start).toBeEnabled()
   })
 
   test('the summary and the token picker read one price, so they cannot disagree', async ({
@@ -3927,5 +3931,66 @@ test.describe('Portal registration sets the ETH address (WEB-2143)', () => {
       register: 1,
       setAddress: 1,
     })
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WEB-2200 — the registration's resolver is read only from the factory's log
+//
+// The bug: on a wallet's first registration, the registration machine's
+// `resolveResolverDeployment` took the resolver from the first `ProxyDeployed`
+// log anywhere in the deploy receipt. A transaction carried by another
+// contract can hold one from that contract first, and the name was then
+// committed and registered with whatever resolver it announced.
+//
+// The fix: the actor passes the receipt to `findDeployedProxyAddress` with the
+// chain's `VerifiableFactory` (`getDestinationContracts(context.chainId)`), so
+// only the factory's logs count.
+//
+// The unit test stubs the receipt; the machine tests stub the actor. This runs
+// a fresh wallet's whole registration on the fork, deploy included, with a
+// decoy added to the receipt the page reads (helpers/wrapped-receipt.ts), and
+// checks the resolver the .eth registry records against the factory's event in
+// the untouched receipt. It also proves the new `chainId` input reaches the
+// actor: a wrong or missing one fails the run before the commitment.
+// ─────────────────────────────────────────────────────────────────────────────
+
+test.describe('Portal registration — the deployed resolver comes from the factory (WEB-2200)', () => {
+  test('registers with the resolver the factory deployed, not one another contract announced first', async ({
+    page,
+  }) => {
+    test.setTimeout(420_000)
+    const { account, wallet } = await freshWallet(page)
+    const owner = account.address
+    const states = recordRegistrationTxStates(page)
+    const name = `e2e-web2200-${Date.now().toString(36)}.eth`
+    const { decoy, wrapped } = await wrapFactoryReceipts(page)
+
+    await page.goto(`${PORTAL_APP_URL}/register?name=${name}`)
+    await connectWithHeadlessWallet(page, wallet)
+
+    const dialog = await openRegistrationOverview(page)
+    // A fresh wallet has no resolver yet, so this run deploys one.
+    await expect(overviewRow(dialog, 'Deploy resolver')).toBeVisible()
+    await startAndFinish(dialog, wallet, states)
+    await expect
+      .poll(() => getOwner(publicClient as never, { name }), {
+        timeout: 30_000,
+      })
+      .toBe(owner)
+
+    // The page read the deploy's receipt with the decoy in front.
+    const deployment = await factoryDeployment(wrapped)
+    expect(states).toContain('tx-reg-deploy-resolver:success')
+
+    const resolver = await registryResolver(name)
+    // The bug: the name is registered with the address the other contract
+    // announced.
+    expect(resolver, 'the resolver must not be the decoy').not.toBe(decoy)
+    expect(resolver).toBe(deployment.proxy)
+    expect(
+      await resolvedEthAddress(name),
+      'the ETH address step wrote to the deployed resolver',
+    ).toBe(owner.toLowerCase())
   })
 })
