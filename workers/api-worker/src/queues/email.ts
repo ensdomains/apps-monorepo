@@ -5,6 +5,7 @@ import {
 } from '#services/delivery/email.js'
 import type { EmailDeliveryJob } from '#types/delivery.js'
 import { logger } from '#utils/logger.js'
+import { catchThrown } from '#utils/result.js'
 
 export const handleEmailQueue = async (
   batch: MessageBatch<EmailDeliveryJob>,
@@ -28,11 +29,13 @@ export const handleEmailQueue = async (
     })
 
     // Attempt delivery
-    const result = await deliverEmailNotification(
-      env.SENDGRID_API_KEY,
-      env.EMAIL_FROM_ADDRESS,
-      db,
-      job,
+    const result = await catchThrown(() =>
+      deliverEmailNotification(
+        env.SENDGRID_API_KEY,
+        env.EMAIL_FROM_ADDRESS,
+        db,
+        job,
+      ),
     )
 
     if (result.isErr()) {

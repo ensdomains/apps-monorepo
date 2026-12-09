@@ -23,6 +23,7 @@ import {
   type ReadContractErrorType,
   zeroAddress,
 } from 'viem'
+import { call } from 'viem/actions'
 import { envConfig } from '@/config'
 import { publicClient } from '@/lib/wagmi'
 import {
@@ -93,12 +94,11 @@ const canWriteEthAddress = async (
     records: { coins: [{ coin: ETH_COIN_TYPE, value: probe.ownerAddress }] },
   })
   try {
-    // Probe from the same owner EOA used by profile record writes.
-    await (publicClient as PublicClient).call({
-      account: probe.ownerAddress,
-      to: probe.resolverAddress,
-      data,
-    })
+    // Probe from the same owner EOA used by profile record writes; a gateway lookup reads as a revert.
+    await call(
+      { ...(publicClient as PublicClient), ccipRead: false },
+      { account: probe.ownerAddress, to: probe.resolverAddress, data },
+    )
     return true
   } catch (error) {
     if (

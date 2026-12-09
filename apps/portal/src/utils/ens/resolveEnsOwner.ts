@@ -14,13 +14,13 @@ import {
   getOwner as getOwnerV2,
 } from '@ensdomains/ensjs/public/v2'
 import { nameWrapperGetDataSnippet } from '@ensdomains/ensjs-abi/v1/nameWrapper'
+import { permissionedRegistryGetStateSnippet } from '@ensdomains/ensjs-abi/v2/permissionedRegistry'
 import {
   type Address,
   type Client,
   isAddressEqual,
   labelhash,
   namehash,
-  parseAbi,
   type Transport,
   zeroAddress,
 } from 'viem'
@@ -79,11 +79,6 @@ export async function resolveV2EthOwner(
   return { owner: v2Owner, registryAddress }
 }
 
-const registryStateAbi = parseAbi([
-  'struct State { uint8 status; uint64 expiry; address latestOwner; uint256 tokenId; uint256 resource; }',
-  'function getState(uint256 anyId) view returns (State state)',
-])
-
 /** The expiry of a `.eth` 2LD registered in V2 that has since expired (so `ownerOf` reads zero), or null. */
 export const getExpiredV2Token = async (
   client: EnsResolveClient,
@@ -98,7 +93,7 @@ export const getExpiredV2Token = async (
     'readContract',
   )({
     address: ethRegistry,
-    abi: registryStateAbi,
+    abi: permissionedRegistryGetStateSnippet,
     functionName: 'getState',
     args: [BigInt(labelhash(label))],
   })
