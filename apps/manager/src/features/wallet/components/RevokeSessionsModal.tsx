@@ -30,6 +30,8 @@ type RevokeSessionsModalProps = {
   readonly leftoverFunds?: string | null
   /** True while that follow-up withdrawal is in flight. */
   readonly isWithdrawing?: boolean
+  /** True only while the wallet holds the reset or withdrawal transaction. */
+  readonly isAwaitingWallet?: boolean
   /** A pending registration that needs the balance, so it stays put. */
   readonly leftoverFundsHeldFor?: string | null
 }
@@ -75,6 +77,7 @@ export const RevokeSessionsModal = ({
   isUndeployed = false,
   leftoverFunds = null,
   isWithdrawing = false,
+  isAwaitingWallet = false,
   leftoverFundsHeldFor = null,
 }: RevokeSessionsModalProps) => {
   const isBusy = isRevoking || isWithdrawing
@@ -148,12 +151,23 @@ export const RevokeSessionsModal = ({
               'h-11 w-full rounded bg-ens-blue font-medium font-mono text-sm text-white uppercase tracking-wider',
               'hover:bg-ens-blue-hover',
               'disabled:cursor-not-allowed disabled:opacity-50',
+              // The wallet prompt is longer than the button, so it wraps
+              isAwaitingWallet && 'h-auto min-h-11 whitespace-normal py-2',
             )}
             disabled={isBusy}
             onClick={() => void handleRevoke()}
             type="button"
           >
-            {match({ isWithdrawing, isRevoking, isUndeployed, errorMessage })
+            {match({
+              isAwaitingWallet,
+              isWithdrawing,
+              isRevoking,
+              isUndeployed,
+              errorMessage,
+            })
+              .with({ isAwaitingWallet: true }, () => (
+                <Trans>Switch over to your wallet to confirm</Trans>
+              ))
               .with({ isWithdrawing: true }, () => (
                 <Trans>Returning leftover funds…</Trans>
               ))

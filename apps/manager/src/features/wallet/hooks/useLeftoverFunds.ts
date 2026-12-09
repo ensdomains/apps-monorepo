@@ -36,6 +36,8 @@ export type UseLeftoverFundsResult = {
   readonly isLoading: boolean
   readonly isError: boolean
   readonly isWithdrawing: boolean
+  /** True only while the wallet holds a withdrawal transaction. */
+  readonly isAwaitingWallet: boolean
   /** Last withdrawal error, already localized for display. */
   readonly withdrawError: string | null
   readonly withdraw: () => Promise<WithdrawLeftoverFundsOutcome>
@@ -49,6 +51,7 @@ export const useLeftoverFunds = (): UseLeftoverFundsResult => {
   const wagmiConfig = useConfig()
   const queryClient = useQueryClient()
   const [isWithdrawing, setIsWithdrawing] = useState(false)
+  const [isAwaitingWallet, setIsAwaitingWallet] = useState(false)
   const [withdrawError, setWithdrawError] = useState<string | null>(null)
   // In EOA-only mode `accountAddress` is the wallet itself.
   const hca = isFeatureEnabled('USE_EOA') ? null : accountAddress
@@ -72,6 +75,7 @@ export const useLeftoverFunds = (): UseLeftoverFundsResult => {
           wagmiConfig,
           refreshAccount,
           findPendingRegistration: () => findPendingRegistrationFor(hca),
+          onWalletRequestChange: setIsAwaitingWallet,
         })
         return { status: 'withdrawn' }
       } catch (error) {
@@ -102,6 +106,7 @@ export const useLeftoverFunds = (): UseLeftoverFundsResult => {
     isLoading: query.isLoading,
     isError: query.isError,
     isWithdrawing,
+    isAwaitingWallet,
     withdrawError,
     withdraw,
   }

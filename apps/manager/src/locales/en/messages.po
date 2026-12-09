@@ -3483,6 +3483,8 @@ msgstr "Swaps up to {0} ETH"
 #: src/features/renew/workflow/renewing/RenewingStep.tsx
 #: src/features/wallet/components/BackendAuthModal.tsx
 #: src/features/wallet/components/EnableSessionModal.tsx
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
 msgid "Switch over to your wallet to confirm"
 msgstr "Switch over to your wallet to confirm"
 

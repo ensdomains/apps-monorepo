@@ -146,6 +146,8 @@ export interface SmartAccountContextValue extends RhinestoneAccountState {
   readonly reauthorizeSession: ReauthorizeSession
   /** True while the owner's on-chain revoke transaction is in flight. */
   readonly isRevokingSession: boolean
+  /** True only while the wallet holds a reset-access transaction. */
+  readonly isAwaitingRevokeSignature: boolean
   /** Last revocation error, already localized for display. */
   readonly revokeError: string | null
   /**
@@ -656,6 +658,8 @@ export const SmartAccountContextProvider = ({
   }, [accountAddress])
 
   const [isRevokingSession, setIsRevokingSession] = useState(false)
+  const [isAwaitingRevokeSignature, setIsAwaitingRevokeSignature] =
+    useState(false)
   const [revokeError, setRevokeError] = useState<string | null>(null)
   const [revokeErrorReason, setRevokeErrorReason] =
     useState<SessionRevokeReason | null>(null)
@@ -903,6 +907,7 @@ export const SmartAccountContextProvider = ({
             chain: appChain,
             hca: revokedAccount,
             ...(deploymentCall ? { deploymentCall } : {}),
+            onWalletRequestChange: setIsAwaitingRevokeSignature,
           }),
         )
         // The nonce moved on-chain whichever account is current now.
@@ -1097,6 +1102,7 @@ export const SmartAccountContextProvider = ({
             enableSession,
             reauthorizeSession,
             isRevokingSession: false,
+            isAwaitingRevokeSignature: false,
             revokeError: null,
             revokeErrorReason: null,
             revokeSession,
@@ -1137,6 +1143,7 @@ export const SmartAccountContextProvider = ({
             enableSession,
             reauthorizeSession,
             isRevokingSession,
+            isAwaitingRevokeSignature,
             revokeError,
             revokeErrorReason,
             revokeSession,
@@ -1173,6 +1180,7 @@ export const SmartAccountContextProvider = ({
       enableSession,
       reauthorizeSession,
       isRevokingSession,
+      isAwaitingRevokeSignature,
       revokeError,
       revokeErrorReason,
       revokeSession,

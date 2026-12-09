@@ -114,6 +114,7 @@ const account: SmartAccountContextValue = {
   hasActiveSession: true,
   isEnablingSession: false,
   isAwaitingSessionSignature: false,
+  isAwaitingRevokeSignature: false,
   sessionError: null,
   enableSession: unused,
   reauthorizeSession: unused,

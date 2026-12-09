@@ -40,6 +40,7 @@ export const WalletSection = ({ onAction }: WalletSectionProps) => {
     isAwaitingSessionSignature,
     enableSession,
     isRevokingSession,
+    isAwaitingRevokeSignature,
     revokeError,
     revokeErrorReason,
     revokeSession,
@@ -236,6 +237,9 @@ export const WalletSection = ({ onAction }: WalletSectionProps) => {
 
       <RevokeSessionsModal
         errorMessage={revokeError}
+        isAwaitingWallet={
+          isAwaitingRevokeSignature || leftoverFunds.isAwaitingWallet
+        }
         isRevoking={isRevokingSession}
         isUndeployed={revokeErrorReason === 'not-deployed'}
         isWithdrawing={leftoverFunds.isWithdrawing}
@@ -250,6 +254,7 @@ export const WalletSection = ({ onAction }: WalletSectionProps) => {
 
       <WithdrawLeftoverFundsModal
         errorMessage={leftoverFunds.withdrawError}
+        isAwaitingWallet={leftoverFunds.isAwaitingWallet}
         isError={leftoverFunds.isError}
         isLoading={leftoverFunds.isLoading}
         isWithdrawing={leftoverFunds.isWithdrawing}

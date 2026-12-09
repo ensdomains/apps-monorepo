@@ -83,6 +83,8 @@ export function buildRevokeSessionsCall(params: {
 export interface RevokeSessionsParams {
   readonly walletClient: WalletClient
   readonly publicClient: PublicClient
+  /** True only while the wallet holds one of the transactions sent here. */
+  readonly onWalletRequestChange?: (isOpen: boolean) => void
   /**
    * The chain the HCA lives on, and the ONLY chain this may transact against.
    *
@@ -143,13 +145,16 @@ async function sendAndConfirm(
   call: Call,
   failureMessage: string,
 ): Promise<TransactionReceipt> {
-  const hash = await params.walletClient.sendTransaction({
-    account,
-    chain: params.chain,
-    to: call.to,
-    value: call.value,
-    data: call.data,
-  })
+  params.onWalletRequestChange?.(true)
+  const hash = await params.walletClient
+    .sendTransaction({
+      account,
+      chain: params.chain,
+      to: call.to,
+      value: call.value,
+      data: call.data,
+    })
+    .finally(() => params.onWalletRequestChange?.(false))
   const receipt = await params.publicClient.waitForTransactionReceipt({ hash })
   if (receipt.status !== 'success') {
     throw new RevokeFailure('transaction-failed', failureMessage)

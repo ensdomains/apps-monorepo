@@ -207,6 +207,26 @@ describe('revokeSessionsOnChain', () => {
     expect(getSession(HCA)).not.toBeNull()
   })
 
+  it('reports the wallet open only while it holds the reset, and closed after a rejection', async () => {
+    saveSession(makeSession())
+    const { publicClient, walletClient, sendTransaction } = makeClients()
+    const onWalletRequestChange = vi.fn<(isOpen: boolean) => void>()
+    sendTransaction.mockImplementationOnce(async () => {
+      expect(onWalletRequestChange.mock.calls).toEqual([[true]])
+      throw new Error('User rejected')
+    })
+
+    await revokeSessionsOnChain({
+      publicClient,
+      walletClient,
+      chain: CHAIN,
+      hca: HCA,
+      onWalletRequestChange,
+    })
+
+    expect(onWalletRequestChange.mock.calls).toEqual([[true], [false]])
+  })
+
   it('keeps the stored session when the transaction reverts', async () => {
     saveSession(makeSession())
     const { publicClient, walletClient } = makeClients({
