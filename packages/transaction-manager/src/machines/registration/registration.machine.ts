@@ -1042,6 +1042,7 @@ export const registrationMachine = setup({
       context.signer?.type === 'rhinestone' && context.ethFunding !== undefined,
     // A landed bridge kept for the balance read is not awaited again.
     hasPriorL2BridgeTx: ({ context }) => context.priorL2BridgeTx !== undefined,
+    isHcaBudgetMissing: ({ context }) => context.hcaBudget === undefined,
     hasUnsettledL2Bridge: ({ context }) =>
       context.signer?.type === 'rhinestone' &&
       context.unsettledL2Bridge !== undefined &&
@@ -1431,10 +1432,11 @@ export const registrationMachine = setup({
 
     checkingHcaFunding: {
       entry: ['logTransition'],
-      always: {
-        guard: 'hasPriorL2BridgeTx',
-        target: 'awaitingPriorL2BridgeTx',
-      },
+      always: [
+        // A resume drops the budget, and a retry can land here without one.
+        { guard: 'isHcaBudgetMissing', target: 'computingHcaBudget' },
+        { guard: 'hasPriorL2BridgeTx', target: 'awaitingPriorL2BridgeTx' },
+      ],
       invoke: {
         src: 'readHcaUsdcBalance',
         input: ({ context }) => ({

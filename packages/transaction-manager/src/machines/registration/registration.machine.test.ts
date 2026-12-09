@@ -2063,6 +2063,8 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     estimateHcaBudget?: ReturnType<typeof vi.fn>
     signFundingPermit?: ReturnType<typeof vi.fn>
     submitFundingAndCommit?: ReturnType<typeof vi.fn>
+    l2Funding?: L2FundingSource
+    ethFunding?: EthFunding
   }) => {
     const validateCommitment = vi.fn(async () => {
       throw new Error('Commitment timestamp not recorded')
@@ -2075,6 +2077,8 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
       overrides.signFundingPermit ?? vi.fn(async () => permit)
     const submitFundingAndCommit =
       overrides.submitFundingAndCommit ?? vi.fn(() => new Promise(() => {}))
+    const submitL2Bridge = vi.fn(() => new Promise(() => {}))
+    const swapEthForUsdc = vi.fn(async () => 1_000_000n)
     const actor = createActor(
       registrationMachine.provide({
         actors: {
@@ -2083,6 +2087,8 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
           readHcaUsdcBalance: fromPromise(readHcaUsdcBalance) as never,
           signFundingPermit: fromPromise(signFundingPermit) as never,
           submitFundingAndCommit: fromPromise(submitFundingAndCommit) as never,
+          submitL2Bridge: fromPromise(submitL2Bridge) as never,
+          swapEthForUsdc: fromPromise(swapEthForUsdc) as never,
         },
       }),
       { input: { chainId: sepolia.id } },
@@ -2101,11 +2107,14 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
         accountAddress: HCA,
         ownerAddress: WALLET,
         commitment: { commitment: COMMITMENT, secret: SECRET },
+        ...(overrides.l2Funding ? { l2FundingChainId: 84532 } : {}),
+        ...(overrides.ethFunding ? { ethFunding: overrides.ethFunding } : {}),
       },
       deps: {
         signer: { type: 'rhinestone' } as Signer,
         publicClient: { chain: sepolia } as PublicClient,
         hcaSessionEnable: SESSION_ENABLE,
+        l2Funding: overrides.l2Funding,
       },
     })
     return {
@@ -2115,6 +2124,8 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
       readHcaUsdcBalance,
       signFundingPermit,
       submitFundingAndCommit,
+      submitL2Bridge,
+      swapEthForUsdc,
     }
   }
 
@@ -2172,6 +2183,43 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     },
   )
 
+  it('bridges the shortfall against the re-quoted budget when paid from an L2', async () => {
+    const balance = 5_000_000n
+    const run = resumeIntoFailedCommitCheck({
+      readHcaUsdcBalance: vi.fn(async () => balance),
+      l2Funding: { chain: { id: 84532 } } as L2FundingSource,
+    })
+    await failThenRetry(run)
+
+    await waitFor(run.actor, (s) => s.matches('bridgingFromL2'))
+
+    expect(run.estimateHcaBudget).toHaveBeenCalledTimes(1)
+    expect(run.submitL2Bridge.mock.calls[0][0].input.payment.amount).toBe(
+      BUDGET - balance,
+    )
+    expect(run.signFundingPermit).not.toHaveBeenCalled()
+    run.actor.stop()
+  })
+
+  it('swaps ETH for the shortfall against the re-quoted budget when paid with ETH', async () => {
+    const balance = 5_000_000n
+    const run = resumeIntoFailedCommitCheck({
+      readHcaUsdcBalance: vi.fn(async () => balance),
+      ethFunding: { displayedCharge: 10n ** 16n },
+    })
+    await failThenRetry(run)
+
+    await waitFor(run.actor, (s) => s.matches('submittingSetupBundle'))
+
+    expect(run.swapEthForUsdc.mock.calls[0][0].input.permitValue).toBe(
+      BUDGET - balance,
+    )
+    expect(run.signFundingPermit.mock.calls[0][0].input.value).toBe(
+      BUDGET - balance,
+    )
+    run.actor.stop()
+  })
+
   it('signs for the whole re-quoted budget when the balance read fails', async () => {
     const run = resumeIntoFailedCommitCheck({
       readHcaUsdcBalance: vi.fn(async () => {
@@ -2187,12 +2235,27 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
   })
 
   it.each([
-    ['estimating the budget', 'estimateHcaBudget', 'computingHcaBudget'],
-    ['signing the permit', 'signFundingPermit', 'signingFundingPermit'],
-    ['sending the commit', 'submitFundingAndCommit', 'submittingSetupBundle'],
+    [
+      'estimating the budget',
+      'estimateHcaBudget',
+      'computingHcaBudget',
+      'computingHcaBudget',
+    ],
+    [
+      'signing the permit',
+      'signFundingPermit',
+      'signingFundingPermit',
+      'checkingHcaFunding',
+    ],
+    [
+      'sending the commit',
+      'submitFundingAndCommit',
+      'submittingSetupBundle',
+      'checkingHcaFunding',
+    ],
   ] as const)(
     'lands in error with Retry available when %s fails',
-    async (_step, failing, retryTarget) => {
+    async (_step, failing, retryTarget, retriesInto) => {
       const run = resumeIntoFailedCommitCheck({
         [failing]: vi.fn(async () => {
           throw new Error(`${failing} failed`)
@@ -2210,7 +2273,7 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
       expect(run.actor.getSnapshot().status).toBe('active')
       expect(run.actor.getSnapshot().context.retryTarget).toBe(retryTarget)
       run.actor.send({ type: 'RETRY' })
-      expect(run.actor.getSnapshot().matches('error')).toBe(false)
+      expect(run.actor.getSnapshot().matches(retriesInto)).toBe(true)
       run.actor.stop()
     },
   )
