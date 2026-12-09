@@ -3474,6 +3474,7 @@ msgid "Swaps up to {0} ETH"
 msgstr "Swaps up to {0} ETH"
 
 #: src/components/HcaFundingApprovalDialog.tsx
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 #: src/features/migration/components/GameStep.tsx
 #: src/features/navigation/Header/account/WalletSection.tsx
 #: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx

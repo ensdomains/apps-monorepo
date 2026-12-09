@@ -51,12 +51,15 @@ import {
   type SmartAccountContextValue,
   useSmartAccountContext,
 } from '@/lib/smart-account'
+import { cn } from '@/lib/utils'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
 import { usePrimaryNameDomains } from '../hooks/usePrimaryNameDomains'
 import type { PrimaryNameDomain } from '../service/queries/getPrimaryNameDomains'
 import { resolveDomainLabel } from '../utils'
 import {
+  type ConfirmButtonStage,
+  getConfirmButtonStage,
   getResolverSetupReplacement,
   isConfirmationForSelection,
   isConfirmBlocked,
@@ -206,25 +209,21 @@ const PrimaryNameOption = ({
 
 /** Label for the confirm button, reflecting the current step of the flow. */
 const ConfirmButtonLabel = ({
-  settingUpResolver,
-  settingEthAddress,
-  isSubmitting,
+  stage,
 }: {
-  readonly settingUpResolver: boolean
-  readonly settingEthAddress: boolean
-  readonly isSubmitting: boolean
+  readonly stage: ConfirmButtonStage
 }) => {
   const { t } = useLingui()
 
-  return match({
-    settingUpResolver,
-    settingEthAddress,
-    isSubmitting,
-  })
-    .with({ settingUpResolver: true }, () => <>{t`Updating profile...`}</>)
-    .with({ settingEthAddress: true }, () => <>{t`Updating address...`}</>)
-    .with({ isSubmitting: true }, () => <>{t`Setting...`}</>)
-    .otherwise(() => <>{t`Set as Primary`}</>)
+  return match(stage)
+    .with('awaiting-wallet', () => (
+      <>{t`Switch over to your wallet to confirm`}</>
+    ))
+    .with('setting-up-resolver', () => <>{t`Updating profile...`}</>)
+    .with('setting-eth-address', () => <>{t`Updating address...`}</>)
+    .with('submitting', () => <>{t`Setting...`}</>)
+    .with('idle', () => <>{t`Set as Primary`}</>)
+    .exhaustive()
 }
 
 /** Renders a plain error message for any failure in the set-primary flow. */
@@ -462,6 +461,7 @@ export const ChoosePrimaryNameDialog = ({
   const {
     submit: submitPrimaryName,
     isSubmitting,
+    isAwaitingWallet,
     error: primaryNameError,
     fundingPrompt,
     approveFunding,
@@ -710,6 +710,12 @@ export const ChoosePrimaryNameDialog = ({
     updateEthAddressMutation.isPending ||
     setupResolverMutation.isPending
   const isBusy = isSubmitting || isPreparing
+  const confirmButtonStage = getConfirmButtonStage({
+    isAwaitingWallet,
+    settingUpResolver: setupResolverMutation.isPending,
+    settingEthAddress: updateEthAddressMutation.isPending,
+    isSubmitting,
+  })
   const confirmDisabled = isConfirmBlocked({
     isSubmitting,
     isPreparing,
@@ -824,15 +830,16 @@ export const ChoosePrimaryNameDialog = ({
                 <Trans>Cancel</Trans>
               </Button>
               <Button
-                className="h-12 flex-1 rounded-xs border-ens-blue bg-ens-blue font-mono text-sm text-white uppercase tracking-wider transition-colors hover:bg-ens-blue-hover disabled:border-border disabled:bg-ens-white disabled:text-muted-foreground"
+                className={cn(
+                  'h-12 flex-1 rounded-xs border-ens-blue bg-ens-blue font-mono text-sm text-white uppercase tracking-wider transition-colors hover:bg-ens-blue-hover disabled:border-border disabled:bg-ens-white disabled:text-muted-foreground',
+                  // The wallet prompt is longer than the button, so it wraps
+                  confirmButtonStage === 'awaiting-wallet' &&
+                    'h-auto min-h-12 whitespace-normal py-2',
+                )}
                 disabled={confirmDisabled}
                 onClick={handleConfirm}
               >
-                <ConfirmButtonLabel
-                  isSubmitting={isSubmitting}
-                  settingEthAddress={updateEthAddressMutation.isPending}
-                  settingUpResolver={setupResolverMutation.isPending}
-                />
+                <ConfirmButtonLabel stage={confirmButtonStage} />
               </Button>
             </div>
           </div>
