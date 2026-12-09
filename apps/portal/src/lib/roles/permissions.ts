@@ -4,7 +4,6 @@
  */
 
 import { type Role, registryRoles } from '@ensdomains/ensjs/utils/v2'
-import type { Address } from 'viem'
 
 /**
  * Whether a raw string names a registry role. Worth checking before a value
@@ -51,20 +50,9 @@ const IGNORED_NAME_ROLES: ReadonlySet<Role> = new Set<Role>([
   'ROLE_RENEW_ADMIN',
 ])
 
-/** A name's role holders without the roles it ignores; an account left with none is dropped. */
-export const withoutIgnoredNameRoles = (
-  holders: ReadonlyMap<Address, readonly Role[]>,
-): Map<Address, Role[]> =>
-  new Map(
-    Array.from(
-      holders,
-      ([account, roles]) =>
-        [
-          account,
-          roles.filter((role) => !IGNORED_NAME_ROLES.has(role)),
-        ] as const,
-    ).filter(([, roles]) => roles.length > 0),
-  )
+/** Whether a role held on a name is one `renew` and the apps ignore there. */
+export const isIgnoredNameRole = (role: Role): boolean =>
+  IGNORED_NAME_ROLES.has(role)
 
 /**
  * The .eth registry rejects ROLE_UNREGISTER grants for 2LDs because only the

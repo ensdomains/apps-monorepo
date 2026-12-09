@@ -28,11 +28,7 @@ import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/u
 import { getVersionedResourceQueryOptions } from '@/features/roles/hooks/useVersionedResource'
 import { rootNameAuthority } from '@/features/roles/utils/rootNameAuthority'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
-import {
-  canCallerSetManagerRole,
-  permissions,
-  withoutIgnoredNameRoles,
-} from '@/lib/roles/permissions'
+import { canCallerSetManagerRole, permissions } from '@/lib/roles/permissions'
 import { getParentName } from '@/utils/ens/tldHelpers'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 
@@ -96,8 +92,7 @@ const V2NameRoles = ({
   if (!nameRolesQuery.data)
     return <NoResultsMessage title="No role accounts" className="mx-0" />
 
-  const { isVerified } = nameRolesQuery.data
-  const holders = withoutIgnoredNameRoles(nameRolesQuery.data.holders)
+  const { holders, isVerified } = nameRolesQuery.data
 
   return (
     <Fragment>
