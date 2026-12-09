@@ -24,7 +24,7 @@ export type RegistrationResolverChoice =
 
 export class ResolverNonceLimitError extends TaggedError(
   'ResolverNonceLimitError',
-)<{ message: string; cause: unknown }> {}
+)<{ cause: unknown }> {}
 
 /** Reuse the highest deployed nonce while it still grants the roles, else deploy the next. */
 export const chooseRegistrationResolver = ({
@@ -45,7 +45,6 @@ export const chooseRegistrationResolver = ({
   if (next >= MAX_RESOLVER_NONCES) {
     return err(
       new ResolverNonceLimitError({
-        message: `None of this account's ${MAX_RESOLVER_NONCES} resolvers grants it the roles registration needs`,
         cause: { highestDeployedNonce: current },
       }),
     )
