@@ -86,10 +86,18 @@ vi.mock('wagmi', async (importOriginal) => ({
     data: undefined,
     refetch: async () => ({ data: undefined }),
   }),
-  useBytecode: () => {
+}))
+
+vi.mock('@/features/register/hooks/useWalletResolverPlan', () => ({
+  useWalletResolverPlan: () => {
     const isSuccess = !walletResolverReadFails()
-    const code = walletResolverDeployed() ? '0x6080' : null
-    const data = isSuccess ? code : undefined
+    const data = isSuccess
+      ? {
+          resolverAddress: '0xbbbb000000000000000000000000000000000002',
+          nonce: 0n,
+          deployed: walletResolverDeployed(),
+        }
+      : undefined
     return { data, isSuccess, refetch: async () => ({ data, isSuccess }) }
   },
 }))
