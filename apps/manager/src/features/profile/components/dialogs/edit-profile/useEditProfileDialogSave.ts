@@ -248,7 +248,10 @@ export const useEditProfileDialogSave = ({
   const { address, isConnected, connector } = useAccount()
   const chainId = useChainId()
   const queryClient = useQueryClient()
-  const { signTypedDataAsync } = useSignTypedData()
+  const { signTypedDataAsync, isPending: isSigningImageUpload } =
+    useSignTypedData()
+  const [isAwaitingTransactionSignature, setIsAwaitingTransactionSignature] =
+    useState(false)
   const [preparedImageUploads, setPreparedImageUploads] = useState<
     readonly PreparedProfileImageUpload[]
   >([])
@@ -572,13 +575,18 @@ export const useEditProfileDialogSave = ({
       }
       match(pendingRecordSave)
         .with({ kind: 'setup' }, (pendingSave) => {
-          setupResolverMutation.mutate({ pendingSave, analyticsAttempt })
+          setupResolverMutation.mutate({
+            pendingSave,
+            analyticsAttempt,
+            onAwaitingWalletSignatureChange: setIsAwaitingTransactionSignature,
+          })
         })
         .with({ kind: 'update' }, (pendingSave) => {
           saveRecordsMutation.mutate({
             ...pendingSave.params,
             analyticsAttempt,
             currentRecords: pendingSave.currentRecords,
+            onAwaitingWalletSignatureChange: setIsAwaitingTransactionSignature,
           })
         })
         .exhaustive()
@@ -775,6 +783,8 @@ export const useEditProfileDialogSave = ({
     handleSave,
     handleImageUploadPrepared,
     handleSetupConfirmOpenChange,
+    isAwaitingWalletSignature:
+      isAwaitingTransactionSignature || isSigningImageUpload,
     isFinalizingImageSave,
     isResolverAccessPending,
     resetPreparedImageSaveState,

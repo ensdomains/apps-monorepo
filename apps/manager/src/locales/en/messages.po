@@ -3481,6 +3481,10 @@ msgstr "Swaps to USDC"
 msgid "Swaps up to {0} ETH"
 msgstr "Swaps up to {0} ETH"
 
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+msgid "Switch over to your wallet to confirm"
+msgstr "Switch over to your wallet to confirm"
+
 #. placeholder {0}: appChain.name
 #: src/lib/smart-account/SmartAccountContext.tsx
 msgid "Switch your wallet to {0} to revoke sessions."

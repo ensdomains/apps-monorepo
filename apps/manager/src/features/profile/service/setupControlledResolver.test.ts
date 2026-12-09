@@ -8,7 +8,10 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@ens-apps/transaction-manager', () => ({
-  transactionManager: { startTransaction: vi.fn(() => 'tx-bundle') },
+  transactionManager: {
+    startTransaction: vi.fn(() => 'tx-bundle'),
+    getTransaction: vi.fn(),
+  },
   waitForTransaction: vi.fn(async () => ({ hash: '0xhash' })),
 }))
 vi.mock('@/features/migration/service/ensureOwnedPermRes', () => ({
@@ -392,6 +395,24 @@ describe('setupControlledResolver', () => {
     )
     expect(writeRecords.mock.invocationCallOrder[0]).toBeLessThan(
       startTransaction.mock.invocationCallOrder[1] ?? 0,
+    )
+  })
+
+  it('passes the wallet-signature listener to the record write', async () => {
+    const onAwaitingWalletSignatureChange = vi.fn()
+
+    await setupControlledResolver({
+      name: 'leon.eth',
+      signer,
+      ownerAddress: OWNER,
+      publicClient,
+      chainId: CHAIN_ID,
+      ...snapshots,
+      onAwaitingWalletSignatureChange,
+    })
+
+    expect(writeRecords).toHaveBeenCalledWith(
+      expect.objectContaining({ onAwaitingWalletSignatureChange }),
     )
   })
 

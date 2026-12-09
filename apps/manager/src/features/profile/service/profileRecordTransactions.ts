@@ -15,7 +15,6 @@ import {
   type TransactionRequest,
   transactionManager,
   type WaitForTransactionResult,
-  waitForTransaction,
 } from '@ens-apps/transaction-manager'
 import * as v from 'valibot'
 import type { Address, Hex, PublicClient } from 'viem'
@@ -33,6 +32,11 @@ import {
   type ResolverRecords,
   type SupplementalResolverRecords,
 } from './resolverRecordCalls'
+import {
+  type AwaitingWalletSignatureListener,
+  waitForWalletTransaction,
+  walletSignatureListenerFor,
+} from './walletSignaturePrompt'
 
 export { type RecordIssue, RecordsValidationError } from './profileRecordErrors'
 
@@ -91,6 +95,7 @@ export interface SaveRecordsParams {
   retryCount?: number
   readonly assertCurrentIdentity?: () => void
   readonly assertCurrentResolver?: () => Promise<void>
+  readonly onAwaitingWalletSignatureChange?: AwaitingWalletSignatureListener
 }
 
 export interface SaveRecordsResult extends WaitForTransactionResult {
@@ -533,6 +538,7 @@ export async function saveRecords(
     retryCount,
     assertCurrentIdentity,
     assertCurrentResolver,
+    onAwaitingWalletSignatureChange,
     ...requestParams
   } = params
 
@@ -569,7 +575,13 @@ export async function saveRecords(
   console.log('📝 [SAVE_RECORDS] Transaction started:', { txId })
 
   // Wait for the transaction to complete
-  const result = await waitForTransaction(txId)
+  const result = await waitForWalletTransaction(
+    txId,
+    walletSignatureListenerFor(
+      params.signer.type,
+      onAwaitingWalletSignatureChange,
+    ),
+  )
 
   console.log('✅ [SAVE_RECORDS] Transaction completed:', {
     txId,
