@@ -1,4 +1,8 @@
 import { getServedExpiryStatus } from '@/features/grace/utils/gracePeriod'
+import {
+  type ShownExpiry,
+  shownExpiryDate,
+} from '@/features/profile/service/profileShownExpiry'
 import type { RenewalProtocol } from '@/features/renew/utils/renewalProtocol'
 import type { DashboardName } from './dashboardNames'
 import {
@@ -37,12 +41,12 @@ const getMergedExpiryDate = (expirySeconds: bigint): Date | null =>
   expirySeconds === 0n ? null : toDateFromSeconds(Number(expirySeconds))
 
 const formatMergedExpiryDate = (
-  displayExpiryDate: Date | null,
+  expiryDate: Date | null,
   expirySeconds: bigint,
 ): string =>
   expirySeconds === 0n
     ? NON_EXPIRING_DATE_LABEL
-    : formatDashboardDate(displayExpiryDate)
+    : formatDashboardDate(expiryDate)
 
 const toMergedItem = (
   name: DashboardName,
@@ -72,12 +76,12 @@ export const toMergedItems = (
 export type MergedRowMetadata = {
   readonly label: string
   readonly expiryDate: Date | null
-  readonly displayExpiryDate: Date | null
   readonly graceEndDate: Date | null
   readonly daysUntilExpiry: number | null
   readonly daysSinceExpiry: number | null
   readonly expiringSoon: boolean
   readonly formattedExpiryDate: string
+  readonly formattedGraceEndDate: string | null
   readonly isV1: boolean
   readonly isPrimary: boolean
   readonly isInGrace: boolean
@@ -100,12 +104,11 @@ export const mergedRowMetadata = (
   const isV1 = item.kind === 'v1'
   const protocol = item.kind
   const { graceEndsAt } = item.name
-  const { isInGrace, graceEndDate, displayExpiryDate, daysSinceExpiry } =
-    getServedExpiryStatus(
-      expiryDate,
-      graceEndsAt === null ? null : toDateFromSeconds(Number(graceEndsAt)),
-      now,
-    )
+  const { isInGrace, graceEndDate, daysSinceExpiry } = getServedExpiryStatus(
+    expiryDate,
+    graceEndsAt === null ? null : toDateFromSeconds(Number(graceEndsAt)),
+    now,
+  )
   const { isMigrationEligible, isMigrationUpgradeable } = item
   const daysUntilExpiry = getDaysUntil(expiryDate)
   const expiringSoon = isExpiringSoon(expiryDate, 30, daysUntilExpiry)
@@ -126,15 +129,14 @@ export const mergedRowMetadata = (
   return {
     label,
     expiryDate,
-    displayExpiryDate,
     graceEndDate,
     daysUntilExpiry,
     daysSinceExpiry,
     expiringSoon,
-    formattedExpiryDate: formatMergedExpiryDate(
-      displayExpiryDate,
-      item.sortExpiry,
-    ),
+    formattedExpiryDate: formatMergedExpiryDate(expiryDate, item.sortExpiry),
+    formattedGraceEndDate: graceEndDate
+      ? formatDashboardDate(graceEndDate)
+      : null,
     isV1,
     isPrimary,
     isInGrace,
@@ -144,5 +146,26 @@ export const mergedRowMetadata = (
     avatarUrl,
     isMigrationEligible,
     isMigrationUpgradeable,
+  }
+}
+
+/** A shown expiry as a row labels it; null while a name above is unread. */
+export const formatShownExpiry = (shown: ShownExpiry): string | null => {
+  if (shown.status === 'unread') return null
+  return shown.date ? formatDashboardDate(shown.date) : NON_EXPIRING_DATE_LABEL
+}
+
+/** A row's date and how soon it falls, from when it stops resolving; grace and the renew prompt stay on its own expiry, which renewing it moves. */
+export const withShownExpiry = (
+  metadata: MergedRowMetadata,
+  shown: ShownExpiry,
+): MergedRowMetadata => {
+  const date = shownExpiryDate(shown)
+  const daysUntilExpiry = getDaysUntil(date)
+  return {
+    ...metadata,
+    formattedExpiryDate: formatShownExpiry(shown) ?? '',
+    daysUntilExpiry,
+    expiringSoon: isExpiringSoon(date, 30, daysUntilExpiry),
   }
 }

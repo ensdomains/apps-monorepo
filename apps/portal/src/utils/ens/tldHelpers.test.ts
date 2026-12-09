@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getEth2LD,
   getTLD,
   is2LD,
   isClaimable,
@@ -102,6 +103,18 @@ describe('tldHelpers', () => {
 
     it('should return false for 3LDs+', () => {
       expect(isClaimable('sub.florin.xyz')).toBe(false)
+    })
+  })
+
+  describe('getEth2LD', () => {
+    it.each([
+      ['florin.eth', 'florin.eth'],
+      ['a.b.florin.eth', 'florin.eth'],
+      ['eth', null],
+      ['florin.xyz', null],
+      ['sub.florin.xyz', null],
+    ])('%s → %s', (name, expected) => {
+      expect(getEth2LD(name)).toBe(expected)
     })
   })
 })

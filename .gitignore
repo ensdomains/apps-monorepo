@@ -3,7 +3,12 @@ coverage
 # ...except the E2E coverage ledger, which is source, not a generated report:
 # it is the committed state the E2E goal resumes from (e2e/docs/e2e-goal.md).
 !e2e/coverage/
-.claude/
+# Local Claude Code state stays untracked. Skills, the reviewer subagent,
+# and project hooks are shared, so they are re-included below.
+.claude/*
+!.claude/skills/
+!.claude/agents/
+!.claude/settings.json
 dist
 **/.DS_Store
 package-lock.json

@@ -6,7 +6,7 @@ import type { GetEnsResolverErrorType } from '@wagmi/core'
 import { ClockIcon } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { ExternalLink } from 'react-external-link'
-import { type Address, isAddressEqual, namehash, zeroAddress } from 'viem'
+import { type Address, namehash, zeroAddress } from 'viem'
 import { getEnsResolverQueryOptions } from 'wagmi/query'
 import { EditNoteIcon } from '@/assets/icons'
 import { EntityBadge } from '@/components/EntityBadge'
@@ -43,7 +43,7 @@ import {
   type ResolverInterfaceName,
 } from '@/lib/constants/resolverInterfaceIds'
 import {
-  officialPublicResolverAddress,
+  isOfficialPublicResolver,
   universalResolverAddress,
 } from '@/lib/constants/universalResolver'
 import { wagmiConfig } from '@/lib/wagmi'
@@ -87,7 +87,7 @@ const ResolverAddressValue = ({ address }: { address: Address }) => (
     variant="contract"
     address={address}
     etherscanHref={`${blockExplorerUrl}/address/${address}`}
-    className="max-w-full truncate"
+    format="truncate"
   >
     {address}
   </EntityBadge>
@@ -235,8 +235,8 @@ const ResolverInfoList = ({
         </div>
       </InfoRow>
       <InfoRow label="Node">
-        <div className="flex items-center gap-2">
-          <EntityBadge variant="name" name={name} showAvatar>
+        <div className="flex min-w-0 items-center gap-2">
+          <EntityBadge variant="name" name={name} showAvatar format="truncate">
             {name}
           </EntityBadge>
           {isLinked && <Badge variant="outline">Linked</Badge>}
@@ -286,10 +286,7 @@ const ResolverView = ({
     getIsPermissionedResolverQueryOptions({ resolverAddress }),
   )
 
-  const isOfficialPublicResolver = isAddressEqual(
-    resolverAddress,
-    officialPublicResolverAddress,
-  )
+  const isPublicResolver = isOfficialPublicResolver(resolverAddress)
 
   if (permissionedResolverQuery.isLoading) {
     return <LoadingSpinner title="Loading resolver info..." />
@@ -320,7 +317,7 @@ const ResolverView = ({
           docsHref="https://github.com/ensdomains/contracts-v2/blob/main/contracts/src/resolver/PermissionedResolver.sol"
           isPermissioned
         />
-      ) : isOfficialPublicResolver ? (
+      ) : isPublicResolver ? (
         <ResolverInfoList
           name={name}
           resolverAddress={resolverAddress}

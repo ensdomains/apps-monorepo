@@ -5,8 +5,10 @@ import type {
   RhinestoneTransactionRequest,
   TransactionOptions,
 } from '@ens-apps/transaction-manager'
+import { TransactionSubmissionError } from '@ens-apps/transaction-manager/errors/transaction.errors'
 import { transactionMachine } from '@ens-apps/transaction-manager/machines/transaction.machine'
 import { createRhinestoneAccount } from '@rhinestone/sdk'
+import { IntentFailedError } from '@rhinestone/sdk/errors'
 import { err, errAsync, ok, okAsync } from 'neverthrow'
 import type { Address, Hex, PublicClient, WalletClient } from 'viem'
 import { decodeFunctionData, erc20Abi } from 'viem'
@@ -14,6 +16,7 @@ import { toAccount } from 'viem/accounts'
 import { mainnet, sepolia } from 'viem/chains'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor, waitFor } from 'xstate'
+import { isUnobservedRenewal } from '../utils/renewalOutcome'
 
 // The root package API is stubbed to capture funding inputs and submission options.
 // The accepted-intent regression feeds those options into the actual machine and Warp transport.
@@ -472,6 +475,44 @@ describe('submitHcaRenewal', () => {
     expect(onSubmitted).toHaveBeenCalledWith('tx-1')
   })
 
+  it('preserves the fill error as an unobserved outcome after acceptance', async () => {
+    const cause = new Error('Could not observe intent fill')
+    mocks.waitForTransaction.mockImplementationOnce(async () => {
+      const [{ request }] = mocks.startTransaction.mock.calls[0] as [
+        { request: { rhinestoneParams: { onIntentSubmitted?: () => void } } },
+      ]
+      request.rhinestoneParams.onIntentSubmitted?.()
+      throw cause
+    })
+
+    await expect(submitHcaRenewal(params)).rejects.toMatchObject({
+      cause,
+      message: cause.message,
+    })
+  })
+
+  it('keeps a fill the orchestrator marked failed as a failure after acceptance', async () => {
+    mocks.waitForTransaction.mockImplementationOnce(async () => {
+      const [{ request }] = mocks.startTransaction.mock.calls[0] as [
+        {
+          request: RhinestoneTransactionRequest & {
+            rhinestoneParams: { onIntentSubmitted?: () => void }
+          }
+        },
+      ]
+      request.rhinestoneParams.onIntentSubmitted?.()
+      throw new TransactionSubmissionError(
+        request,
+        new IntentFailedError({ context: { intentId: '1' } }),
+      )
+    })
+
+    const error = await submitHcaRenewal(params).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(TransactionSubmissionError)
+    expect(isUnobservedRenewal(error)).toBe(false)
+  })
+
   it('refuses to sign with a wallet that does not control the owner', async () => {
     await expect(
       submitHcaRenewal({
@@ -568,6 +609,25 @@ describe('submitHcaRenewal paid from an L2', () => {
     await run()
 
     expect(fundingParams()).toMatchObject({ hcaBalanceAtLeast: 2_125_000n })
+  })
+
+  it('bridges, reads and renews in the USDC the bridge delivers', async () => {
+    const circleUsdc: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+
+    await submitHcaRenewal({
+      ...params,
+      l2Funding: { source, displayedCharge: 2_100_000n },
+      paymentToken: circleUsdc,
+    })
+
+    expect(mocks.readHcaUsdcBalanceActor).toHaveBeenCalledWith(
+      expect.objectContaining({ token: circleUsdc }),
+    )
+    expect(bridged()).toMatchObject({ paymentToken: circleUsdc })
+    expect(mocks.readHcaUsdcBalanceAtLeastActor).toHaveBeenCalledWith(
+      expect.objectContaining({ atLeast: 2_125_000n, token: circleUsdc }),
+    )
+    expect(fundingParams()).toMatchObject({ paymentToken: circleUsdc })
   })
 
   it('sends nothing from the L2 when the account already covers the renewal', async () => {
@@ -824,6 +884,21 @@ describe('submitHcaRenewal paid with ETH', () => {
     // The wallet still pays by permit, so the debit shown is still checked.
     expect(fundingParams()).toMatchObject({ displayedDebit })
     expect(readPendingEthSwap(params.chainId, OWNER)).toBeUndefined()
+  })
+
+  it('pays the renewal in the USDC the swap buys', async () => {
+    const circleUsdc: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+
+    await submitHcaRenewal({ ...params, ethFunding, paymentToken: circleUsdc })
+
+    expect(mocks.readHcaUsdcBalanceAtLeastActor).toHaveBeenCalledWith(
+      expect.objectContaining({ hca: OWNER, token: circleUsdc }),
+    )
+    expect(fundingParams()).toMatchObject({
+      paymentToken: circleUsdc,
+      tokenSpend: { token: circleUsdc },
+    })
+    expect(actionCalls()?.[0]?.to).toBe(circleUsdc)
   })
 
   it('counts a swap an earlier attempt sent instead of buying again', async () => {

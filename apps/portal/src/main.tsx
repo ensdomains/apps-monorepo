@@ -8,7 +8,7 @@ import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { initializeIntercom } from '@/lib/intercom'
-import reportWebVitals from './reportWebVitals.ts'
+import { captureException } from '@/lib/posthog/events'
 // Import the generated route tree
 import { routeTree } from './routeTree.gen'
 import '@/styles/index.css'
@@ -34,6 +34,7 @@ const router = createRouter({
   routeTree,
   context: {},
   defaultPreload: 'intent',
+  defaultOnCatch: captureException,
   scrollRestoration: true,
   defaultStructuralSharing: true,
   defaultPreloadStaleTime: 0,
@@ -56,7 +57,12 @@ initializeIntercom()
 // Render the app
 const rootElement = document.getElementById('app')
 if (rootElement && !rootElement.innerHTML) {
-  const root = ReactDOM.createRoot(rootElement)
+  const root = ReactDOM.createRoot(rootElement, {
+    onCaughtError: (error, info) => {
+      console.error(error, info.componentStack)
+      captureException(error)
+    },
+  })
   root.render(
     <StrictMode>
       <RouterProvider router={router} />
@@ -69,8 +75,3 @@ BigInt.prototype.toJSON = function () {
   // @ts-expect-error
   return JSON.rawJSON(this.toString())
 }
-
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals()

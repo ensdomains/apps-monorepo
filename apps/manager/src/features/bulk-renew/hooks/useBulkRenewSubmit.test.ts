@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: test fixtures use loose typing
 import { HcaFundingDeclinedError } from '@ens-apps/transaction-manager'
+import { CallsBundleTimeoutError } from '@ens-apps/transaction-manager/errors/transaction.errors'
 import { act, renderHook } from '@testing-library/react'
 import { errAsync, okAsync, ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   useRenewalSigner: vi.fn(),
   useHcaFundingPrompt: vi.fn(),
   invalidateQueries: vi.fn(),
+  capture: vi.fn(),
 }))
 
 // The hook imports the decline error from the package root, whose barrel pulls
@@ -57,6 +59,10 @@ vi.mock('@/features/profile/service/profileExpiry', () => ({
   getExpiry: mocks.getExpiry,
 }))
 vi.mock('@/lib/wagmi', () => ({ publicClient: {} }))
+vi.mock('@/lib/posthog/events', () => ({
+  track: mocks.capture,
+  startAnalyticsOperation: () => ({ capture: mocks.capture }),
+}))
 vi.mock('@/utils/router/root-context', () => ({
   getQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
 }))
@@ -162,6 +168,21 @@ beforeEach(() => {
 })
 
 describe('useBulkRenewSubmit (smart account)', () => {
+  it('keeps retry available without counting an unobserved fill as failed', async () => {
+    const timeout = new CallsBundleTimeoutError('renew-bundle', 120_000)
+    mocks.submitHcaRenewal.mockRejectedValueOnce(timeout)
+    const { result } = renderHook(() => useBulkRenewSubmit())
+    await act(async () => {
+      await result.current.submit(args)
+    })
+    expect(result.current.phase).toBe('error')
+    expect(result.current.errorMessage).toBe(timeout.message)
+    expect(mocks.capture).not.toHaveBeenCalledWith(
+      'renewal:stage_fail',
+      expect.anything(),
+    )
+  })
+
   it('fails fast when no wallet is connected', async () => {
     mocks.useSmartAccountContext.mockReturnValue(disconnected)
     const { result } = renderHook(() => useBulkRenewSubmit())
@@ -172,6 +193,7 @@ describe('useBulkRenewSubmit (smart account)', () => {
 
     expect(result.current.phase).toBe('error')
     expect(result.current.errorMessage).toBe(WALLET_REQUIRED_MESSAGE)
+    expect(mocks.capture).not.toHaveBeenCalled()
     expect(mocks.submitHcaRenewal).not.toHaveBeenCalled()
     expect(mocks.submitRenewBatchActor).not.toHaveBeenCalled()
   })
@@ -190,6 +212,7 @@ describe('useBulkRenewSubmit (smart account)', () => {
 
     expect(result.current.phase).toBe('error')
     expect(result.current.errorMessage).toBe(ACCOUNT_LOADING_MESSAGE)
+    expect(mocks.capture).not.toHaveBeenCalled()
     expect(mocks.submitHcaRenewal).not.toHaveBeenCalled()
     expect(mocks.submitApprovalActor).not.toHaveBeenCalled()
     expect(mocks.submitRenewBatchActor).not.toHaveBeenCalled()
@@ -262,6 +285,28 @@ describe('useBulkRenewSubmit (smart account)', () => {
     })
   })
 
+  it('renews again on retry a name whose expiry stayed below the paid target', async () => {
+    mocks.submitHcaRenewal.mockRejectedValueOnce(
+      new Error('The intent could not be filled'),
+    )
+    const { result } = renderHook(() => useBulkRenewSubmit())
+    await act(async () => {
+      await result.current.submit(args)
+    })
+    expect(result.current.phase).toBe('error')
+
+    mocks.getExpiry.mockReturnValue(expiryOnChain(CURRENT_EXPIRY + 1n))
+    await act(async () => {
+      await result.current.submit(args)
+    })
+
+    expect(result.current.phase).toBe('success')
+    expect(intentLabels()).toEqual([
+      ['one', 'two', 'three'],
+      ['one', 'two', 'three'],
+    ])
+  })
+
   it('refuses to retry when it cannot tell what already renewed', async () => {
     mocks.submitHcaRenewal.mockRejectedValueOnce(
       new Error('Timed out waiting for the intent'),
@@ -319,8 +364,30 @@ describe('useBulkRenewSubmit (smart account)', () => {
     })
     // The bridge funded the account, so no chunk pays from the L2 again.
     expect(intentLabels().map((labels) => labels.length)).toEqual([25, 1])
+    // Every chunk pays in the USDC the bridge delivered: Circle's, on Sepolia.
+    const circleUsdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+    expect(funding.paymentToken).toBe(circleUsdc)
     for (const [input] of mocks.submitHcaRenewal.mock.calls) {
       expect(input).not.toHaveProperty('l2Funding')
+      expect(input.paymentToken).toBe(circleUsdc)
+    }
+  })
+
+  // Say a retry once the bridge landed: the chosen L2 has nothing left to send.
+  it('renews a chosen L2 with nothing to bridge in the Circle USDC the account holds', async () => {
+    const { result } = renderHook(() => useBulkRenewSubmit())
+
+    await act(async () => {
+      await result.current.submit({ ...args, isCirclePayment: true })
+    })
+
+    expect(result.current.phase).toBe('success')
+    expect(mocks.fundHcaRenewalsFromL2).not.toHaveBeenCalled()
+    expect(mocks.submitHcaRenewal).toHaveBeenCalled()
+    for (const [input] of mocks.submitHcaRenewal.mock.calls) {
+      expect(input.paymentToken).toBe(
+        '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+      )
     }
   })
 
@@ -347,8 +414,12 @@ describe('useBulkRenewSubmit (smart account)', () => {
     ])
     expect(funding.ethFunding).toEqual({ displayedCharge: 10n ** 16n })
     expect(intentLabels().map((labels) => labels.length)).toEqual([25, 1])
+    // Every chunk pays in the USDC the swap bought: Circle's, on Sepolia.
+    const circleUsdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+    expect(funding.paymentToken).toBe(circleUsdc)
     for (const [input] of mocks.submitHcaRenewal.mock.calls) {
       expect(input).not.toHaveProperty('ethFunding')
+      expect(input.paymentToken).toBe(circleUsdc)
     }
   })
 
@@ -764,4 +835,54 @@ it('cancels a detached bulk funding run before another chunk can submit', async 
   release({ txId: 'finished-first-chunk', quotedFeeUsdc: 1n })
   await act(async () => await running)
   expect(mocks.submitHcaRenewal).toHaveBeenCalledOnce()
+  expect(
+    mocks.capture.mock.calls.filter(
+      ([event]) => event === 'renewal:flow_complete',
+    ),
+  ).toEqual([])
 })
+
+it.each(['eoa', 'hca'] as const)(
+  'captures a completed %s bulk run after dashboard unmount without paying another chunk',
+  async (mode) => {
+    mocks.useSmartAccountContext.mockReturnValue(
+      mode === 'eoa' ? eoaAccount : hcaAccount,
+    )
+    mocks.readPaymentTokenAllowanceActor.mockReturnValue(okAsync(9_999_999n))
+    let confirm: () => void = () => undefined
+    const pending = new Promise<void>((resolve) => {
+      confirm = resolve
+    })
+    mocks.pollTransactionStatusActor.mockReturnValue(
+      ResultAsync.fromSafePromise(pending),
+    )
+    mocks.submitHcaRenewal.mockImplementation(() =>
+      pending.then(() => ({ txId: 'confirmed', quotedFeeUsdc: 1n })),
+    )
+    const { result, unmount } = renderHook(() => useBulkRenewSubmit())
+    let running = Promise.resolve()
+    await act(async () => {
+      running = result.current.submit(args)
+      for (let index = 0; index < 10; index += 1) await Promise.resolve()
+    })
+    const started = mocks.capture.mock.calls.find(
+      ([event]) => event === 'renewal:flow_start',
+    )?.[1]
+    unmount()
+    confirm()
+    await act(async () => await running)
+    expect(mocks.capture).toHaveBeenCalledWith('renewal:flow_complete', {
+      flow_id: started.flow_id,
+      is_bulk: true,
+      protocol_version: 'v2',
+      v1_item_count: 0,
+      v2_item_count: 3,
+      item_count: 3,
+    })
+    expect(
+      mocks.capture.mock.calls.filter(
+        ([event]) => event === 'renewal:flow_complete',
+      ),
+    ).toHaveLength(1)
+  },
+)
