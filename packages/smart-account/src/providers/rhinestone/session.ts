@@ -36,7 +36,7 @@ import {
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { SessionEnableError } from '../../errors'
-import { getDestinationContracts } from './manifest'
+import { type DestinationContracts, getDestinationContracts } from './manifest'
 import { LEGACY_REFUND_CAPS, type RefundCaps } from './refund-caps'
 
 const standaloneHcaAbi = parseAbi([
@@ -208,8 +208,12 @@ export function createDestinationSession(
       const permissionId = getPermissionId(session)
 
       // ONE multi-chain authorization signature (destination only for now).
-      const details =
-        await params.rhinestoneAccount.experimental_getSessionDetails([session])
+      const details = withSessionAuthorizationDomain(
+        await params.rhinestoneAccount.experimental_getSessionDetails([
+          session,
+        ]),
+        getDestinationContracts(params.chain.id).sessionAuthorizationDomain,
+      )
       const userSignature =
         await params.rhinestoneAccount.experimental_signEnableSession(details)
 
@@ -244,6 +248,19 @@ export function createDestinationSession(
         cause: error,
       }),
   )
+}
+
+type SessionDetails = Awaited<
+  ReturnType<RhinestoneAccount['experimental_getSessionDetails']>
+>
+
+/** Replaces the SDK's Smart Session domain when the validator expects its own. */
+function withSessionAuthorizationDomain(
+  details: SessionDetails,
+  domain: DestinationContracts['sessionAuthorizationDomain'],
+): SessionDetails {
+  if (!domain) return details
+  return { ...details, data: { ...details.data, domain } }
 }
 
 /**

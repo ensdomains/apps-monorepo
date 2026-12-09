@@ -169,15 +169,15 @@ const ALLOWED: Record<string, Allowance> = {
   },
 
   // ── HCA account, derived outside the e2e dependency graph.
-  '0xf1554d7361e0663896f57a121c83638856f0ed91': {
+  '0x9136ff8fbc58dcf33ff956f6f22fc4419adb229c': {
     reason:
       'StandaloneHCA (`STANDALONE_HCA` in makeV2Name.ts) — derivation lives in @ens-apps/smart-account, which ships un-built .ts and is not an e2e dependency. infra/scripts/fund-rhinestone-account.sh funds this exact address; the two must stay in sync.',
   },
-  '0xc41576b4b809b99cf0ff2e5b41b4f147cd9b6bdd': {
+  '0x9f055d8faec47a2255eeb6fef42dac3ee834afb6': {
     reason:
       '`verifiableFactoryProxyLogic` from @ens-apps/smart-account, not an e2e dependency and not in ensL1Contracts. migration-subname.spec.ts predicts UserRegistry addresses from it',
   },
-  '0xdc4a563d00f5c3012b699794eb9e13a561be386f': {
+  '0x744da9061f3bfb2e4fbfbc76d312b590126b471c': {
     reason:
       'PublicResolverV2 on Sepolia (smart-account manifest), not in ensL1Contracts. migration-resolver.spec.ts names it as the ticket does',
   },

@@ -77,7 +77,7 @@ const mockGetInitData = vi.fn(() => ({
 
 describe('computeStandaloneHcaAddress', () => {
   it('preserves the pinned VerifiableFactory CREATE2 address', () => {
-    expect(MOCK_HCA).toBe('0x3Daed5D60882BBe70CdDFe114Aa23F26FBe35253')
+    expect(MOCK_HCA).toBe('0x71577af4BCa0dCAe6C7F9673f6de9F8537f201EF')
   })
 })
 
