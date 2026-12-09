@@ -44,6 +44,7 @@ import {
   syncBrowserToChain,
 } from '../../../fixtures/makeGraceV1Name.js'
 import {
+  CERTIFIED_V1_RESOLVER,
   createMakeV1Name,
   V1_BASE_REGISTRAR,
   V1_ENS_REGISTRY,
@@ -578,5 +579,335 @@ test.describe('Change a V1 name’s manager, show wrapped status (WEB-2177)', ()
       row(wrapped),
       'the ENSv1 Manager filter must agree with the badges',
     ).toHaveCount(0)
+  })
+})
+
+/**
+ * The manager's powers follow a manager change — WEB-2177 (#1788).
+ *
+ * The block above proves the registry slot moves. These prove the role that
+ * slot carries moves with it, in the app: on an unwrapped `.eth` 2LD the
+ * manager edits records (the V1 PublicResolver authorises the registry owner),
+ * changes the resolver and creates subnames, and the registrant cannot until
+ * they reclaim. Each gate reads the manager from the chain on its own, so the
+ * risk is a cache the change or reclaim leaves stale: every first check runs
+ * in the same page session as the write that moved the role, through in-app
+ * links, before any reload. A link that is present when it must not be is
+ * shown at once from a stale cache, so its absence is checked after the page's
+ * own content has loaded, and the route guard is then checked by URL too.
+ *
+ * Guards rather than regressions: on the pre-fix build the same handover can
+ * be made with a direct `setOwner`, and these gates did not change.
+ */
+const ENS_REGISTRY_RESOLVER_ABI = parseAbi([
+  'function resolver(bytes32 node) view returns (address)',
+])
+const TEXT_ABI = parseAbi([
+  'function text(bytes32 node, string key) view returns (string)',
+])
+
+const readResolver = (name: string) =>
+  publicClient.readContract({
+    address: V1_ENS_REGISTRY,
+    abi: ENS_REGISTRY_RESOLVER_ABI,
+    functionName: 'resolver',
+    args: [namehash(name)],
+  }) as Promise<Address>
+
+/** A text record, read from the resolver the registry names for the node. */
+const readText = async (name: string, key: string) =>
+  publicClient.readContract({
+    address: await readResolver(name),
+    abi: TEXT_ABI,
+    functionName: 'text',
+    args: [namehash(name), key],
+  }) as Promise<string>
+
+/** A link whose accessible name ends with `title`: icons prefix their own name. */
+const iconLink = (scope: Page | ReturnType<Page['locator']>, title: string) =>
+  scope.getByRole('link', { name: new RegExp(`(^|\\s)${title}$`) })
+/** A profile sidebar entry. */
+const sidebarLink = (page: Page, title: string) => iconLink(page, title).first()
+
+/** Drives the open modal to Done and closes it. */
+async function finishTransaction(page: Page, wallet: Web3ProviderBackend) {
+  const done = await driveUntilDone(page, wallet)
+  if (await done.isVisible().catch(() => false)) await done.click()
+  await expect(transactionDialog(page)).toHaveCount(0, { timeout: 30_000 })
+}
+
+/**
+ * Walks Records, Resolver and Subnames through the sidebar and checks each
+ * manager action is offered, or not, to the connected wallet.
+ */
+async function expectManagerActions(page: Page, offered: boolean, who: string) {
+  const main = page.locator('main')
+  const verdict = offered ? 'must be offered' : 'must not be offered'
+  const check = async (link: string, why: string) => {
+    const action = iconLink(main, link)
+    if (offered) {
+      await expect(action, `${why} ${verdict} to ${who}`).toBeVisible({
+        timeout: 60_000,
+      })
+    } else {
+      // A stale "yes" would already be on screen; give the gate's own reads a
+      // moment so a late "yes" shows up too.
+      await page.waitForTimeout(3_000)
+      await expect(action, `${why} ${verdict} to ${who}`).toHaveCount(0)
+    }
+  }
+
+  await sidebarLink(page, 'Records').click()
+  await expect(main.getByText(/^Records \(\d+\)$/)).toBeVisible({
+    timeout: 60_000,
+  })
+  await check('Edit records', 'editing records')
+
+  await sidebarLink(page, 'Resolver').click()
+  await expect(main.getByText('Namehash', { exact: true })).toBeVisible({
+    timeout: 60_000,
+  })
+  await check('Change resolver', 'changing the resolver')
+
+  await sidebarLink(page, 'Subnames').click()
+  // An empty list has no table, only its heading and an empty state.
+  await expect(
+    main.getByRole('heading', { level: 1, name: /Subnames$/ }),
+  ).toBeVisible({ timeout: 60_000 })
+  await expect(
+    main.getByText(/^No subnames yet$/).or(main.getByRole('table')),
+  ).toBeVisible({ timeout: 60_000 })
+  await check('Create subname', 'creating a subname')
+}
+
+/** Each manager route refuses the connected wallet when opened by URL. */
+async function expectRoutesRefuse(page: Page, name: string, who: string) {
+  await page.goto(`${PORTAL_APP_URL}/${name}/edit-records`)
+  await expect(
+    page.locator('main').getByText('Permission Denied'),
+    `editing records must refuse ${who}`,
+  ).toBeVisible({ timeout: 60_000 })
+  await page.goto(`${PORTAL_APP_URL}/${name}/change-resolver`)
+  await expect(
+    page.locator('main').getByText('Permission Denied'),
+    `changing the resolver must refuse ${who}`,
+  ).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('#resolver-address')).toHaveCount(0)
+  await page.goto(`${PORTAL_APP_URL}/${name}/create-subname`)
+  await expect(
+    page.getByText('Only its owner can create subnames'),
+    `creating a subname must refuse ${who}`,
+  ).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('#label')).toHaveCount(0)
+}
+
+/**
+ * As the connected wallet, through the app: saves a text record, creates a
+ * subname and changes the resolver, each checked on chain. Starts anywhere
+ * under the name and uses the sidebar.
+ */
+async function useManagerActions(
+  page: Page,
+  wallet: Web3ProviderBackend,
+  name: string,
+  manager: Address,
+) {
+  const main = page.locator('main')
+  const value = `set by ${manager.slice(0, 8)}`
+
+  await sidebarLink(page, 'Records').click()
+  await iconLink(main, 'Edit records').click()
+  await page.getByLabel('Type').selectOption('text')
+  await page.getByLabel('Key').fill('description')
+  await page.getByLabel('Value').fill(value)
+  await page.getByRole('button', { name: 'Add record' }).click()
+  await page.getByRole('button', { name: /Save \d+ change/ }).click()
+  await finishTransaction(page, wallet)
+  // Each flow redirects on its own once Done is pressed; wait for it so the
+  // redirect cannot land in the middle of the next form.
+  await expect(page).toHaveURL(`${PORTAL_APP_URL}/${name}/records`, {
+    timeout: 30_000,
+  })
+  await expect
+    .poll(() => readText(name, 'description'), {
+      message: 'the record the manager saved must be on the resolver',
+      timeout: 60_000,
+    })
+    .toBe(value)
+
+  const label = `sub${Date.now().toString(36)}`
+  await sidebarLink(page, 'Subnames').click()
+  await iconLink(main, 'Create subname').click()
+  await page.locator('#label').fill(label)
+  const create = main.getByRole('button', {
+    name: 'Create subname',
+    exact: true,
+  })
+  await expect(create).toBeEnabled({ timeout: 30_000 })
+  await create.click()
+  await finishTransaction(page, wallet)
+  await expect
+    .poll(async () => (await readManager(`${label}.${name}`)).toLowerCase(), {
+      message: 'the subname the manager created must be in the registry',
+      timeout: 60_000,
+    })
+    .toBe(manager.toLowerCase())
+  // Created, the app opens the subname; its breadcrumb leads back in-app.
+  await expect(page).toHaveURL(`${PORTAL_APP_URL}/${label}.${name}`, {
+    timeout: 30_000,
+  })
+  await main.getByRole('link', { name, exact: true }).first().click()
+  await expect(page).toHaveURL(`${PORTAL_APP_URL}/${name}`)
+
+  await sidebarLink(page, 'Resolver').click()
+  await iconLink(main, 'Change resolver').click()
+  await page.locator('#resolver-address').fill(CERTIFIED_V1_RESOLVER)
+  const save = page.getByRole('button', { name: 'Save changes' })
+  await expect(save).toBeEnabled({ timeout: 30_000 })
+  await save.click()
+  await finishTransaction(page, wallet)
+  await expect(page).toHaveURL(`${PORTAL_APP_URL}/${name}/resolver`, {
+    timeout: 30_000,
+  })
+  await expect
+    .poll(async () => (await readResolver(name)).toLowerCase(), {
+      message: 'the resolver the manager chose must be in the registry',
+      timeout: 60_000,
+    })
+    .toBe(CERTIFIED_V1_RESOLVER.toLowerCase())
+}
+
+test.describe('A V1 name’s manager powers follow a manager change (WEB-2177)', () => {
+  const SEED = { texts: [{ key: 'description', value: 'seed' }] }
+
+  test('after the registrant hands the role on, the new manager edits records, the resolver and subnames, and the registrant cannot', async ({
+    portalPage: page,
+    wallet,
+    wallets,
+    accounts,
+  }) => {
+    test.setTimeout(420_000)
+    await connectWithHeadlessWallet(page, wallet)
+    const newManager = accounts.getAddress('user3')
+    const makeV1Name = createMakeV1Name({
+      userAccount: privateKeyToAccount(accounts.getPrivateKey('user')),
+    })
+    const name = await makeV1Name({
+      label: 'cm-pow',
+      type: 'unwrapped',
+      records: SEED,
+    })
+
+    await page.goto(`${PORTAL_APP_URL}/${name}/ownership`)
+    await changeManagerLink(page).click({ timeout: 60_000 })
+    await managerInput(page).fill(newManager)
+    await expect(submitButton(page)).toBeEnabled({ timeout: 30_000 })
+    await submitButton(page).click()
+    await driveTransactionsToSuccess(page, wallet, [changeManagerTxId(name)])
+    await expect(page).toHaveURL(`${PORTAL_APP_URL}/${name}/ownership`)
+    expect((await readManager(name)).toLowerCase()).toBe(
+      newManager.toLowerCase(),
+    )
+
+    // Same session, no reload: the registrant keeps only Reclaim.
+    await expect(
+      reclaimButton(page),
+      'the registrant can still take the role back',
+    ).toBeVisible({ timeout: 60_000 })
+    await expectManagerActions(page, false, 'the registrant after handing on')
+    await expectRoutesRefuse(page, name, 'the registrant after handing on')
+
+    await wallets.switchTo('user3')
+    await expectManagerActions(page, true, 'the new manager')
+    await useManagerActions(page, wallet, name, newManager)
+  })
+
+  test('a manager-only wallet that hands the role on loses records, resolver and subnames', async ({
+    portalPage: page,
+    wallet,
+    wallets,
+    accounts,
+  }) => {
+    test.setTimeout(300_000)
+    await connectWithHeadlessWallet(page, wallet)
+    const ownerKey = accounts.getPrivateKey('user')
+    const makeV1Name = createMakeV1Name({
+      userAccount: privateKeyToAccount(ownerKey),
+    })
+    const name = await makeV1Name({
+      label: 'cm-powm',
+      type: 'unwrapped',
+      records: SEED,
+    })
+    await setManager(ownerKey, name, accounts.getAddress('user2'))
+
+    await wallets.switchTo('user2')
+    await page.goto(`${PORTAL_APP_URL}/${name}/ownership`)
+    await expect(changeManagerLink(page)).toBeVisible({ timeout: 60_000 })
+    // Control: the same wallet is offered every action while it manages.
+    await expectManagerActions(page, true, 'the manager')
+
+    await sidebarLink(page, 'Ownership').click()
+    await changeManagerLink(page).click({ timeout: 60_000 })
+    await managerInput(page).fill(accounts.getAddress('user3'))
+    await expect(submitButton(page)).toBeEnabled({ timeout: 30_000 })
+    await submitButton(page).click()
+    await driveTransactionsToSuccess(page, wallet, [changeManagerTxId(name)])
+    await expect(page).toHaveURL(`${PORTAL_APP_URL}/${name}/ownership`)
+    expect((await readManager(name)).toLowerCase()).toBe(
+      accounts.getAddress('user3').toLowerCase(),
+    )
+
+    await expectManagerActions(page, false, 'the former manager')
+    await expectRoutesRefuse(page, name, 'the former manager')
+  })
+
+  test('after a reclaim the registrant edits records, the resolver and subnames, and the former manager cannot', async ({
+    portalPage: page,
+    wallet,
+    wallets,
+    accounts,
+  }) => {
+    test.setTimeout(420_000)
+    await connectWithHeadlessWallet(page, wallet)
+    const owner = accounts.getAddress('user')
+    const ownerKey = accounts.getPrivateKey('user')
+    const makeV1Name = createMakeV1Name({
+      userAccount: privateKeyToAccount(ownerKey),
+    })
+    const name = await makeV1Name({
+      label: 'cm-powr',
+      type: 'unwrapped',
+      records: SEED,
+    })
+    await setManager(ownerKey, name, accounts.getAddress('user3'))
+
+    // Control: the registrant without the manager role is refused.
+    await page.goto(`${PORTAL_APP_URL}/${name}/ownership`)
+    await expect(reclaimButton(page)).toBeVisible({ timeout: 60_000 })
+    await expectManagerActions(page, false, 'the registrant before reclaiming')
+
+    await sidebarLink(page, 'Ownership').click()
+    await reclaimButton(page).click({ timeout: 60_000 })
+    await finishTransaction(page, wallet)
+    await expect
+      .poll(async () => (await readManager(name)).toLowerCase(), {
+        message: 'the reclaim must land',
+        timeout: 60_000,
+      })
+      .toBe(owner.toLowerCase())
+
+    // Same session, no reload.
+    await expectManagerActions(page, true, 'the registrant after reclaiming')
+
+    // Checked before the registrant's writes, while the name still has its
+    // seeded record: a resolver with none renders no table to wait on.
+    await wallets.switchTo('user3')
+    await expectManagerActions(page, false, 'the former manager')
+    await expectRoutesRefuse(page, name, 'the former manager')
+
+    await wallets.switchTo('user')
+    await page.goto(`${PORTAL_APP_URL}/${name}`)
+    await useManagerActions(page, wallet, name, owner)
   })
 })

@@ -63,6 +63,37 @@ Oracle for the writes: `BaseRegistrar.ownerOf` (owner) and `ENSRegistry.owner`
 | 9 | the profile says whether an ENSv1 name is wrapped | "Name Wrapper / Unwrapped" and "/ Wrapped". An ENSv2 name has no row (after its Protocol row renders) | FAIL: no "Name Wrapper" row | pass |
 | 10 | the names list gives a wrapped name only the Owner badge, and the Manager filter agrees | Wrapped row: Owner only. Control: the unwrapped row shows Owner and Manager. Filtering on ENSv1 Manager keeps the unwrapped row and drops the wrapped one | FAIL: the wrapped row shows a Manager badge | pass |
 
+#### The manager's powers follow the role
+
+On an unwrapped `.eth` 2LD the manager (registry owner) edits records, changes
+the resolver and creates subnames; the registrant can't until they reclaim.
+Tests 1–10 prove the registry slot moves. These prove the powers move with it.
+Each write is checked on chain: the record via the resolver the registry names
+(`text(node, key)`), the subname via `ENSRegistry.owner(subnode)`, the resolver
+via `ENSRegistry.resolver(node)`. Each refusal is checked twice:
+- the action link is absent, in the same page session as the write that moved
+  the role, reached through the sidebar;
+- the route refuses when opened by URL ("Permission Denied", "Only its owner
+  can create subnames").
+
+| # | Test | What it proves | Pre-fix | PR |
+|---|---|---|---|---|
+| 11 | after the registrant hands the role on, the new manager edits records, the resolver and subnames, and the registrant cannot | Registrant hands to account 2 in the app. Without a reload, the registrant keeps Reclaim but loses Edit records, Change resolver and Create subname, and each route refuses them. The wallet switches to account 2 (no reload), which is offered all three and lands all three writes | FAIL: no Change manager link | pass |
+| 12 | a manager-only wallet that hands the role on loses records, resolver and subnames | Positive control: while managing, account 1 is offered all three. After its handover, in the same session, it is offered none and each route refuses it | FAIL: no Change manager link | pass |
+| 13 | after a reclaim the registrant edits records, the resolver and subnames, and the former manager cannot | Control: the registrant without the role is offered none. After Reclaim, in the same session, it is offered all three. Account 2 (the former manager) is then offered none and is refused by URL. The registrant then lands all three writes | not run. Reclaim exists before the PR, so this is a **guard** | pass |
+
+These guard against a stale cache, not the pre-fix build: before the PR the
+same handover could be made with a direct `setOwner`, and these gates didn't
+change. To show they catch stale data, the refresh after a change or reclaim
+(`useChangeManagerMutation`'s `onSuccess` invalidation and indexer poll) was
+removed. All three fail on their first in-session check:
+
+| Mutation: no refresh after the write | Result |
+|---|---|
+| 11 | FAIL: the registrant's Ownership page still shows them as manager, so Reclaim never appears |
+| 12 | FAIL: the former manager is still offered Edit records |
+| 13 | FAIL: the registrant isn't offered Edit records after reclaiming |
+
 ### Unit (vitest, `apps/portal`)
 
 `prepareChangeManagerTransaction` (the writer) had no test. New
@@ -85,7 +116,7 @@ On the PR build merged onto `origin/main` (`9d3561c4e`), with F1's two
 fixture lines added:
 
 - The 10 e2e tests pass in one run (5.5 min, one worker). The `@smoke` test
-  takes about 13 s on its own.
+  takes about 13 s on its own. Tests 11–13 pass in one run (2.5 min).
 - Unit: portal `features/ownership`, `features/transfer/v1`,
   `features/profile/components`, `routes/$name/ownership`, `utils/names`:
   172/172. Indexer `bigname/namesForAddress`, `reads/paging`: 19/19. Manager
@@ -139,6 +170,8 @@ Accounts: 0 = `0xf39F…2266` (registrant), 1 = `0x7099…79C8`, 2 = `0x3C44…9
 | M9 | `/addr/<account 0>/names`, search both names, then Filters → Roles → Manager | Wrapped row: Owner only. Unwrapped: Owner, Manager. The filter keeps only the unwrapped one |
 | M10 | Disconnected, open a change-manager URL; and `/<NAME>.ETH/ownership/change-manager` | "Wallet not connected"; the uppercase URL shows "This name is not valid in ENS" and no form |
 | M11 | **Sepolia**, a real wrapped name you hold, `/addr/<you>/names` | Owner only (hosted bigname sends `emancipated`) |
+| M12 | After M2, without reloading: Records, Resolver, Subnames as account 0. Then switch the wallet to account 2 | Account 0: no Edit records, Change resolver or Create subname. Account 2: all three. Account 2 saves a text record, creates a subname and changes the resolver; each lands (`cast call` the registry's `resolver`/`owner`, and the resolver's `text`) |
+| M13 | After M4's reclaim, without reloading: the same three pages as account 0, then as account 2 | Account 0 is offered all three and its writes land. Account 2 is offered none, and each URL refuses it |
 
 ---
 
