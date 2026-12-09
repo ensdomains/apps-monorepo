@@ -2119,7 +2119,6 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     })
     return {
       actor,
-      validateCommitment,
       estimateHcaBudget,
       readHcaUsdcBalance,
       signFundingPermit,
