@@ -1,7 +1,11 @@
-import { HcaFundingDeclinedError } from '@ens-apps/transaction-manager'
+import {
+  HcaFundingDeclinedError,
+  transactionManager,
+} from '@ens-apps/transaction-manager'
 import { $qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSelector } from '@xstate/react'
 import { Check, CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -54,6 +58,7 @@ import {
 import { cn } from '@/lib/utils'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import { usePrimaryNameDomains } from '../hooks/usePrimaryNameDomains'
 import type { PrimaryNameDomain } from '../service/queries/getPrimaryNameDomains'
 import { resolveDomainLabel } from '../utils'
@@ -339,11 +344,13 @@ const useUpdateEthAddressMutation = ({
   chainId,
   connector,
   selectedName,
+  onTxId,
 }: {
   readonly account: SmartAccountContextValue
   readonly chainId: number
   readonly connector: Connector | undefined
   readonly selectedName: string | null
+  readonly onTxId: (txId: string) => void
 }) =>
   useMutation({
     mutationFn: async ({
@@ -382,6 +389,7 @@ const useUpdateEthAddressMutation = ({
         publicClient: publicClient as PublicClient,
         chainId,
         resolverAddress,
+        onTxId,
       })
     },
     onError: (error) => {
@@ -398,11 +406,13 @@ const useSetupResolverMutation = ({
   chainId,
   connector,
   selectedName,
+  onTxId,
 }: {
   readonly account: SmartAccountContextValue
   readonly chainId: number
   readonly connector: Connector | undefined
   readonly selectedName: string | null
+  readonly onTxId: (txId: string) => void
 }) => {
   const { t } = useLingui()
 
@@ -426,6 +436,7 @@ const useSetupResolverMutation = ({
           texts: [],
           coins: [{ coinType: 60, value: getAddress(account.ownerAddress) }],
         },
+        onTxId,
       })
     },
     onError: (error) => {
@@ -516,17 +527,27 @@ export const ChoosePrimaryNameDialog = ({
     ...profileRecordsQuery(selectedName ?? ''),
     enabled: open && isSelectedNameOffered,
   })
+  // The resolver set-up and ETH address writes the dialog sends first.
+  const [preparationTxId, setPreparationTxId] = useState<string>()
+  const isPreparationAwaitingWallet = useSelector(
+    preparationTxId
+      ? transactionManager.getTransaction(preparationTxId)
+      : undefined,
+    isAwaitingWalletSignature,
+  )
   const updateEthAddressMutation = useUpdateEthAddressMutation({
     account,
     chainId,
     connector,
     selectedName,
+    onTxId: setPreparationTxId,
   })
   const setupResolverMutation = useSetupResolverMutation({
     account,
     chainId,
     connector,
     selectedName,
+    onTxId: setPreparationTxId,
   })
 
   // Probe whether this wallet can write to the selected name's resolver.
@@ -711,7 +732,7 @@ export const ChoosePrimaryNameDialog = ({
     setupResolverMutation.isPending
   const isBusy = isSubmitting || isPreparing
   const confirmButtonStage = getConfirmButtonStage({
-    isAwaitingWallet,
+    isAwaitingWallet: isAwaitingWallet || isPreparationAwaitingWallet,
     settingUpResolver: setupResolverMutation.isPending,
     settingEthAddress: updateEthAddressMutation.isPending,
     isSubmitting,
