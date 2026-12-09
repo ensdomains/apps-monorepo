@@ -8,14 +8,11 @@
  *     lists addresses but no deploy blocks, so the factory block below was
  *     read on chain.
  *
- * ENS-side addresses come from ensjs (ensdomains/ensjs#461 for Sepolia, #423
- * for mainnet). The rest are pinned below because ensjs does not expose them
- * yet.
- *
- * Re-point the remaining hardcoded extras to `getChainContractAddress(...)`
- * when ensjs exposes them. Until then, this local, chain-keyed table remains
- * the complete source. Keep it grouped per chain so a redeploy is a
- * single-block edit.
+ * Contract addresses come from ensjs (ensdomains/ensjs#461 and #463 for
+ * Sepolia, #423 and #463 for mainnet). The values pinned below are the ones
+ * ensjs does not carry: the factories' proxy logic, the VerifiableFactory
+ * deploy block and the session authorization domain. Keep them grouped per chain so a
+ * redeploy is a single-block edit.
  *
  * SDK patch SHA-256: 805bf1463590449f22dea003cae7f68471945c029cb685406c54af47a18714bf
  * (byte-identical to contracts-v2 `patches/@rhinestone%2Fsdk@1.8.0.patch` @ 2d1a5f27,
@@ -28,11 +25,7 @@ import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { type Address, encodeAbiParameters, keccak256, stringToHex } from 'viem'
 import { mainnet, sepolia } from 'viem/chains'
 
-/**
- * The ENS-side contracts are sourced from ensjs, which is the source of truth
- * for the deployment the apps ship against. The standalone-HCA extras below
- * stay hardcoded only because ensjs has no entry for them yet.
- */
+/** ensjs is the source of truth for the deployment the apps ship against. */
 const ensjsSepolia = ensL1Contracts[supportedL1Chains.sepolia]
 const ensjsMainnet = ensL1Contracts[supportedL1Chains.mainnet]
 
@@ -107,8 +100,6 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     reverseRegistrarHcaAdapter: ensjsSepolia.ensReverseRegistrarAdapter.address,
     legacyRegistry: ensjsSepolia.ensLegacyRegistry.address,
 
-    // Not in ensjs yet — contracts-v2 `deployments/sepolia` @ 2d1a5f27.
-    //
     // The validator pins the whole registration batch: it rebuilds the
     // expected `deployProxy` calldata and compares keccak hashes, and only
     // accepts known selectors on known targets. Its `VERIFIABLE_PROXY_LOGIC()`,
@@ -119,8 +110,9 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     //
     // The implementation is the one the factory approves
     // (`approvedImplementations`), and was constructed with this validator.
-    standaloneHcaImplementation: '0x33A32aecf5309Da11d03bf21478e6B7c41D9F75e',
-    hcaOwnerAndSessionValidator: '0xD7B6F9a5778354791184EBdaC88C68e8D737730a',
+    standaloneHcaImplementation: ensjsSepolia.ensHcaImplementation.address,
+    hcaOwnerAndSessionValidator:
+      ensjsSepolia.ensHcaOwnerAndSessionValidator.address,
     // Not deployed as its own artifact — VerifiableFactory creates it in its
     // constructor and exposes it as the immutable `proxyLogic`, so this is read
     // off `ensVerifiableFactory` above. It MUST stay paired with that factory:
@@ -129,10 +121,10 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     verifiableFactoryDeployBlock: 12_287_099n,
     // Sepolia registries still deploy through `ensVerifiableFactory`.
     userRegistryFactoryProxyLogic: '0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6',
-    rootRegistry: '0x256E2630f8d137066320Be9c5cD8fa9766E428F0',
-    publicResolverSet: '0xBEc5CDa9e4fA356680779Ef7a7A94b7743A0a56E',
-    wrapperRegistryImpl: '0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC',
-    publicResolverV2: '0x744dA9061F3Bfb2e4FBfBC76d312B590126b471C',
+    rootRegistry: ensjsSepolia.ensRootRegistry.address,
+    publicResolverSet: ensjsSepolia.ensPublicResolverSet.address,
+    wrapperRegistryImpl: ensjsSepolia.ensWrapperRegistryImpl.address,
+    publicResolverV2: ensjsSepolia.ensPublicResolverV2.address,
     sessionAuthorizationDomain: { name: 'ENS HCA Authorization', version: '1' },
 
     // MockUSDC (L1 Sepolia only), the token the Explorer pays in and the
@@ -152,7 +144,7 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
       ensjsMainnet.ensLockedMigrationController.address,
     migrationHelper: ensjsMainnet.ensMigrationHelper.address,
     // Matches WRAPPER_REGISTRY_IMPL() on the current locked controller.
-    wrapperRegistryImpl: '0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888',
+    wrapperRegistryImpl: ensjsMainnet.ensWrapperRegistryImpl.address,
     userRegistryImpl: ensjsMainnet.ensUserRegistryImpl.address,
     userRegistryFactory: ensjsMainnet.ensUserRegistryFactory.address,
     defaultReverseRegistrarHcaAdapter:
@@ -163,13 +155,13 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     // and the intent fee are denominated in it.
     usdc: ensjsMainnet.usdc.address,
 
-    // Not in ensjs. These are from the 2026-10-26 mainnet namespace; the
-    // validator's factory, proxy logic, resolver, registry and reverse
-    // registrar getters return the values below (checked 2026-10-27).
+    // The validator's factory, proxy logic, resolver, registry and reverse
+    // registrar getters return the values in this block (checked 2026-10-27).
     //
     // Keep the implementation paired with this deployment's validator.
-    standaloneHcaImplementation: '0x116F462FA078ec0009e9b25DCd60309E70aaC4F4',
-    hcaOwnerAndSessionValidator: '0xa818428ed2F3F949bdc71b8A15bDD7B5D27ce938',
+    standaloneHcaImplementation: ensjsMainnet.ensHcaImplementation.address,
+    hcaOwnerAndSessionValidator:
+      ensjsMainnet.ensHcaOwnerAndSessionValidator.address,
     // The factory deploys this in its constructor and exposes it as
     // proxyLogic, so it is read from ensVerifiableFactory above. Keep the two
     // in sync: proxy addresses are derived from this bytecode.
@@ -180,9 +172,9 @@ export const DESTINATION_CONTRACTS: Record<number, DestinationContracts> = {
     verifiableFactoryDeployBlock: 26_105_299n,
     // `proxyLogic()` of `ensUserRegistryFactory` (0x6B9B…053F).
     userRegistryFactoryProxyLogic: '0x573a82d5EB7C88d041056168678bF328fe3520c0',
-    rootRegistry: '0x2553c09bE6447BeFfdB86FA622ad41fB8f77A91e',
-    publicResolverSet: '0xfFCedA021CBDF20f1a66ebbef32E49d208cAbf62',
-    publicResolverV2: '0x66f9F566fF2f26309C1Bd9134388478A801dA3e1',
+    rootRegistry: ensjsMainnet.ensRootRegistry.address,
+    publicResolverSet: ensjsMainnet.ensPublicResolverSet.address,
+    publicResolverV2: ensjsMainnet.ensPublicResolverV2.address,
   },
 }
 
