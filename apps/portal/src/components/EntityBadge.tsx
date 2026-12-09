@@ -1,7 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CircleHelp } from 'lucide-react'
-import type { ReactNode } from 'react'
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { Address } from 'viem'
 import { zeroAddress } from 'viem'
 import {
@@ -16,6 +22,7 @@ import {
   EntityActionCopy,
   entityActionVariants,
 } from '@/components/EntityAction'
+import { resolveEntityChipsTap } from '@/components/entityChipsTap'
 import { NameAvatar } from '@/features/profile/components/NameAvatar'
 import { getSupportsInterfacesQueryOptions } from '@/hooks/useSupportsInterfaces'
 import { CONTRACT_DOCS } from '@/lib/constants/contractDocs'
@@ -183,6 +190,53 @@ const getEntityDisplay = ({
   return { text: displayText, title: fullText }
 }
 
+// Touch stands in for hover: a tap on the pill opens the chips, a tap on a chip or elsewhere closes them.
+const useEntityChipsTap = () => {
+  const [isOpen, setIsOpen] = useState(false)
+  const badgeRef = useRef<HTMLDivElement>(null)
+  const chipsRef = useRef<HTMLDivElement>(null)
+  const pointerTypeRef = useRef<string | undefined>(undefined)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const closeOnTapElsewhere = ({ target }: PointerEvent) => {
+      if (target instanceof Node && badgeRef.current?.contains(target)) return
+      setIsOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnTapElsewhere)
+    return () =>
+      document.removeEventListener('pointerdown', closeOnTapElsewhere)
+  }, [isOpen])
+
+  return {
+    chipsRef,
+    badgeProps: {
+      ref: badgeRef,
+      'data-chips-open': isOpen || undefined,
+      onPointerDown: ({ pointerType }: { readonly pointerType: string }) => {
+        pointerTypeRef.current = pointerType
+      },
+      onClickCapture: (event: MouseEvent) => {
+        const tap = resolveEntityChipsTap({
+          // A touch can end without a click (long press, cancelled scroll), so keyboard clicks (detail 0) skip the ref.
+          pointerType: event.detail === 0 ? undefined : pointerTypeRef.current,
+          target:
+            event.target instanceof Node &&
+            chipsRef.current?.contains(event.target)
+              ? 'chip'
+              : 'pill',
+          isOpen,
+        })
+        pointerTypeRef.current = undefined
+        setIsOpen(tap.isOpen)
+        if (!tap.shouldBlockClick) return
+        event.preventDefault()
+        event.stopPropagation()
+      },
+    },
+  }
+}
+
 /**
  * Parent-scope classes that restore EntityBadge's hover-chip horizontal padding
  * (`-ml-2` + inner `px-2`) for leading / left-column slots. Right-aligned badges
@@ -238,6 +292,7 @@ export const EntityBadge = ({
     variant === 'contract' && address ? getEnsContractName(address) : undefined
 
   const highlight = useAddressHighlight(address)
+  const chipsTap = useEntityChipsTap()
 
   const derivedCopyValue =
     copyValue ?? (variant === 'name' ? name : address) ?? ''
@@ -415,7 +470,7 @@ export const EntityBadge = ({
           // the chips, so resting rows read as plain text.
           type === 'content' &&
             !highlight.isHighlighted &&
-            'opacity-0 group-hover/entity:opacity-100 group-has-[:focus-visible]/entity:opacity-100',
+            'opacity-0 group-hover/entity:opacity-100 group-has-[:focus-visible]/entity:opacity-100 group-data-[chips-open]/entity:opacity-100',
           // Horizontal px-1 on the pill adds 4px of internal colored area on
           // each side; vertical centering in h-5 adds only 3px. Use -1px x-inset
           // vs -2px y-inset so the visible rim is equal (~5px) on all sides.
@@ -431,7 +486,7 @@ export const EntityBadge = ({
             : resolvedAvatar
               ? 'inset-x-[-2px]'
               : 'inset-x-[-1px]',
-          'group-hover/entity:inset-[-12px]',
+          'group-hover/entity:inset-[-12px] group-data-[chips-open]/entity:inset-[-12px]',
           variantBgClass[variant],
           highlight.isHighlighted && highlightClass[variant],
         )}
@@ -460,7 +515,9 @@ export const EntityBadge = ({
 
   return (
     <div
+      {...chipsTap.badgeProps}
       data-entity-badge
+      data-compact={compact}
       data-address-highlighted={highlight.isHighlighted || undefined}
       onPointerEnter={highlight.onPointerEnter}
       onPointerLeave={highlight.onPointerLeave}
@@ -482,6 +539,7 @@ export const EntityBadge = ({
           (matching Figma's chip-to-bg-edge gap of 8px)
       */}
       <div
+        ref={chipsTap.chipsRef}
         data-entity-chips
         className={cn(
           'absolute bottom-[calc(100%-6px)] left-2 flex flex-row gap-1 z-50',
@@ -491,6 +549,7 @@ export const EntityBadge = ({
           'opacity-0 pointer-events-none transition-opacity',
           'group-hover/entity:opacity-100 group-hover/entity:pointer-events-auto',
           'group-has-[:focus-visible]/entity:opacity-100 group-has-[:focus-visible]/entity:pointer-events-auto',
+          'group-data-[chips-open]/entity:opacity-100 group-data-[chips-open]/entity:pointer-events-auto',
         )}
       >
         {hcaAddress && (

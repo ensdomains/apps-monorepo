@@ -1,3 +1,4 @@
+import { findDeployedProxyAddress } from '@ens-apps/smart-account'
 import type { CustomTransactionIntent } from '@ens-apps/transaction-manager'
 import {
   type Signer,
@@ -5,24 +6,19 @@ import {
   waitForTransaction,
 } from '@ens-apps/transaction-manager'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
+import { verifiableFactoryDeployProxySnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type Address, encodeFunctionData, type Hash, parseAbi } from 'viem'
+import { type Address, encodeFunctionData, type Hash } from 'viem'
 import { usePublicClient, useWalletClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import {
   generateResolverSalt,
   getResolverInitCalldata,
-  parseProxyDeployedAddress,
 } from '@/features/resolver/utils/permissionedResolver'
 import { toEoaCustomIntent } from '@/features/transaction-manager/helpers/intents'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { invalidateResolverQueries } from '../utils/invalidateResolverQueries'
-
-const verifiableFactoryAbi = parseAbi([
-  'function deployProxy(address implementation, uint256 salt, bytes data)',
-  'event ProxyDeployed(address indexed sender, address indexed proxyAddress, uint256 salt, address implementation)',
-])
 
 interface DeployPermissionedResolverResult {
   txId: string
@@ -63,7 +59,7 @@ export const prepareDeployPermissionedResolverTransaction = ({
   salt,
 }: DeployPermissionedResolverTransactionParameters): CustomTransactionIntent => {
   const deployCalldata = encodeFunctionData({
-    abi: verifiableFactoryAbi,
+    abi: verifiableFactoryDeployProxySnippet,
     functionName: 'deployProxy',
     args: [permissionedResolverImpl, salt, getResolverInitCalldata(from)],
   })
@@ -106,8 +102,13 @@ const deployPermissionedResolver = async ({
   })
 
   const result = await waitForTransaction(txId)
-  const resolverAddress = parseProxyDeployedAddress(result.receipt?.logs ?? [])
+  const deployed = findDeployedProxyAddress({
+    logs: result.receipt?.logs ?? [],
+    factory: verifiableFactory,
+  })
+  if (deployed.isErr()) return Promise.reject(deployed.error)
 
+  const resolverAddress = deployed.value
   if (!resolverAddress) {
     throw new Error('Could not extract deployed resolver address from receipt')
   }

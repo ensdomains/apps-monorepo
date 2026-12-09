@@ -35,6 +35,7 @@ import {
   FUSES,
   hasFuse,
 } from './classifyNames'
+import { parentUserRegistryFor } from './currentParentRegistries'
 import {
   computeExpectedWrapperRegistry,
   type DirectMigrationRoute,
@@ -47,7 +48,11 @@ import {
 } from './encodeMigration'
 import type { Profile } from './fetchV1Profiles'
 import { profileMapKey } from './fetchV1Profiles'
-import { directMigrationExpiry } from './migrationExpiry'
+import {
+  type CanExtendExpiryGrant,
+  canExtendExpiryGrantFor,
+  directMigrationExpiry,
+} from './migrationExpiry'
 import type { MigrationResolverWriter } from './migrationInvariants'
 import {
   computeRetainedManagerResolverAddress,
@@ -58,7 +63,6 @@ import {
 import {
   buildRegisterCopiedSubnameCall,
   buildUserRegistrySetupCalls,
-  computeUserRegistryAddress,
   computeUserRegistrySalt,
 } from './userRegistryMigration'
 
@@ -433,6 +437,8 @@ export type BuildAtomicMigrationBatchesParams = {
   readonly classified: readonly ClassifiedName[]
   /** Full selected tree retained while execution removes completed nodes. */
   readonly registryContext?: readonly ClassifiedName[]
+  /** Completed parents whose name now points at a certified replacement registry. */
+  readonly currentParentRegistries?: ReadonlyMap<string, Address>
   readonly directRoutes: ReadonlyMap<string, DirectMigrationRoute>
   readonly directMigrationExpiries?: ReadonlyMap<string, bigint>
   readonly profiles: ReadonlyMap<Hex, Profile>
@@ -551,16 +557,23 @@ const orderPlannedNamesParentFirst = (
 const buildUserRegistryAddresses = (params: {
   readonly hca: Address
   readonly registryContext: readonly ClassifiedName[]
+  readonly currentParentRegistries?: ReadonlyMap<string, Address>
 }): ReadonlyMap<string, Address> => {
   const parentNames = new Set(
     params.registryContext.flatMap((name) =>
       name.action === 'copy' && name.parentName ? [name.parentName] : [],
     ),
   )
+  const currentParentRegistries =
+    params.currentParentRegistries ?? new Map<string, Address>()
   return new Map(
     [...parentNames].map((parentName) => [
       parentName,
-      computeUserRegistryAddress({ hca: params.hca, parentName }),
+      parentUserRegistryFor({
+        hca: params.hca,
+        parentName,
+        currentParentRegistries,
+      }),
     ]),
   )
 }
@@ -585,9 +598,15 @@ const parentRegistryFor = (params: {
 }
 
 /** Mirrors LockedWrapperReceiver._tokenRoleBitmapFromFuses(). */
-export const lockedNameOwnerRoleBitmap = (fuses: bigint): bigint => {
+export const lockedNameOwnerRoleBitmap = (
+  fuses: bigint,
+  options: { readonly canExtendExpiryGrant?: CanExtendExpiryGrant } = {},
+): bigint => {
   let roleBitmap = 0n
-  if (hasFuse(fuses, FUSES.CAN_EXTEND_EXPIRY)) {
+  if (
+    options.canExtendExpiryGrant !== 'max-expiry' &&
+    hasFuse(fuses, FUSES.CAN_EXTEND_EXPIRY)
+  ) {
     roleBitmap |= ROLE_RENEW
   }
   if (!hasFuse(fuses, FUSES.CANNOT_SET_RESOLVER)) {
@@ -882,7 +901,7 @@ const buildUserRegistryFragment = (params: {
         type: 'user-registry-implementation',
         name,
         registry: params.childRegistry,
-        factory: contracts.verifiableFactory,
+        factory: contracts.userRegistryFactory,
         expectedImplementation: contracts.userRegistryImpl,
         deployer: params.hca,
         salt: computeUserRegistrySalt(name),
@@ -1006,6 +1025,9 @@ const buildNameStateExpectations = (params: {
             : directMigrationExpiry(
                 classified,
                 params.directMigrationExpiries?.get(name),
+                {
+                  canExtendExpiryGrant: canExtendExpiryGrantFor(params.chainId),
+                },
               ),
         ...(classified.action === 'migrate' &&
         ['unwrapped', 'unlocked', 'locked-2ld'].includes(
@@ -1059,7 +1081,9 @@ const buildNameStateExpectations = (params: {
         registryPath,
         resource,
         account: wallet,
-        roleBitmap: lockedNameOwnerRoleBitmap(classified.fuses),
+        roleBitmap: lockedNameOwnerRoleBitmap(classified.fuses, {
+          canExtendExpiryGrant: canExtendExpiryGrantFor(params.chainId),
+        }),
       },
       {
         id: expectationId(name, 'wrapper-subregistry'),
@@ -1292,6 +1316,7 @@ const buildNameExecutions = (params: {
   readonly wallet: Address
   readonly classified: readonly ClassifiedName[]
   readonly registryContext: readonly ClassifiedName[]
+  readonly currentParentRegistries?: ReadonlyMap<string, Address>
   readonly directRoutes: ReadonlyMap<string, DirectMigrationRoute>
   readonly profiles: ReadonlyMap<Hex, Profile>
   readonly resolver: Address
@@ -1311,6 +1336,7 @@ const buildNameExecutions = (params: {
   const userRegistries = buildUserRegistryAddresses({
     hca: params.hca,
     registryContext: params.registryContext,
+    currentParentRegistries: params.currentParentRegistries,
   })
   const firstResolverNameIndex = ordered.findIndex(
     (name) =>
@@ -1628,6 +1654,7 @@ export const buildAtomicMigrationBatches = async (
     wallet: params.wallet,
     classified: params.classified,
     registryContext: params.registryContext ?? params.classified,
+    currentParentRegistries: params.currentParentRegistries,
     directRoutes: params.directRoutes,
     profiles: params.profiles,
     resolver,

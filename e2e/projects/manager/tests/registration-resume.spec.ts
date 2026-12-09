@@ -13,7 +13,7 @@
  *       `CommitmentTooOld` revert at reveal
  *
  * Prerequisites are the same as `registration-rhinestone.spec.ts`: E2E infra up
- * (`pnpm e2e:infra:up`) with the standalone-HCA Anvil snapshot, and the manager
+ * (`pnpm e2e:infra:up`) on the standalone-HCA deployment, and the manager
  * app on VITE_FF_USE_EOA=false.
  *
  * Note on (b): the ticket describes it as "single permit re-prompt", which is

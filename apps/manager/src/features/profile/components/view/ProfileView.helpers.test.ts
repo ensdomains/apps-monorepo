@@ -10,6 +10,8 @@ import {
   getContentHashHref,
   getFeaturedSocialItems,
   getMainReceivingAddress,
+  getOtherRecords,
+  getProfileParentName,
   getReceivingAddressChains,
   getSafeProfileLinks,
   getSecondarySocialRecords,
@@ -453,6 +455,22 @@ describe('ProfileView helpers', () => {
     expect(getReceivingAddressChains(records)).toEqual([])
     expect(getChainSpecificAddresses(records)).toEqual([])
   })
+
+  it('lists custom records in order and skips rows with a blank key or value', () => {
+    const records = makeRecords({
+      unknown: [
+        { key: 'inphinity.symbol', value: 'AIBLD' },
+        { key: ' ', value: 'no key yet' },
+        { key: 'inphinity.fee', value: '' },
+        { key: 'inphinity.index', value: '2' },
+      ],
+    })
+
+    expect(getOtherRecords(records)).toEqual([
+      { key: 'inphinity.symbol', value: 'AIBLD' },
+      { key: 'inphinity.index', value: '2' },
+    ])
+  })
 })
 
 describe('getContentHashHref', () => {
@@ -464,5 +482,16 @@ describe('getContentHashHref', () => {
     ['a name that would change the path', 'a/b.eth', 1, undefined],
   ])('links %s', (_, name, chainId, expected) => {
     expect(getContentHashHref({ name, chainId })).toBe(expected)
+  })
+})
+
+describe('getProfileParentName', () => {
+  it.each([
+    ['a subname', 'cats.jringenberg.eth', 'jringenberg.eth'],
+    ['a deeper subname', 'a.b.c.eth', 'b.c.eth'],
+    ['a second-level name', 'nick.eth', null],
+    ['a TLD', 'eth', null],
+  ])('%s', (_, name, expected) => {
+    expect(getProfileParentName(name)).toBe(expected)
   })
 })

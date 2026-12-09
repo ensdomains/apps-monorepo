@@ -2,8 +2,9 @@ import { type AddressName, toExactSeconds } from '@ens-apps/indexer/bigname'
 import type { NameSummary, ProtocolVersion } from '@ens-apps/indexer/reads'
 import type { Address, Hex } from 'viem'
 import { isNormalizedName } from '@/features/register-v2/utils/name-parser'
+import { NAME_ROLE_ORDER, type NameRole, toNameRoles } from './nameRoles'
 
-export type DashboardNameRole = 'owner' | 'manager'
+export type DashboardNameRole = NameRole
 export type SortField = 'name' | 'created' | 'expiry'
 export type SortDir = 'asc' | 'desc'
 export type NameVersion = ProtocolVersion
@@ -24,8 +25,6 @@ export type DashboardName = {
   /** An ENSv2 name the address held until it expired, still renewable in grace. */
   readonly isLapsed: boolean
 }
-
-const DASHBOARD_ROLES: readonly DashboardNameRole[] = ['owner', 'manager']
 
 const HIDDEN_STATUSES: readonly NameSummary['registrationStatus'][] = [
   'released',
@@ -52,29 +51,21 @@ export const isInSubnamesScope = (
   isSubnamesOnly: boolean,
 ): boolean => !isSubnamesOnly || isSubname(name)
 
-// bigname's `owner` is the token holder; a registry controller or an ENSv2
-// role holder manages.
-const toNameRoles = (
-  relations: NameSummary['relations'],
-): readonly DashboardNameRole[] =>
-  DASHBOARD_ROLES.filter((role) =>
-    role === 'owner'
-      ? relations.includes('owner')
-      : relations.includes('manager') || relations.includes('role_holder'),
-  )
-
-export const toDashboardName = (name: NameSummary): DashboardName => ({
-  key: name.namehash,
-  name: name.name,
+export const toDashboardName = (name: NameSummary): DashboardName => {
   // Only a read position is built from an unlisted name; listed ones have one.
-  protocol: name.protocol ?? 'v2',
-  expiryDate: toSeconds(name.expiresAt) ?? 0n,
-  servedExpiry: name.servedExpiry,
-  graceEndsAt: toSeconds(name.graceEndsAt),
-  createdAt: toSeconds(name.createdAt),
-  nameRoles: toNameRoles(name.relations),
-  isLapsed: false,
-})
+  const protocol = name.protocol ?? 'v2'
+  return {
+    key: name.namehash,
+    name: name.name,
+    protocol,
+    expiryDate: toSeconds(name.expiresAt) ?? 0n,
+    servedExpiry: name.servedExpiry,
+    graceEndsAt: toSeconds(name.graceEndsAt),
+    createdAt: toSeconds(name.createdAt),
+    nameRoles: toNameRoles(name.relations, protocol),
+    isLapsed: false,
+  }
+}
 
 /** Names the connected accounts hold, or held until a grace they can still renew in. */
 export const isHeldName = (name: DashboardName): boolean =>
@@ -105,7 +96,7 @@ const byProtocolV2First = (left: DashboardName, right: DashboardName) =>
 
 /**
  * Rows for one name from several addresses collapse into one, with the roles
- * of every address. A current row wins over a grace row for the same name.
+ * every address holds under the shown row's protocol. A current row wins over a grace row.
  */
 export const mergeDashboardNames = (
   names: readonly DashboardName[],
@@ -119,8 +110,11 @@ export const mergeDashboardNames = (
     return [
       {
         ...current,
-        nameRoles: DASHBOARD_ROLES.filter((role) =>
-          rows.some((row) => row.nameRoles.includes(role)),
+        nameRoles: NAME_ROLE_ORDER.filter((role) =>
+          rows.some(
+            (row) =>
+              row.protocol === current.protocol && row.nameRoles.includes(role),
+          ),
         ),
       },
     ]
