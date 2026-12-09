@@ -8,10 +8,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@ens-apps/transaction-manager', () => ({
-  transactionManager: {
-    startTransaction: vi.fn(() => 'tx-bundle'),
-    getTransaction: vi.fn(),
-  },
+  transactionManager: { startTransaction: vi.fn(() => 'tx-bundle') },
   waitForTransaction: vi.fn(async () => ({ hash: '0xhash' })),
 }))
 vi.mock('@/features/migration/service/ensureOwnedPermRes', () => ({
@@ -132,6 +129,7 @@ beforeEach(() => {
 describe('setupControlledResolver', () => {
   it('replaces a resolver with an explicitly reviewed empty profile without copying inherited records or target defaults', async () => {
     writeRecords.mockImplementationOnce(realSaveRecords)
+    const onTxId = vi.fn()
     await setupControlledResolver({
       name: 'transferred.eth',
       signer,
@@ -148,7 +146,14 @@ describe('setupControlledResolver', () => {
       },
       after: { texts: [], coins: [] },
       recordReview: { editedKeys: ['text:com.twitter'], writes: [] },
+      onTxId,
     })
+    // Deploy, record write and setResolver: the record write reports its own.
+    expect(onTxId.mock.calls).toEqual([
+      ['tx-bundle'],
+      ['tx-bundle'],
+      ['tx-bundle'],
+    ])
     const request = submittedRequests().find(
       (request) => 'to' in request && request.to === RESOLVER,
     )
@@ -398,8 +403,11 @@ describe('setupControlledResolver', () => {
     )
   })
 
-  it('passes the wallet-signature listener to the record write', async () => {
-    const onAwaitingWalletSignatureChange = vi.fn()
+  it('reports the transactions it starts and hands the reporter to the record write', async () => {
+    startTransaction
+      .mockReturnValueOnce('tx-deploy')
+      .mockReturnValueOnce('tx-set-resolver')
+    const onTxId = vi.fn()
 
     await setupControlledResolver({
       name: 'leon.eth',
@@ -408,11 +416,12 @@ describe('setupControlledResolver', () => {
       publicClient,
       chainId: CHAIN_ID,
       ...snapshots,
-      onAwaitingWalletSignatureChange,
+      onTxId,
     })
 
+    expect(onTxId.mock.calls).toEqual([['tx-deploy'], ['tx-set-resolver']])
     expect(writeRecords).toHaveBeenCalledWith(
-      expect.objectContaining({ onAwaitingWalletSignatureChange }),
+      expect.objectContaining({ onTxId }),
     )
   })
 

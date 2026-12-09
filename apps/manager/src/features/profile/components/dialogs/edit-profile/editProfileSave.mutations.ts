@@ -7,7 +7,6 @@ import {
 } from '@/features/profile/service/profileRecordTransactions'
 import type { ResolverImport } from '@/features/profile/service/resolverImport'
 import { setupControlledResolver } from '@/features/profile/service/setupControlledResolver'
-import type { AwaitingWalletSignatureListener } from '@/features/profile/service/walletSignaturePrompt'
 import type { ProfileRecords } from '@/features/profile/types'
 import { startAnalyticsOperation } from '@/lib/posthog/events'
 import type { PendingSave } from './EditProfileDialog.machine'
@@ -20,7 +19,7 @@ interface SaveRecordsMutationVariables extends SaveRecordsParams {
 interface SetupResolverMutationVariables {
   readonly pendingSave: Extract<PendingSave, { kind: 'setup' }>
   readonly analyticsAttempt?: ProfileSaveAttempt
-  readonly onAwaitingWalletSignatureChange?: AwaitingWalletSignatureListener
+  readonly onTxId?: (txId: string) => void
 }
 
 export const getSaveRecordsMutationOptions = () =>
@@ -57,7 +56,7 @@ export const getSetupResolverMutationOptions = (
     mutationFn: async ({
       pendingSave,
       analyticsAttempt,
-      onAwaitingWalletSignatureChange,
+      onTxId,
     }: SetupResolverMutationVariables) => {
       const analytics = analyticsAttempt ?? startAnalyticsOperation()
       const nameProperties = getAnalyticsNameProperties(pendingSave.name)
@@ -81,7 +80,7 @@ export const getSetupResolverMutationOptions = (
           assertCurrentIdentity: pendingSave.assertCurrentIdentity,
           resolverImport,
           recordReview: pendingSave.recordReview,
-          onAwaitingWalletSignatureChange,
+          onTxId,
         })
 
         analytics.capture('profile:records_update', {

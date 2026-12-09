@@ -1,3 +1,4 @@
+import { transactionManager } from '@ens-apps/transaction-manager'
 import type { ProfileSaveAttempt } from '@ens-apps/utils/posthog/profileEditing'
 import { $qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { t } from '@lingui/core/macro'
@@ -7,6 +8,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { match, P } from 'ts-pattern'
@@ -42,6 +44,7 @@ import {
   OwnedResolverNotReadyError,
   ResolverChangeNotAuthorizedError,
 } from '@/features/profile/service/setupControlledResolver'
+import { isAwaitingWalletSignature } from '@/features/profile/service/walletSignaturePrompt'
 import type { ProfileRecords } from '@/features/profile/types'
 import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
@@ -250,8 +253,14 @@ export const useEditProfileDialogSave = ({
   const queryClient = useQueryClient()
   const { signTypedDataAsync, isPending: isSigningImageUpload } =
     useSignTypedData()
-  const [isAwaitingTransactionSignature, setIsAwaitingTransactionSignature] =
-    useState(false)
+  const [publishTxId, setPublishTxId] = useState<string | undefined>()
+  const publishTxActor = publishTxId
+    ? transactionManager.getTransaction(publishTxId)
+    : undefined
+  const isAwaitingTransactionSignature = useSelector(
+    publishTxActor,
+    isAwaitingWalletSignature,
+  )
   const [preparedImageUploads, setPreparedImageUploads] = useState<
     readonly PreparedProfileImageUpload[]
   >([])
@@ -578,7 +587,7 @@ export const useEditProfileDialogSave = ({
           setupResolverMutation.mutate({
             pendingSave,
             analyticsAttempt,
-            onAwaitingWalletSignatureChange: setIsAwaitingTransactionSignature,
+            onTxId: setPublishTxId,
           })
         })
         .with({ kind: 'update' }, (pendingSave) => {
@@ -586,7 +595,7 @@ export const useEditProfileDialogSave = ({
             ...pendingSave.params,
             analyticsAttempt,
             currentRecords: pendingSave.currentRecords,
-            onAwaitingWalletSignatureChange: setIsAwaitingTransactionSignature,
+            onTxId: setPublishTxId,
           })
         })
         .exhaustive()

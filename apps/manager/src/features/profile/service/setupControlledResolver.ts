@@ -3,6 +3,7 @@ import {
   type EOASigner,
   type TransactionRequest,
   transactionManager,
+  waitForTransaction,
 } from '@ens-apps/transaction-manager'
 import { type Address, isAddressEqual, type PublicClient } from 'viem'
 import {
@@ -27,10 +28,6 @@ import {
   type ResolverRecordReview,
 } from './resolverReplacementRecords'
 import { canSetNameResolver } from './setResolverAccess'
-import {
-  type AwaitingWalletSignatureListener,
-  waitForWalletTransaction,
-} from './walletSignaturePrompt'
 
 export class ResolverChangeNotAuthorizedError extends Error {
   constructor() {
@@ -119,7 +116,7 @@ export interface SetupControlledResolverParams {
   readonly assertCurrentIdentity?: () => void
   readonly resolverImport?: ResolverImport
   readonly recordReview?: ResolverRecordReview
-  readonly onAwaitingWalletSignatureChange?: AwaitingWalletSignatureListener
+  readonly onTxId?: (txId: string) => void
 }
 
 /**
@@ -151,7 +148,7 @@ export async function setupControlledResolver({
   assertCurrentIdentity,
   resolverImport,
   recordReview,
-  onAwaitingWalletSignatureChange,
+  onTxId,
 }: SetupControlledResolverParams): Promise<Address> {
   if (resolverImport?.blockedKeys.length || resolverImport?.records.pubkey)
     throw new Error(
@@ -247,10 +244,8 @@ export async function setupControlledResolver({
         name,
       },
     )
-    await waitForWalletTransaction(
-      transactionId,
-      onAwaitingWalletSignatureChange,
-    )
+    onTxId?.(transactionId)
+    await waitForTransaction(transactionId)
   }
 
   if (!existing) {
@@ -274,7 +269,7 @@ export async function setupControlledResolver({
       resolverAddress: resolver,
       assertCurrentIdentity,
       assertCurrentResolver: assertFresh,
-      onAwaitingWalletSignatureChange,
+      onTxId,
     })
   }
 
