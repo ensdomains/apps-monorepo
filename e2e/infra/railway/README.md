@@ -1,7 +1,6 @@
 # Per-PR e2e infra on Railway
 
-Ephemeral copy of the local e2e stack (see `../docker-compose.yml` +
-`../docker-compose.snapshot.yml`) for every pull request, so reviewers can use
+Ephemeral copy of the local e2e stack (see `../docker-compose.yml`) for every pull request, so reviewers can use
 DQA, time travel, grace period, and temp premium flows against a PR preview —
 same environment as local dev.
 
@@ -9,40 +8,31 @@ Lifecycle is driven by `.github/workflows/railway-pr-infra.yml`:
 PR opened → duplicate the base environment as `pr-<number>` → post service URLs
 as a PR comment. PR closed/merged → delete the environment.
 
-## Why snapshot anvil (not a live fork)
+## Anvil
 
-Each PR environment would otherwise run its own Sepolia fork: every uncached
-state read hits the upstream RPC (rate limits) and anvil's memory grows with
-fork-state caching. `ghcr.io/ensdomains/ens-v2-snapshot` loads pre-seeded state
-(`--load-state`) with ENS V2 contracts deployed and test accounts funded — no
-upstream RPC, deterministic state, boots in seconds, small fixed footprint.
-Anvil cheatcodes (`evm_increaseTime` etc.) work, so the time-travel dev tool
-functions exactly as it does locally.
-
-If a PR needs newer contract deployments than the snapshot contains, rebuild
-the snapshot image first (`build-ens-v2-snapshot` workflow).
+Each PR environment runs its own Sepolia fork (`anvil/Dockerfile`): uncached
+state reads hit the upstream RPC, so give it a dedicated, rate-limited
+`SEPOLIA_FORK_URL`. Anvil cheatcodes (`evm_increaseTime` etc.) work, so the
+time-travel dev tool functions exactly as it does locally.
 
 ## One-time Railway setup
 
 1. Create a Railway project (suggested name: `ens-pr-infra`) with a **base
    environment** (e.g. `pr-base`). This environment is the template every PR
    duplicates; it can stay scaled down / sleeping.
-2. Add GHCR registry credentials in project settings (the snapshot and
-   mockestrator images are private): a GitHub PAT with `read:packages`.
+2. Add GHCR registry credentials in project settings (the mockestrator image
+   is private): a GitHub PAT with `read:packages`.
 3. Create the five services in the base environment:
 
    | Service (name matters — the workflow references them) | Source | Public port |
    |---|---|---|
-   | `anvil` | Image `ghcr.io/ensdomains/ens-v2-snapshot:latest` | 8545 |
+   | `anvil` | Repo, root dir `e2e/infra`, Dockerfile `railway/anvil/Dockerfile` | 8545 |
    | `alto` | Repo, root dir `e2e/infra`, Dockerfile `railway/alto/Dockerfile` | 4337 |
    | `paymaster` | Image `ghcr.io/pimlicolabs/mock-verifying-paymaster:main` | 3000 |
    | `mockestrator` | Repo, root dir `e2e/infra`, Dockerfile `railway/mockestrator/Dockerfile` | 3000 |
    | `dqa` | Repo, root dir `packages/dqa-server` (its own Dockerfile) | 4000 |
 
    Notes:
-   - `anvil` custom start command:
-     `anvil --load-state /state.json --chain-id 11155111 --port 8545 --host 0.0.0.0 --host ::`
-     (the extra `--host ::` covers IPv6 private networking).
    - Set each service's **target port** for its public domain as listed above
      (services talk to each other over the private network:
      `<service>.railway.internal:<port>`).

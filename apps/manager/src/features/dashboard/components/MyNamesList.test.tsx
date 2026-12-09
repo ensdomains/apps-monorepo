@@ -50,6 +50,10 @@ const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
 }))
 
+const rolesMock = vi.hoisted(() => ({
+  read: vi.fn(() => Promise.resolve(new Map())),
+}))
+
 const eligibilityMock = vi.hoisted(() => ({
   useDashboardMigrationEligibility: vi.fn(),
 }))
@@ -80,6 +84,12 @@ vi.mock('../useDashboardNames', () => ({
   DASHBOARD_PAGE_SIZE: 5,
 }))
 vi.mock('../useDashboardMigrationEligibility', () => eligibilityMock)
+vi.mock('../service/queries/getDashboardRoles', () => ({
+  getDashboardRolesQueryOptions: () => ({
+    queryKey: ['dashboard', 'roles'],
+    queryFn: rolesMock.read,
+  }),
+}))
 vi.mock('./DashboardPagination', () => ({
   DashboardPagination: ({
     onPageChange,
@@ -102,11 +112,13 @@ vi.mock('./NameRow', () => ({
     isSelected,
     label,
     nameRole,
+    heldRoles,
     nameRoles,
     primaryNameAction,
     selectable,
     status,
   }: {
+    readonly heldRoles?: string | { readonly count: number }
     readonly cta?: string | null
     readonly expiryLabel?: string
     readonly isSelected?: boolean
@@ -120,6 +132,9 @@ vi.mock('./NameRow', () => ({
     <div
       data-cta={cta ?? ''}
       data-expiry={expiryLabel ?? ''}
+      data-held-roles={
+        typeof heldRoles === 'object' ? heldRoles.count : (heldRoles ?? '')
+      }
       data-role={nameRole ?? ''}
       data-roles={nameRoles?.join(',') ?? ''}
       data-selectable={String(selectable ?? false)}
@@ -484,6 +499,24 @@ describe('MyNamesList', () => {
       'owner,manager',
     ])
     expect(rows.every((row) => row.dataset.role === '')).toBe(true)
+  })
+
+  it('passes each row its ENSv2 roles', async () => {
+    mockNames([
+      makeName({ key: '0x06', name: 'roles.eth', nameRoles: ['roles'] }),
+      makeName({ key: '0x07', name: 'unread.eth', nameRoles: ['roles'] }),
+    ])
+    rolesMock.read.mockResolvedValue(
+      new Map([['roles.eth', { count: 2, roles: [] }]]),
+    )
+
+    renderList()
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('name-row').map((row) => row.dataset.heldRoles),
+      ).toEqual(['2', 'unavailable']),
+    )
   })
 
   it('shows an error when names fail and none are available', () => {

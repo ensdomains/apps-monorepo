@@ -181,7 +181,7 @@ describe('readDashboardChunks', () => {
       },
       {
         address: SMART_ACCOUNT,
-        names: [['bob.eth', ['manager']]],
+        names: [['bob.eth', ['roles']]],
         hiddenCount: 0,
         nextCursor: null,
         totalCount: null,
