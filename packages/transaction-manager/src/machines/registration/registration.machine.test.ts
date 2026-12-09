@@ -2115,6 +2115,7 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
         ownerAddress: WALLET,
         resolverAddress: RESOLVER,
         commitment: { commitment: COMMITMENT, secret: SECRET },
+        commitmentTxId: 'tx-old-commit',
         ...(overrides.l2Funding ? { l2FundingChainId: 84532 } : {}),
         ...(overrides.ethFunding ? { ethFunding: overrides.ethFunding } : {}),
       },
@@ -2278,6 +2279,17 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     },
   )
 
+  // The Manager reads a commit transaction id as "this run's commit is sent".
+  it('drops the old commit transaction id until the new commit is sent', async () => {
+    const run = resumeIntoFailedCommitCheck({})
+    await failThenRetry(run)
+
+    await waitFor(run.actor, (s) => s.matches('submittingSetupBundle'))
+
+    expect(reloadRecord(run).context.commitmentTxId).toBeUndefined()
+    run.actor.stop()
+  })
+
   it('replaces the old commitment once the new commit is sent', async () => {
     const replacement = {
       commitment: `0x${'ef'.repeat(32)}`,
@@ -2295,6 +2307,7 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     await waitFor(run.actor, (s) => s.matches('waitingForCommitment'))
 
     expect(reloadRecord(run).context.commitment).toEqual(replacement)
+    expect(reloadRecord(run).context.commitmentTxId).toBe('tx-reg-commit')
     run.actor.stop()
   })
 
