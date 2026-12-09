@@ -73,6 +73,38 @@ const publicClientWithCode = (code: string | undefined) => {
   }
 }
 
+/** A client where `deployed` resolvers have code and `hasRootRoles` answers `hasRoles`, recording each code read. */
+const walletResolvers = ({
+  deployed,
+  hasRoles,
+}: {
+  readonly deployed: readonly Address[]
+  readonly hasRoles: boolean
+}) => {
+  const codeReads: Address[] = []
+  const publicClient = createPublicClient({
+    chain: extendChainWithEns(sepolia),
+    transport: custom({
+      request: async ({ method, params }) => {
+        if (method === 'eth_getCode') {
+          const [address] = params as readonly [Address]
+          codeReads.push(address)
+          return deployed.includes(address) ? '0x6080' : '0x'
+        }
+        if (method === 'eth_call') {
+          return encodeFunctionResult({
+            abi: permissionedResolverHasRootRolesSnippet,
+            functionName: 'hasRootRoles',
+            result: hasRoles,
+          })
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+    }),
+  })
+  return { codeReads, publicClient }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -113,21 +145,11 @@ describe('checkResolverDeploymentActor', () => {
   })
 
   it('reports the resolver as deployed when it has code', async () => {
-    const getCode = vi.fn(async ({ address }: { address: Address }) =>
-      address === expected ? '0x6080' : undefined,
-    )
-    const publicClient = {
-      chain: extendChainWithEns(sepolia),
-      getCode,
-      // `hasRootRoles` answers true: the wallet can still write there.
-      request: vi.fn(async () =>
-        encodeFunctionResult({
-          abi: permissionedResolverHasRootRolesSnippet,
-          functionName: 'hasRootRoles',
-          result: true,
-        }),
-      ),
-    } as unknown as PublicClient
+    // The wallet still holds its roles there.
+    const { codeReads, publicClient } = walletResolvers({
+      deployed: [expected],
+      hasRoles: true,
+    })
 
     const result = await checkResolverDeploymentActor({
       owner: WALLET,
@@ -140,7 +162,7 @@ describe('checkResolverDeploymentActor', () => {
       deployed: true,
       nonce: 0n,
     })
-    expect(getCode).toHaveBeenCalledWith({ address: expected })
+    expect(codeReads[0]).toBe(expected)
   })
 
   it('reports the resolver as missing when it has no code', async () => {
@@ -169,21 +191,11 @@ describe('checkResolverDeploymentActor', () => {
         owner: WALLET,
         nonce,
       })
-    const deployed = new Set<Address>([atNonce(0n)])
-    const publicClient = {
-      chain: extendChainWithEns(sepolia),
-      getCode: vi.fn(async ({ address }: { address: Address }) =>
-        deployed.has(address) ? '0x6080' : undefined,
-      ),
-      // `hasRootRoles` answers false: the wallet stripped its own roles.
-      request: vi.fn(async () =>
-        encodeFunctionResult({
-          abi: permissionedResolverHasRootRolesSnippet,
-          functionName: 'hasRootRoles',
-          result: false,
-        }),
-      ),
-    } as unknown as PublicClient
+    // The wallet stripped its own roles on its nonce-0 resolver.
+    const { publicClient } = walletResolvers({
+      deployed: [atNonce(0n)],
+      hasRoles: false,
+    })
 
     const result = await checkResolverDeploymentActor({
       owner: WALLET,
