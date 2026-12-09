@@ -41,6 +41,12 @@ export type MockDomain = {
   readonly protocol?: 'v1' | 'v2'
   /** How `owner` relates to the name; defaults to owner and manager. */
   readonly relations?: readonly MockRelation[]
+  /**
+   * An ENSv1 name's `ens_v1.wrapper_state`. Hosted bigname sends it on every
+   * address-names row: `emancipated` for a wrapped .eth 2LD, `wrapped` for a
+   * wrapped subname. Omitted, the row carries none.
+   */
+  readonly wrapperState?: 'unwrapped' | 'wrapped' | 'emancipated' | 'locked'
 }
 
 /**
@@ -204,6 +210,7 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
             authority: 'ens_v1',
             ens_v1: {
               expires_at: expiresAt,
+              ...(d.wrapperState && { wrapper_state: d.wrapperState }),
               resolver: resolver
                 ? { chain_id: CHAIN_ID, address: resolver }
                 : null,
