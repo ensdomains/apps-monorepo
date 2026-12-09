@@ -3253,17 +3253,16 @@ export const registrationMachine = setup({
             // check either skips the permit (the HCA is now funded from a prior
             // partial attempt — `checkingHcaFunding` detects the balance) or
             // re-signs a fresh permit via `signingFundingPermit`.
+            // The last commitment and its resolver stay until the new commit
+            // replaces them, so a reload meanwhile can still resume it.
             target: 'checkingHcaFunding',
             actions: assign(({ context }) => ({
               ...context,
               error: undefined,
               retryTarget: undefined,
               permit: undefined,
-              resolverAddress: undefined,
               resolverTxId: undefined,
               resolverSalt: undefined,
-              commitment: undefined,
-              commitmentTxId: undefined,
               registrationIntentId: undefined,
               registerReadyTimestamp: undefined,
             })),

@@ -2240,12 +2240,12 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
 
   it.each([
     [
-      'quoting the budget',
+      'it quotes the budget',
       'computingHcaBudget',
       { estimateHcaBudget: vi.fn(() => new Promise(() => {})) },
     ],
     [
-      'awaiting the permit',
+      'it awaits the permit',
       'signingFundingPermit',
       { signFundingPermit: vi.fn(() => new Promise(() => {})) },
     ],
