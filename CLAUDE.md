@@ -23,7 +23,7 @@ pnpm monorepo: apps in `apps/`, shared code in `packages/` (used by every app), 
 - Touching logic tangled with IO: extract only the part you change. Don't restructure in a fix or feature PR.
 
 ## Must
-In new or changed code: no `any` (use `unknown`), no `!`, no mutation, `bigint` for on-chain values, no `Result` mixed with try/catch or unwrapped by throwing, no `useEffect` for fetching or chaining transactions, no viem clients in components. Existing violations are not precedent; do not clean up untouched lines in the same PR.
+In new or changed code: no `any` (use `unknown`), no `!`, no mutating data you did not create (inputs, shared or cached state), `bigint` for on-chain values, no `Result` mixed with try/catch or unwrapped by throwing, no `useEffect` for fetching or chaining transactions, no viem clients in components. Existing violations are not precedent; do not clean up untouched lines in the same PR.
 
 ## Regressions
 - Existing tests are the spec. If one fails, fix the code. Add a case; do not replace or delete an existing one. Change an assertion only when the task changes that behaviour, and list it inside the PR's `## Regression check`.
@@ -44,3 +44,4 @@ In new or changed code: no `any` (use `unknown`), no `!`, no mutation, `bigint` 
 - `packages/transaction-manager/`: read its `AGENTS.md` first. Codex and pi do not load that nested file when the session started here.
 - Registration intent fails simulation: skill `debug-hca-intent`.
 - Registration or renewal pricing: `apps/manager/src/features/register-v2/workflow/pricing/BEHAVIOUR.md` and `apps/manager/src/features/renew/workflow/pricing/BEHAVIOUR.md`.
+- Registry upgrade, the pending-upgrade gates on subname creation and roles, and the registry repair planner: `apps/portal/src/features/registry/BEHAVIOUR.md`.

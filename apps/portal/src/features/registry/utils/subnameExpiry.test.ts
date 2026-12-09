@@ -8,31 +8,19 @@ import {
   canExtendExpiry,
   DEFAULT_SUBNAME_EXPIRY,
   getChangeExpirationBlockedReason,
+  getExpiryChange,
   getExtendedExpirySeconds,
+  getPassedExpiresWith,
   getSubnameExpirySeconds,
   type SubnameExpiry,
 } from './subnameExpiry'
 
-const NOW = 1_800_000_000n
-const CLOCK = {
-  today: Temporal.PlainDate.from('2027-01-15'),
-  nowSeconds: NOW,
-}
-const inDays = (days: number): SubnameExpiry => ({
-  type: 'span',
-  span: { type: 'date', date: CLOCK.today.add({ days }) },
-})
+const TODAY = Temporal.PlainDate.from('2027-01-15')
 
 describe('getSubnameExpirySeconds', () => {
   it('gives a new subname no expiry of its own unless one is picked', () => {
-    expect(getSubnameExpirySeconds(DEFAULT_SUBNAME_EXPIRY, CLOCK)).toBe(
+    expect(getSubnameExpirySeconds(DEFAULT_SUBNAME_EXPIRY, TODAY)).toBe(
       maxUint64,
-    )
-  })
-
-  it('counts a picked date from now, so it is never already past', () => {
-    expect(getSubnameExpirySeconds(inDays(10), CLOCK)).toBe(
-      NOW + BigInt(10 * SECONDS_PER_DAY),
     )
   })
 
@@ -42,20 +30,19 @@ describe('getSubnameExpirySeconds', () => {
       span: { type: 'date', date: Temporal.PlainDate.from('2028-01-15') },
     },
     { type: 'span', span: { type: 'years', years: 1 } },
-  ])(
-    'keeps a year out on its calendar day, late in the day too (%o)',
-    (expiry) => {
-      const lateInTheDay = NOW + 12n * 3600n
-      expect(
-        getSubnameExpirySeconds(expiry, { ...CLOCK, nowSeconds: lateInTheDay }),
-      ).toBe(lateInTheDay + BigInt(365 * SECONDS_PER_DAY))
-    },
-  )
+  ])('stores midday UTC on the picked day (%o)', (expiry) => {
+    expect(getSubnameExpirySeconds(expiry, TODAY)).toBe(
+      BigInt(Date.UTC(2028, 0, 15, 12) / 1000),
+    )
+  })
 
   it('still lands a day out once the picked date is no longer ahead', () => {
-    expect(getSubnameExpirySeconds(inDays(0), CLOCK)).toBe(
-      NOW + BigInt(SECONDS_PER_DAY),
-    )
+    expect(
+      getSubnameExpirySeconds(
+        { type: 'span', span: { type: 'date', date: TODAY } },
+        TODAY,
+      ),
+    ).toBe(BigInt(Date.UTC(2027, 0, 16, 12) / 1000))
   })
 })
 
@@ -117,7 +104,6 @@ describe('canChangeSubnameExpiration', () => {
       expiryDate: new Date(NOW_MS + 1),
       nowMs: NOW_MS,
       hasRootRenewRole: false,
-      perRowRenewRoles: undefined,
       ...overrides,
     })
 
@@ -128,14 +114,9 @@ describe('canChangeSubnameExpiration', () => {
       { hasRootRenewRole: true },
     ],
     [
-      'the account renews only that subname',
-      true,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), true]]) },
-    ],
-    [
-      'the account renews neither',
+      'the account lacks ROLE_RENEW on the registry',
       false,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), false]]) },
+      { hasRootRenewRole: false },
     ],
     [
       'the registry answer is still loading',
@@ -183,5 +164,81 @@ describe('getChangeExpirationBlockedReason', () => {
     ],
   ])('%s', (_, input, expected) => {
     expect(getChangeExpirationBlockedReason(input)).toBe(expected)
+  })
+})
+
+describe('getExpiryChange', () => {
+  const NOW_MS = Date.UTC(2027, 0, 15)
+  const OWN = new Date(NOW_MS + 1)
+  const base = {
+    nowMs: NOW_MS,
+    canRenew: true,
+    expiresWithName: 'chakri.eth',
+  } as const
+
+  it.each([
+    [
+      'offers a renewer the change',
+      { expiryDate: OWN },
+      { type: 'change', expiryDate: OWN },
+    ],
+    [
+      'says why a subname with none of its own can’t change',
+      { expiryDate: null },
+      {
+        type: 'blocked',
+        reason:
+          'This subname has no expiration date of its own. It stays active as long as chakri.eth does. To keep it longer, extend chakri.eth.',
+      },
+    ],
+    [
+      'offers nothing while its own expiry is unread',
+      { expiryDate: undefined },
+      { type: 'none' },
+    ],
+    [
+      'offers nothing to an account without the role',
+      { expiryDate: OWN, canRenew: false },
+      { type: 'none' },
+    ],
+  ])('%s', (_, overrides, expected) => {
+    expect(getExpiryChange({ ...base, ...overrides })).toEqual(expected)
+  })
+})
+
+describe('getPassedExpiresWith', () => {
+  const parent = {
+    name: 'chakri.eth',
+    date: new Date(Date.UTC(2027, 10, 26, 15, 38)),
+  }
+  const secondsAt = (date: Date) => BigInt(date.getTime() / 1000)
+
+  it.each([
+    [
+      'gives the name above when the new expiry falls on a later UTC day',
+      secondsAt(new Date(Date.UTC(2027, 10, 27, 12))),
+      parent,
+      parent,
+    ],
+    [
+      'gives none on the same UTC day, which the lists show as the same date',
+      secondsAt(new Date(Date.UTC(2027, 10, 26, 23))),
+      parent,
+      undefined,
+    ],
+    [
+      'gives none when the new expiry is earlier',
+      secondsAt(new Date(Date.UTC(2027, 5, 1, 12))),
+      parent,
+      undefined,
+    ],
+    [
+      'gives none while no name above expires or it is unread',
+      secondsAt(new Date(Date.UTC(2040, 0, 1, 12))),
+      null,
+      undefined,
+    ],
+  ])('%s', (_, expires, expiresWith, expected) => {
+    expect(getPassedExpiresWith(expires, expiresWith)).toBe(expected)
   })
 })

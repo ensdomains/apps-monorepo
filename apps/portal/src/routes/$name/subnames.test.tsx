@@ -87,6 +87,14 @@ vi.mock('@/features/profile/hooks/useSubnames', () => ({
 }))
 
 let registriesFail = false
+const isRegistryPendingUpgrade = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@/features/registry/queries/getIsRegistryPendingUpgrade', () => ({
+  getIsRegistryPendingUpgradeQueryOptions: () => ({
+    queryKey: ['isRegistryPendingUpgrade'],
+    queryFn: () => isRegistryPendingUpgrade(),
+  }),
+}))
+
 vi.mock('@/features/registry/hooks/useNameRegistryDiscovery', () => ({
   getNameRegistriesQueryOptions: () => ({
     queryKey: ['nameRegistries', NAME],
@@ -259,6 +267,7 @@ const renderRoute = (queryClient = createTestQueryClient()) => {
 }
 
 beforeEach(() => {
+  isRegistryPendingUpgrade.mockReturnValue(true)
   hasRolesParams.mockReset()
   rootRoleParams.mockReset()
   rootRoles = ['ROLE_REGISTRAR']
@@ -643,6 +652,15 @@ describe('subnames route role checks', () => {
     ).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('offers subname creation once the registry is not pending an upgrade', async () => {
+    isRegistryPendingUpgrade.mockReturnValue(false)
+    renderRoute()
+
+    expect(
+      await screen.findByRole('link', { name: /create subname/i }),
+    ).toBeInTheDocument()
+  })
+
   // A reserved label is registered under ROLE_REGISTER_RESERVED alone.
   it('shows paused subname creation to a reserved-registration holder', async () => {
     rootRoles = ['ROLE_REGISTER_RESERVED']
@@ -678,10 +696,10 @@ describe('subnames route role checks', () => {
   it.each([
     ['with ROLE_RENEW on the registry', true, null, ['dated']],
     [
-      'with ROLE_RENEW on that subname only',
+      'with ROLE_RENEW on that subname only, which renew ignores',
       false,
       new Set([BigInt(labelhash('dated')).toString()]),
-      ['dated'],
+      [],
     ],
     ['without ROLE_RENEW', false, new Set<string>(), []],
   ])(

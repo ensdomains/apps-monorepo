@@ -114,11 +114,11 @@ test.describe('Portal ENS name registration', () => {
     await usdcOption.waitFor({ state: 'visible', timeout: 10_000 })
     await usdcOption.click()
 
-    const registerButton = paymentSection.getByRole('button', {
-      name: /^Register$/i,
+    const paymentStartButton = paymentSection.getByRole('button', {
+      name: /^Start$/i,
     })
-    await registerButton.waitFor({ state: 'visible', timeout: 10_000 })
-    await registerButton.click()
+    await paymentStartButton.waitFor({ state: 'visible', timeout: 10_000 })
+    await paymentStartButton.click()
 
     // ── 5. Review transaction steps and start registration ───────
     const transactionDialog = page.locator('[data-slot="dialog-content"]')
@@ -268,7 +268,7 @@ test.describe('Portal ENS name registration', () => {
     )
     await expect(paymentSectionA).toBeVisible({ timeout: 10_000 })
     await paymentSectionA.getByRole('button', { name: 'USDC' }).first().click()
-    await paymentSectionA.getByRole('button', { name: /^Register$/i }).click()
+    await paymentSectionA.getByRole('button', { name: /^Start$/i }).click()
 
     const transactionDialog = page.locator('[data-slot="dialog-content"]')
     await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
@@ -424,7 +424,7 @@ test.describe('Portal ENS name registration', () => {
     )
     await expect(paymentSectionB).toBeVisible({ timeout: 10_000 })
     await paymentSectionB.getByRole('button', { name: 'USDC' }).first().click()
-    await paymentSectionB.getByRole('button', { name: /^Register$/i }).click()
+    await paymentSectionB.getByRole('button', { name: /^Start$/i }).click()
 
     await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
     await transactionDialog.getByRole('button', { name: /^Start$/i }).click()
@@ -555,7 +555,7 @@ async function registerThroughUi(
   )
   await expect(paymentSection).toBeVisible({ timeout: 10_000 })
   await paymentSection.getByRole('button', { name: 'USDC' }).first().click()
-  await paymentSection.getByRole('button', { name: /^Register$/i }).click()
+  await paymentSection.getByRole('button', { name: /^Start$/i }).click()
 
   const transactionDialog = page.locator('[data-slot="dialog-content"]')
   await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
@@ -1456,7 +1456,7 @@ async function startWithResubmittedCommit(
   )
   await expect(paymentSection).toBeVisible({ timeout: 30_000 })
   await paymentSection.getByRole('button', { name: 'USDC' }).first().click()
-  await paymentSection.getByRole('button', { name: /^Register$/i }).click()
+  await paymentSection.getByRole('button', { name: /^Start$/i }).click()
 
   const dialog = page.locator('[data-slot="dialog-content"]')
   await expect(overviewRow(dialog, 'Submit commitment')).toBeVisible()
@@ -1859,7 +1859,7 @@ async function openRegistrationOverview(page: Page) {
   )
   await expect(paymentSection).toBeVisible({ timeout: 30_000 })
   await paymentSection.getByRole('button', { name: 'USDC' }).first().click()
-  await paymentSection.getByRole('button', { name: /^Register$/i }).click()
+  await paymentSection.getByRole('button', { name: /^Start$/i }).click()
   const dialog = page.locator('[data-slot="dialog-content"]')
   await expect(dialog.getByText('Transaction overview')).toBeVisible({
     timeout: 30_000,
@@ -2465,7 +2465,7 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
       ),
     ).toBeVisible()
     await expect(
-      section.getByRole('button', { name: /^Register$/i }),
+      section.getByRole('button', { name: /^Start$/i }),
     ).toBeDisabled()
     expect(pendingSends(wallet)).toBe(0)
 
@@ -2495,13 +2495,13 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
     ).toBeVisible()
     await section.getByRole('button', { name: /^USDC\b/ }).click()
     await expect(
-      section.getByRole('button', { name: /^Register$/i }),
+      section.getByRole('button', { name: /^Start$/i }),
     ).toBeEnabled()
   })
 
   // A new duration is the only way the real page re-reads a price it already
   // has (retry is off and prices stay fresh for an hour), and a new duration
-  // already cleared the pick before the fix — so the Register check below is a
+  // already cleared the pick before the fix — so the Start check below is a
   // guard here. What goes red on the old code is the token list: the new,
   // unread price was offered at $0. The PR's unit test covers a held pick
   // surviving a failed re-read of the *same* price.
@@ -2518,8 +2518,8 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
     const section = checkoutOf(page)
     await expect(tokenRows(section).first()).toBeVisible({ timeout: 30_000 })
     await section.getByRole('button', { name: /^USDC\b/ }).click()
-    const register = section.getByRole('button', { name: /^Register$/i })
-    await expect(register).toBeEnabled()
+    const start = section.getByRole('button', { name: /^Start$/i })
+    await expect(start).toBeEnabled()
 
     // A new duration is a new price read — and this one fails.
     isFailing = true
@@ -2531,7 +2531,7 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
 
     // Guard: the pick made at the old price is gone.
     await expect(
-      register,
+      start,
       'the selection made at the old price must not survive a failed read',
     ).toBeDisabled()
     // ── The bug: the unread price was offered at $0 ──
@@ -2546,9 +2546,9 @@ test.describe('Portal checkout — a failed price read blocks checkout instead o
     isFailing = false
     await section.getByRole('button', { name: 'Try again' }).click()
     await expect(tokenRows(section).first()).toBeVisible({ timeout: 30_000 })
-    await expect(register).toBeDisabled()
+    await expect(start).toBeDisabled()
     await section.getByRole('button', { name: /^USDC\b/ }).click()
-    await expect(register).toBeEnabled()
+    await expect(start).toBeEnabled()
   })
 
   test('the summary and the token picker read one price, so they cannot disagree', async ({

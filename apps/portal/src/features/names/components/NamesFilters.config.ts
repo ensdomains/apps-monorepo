@@ -1,6 +1,6 @@
+import { REGISTRY_ROLE_ORDER } from '@ens-apps/indexer/bigname'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
 import { isAdminRole } from '@/lib/roles/permissions'
-import { REGISTRY_ROLE_ORDER } from '@/lib/roles/registryPowerRoles'
 import type { FilterGroup } from '@/utils/filtering/multiSelectFilter'
 
 const statusFilterGroups: FilterGroup[] = [

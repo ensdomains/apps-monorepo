@@ -1,8 +1,9 @@
 import { Trans } from '@lingui/react/macro'
 import { cva } from 'class-variance-authority'
 import ensMarkBadge from '@/assets/ens-mark-badge.svg'
+import type { NameRole } from '../nameRoles'
 
-const pillVariants = cva(
+export const pillVariants = cva(
   'inline-flex h-5 w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 font-sans text-sm leading-none tracking-[0.28px]',
   {
     variants: {
@@ -34,9 +35,13 @@ export const Ensv1Pill = ({ isOnly }: { readonly isOnly: boolean }) => (
   </span>
 )
 
-export type NameRole = 'owner' | 'manager'
+export type { NameRole }
 
-export const RolePill = ({ role }: { readonly role: NameRole }) => (
+export const RolePill = ({
+  role,
+}: {
+  readonly role: Exclude<NameRole, 'roles'>
+}) => (
   <span className={pillVariants({ tone: role })}>
     {role === 'owner' ? <Trans>Owner</Trans> : <Trans>Manager</Trans>}
   </span>

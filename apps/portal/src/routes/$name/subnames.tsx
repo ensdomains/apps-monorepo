@@ -37,11 +37,15 @@ import {
   type SubnameDeleteStepSpec,
   useSubnameDeleteQueue,
 } from '@/features/registry/hooks/useSubnameDeleteQueue'
+import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
 import { getRegistrarAccess } from '@/features/registry/utils/create-subname.helpers'
 import { prepareDeleteSubnameTransaction } from '@/features/registry/utils/delete-subname.helpers'
 import {
+  getUpgradeGate,
+  settledData,
+} from '@/features/registry/utils/pendingUpgradeRegistry'
+import {
   canChangeSubnameExpiration,
-  canExtendExpiry,
   getChangeExpirationBlockedReason,
 } from '@/features/registry/utils/subnameExpiry'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
@@ -199,6 +203,11 @@ const SubregistrySubnames = ({
 
   // `register` checks the subregistry's root roles: ROLE_REGISTRAR for a free
   // label, ROLE_REGISTER_RESERVED for a reserved one. The create page asks the same.
+  const pendingUpgrade = useQuery(
+    getIsRegistryPendingUpgradeQueryOptions({
+      registryAddress: subregistryAddress,
+    }),
+  )
   const { data: registrarAccess } = useQuery({
     ...getNameRolesForAccountQueryOptions({
       registryAddress: subregistryAddress,
@@ -318,7 +327,7 @@ const SubregistrySubnames = ({
       enabled: Boolean(connectedAccount),
     })
 
-  // `renew` checks ROLE_RENEW the same way: the root first, then only the rows that could move later.
+  // `renew` checks ROLE_RENEW on the registry root only (contracts-v2 #505).
   const { data: hasRootRenewRole } = useQuery({
     ...getHasRolesQueryOptions({
       registryAddress: subregistryAddress,
@@ -326,28 +335,6 @@ const SubregistrySubnames = ({
       account: connectedAccount as Address,
     }),
     enabled: Boolean(connectedAccount),
-  })
-  const renewResources = useMemo(
-    () =>
-      visibleSubnames.flatMap((subname) =>
-        subname.resourceId && canExtendExpiry(subname.expiryDate, Date.now())
-          ? [subname.resourceId.toString()]
-          : [],
-      ),
-    [visibleSubnames],
-  )
-  const { data: perRowRenewRoles } = useQuery({
-    ...getResourceRolesQueryOptions({
-      registryAddress: subregistryAddress,
-      account: connectedAccount as Address,
-      roles: ['ROLE_RENEW'],
-      resources: renewResources,
-    }),
-    enabled:
-      Boolean(connectedAccount) &&
-      hasRootRenewRole === false &&
-      renewResources.length > 0,
-    placeholderData: keepPreviousData,
   })
   const [changingExpiration, setChangingExpiration] =
     useState<SubnameRow | null>(null)
@@ -421,7 +408,6 @@ const SubregistrySubnames = ({
           expiryDate: subname.expiryDate,
           nowMs: Date.now(),
           hasRootRenewRole,
-          perRowRenewRoles,
         }),
         changeExpirationBlockedReason: getChangeExpirationBlockedReason({
           expiryDate: subname.expiryDate,
@@ -434,7 +420,6 @@ const SubregistrySubnames = ({
       hasRootUnregisterRole,
       perRowUnregisterRoles,
       hasRootRenewRole,
-      perRowRenewRoles,
       expiresWithName,
     ],
   )
@@ -482,6 +467,7 @@ const SubregistrySubnames = ({
         isLoadMoreError={isFetchNextPageError}
         name={name}
         canCreateSubname={canCreateSubname}
+        creationGate={getUpgradeGate(settledData(pendingUpgrade))}
         onDeleteSubname={canDeleteSubname ? handleDeleteSubname : undefined}
         onClearSelected={canDeleteSubname ? handleClearSelected : undefined}
         isDeleting={isDeleting}
@@ -499,6 +485,7 @@ const SubregistrySubnames = ({
             resourceId: changingExpiration.resourceId,
             expiryDate: changingExpiration.expiryDate,
           }}
+          expiresWith={ancestorExpiry.firstToExpire}
           onClose={() => setChangingExpiration(null)}
         />
       )}

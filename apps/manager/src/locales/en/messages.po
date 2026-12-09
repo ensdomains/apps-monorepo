@@ -23,6 +23,11 @@ msgstr "{0, plural, one {# name in grace period} other {# names in grace period}
 msgid "{0, plural, one {# name needs syncing before it can be upgraded.} other {# names need syncing before they can be upgraded.}}"
 msgstr "{0, plural, one {# name needs syncing before it can be upgraded.} other {# names need syncing before they can be upgraded.}}"
 
+#. placeholder {0}: heldRoles.count
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "{0, plural, one {# Role} other {# Roles}}"
+msgstr "{0, plural, one {# Role} other {# Roles}}"
+
 #. placeholder {0}: steps.length
 #: src/features/migration/components/WalletConfirmationStepsDialog.tsx
 msgid "{0, plural, one {# step in one request} other {# steps in one request}}"
@@ -368,6 +373,7 @@ msgstr "Add more contact methods"
 
 #: src/features/grace/components/GracePeriodBanner.tsx
 #: src/features/grace/components/GracePeriodFavoriteButton.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
 msgid "Add to favorites"
 msgstr "Add to favorites"
 
@@ -382,6 +388,14 @@ msgstr "Additional fee"
 #: src/features/profile/components/view/ProfileAddressesSection.tsx
 msgid "Addresses"
 msgstr "Addresses"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Admin"
+msgstr "Admin"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Admin, User"
+msgstr "Admin, User"
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
 msgid "Advanced"
@@ -636,6 +650,14 @@ msgstr "Can I change my primary name later?"
 #: src/features/dashboard/components/FaqSection.tsx
 msgid "Can I send crypto to a .eth name (instead of an address)?"
 msgstr "Can I send crypto to a .eth name (instead of an address)?"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Can Name"
+msgstr "Can Name"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Can Transfer"
+msgstr "Can Transfer"
 
 #: src/features/landing/FeaturesCarousel.tsx
 msgid "Can you share your order number?"
@@ -1062,7 +1084,6 @@ msgstr "Copy the sign-in link, open your browser and paste it into the address b
 
 #: src/components/atoms/NameCopyButton/NameCopyButton.tsx
 #: src/features/profile/components/view/AddressProfileHeader.tsx
-#: src/features/profile/components/view/ProfileDetails.tsx
 msgid "Copy to clipboard"
 msgstr "Copy to clipboard"
 
@@ -1478,6 +1499,14 @@ msgstr "expiring on"
 #: src/features/profile/components/view/AddressProfileNamesList.tsx
 msgid "Expiry Date"
 msgstr "Expiry Date"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "Explore"
+msgstr "Explore"
+
+#: src/features/profile/components/view/ProfileRenewAction.tsx
+msgid "Extend this name’s <0/>registration"
+msgstr "Extend this name’s <0/>registration"
 
 #: src/features/notifications/settings/contact-methods/email.tsx
 msgid "Failed to add email"
@@ -1907,6 +1936,10 @@ msgstr "Make it yours"
 msgid "Making your name work everywhere"
 msgstr "Making your name work everywhere"
 
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "Manage advanced <0/>settings in ENS Explorer"
+msgstr "Manage advanced <0/>settings in ENS Explorer"
+
 #: src/features/migration/components/value-props/migrationValueProps.ts
 msgid "Manage everything in one place"
 msgstr "Manage everything in one place"
@@ -2311,6 +2344,10 @@ msgstr "Owner"
 msgid "Page not found"
 msgstr "Page not found"
 
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Parent"
+msgstr "Parent"
+
 #: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Pay with"
 msgstr "Pay with"
@@ -2564,6 +2601,10 @@ msgstr "Reconnect your owner wallet to continue."
 msgid "Register name"
 msgstr "Register name"
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Register Reserved"
+msgstr "Register Reserved"
+
 #: src/features/register-v2/workflow/pricing/components/SafeWalletDialog.tsx
 msgid "Register this name in the ENS Explorer"
 msgstr "Register this name in the ENS Explorer"
@@ -2588,6 +2629,10 @@ msgstr "Registering for"
 #: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Registering..."
 msgstr "Registering..."
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Registrar"
+msgstr "Registrar"
 
 #: src/features/register-v2/workflow/pricing/components/PaymentCardLineItems.tsx
 msgid "Registration"
@@ -2666,6 +2711,7 @@ msgid "Remove favorite"
 msgstr "Remove favorite"
 
 #: src/features/grace/components/GracePeriodFavoriteButton.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
 msgid "Remove from favorites"
 msgstr "Remove from favorites"
 
@@ -2721,7 +2767,9 @@ msgstr "Removing..."
 
 #: src/features/dashboard/components/NameRow.tsx
 #: src/features/dashboard/components/NamesTable.tsx
+#: src/features/dashboard/components/RolesPill.tsx
 #: src/features/grace/components/GracePeriodBanner.tsx
+#: src/features/profile/components/view/ProfileRenewAction.tsx
 msgid "Renew"
 msgstr "Renew"
 
@@ -2729,10 +2777,6 @@ msgstr "Renew"
 #: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Renew name"
 msgstr "Renew name"
-
-#: src/features/profile/components/view/ProfileRenewAction.tsx
-msgid "Renew Name"
-msgstr "Renew Name"
 
 #: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
 msgid "Renew names"
@@ -2875,8 +2919,8 @@ msgid "Resetting access…"
 msgstr "Resetting access…"
 
 #: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
-msgid "Resolve errors before previewing changes."
-msgstr "Resolve errors before previewing changes."
+msgid "Resolve errors before <0/>previewing changes"
+msgstr "Resolve errors before <0/>previewing changes"
 
 #: src/components/HcaFundingApprovalDialog.tsx
 msgid "Resolve your earlier USDC approval"
@@ -2946,6 +2990,14 @@ msgstr "Review permissions"
 #: src/features/profile/components/dialogs/edit-profile/ResolverImportReview.tsx
 msgid "Review resolver replacement"
 msgstr "Review resolver replacement"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Roles"
+msgstr "Roles"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Roles on this name"
+msgstr "Roles on this name"
 
 #. placeholder {0}: formatUsdAmount(summary?.discountAmount ?? 0)
 #: src/features/bulk-renew/components/DurationPresets.tsx
@@ -3041,9 +3093,21 @@ msgstr "Set as Primary"
 msgid "Set it as your primary name from the primary name card on your Dashboard."
 msgstr "Set it as your primary name from the primary name card on your Dashboard."
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Parent"
+msgstr "Set Parent"
+
 #: src/features/dashboard/pages/DashboardPage.tsx
 msgid "Set primary name"
 msgstr "Set primary name"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Resolver"
+msgstr "Set Resolver"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Subregistry"
+msgstr "Set Subregistry"
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 #: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
@@ -3073,6 +3137,10 @@ msgstr "Set up temporary access"
 #: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
 msgid "Set up this name’s resolver?"
 msgstr "Set up this name’s resolver?"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set URI"
+msgstr "Set URI"
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "Setting a primary name is paid in USDC."
@@ -3111,6 +3179,7 @@ msgid "Settings"
 msgstr "Settings"
 
 #: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+#: src/features/profile/components/view/ProfileShareAction.tsx
 msgid "Share"
 msgstr "Share"
 
@@ -3842,6 +3911,10 @@ msgstr "unique searches in the last 30 days"
 msgid "Unread only"
 msgstr "Unread only"
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Unregister"
+msgstr "Unregister"
+
 #: src/features/bulk-renew/components/BulkNamesHeading.tsx
 msgid "until {duration}"
 msgstr "until {duration}"
@@ -3865,6 +3938,10 @@ msgstr "Updating address..."
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "Updating profile..."
 msgstr "Updating profile..."
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Upgrade"
+msgstr "Upgrade"
 
 #: src/features/migration/components/SelectNamesStepFooter.tsx
 msgid "Upgrade all names to receive NFT"
@@ -3954,6 +4031,10 @@ msgstr "Use a different wallet"
 msgid "Use your ENS name in wallets, apps, blockchains, and browsers you already know - no setup required."
 msgstr "Use your ENS name in wallets, apps, blockchains, and browsers you already know - no setup required."
 
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "User"
+msgstr "User"
+
 #: src/components/NameFallbackCard.tsx
 msgid "uses an unsupported TLD"
 msgstr "uses an unsupported TLD"
@@ -4030,6 +4111,10 @@ msgstr "Video export is unavailable. Please try again later."
 #: src/features/profile/components/view/ReverseNameView.tsx
 msgid "View address"
 msgstr "View address"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "View details and <0/>history in ENS Explorer"
+msgstr "View details and <0/>history in ENS Explorer"
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
 msgid "View history"
@@ -4185,6 +4270,10 @@ msgstr "Wallet funded successfully"
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 msgid "Wallet isn’t ready yet. Try again in a moment."
 msgstr "Wallet isn’t ready yet. Try again in a moment."
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Was Reserved"
+msgstr "Was Reserved"
 
 #: src/features/migration/components/SubnameMigrationDialog.tsx
 msgid "We can't read the full names of these subnames, because only a hashed form was ever saved onchain. Without the name we can't recreate them on ENSv2, so they stop working once their parent is upgraded and can't be upgraded later. Every other subname is upgraded with it."

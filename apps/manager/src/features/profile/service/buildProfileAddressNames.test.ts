@@ -61,14 +61,17 @@ describe('toProfileAddressName', () => {
   })
 
   it.each([
-    [['owner'], ['owner'], 'owned'],
-    [['role_holder'], ['manager'], 'managed'],
-    [['owner', 'manager'], ['owner', 'manager'], 'owned'],
-    [['manager'], ['manager'], 'managed'],
+    ['v1', ['owner'], ['owner'], 'owned'],
+    ['v1', ['role_holder'], ['manager'], 'managed'],
+    ['v1', ['owner', 'manager'], ['owner', 'manager'], 'owned'],
+    ['v1', ['manager'], ['manager'], 'managed'],
+    ['v2', ['role_holder'], ['roles'], 'managed'],
   ] as const)(
-    'maps relations %j to roles %j (%s)',
-    (relations, roles, category) => {
-      const name = toProfileAddressName(summary('a.eth', { relations }))
+    '%s: maps relations %j to roles %j (%s)',
+    (protocol, relations, roles, category) => {
+      const name = toProfileAddressName(
+        summary('a.eth', { protocol, relations }),
+      )
 
       expect(name?.nameRoles).toEqual(roles)
       expect(name?.roleCategory).toBe(category)

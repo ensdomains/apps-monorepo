@@ -79,7 +79,7 @@ jobs:
           #   manager — @smoke subset → 2 shards
           #   manager-migration — the migration @smoke flows → 1 shard
           #   portal  — @smoke subset → 2 shards
-          #   (temporaryPremium skipped until snapshot is rebuilt)
+          #   (temporaryPremium has its own config and does not run here)
           configs=()
           if [[ "$MANAGER_CHANGED" == "true" ]]; then
             for i in 1 2; do
@@ -182,33 +182,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull ENS V2 snapshot image
-        id: box
-        continue-on-error: true
-        if: false # snapshot has stale contracts — always use live Sepolia fork until snapshot is rebuilt
-        run: |
-          if docker pull ghcr.io/ensdomains/ens-v2-snapshot:latest; then
-            echo "available=true" >> $GITHUB_OUTPUT
-          else
-            echo "available=false" >> $GITHUB_OUTPUT
-            echo "::warning::ens-v2-snapshot not available — falling back to live Sepolia fork"
-          fi
-
       # ── local blockchain stack ────────────────────────────────────
       # Only start the services each job needs to reduce memory pressure.
       # Anvil on a GitHub Actions runner (7 GB RAM) can OOM (exit 139)
       # when too many containers run alongside Node + Chromium.
       - name: Start E2E stack
         run: |
-          if [[ "${{ steps.box.outputs.available }}" == "true" ]]; then
-            echo "Using ENS V2 snapshot (no live Sepolia fork)"
-            COMPOSE_FILES="-f e2e/infra/docker-compose.yml -f e2e/infra/docker-compose.snapshot.yml"
-            ANVIL_TIMEOUT=30
-          else
-            echo "Live Sepolia fork (box not available)"
-            COMPOSE_FILES="-f e2e/infra/docker-compose.yml"
-            ANVIL_TIMEOUT=60
-          fi
+          COMPOSE_FILES="-f e2e/infra/docker-compose.yml"
+          ANVIL_TIMEOUT=60
 
           # Fork the same pinned block as local runs (e2e/infra/fork-block), so
           # CI tests the chain the specs were written against, not whatever
@@ -379,8 +360,4 @@ jobs:
       - name: Stop E2E stack
         if: always()
         run: |
-          if [[ "${{ steps.box.outputs.available }}" == "true" ]]; then
-            docker compose -f e2e/infra/docker-compose.yml -f e2e/infra/docker-compose.snapshot.yml down
-          else
-            docker compose -f e2e/infra/docker-compose.yml down
-          fi
+          docker compose -f e2e/infra/docker-compose.yml down

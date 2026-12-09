@@ -1,3 +1,4 @@
+import type { RegistryRole } from '@ens-apps/indexer/bigname'
 import type { NameRegistrationStatus } from '@ens-apps/indexer/reads'
 import type { ColumnDef, FilterFn } from '@tanstack/react-table'
 import { match } from 'ts-pattern'
@@ -9,7 +10,6 @@ import {
   getNameLength,
   getNameStatus,
 } from '@/features/renew/utils/nameExtension'
-import type { RegistryRole } from '@/lib/roles/registryPowerRoles'
 import type { DateRange } from '@/utils/formatting/formatDateRange'
 import {
   type AddressNameRelation,
