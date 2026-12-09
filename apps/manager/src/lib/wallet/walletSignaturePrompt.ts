@@ -12,3 +12,21 @@ export const isAwaitingWalletSignature = (
   snapshot: TransactionSignatureSnapshot | undefined,
 ): boolean =>
   snapshot?.value === 'submitting' && snapshot.context.isAwaitingWallet === true
+
+export type WalletRequestListener = (isOpen: boolean) => void
+
+/**
+ * Runs `ask`, the one call that opens a wallet prompt, and reports it open
+ * only for that call: not for the reads before it or the receipt after it.
+ */
+export const whileWalletAsks = async <T>(
+  onChange: WalletRequestListener | undefined,
+  ask: () => Promise<T>,
+): Promise<T> => {
+  onChange?.(true)
+  try {
+    return await ask()
+  } finally {
+    onChange?.(false)
+  }
+}

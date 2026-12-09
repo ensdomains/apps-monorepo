@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { isAwaitingWalletSignature } from './walletSignaturePrompt'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  isAwaitingWalletSignature,
+  whileWalletAsks,
+} from './walletSignaturePrompt'
 
 const snapshot = (value: unknown, isAwaitingWallet?: boolean) => ({
   value,
@@ -23,5 +26,29 @@ describe('isAwaitingWalletSignature', () => {
     { label: 'no transaction', input: undefined },
   ])('is false for $label', ({ input }) => {
     expect(isAwaitingWalletSignature(input)).toBe(false)
+  })
+})
+
+describe('whileWalletAsks', () => {
+  it('reports the wallet open only while the call runs', async () => {
+    const onChange = vi.fn<(isOpen: boolean) => void>()
+    const ask = vi.fn(async () => {
+      expect(onChange.mock.calls).toEqual([[true]])
+      return 'signature'
+    })
+
+    await expect(whileWalletAsks(onChange, ask)).resolves.toBe('signature')
+    expect(onChange.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('reports the wallet closed when the user rejects', async () => {
+    const onChange = vi.fn<(isOpen: boolean) => void>()
+
+    await expect(
+      whileWalletAsks(onChange, async () => {
+        throw new Error('User rejected the request')
+      }),
+    ).rejects.toThrow('User rejected the request')
+    expect(onChange.mock.calls).toEqual([[true], [false]])
   })
 })
