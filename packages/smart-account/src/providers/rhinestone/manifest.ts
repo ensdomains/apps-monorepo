@@ -236,9 +236,11 @@ export const MAX_REFUND_AMOUNT = 100_000_000n // 100 USDC ceiling
  * (matching the reference `liveHcaRhinestoneRegistration` script); it does NOT
  * mean an OwnedResolver contract is deployed.
  *
+ * `nonce` fills `version`: each nonce is another resolver for the account (WEB-1649).
+ *
  * Returns a `uint256` (bigint) — `deployProxy`'s `salt` arg — not a `bytes32`.
  */
-export function computeResolverSalt(hca: Address): bigint {
+export function computeResolverSalt(hca: Address, nonce = 0n): bigint {
   return BigInt(
     keccak256(
       encodeAbiParameters(
@@ -247,7 +249,7 @@ export function computeResolverSalt(hca: Address): bigint {
           { name: 'owner', type: 'address' },
           { name: 'version', type: 'uint256' },
         ],
-        [keccak256(stringToHex('OwnedResolver')), hca, 0n],
+        [keccak256(stringToHex('OwnedResolver')), hca, nonce],
       ),
     ),
   )
