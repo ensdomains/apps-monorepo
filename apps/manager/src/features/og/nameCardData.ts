@@ -3,6 +3,11 @@ import { getRecords } from '@ensdomains/ensjs/public'
 import { concatBytes } from 'viem/utils'
 import { buildNameAvatarUrl } from '@/features/profile/service/profileAvatar'
 import { publicClient } from '@/lib/wagmi'
+import {
+  type AvatarImages,
+  isRasterAvatar,
+  reencodeAvatar,
+} from './avatarImage'
 import type { NameOgCard } from './card'
 
 /**
@@ -70,12 +75,18 @@ async function readCapped(response: Response): Promise<Uint8Array | null> {
 /**
  * Fetch a name's avatar as a `data:` URI.
  *
+ * A raster avatar is re-encoded through the Images binding before it is
+ * embedded; without a binding, or if it fails, the card gets no avatar.
+ *
  * Dereferencing the raw `avatar` record would mean following `ipfs://` and
  * `eip155:` URIs out to whatever host they name; the metadata service already
  * does that resolution for the app's own avatars, so the card asks it instead
  * and never fetches an attacker-chosen origin itself.
  */
-async function fetchAvatarDataUri(name: string): Promise<string | null> {
+async function fetchAvatarDataUri(
+  name: string,
+  images: AvatarImages | undefined,
+): Promise<string | null> {
   try {
     const response = await fetch(buildNameAvatarUrl(name))
     if (!response.ok) return null
@@ -91,7 +102,14 @@ async function fetchAvatarDataUri(name: string): Promise<string | null> {
     const bytes = await readCapped(response)
     if (!bytes) return null
 
-    return `data:${contentType};base64,${bytesToBase64(bytes)}`
+    if (!isRasterAvatar(contentType)) {
+      return `data:${contentType};base64,${bytesToBase64(bytes)}`
+    }
+
+    const bitmap = await reencodeAvatar(images, bytes)
+    if (!bitmap) return null
+
+    return `data:${bitmap.contentType};base64,${bytesToBase64(bitmap.bytes)}`
   } catch {
     return null
   }
@@ -103,7 +121,10 @@ async function fetchAvatarDataUri(name: string): Promise<string | null> {
  * A name whose records can't be read still gets a card — the default theme, no
  * avatar — so a resolution failure degrades the card rather than failing it.
  */
-export async function fetchNameOgCard(name: string): Promise<NameOgCard> {
+export async function fetchNameOgCard(
+  name: string,
+  images: AvatarImages | undefined,
+): Promise<NameOgCard> {
   const records = await getRecords(publicClient, {
     name,
     texts: ['avatar', 'theme'],
@@ -113,7 +134,9 @@ export async function fetchNameOgCard(name: string): Promise<NameOgCard> {
     records?.texts.find((text) => text.key === key)?.value.trim() || undefined
 
   return {
-    avatar: textRecord('avatar') ? await fetchAvatarDataUri(name) : null,
+    avatar: textRecord('avatar')
+      ? await fetchAvatarDataUri(name, images)
+      : null,
     name,
     themeColor: textRecord('theme') ?? null,
   }

@@ -4,6 +4,7 @@
 interface __BaseEnv_Env {
 	RHINESTONE_TOKEN_RATE_LIMIT: RateLimit;
 	ASSETS: Fetcher;
+	IMAGES: ImagesBinding;
 	VITE_ALCHEMY_NFT_API_KEY: string;
 	VITE_API_URL: string;
 	VITE_FF_COMMEMORATIVE_NFT_COPY: string;

@@ -18,13 +18,21 @@
       "simple": { "limit": 30, "period": 60 }
     }
   ],
+  // Re-encodes every OG card avatar before satori/resvg decodes it
+  // (see src/features/og/avatarImage.ts).
+  "images": {
+    "binding": "IMAGES"
+  },
   "preview_urls": true,
   // Build with pnpm build:mainnet. Assets and observability are inherited;
-  // rate-limit bindings and credentials are configured separately per Worker.
+  // rate-limit and images bindings, like credentials, are set per Worker.
   "env": {
     "mainnet": {
       "name": "manager-app-v4-mainnet",
       "preview_urls": false,
+      "images": {
+        "binding": "IMAGES"
+      },
       "ratelimits": [
         {
           "name": "RHINESTONE_TOKEN_RATE_LIMIT",
@@ -36,6 +44,9 @@
   },
   // Assets stay top-level. Previews explicitly share the staging rate limiter.
   "previews": {
+    "images": {
+      "binding": "IMAGES"
+    },
     "ratelimits": [
       {
         "name": "RHINESTONE_TOKEN_RATE_LIMIT",
