@@ -210,18 +210,17 @@ describe('fetchSweep', () => {
   })
 
   it('stops the window it ran out of pages in, and completes an unreached window', async () => {
-    for (let read = 0; read < MAX_PAGES_PER_READ; read++) {
-      vi.mocked(fetchExpiringNamesPage).mockReturnValueOnce(
-        okAsync(page(fullPageAt(110 + read, `p${read}`), `c${read + 1}`)),
-      )
-    }
+    const lastSecond = 110 + MAX_PAGES_PER_READ - 1
+    const earlier = Array.from({ length: MAX_PAGES_PER_READ }, (_, read) =>
+      fullPageAt(110 + read, `p${read}`),
+    ).flat()
+    serveIndex([...earlier, held('remaining.eth', lastSecond)])
 
     const result = await fetchSweep({
       env: ENV,
       windows: [window('expiry-1d', 100, 200), window('expiry-30d', 900, 1000)],
     })
 
-    const lastSecond = 110 + MAX_PAGES_PER_READ - 1
     const first = result._unsafeUnwrap().pages.get('expiry-1d')
     expect(first?.cursorEnd).toBe(lastSecond - 1)
     expect(first?.hasMore).toBe(true)
@@ -254,14 +253,12 @@ describe('fetchSweep', () => {
   })
 
   it('completes a later window when earlier rows used the budget at its first second', async () => {
-    for (let read = 0; read < MAX_PAGES_PER_READ - 1; read++) {
-      vi.mocked(fetchExpiringNamesPage).mockReturnValueOnce(
-        okAsync(page(fullPageAt(110 + read, `p${read}`), `c${read + 1}`)),
-      )
-    }
-    vi.mocked(fetchExpiringNamesPage).mockReturnValueOnce(
-      okAsync(page(fullPageAt(901, 'late'), 'more')),
+    const earlier = Array.from(
+      { length: PAGE_SIZE * MAX_PAGES_PER_READ - 1 },
+      (_, index) => held(`early-${index}.eth`, 150),
     )
+    const later = [held('late-a.eth', 901), held('late-b.eth', 901)]
+    serveIndex([...earlier, ...later])
 
     const result = await fetchSweep({
       env: ENV,
@@ -270,7 +267,7 @@ describe('fetchSweep', () => {
 
     expect(result._unsafeUnwrap().pages.get('expiry-1d')?.cursorEnd).toBe(200)
     expect(result._unsafeUnwrap().pages.get('expiry-30d')).toEqual({
-      domains: [],
+      domains: later,
       cursorEnd: 1000,
       hasMore: false,
     })
@@ -341,16 +338,13 @@ describe('fetchSweep', () => {
         )
       }
       expect(fetchExpiringNamesPage).toHaveBeenCalledTimes(30)
-      expect(vi.mocked(fetchExpiringNamesPage).mock.calls[10]?.[0]).toEqual({
-        env: ENV,
-        label: 'the expiry sweep',
-        windows: [{ from: 901, to: 1000 }],
-      })
-      expect(vi.mocked(fetchExpiringNamesPage).mock.calls[20]?.[0]).toEqual({
-        env: ENV,
-        label: 'the expiry sweep',
-        windows: [{ from: 901, to: 950 }],
-      })
+      const calls = vi.mocked(fetchExpiringNamesPage).mock.calls
+      const firstDedicated = calls[10]?.[0]
+      const secondDedicated = calls[20]?.[0]
+      expect(firstDedicated?.windows).toEqual([{ from: 901, to: 1000 }])
+      expect(secondDedicated?.windows).toEqual([{ from: 901, to: 950 }])
+      expect(firstDedicated).not.toHaveProperty('pageCursor')
+      expect(secondDedicated).not.toHaveProperty('pageCursor')
     },
   )
 

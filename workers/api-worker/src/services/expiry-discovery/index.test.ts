@@ -11,8 +11,12 @@ vi.mock('./indexer.js', async (importOriginal) => ({
   fetchIndexReadiness: vi.fn(),
   fetchExpiringNamesPage: vi.fn(),
 }))
+vi.mock('#services/telegram/utils.js', () => ({
+  makeTelegramRequest: vi.fn(),
+}))
 
 import { KV_KEY } from '#core/kv/index.js'
+import { makeTelegramRequest } from '#services/telegram/utils.js'
 import { runExpiryDiscoveryCron } from './index.js'
 import {
   type ExpiringName,
@@ -71,6 +75,14 @@ const makeEnv = (
     EVENT_INGESTION_QUEUE: { sendBatch },
   }) as unknown as CloudflareBindings
 
+const makeAlertEnv = (kv: MockKV) => ({
+  ...makeEnv(kv),
+  TELEGRAM: {
+    ALERT_CHAT_ID: '-123' as CloudflareBindings['TELEGRAM']['ALERT_CHAT_ID'],
+  },
+  TELEGRAM_BOT_TOKEN: 'test-token',
+})
+
 const stageName = (
   name: string,
   expiryDate: number,
@@ -121,7 +133,10 @@ const failure = () =>
 
 describe('runExpiryDiscoveryCron', () => {
   beforeEach(() => {
+    vi.mocked(makeTelegramRequest).mockReset()
+    vi.mocked(makeTelegramRequest).mockReturnValue(okAsync(true as const))
     vi.mocked(fetchSweep).mockReset()
+    vi.mocked(fetchExpiringNamesPage).mockReset()
     vi.mocked(fetchIndexedAtSec).mockReset()
     vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW))
     vi.mocked(fetchIndexReadiness).mockReset()
@@ -214,6 +229,7 @@ describe('runExpiryDiscoveryCron', () => {
       )
       vi.setSystemTime((NOW + 3600) * 1000)
       vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW + 3600))
+      // The next sweep picks up the same names at the seven-day stage.
       expect(
         (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
       ).toBe(1500)
@@ -317,6 +333,78 @@ describe('runExpiryDiscoveryCron', () => {
     )
     expect(stored['expiry-7d']?.expiry_timestamp).toBe(
       getUpperBoundForStage(stage('expiry-7d'), NOW),
+    )
+  })
+
+  it('alerts on a skipped range after saving progress even if Telegram fails', async () => {
+    const kv = new MockKV()
+    const cursors = caughtUpCursors()
+    const lowerBound = getLowerBoundForStage(stage('expiry-30d'), NOW)
+    const cursorStart = lowerBound - 3600
+    const cursorEnd = getUpperBoundForStage(stage('expiry-30d'), NOW)
+    cursors['expiry-30d'] = { expiry_timestamp: cursorStart }
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+    sweepWith((window) => readOf([], window))
+    vi.mocked(makeTelegramRequest).mockImplementation(() => {
+      throw new Error('Telegram unavailable')
+    })
+    const put = vi.spyOn(kv, 'put')
+
+    const result = await runExpiryDiscoveryCron(makeAlertEnv(kv))
+
+    expect(result._unsafeUnwrap().failedStages).toBe(0)
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      cursorEnd,
+    )
+    expect(put).toHaveBeenCalledBefore(vi.mocked(makeTelegramRequest))
+    expect(makeTelegramRequest).toHaveBeenCalledWith(
+      'test-token',
+      'sendMessage',
+      {
+        chat_id: '-123',
+        text: expect.stringContaining(
+          `expiry-30d: skipped expiry timestamps (${cursorStart}, ${lowerBound}]`,
+        ),
+      },
+    )
+  })
+
+  it('alerts once per stall after three consecutive hourly runs', async () => {
+    const kv = new MockKV()
+    const cursors = caughtUpCursors()
+    cursors['expiry-30d'] = { expiry_timestamp: NOW + 10 * 86_400 }
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+    const env = makeAlertEnv(kv)
+    let alertCounts: readonly number[] = []
+
+    for (const hour of [0, 1, 3, 4, 5, 6]) {
+      const now = NOW + hour * 3600
+      vi.setSystemTime(new Date(now * 1000))
+      vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(now))
+      sweepWith(
+        (window) =>
+          window.stage.id === 'expiry-30d'
+            ? { domains: [], cursorEnd: window.cursor, hasMore: true }
+            : readOf([], window),
+        now,
+      )
+      await runExpiryDiscoveryCron(env)
+      alertCounts = [
+        ...alertCounts,
+        vi.mocked(makeTelegramRequest).mock.calls.length,
+      ]
+    }
+
+    expect(alertCounts).toEqual([0, 0, 0, 0, 1, 1])
+    expect(makeTelegramRequest).toHaveBeenCalledWith(
+      'test-token',
+      'sendMessage',
+      {
+        chat_id: '-123',
+        text: expect.stringContaining(
+          'expiry-30d: cursor stalled for 3 consecutive runs',
+        ),
+      },
     )
   })
 
