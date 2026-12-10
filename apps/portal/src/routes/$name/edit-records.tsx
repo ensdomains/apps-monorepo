@@ -6,7 +6,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertCircle, ArrowLeftIcon, ChevronDown, Search } from 'lucide-react'
 import { useCallback, useId, useMemo, useState } from 'react'
 import type { Address } from 'viem'
-import { useAccount, useConnection, useWalletClient } from 'wagmi'
+import { useAccount, useConnection } from 'wagmi'
 import { CoinSelect } from '@/components/CoinSelect'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
@@ -40,6 +40,7 @@ import { useSaveRecords } from '@/features/records/hooks/useSaveRecords'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ConnectWalletAlert } from '@/features/wallet/ConnectWalletAlert'
 import { startAnalyticsOperation, track } from '@/lib/posthog/events'
 import { useAnalyticsScreenView } from '@/lib/posthog/useAnalyticsScreenView'
@@ -306,7 +307,7 @@ const EditRecordsContent = ({
     clearTransaction,
   } = useTransactionModal()
 
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
 
   // Names the attempt the modal is showing. Without this the step id is a fixed
   // string, so an attempt abandoned while its transaction was still in flight
