@@ -41,6 +41,12 @@ export type MockDomain = {
   readonly protocol?: 'v1' | 'v2'
   /** How `owner` relates to the name; defaults to owner and manager. */
   readonly relations?: readonly MockRelation[]
+  /**
+   * bigname's registry powers `owner` holds on the name (e.g. `set_resolver`,
+   * `admin_set_resolver`), served as its `role_summary` when a read asks for
+   * `include=role_summary`. Without it the summary is empty.
+   */
+  readonly heldPowers?: readonly string[]
 }
 
 /**
@@ -283,6 +289,21 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
       expiryOf(d) < expiresBefore
   }
 
+  const roleSummaryOf = (d: MockDomain) =>
+    d.heldPowers?.length
+      ? [
+          {
+            address: d.owner.toLowerCase(),
+            grants: [
+              {
+                grant_scope: { kind: 'registry', detail: {} },
+                powers: d.heldPowers,
+              },
+            ],
+          },
+        ]
+      : []
+
   // Filters, orders and pages like bigname, with the offset as the cursor.
   function addressNames(address: string, params: URLSearchParams) {
     const sortParam = params.get('sort')
@@ -292,10 +313,13 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
     const matches = domains
       .filter(toFilter(address, params))
       .sort(compareBy(sort, params.get('order') ?? 'asc'))
+    const hasRoles =
+      params.get('include')?.split(',').includes('role_summary') ?? false
     const rows = matches.slice(offset, offset + pageSize).map((d) => ({
       ...nameFields(d),
       relations: relationsOf(d),
       is_primary: false,
+      ...(hasRoles && { role_summary: roleSummaryOf(d) }),
     }))
     const next = offset + pageSize < matches.length ? offset + pageSize : null
     const hasTotal =

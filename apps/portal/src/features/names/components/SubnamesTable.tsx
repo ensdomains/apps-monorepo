@@ -38,6 +38,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import type { UpgradeGate } from '@/features/registry/utils/pendingUpgradeRegistry'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { cn } from '@/lib/utils'
 import { healSubname } from '@/utils/ens/localLabels'
@@ -122,7 +123,7 @@ const SubnameExpiration = ({
   readonly expiryDate: Date | null
   readonly parentExpiry?: ParentExpiry
 }) => (
-  <span className="flex flex-wrap items-center gap-x-1.5">
+  <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
     <SubnameExpiryText
       expiryDate={expiryDate}
       parentExpiry={parentExpiry}
@@ -179,8 +180,8 @@ interface SubnamesTableProps {
   readonly isLoadMoreError?: boolean
   readonly name: string
   readonly canCreateSubname?: boolean
-  /** Shows the create action disabled instead of linking to the form. */
-  readonly isCreationPaused?: boolean
+  /** Whether the create action links to the form, or why it is disabled. */
+  readonly creationGate?: UpgradeGate
   /** Called when user confirms delete on a single subname. */
   readonly onDeleteSubname?: (subname: SubnameRow) => void
   /** Called when user clicks Clear with selection. */
@@ -292,6 +293,12 @@ function buildColumns(
   ]
 }
 
+const PAUSED_CREATION_REASON = {
+  checking: 'Subname creation temporarily disabled.',
+  'needs-upgrade':
+    'This registry must be upgraded before new subnames can be created.',
+} as const
+
 const DeleteControl = ({
   row,
   onDeleteClick,
@@ -327,12 +334,19 @@ const DeleteControl = ({
 
 const CreateSubnameAction = ({
   name,
-  isPaused,
+  gate,
 }: {
   readonly name: string
-  readonly isPaused: boolean
+  readonly gate: UpgradeGate
 }) =>
-  isPaused ? (
+  gate === 'open' ? (
+    <Button variant="default" asChild>
+      <Link to="/$name/create-subname" params={{ name }}>
+        <Plus className="size-4" />
+        Create subname
+      </Link>
+    </Button>
+  ) : (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button aria-disabled="true" className="cursor-not-allowed opacity-50">
@@ -340,15 +354,8 @@ const CreateSubnameAction = ({
           Create subname
         </Button>
       </TooltipTrigger>
-      <TooltipContent>Subname creation temporarily disabled.</TooltipContent>
+      <TooltipContent>{PAUSED_CREATION_REASON[gate]}</TooltipContent>
     </Tooltip>
-  ) : (
-    <Button variant="default" asChild>
-      <Link to="/$name/create-subname" params={{ name }}>
-        <Plus className="size-4" />
-        Create subname
-      </Link>
-    </Button>
   )
 
 export const SubnamesTable = ({
@@ -359,7 +366,7 @@ export const SubnamesTable = ({
   isLoadMoreError = false,
   name,
   canCreateSubname,
-  isCreationPaused = true,
+  creationGate = 'checking',
   onDeleteSubname,
   onClearSelected,
   isDeleting,
@@ -447,7 +454,7 @@ export const SubnamesTable = ({
             {totalCount ? `Subnames (${totalCount})` : 'Subnames'}
           </PageHeading>
           {canCreateSubname && (
-            <CreateSubnameAction name={name} isPaused={isCreationPaused} />
+            <CreateSubnameAction name={name} gate={creationGate} />
           )}
         </div>
         {selectedCount > 0 && (

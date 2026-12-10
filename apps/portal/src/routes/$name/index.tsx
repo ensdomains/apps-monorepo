@@ -38,6 +38,7 @@ import { RecordCount } from '@/features/profile/components/RecordCount'
 import { RegistryCard } from '@/features/profile/components/RegistryCard'
 import { ResolverCard } from '@/features/profile/components/ResolverCard'
 import { SubnameCount } from '@/features/profile/components/SubnameCount'
+import { V1WrapperRow } from '@/features/profile/components/V1WrapperRow'
 import { getDnsSecEnabledQueryOptions } from '@/features/profile/hooks/useDnsSecEnabled'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
@@ -45,6 +46,7 @@ import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNam
 import { getProfileQueryOptions } from '@/features/profile/hooks/useProfile'
 import { RegistrationSuccessBanner } from '@/features/register/components/RegistrationSuccessBanner'
 import { readRegistrationSuccessState } from '@/features/register/types/registrationSuccessState'
+import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
 import { ExtendNameButton } from '@/features/renew/components/ExtendNameButton'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
 import { universalResolverAddress } from '@/lib/constants/universalResolver'
@@ -437,6 +439,13 @@ const Profile = ({
         />
       )}
 
+      <SubnameOwnerNotice
+        name={name}
+        owner={ownerQuery.data.owner}
+        registryAddress={ownerQuery.data.registryAddress}
+        protocolVersion={resolvedProtocolVersion}
+      />
+
       {/* Header */}
       <div className="flex flex-row justify-between items-center">
         <NameHeading name={name} />
@@ -479,7 +488,10 @@ const Profile = ({
             protocolVersion={resolvedProtocolVersion}
           />
           {resolvedProtocolVersion === 'ENSv1' ? (
-            <V1ProtocolRow name={name} />
+            <>
+              <V1ProtocolRow name={name} />
+              <V1WrapperRow name={name} />
+            </>
           ) : (
             <ProtocolRow protocolVersion={resolvedProtocolVersion} />
           )}

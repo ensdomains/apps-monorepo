@@ -1,6 +1,6 @@
 import { encodeLabelhash } from '@ensdomains/ensjs/utils'
 import { ok, okAsync } from 'neverthrow'
-import { type Address, labelhash } from 'viem'
+import { type Address, labelhash, namehash } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { V1SubnameDeleteTarget } from '../utils/delete-v1-subname.helpers'
 
@@ -12,6 +12,11 @@ const mocks = vi.hoisted(() => ({
   getWrapperData: vi.fn(),
   getV1NameState: vi.fn(),
   getSubnamesCount: vi.fn(),
+  readContract: vi.fn(),
+}))
+vi.mock('viem/actions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('viem/actions')>()),
+  readContract: mocks.readContract,
 }))
 vi.mock('@ensdomains/ensjs/public/v1', () => ({
   getOwner: mocks.getOwner,
@@ -84,6 +89,8 @@ beforeEach(() => {
   mocks.getV1NameState.mockReturnValue(parentHeld(false))
   mocks.getOwner.mockResolvedValue({ owner: OTHER, ownershipLevel: 'registry' })
   mocks.getSubnamesCount.mockReturnValue(okAsync(0))
+  // The V1 registry holds the record itself, rather than reading the 2017 one.
+  mocks.readContract.mockResolvedValue(true)
 })
 
 describe('prepareDeleteV1SubnamesSubmit', () => {
@@ -226,5 +233,47 @@ describe('prepareDeleteV1SubnamesSubmit', () => {
     })
 
     expect(result.isOk()).toBe(true)
+  })
+
+  it('reads where the record lives only for the subname’s own holder', async () => {
+    expect((await submit('registry')).isOk()).toBe(true)
+    expect(mocks.readContract).not.toHaveBeenCalled()
+  })
+
+  // WEB-2345: the V1 registry only reads a record it never took over, and refuses writes to it.
+  describe('a subname only in the 2017 registry', () => {
+    beforeEach(() => {
+      mocks.getV1NameState.mockReturnValue(parentHeld(false, OTHER))
+      mocks.getOwner.mockResolvedValue({
+        owner: ACCOUNT,
+        ownershipLevel: 'registry',
+      })
+      mocks.readContract.mockResolvedValue(false)
+    })
+
+    it('confirms its holder’s write to the 2017 registry', async () => {
+      expect((await submit('old-registry-as-holder')).isOk()).toBe(true)
+      expect(mocks.readContract).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({
+          functionName: 'recordExists',
+          args: [namehash(SUBNAME)],
+        }),
+      )
+    })
+
+    it('says so when it can’t read where the record lives', async () => {
+      mocks.readContract.mockRejectedValue(new Error('rpc down'))
+
+      expect(
+        (await submit('old-registry-as-holder'))._unsafeUnwrapErr().message,
+      ).toBe('Could not check sub.parent.eth')
+    })
+
+    it('refuses its holder’s write to the V1 registry, which would revert', async () => {
+      expect(
+        (await submit('registry-as-holder'))._unsafeUnwrapErr().cause,
+      ).toEqual({ kind: 'changed', target: 'old-registry-as-holder' })
+    })
   })
 })

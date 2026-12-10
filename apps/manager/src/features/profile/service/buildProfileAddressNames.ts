@@ -1,4 +1,5 @@
 import type { NameSummary } from '@ens-apps/indexer/reads'
+import { type NameRole, toNameRoles } from '@/features/dashboard/nameRoles'
 import {
   hasEncodedLabelhash,
   isNormalizedName,
@@ -13,7 +14,7 @@ export type ProfileAddressName = {
   readonly protocol: ProfileAddressNameProtocol
   readonly expiryDate: number | null
   readonly createdAt: number | null
-  readonly nameRoles: readonly ('owner' | 'manager')[]
+  readonly nameRoles: readonly NameRole[]
   readonly roleCategory: ProfileAddressNameRoleCategory
 }
 
@@ -27,24 +28,13 @@ export const isDisplayableProfileName = (name: string): boolean =>
 const toSeconds = (date: Date | null): number | null =>
   date ? Math.floor(date.getTime() / MS_PER_SECOND) : null
 
-// bigname's `owner` is the token holder; a registry controller or an ENSv2
-// role holder manages.
-const toNameRoles = (
-  relations: NameSummary['relations'],
-): ProfileAddressName['nameRoles'] => [
-  ...(relations.includes('owner') ? (['owner'] as const) : []),
-  ...(relations.includes('manager') || relations.includes('role_holder')
-    ? (['manager'] as const)
-    : []),
-]
-
 /** A row as the profile lists it, or null for one it hides. */
 export const toProfileAddressName = (
   name: NameSummary,
 ): ProfileAddressName | null => {
   if (!isDisplayableProfileName(name.name) || name.protocol === null)
     return null
-  const nameRoles = toNameRoles(name.relations)
+  const nameRoles = toNameRoles(name.relations, name.protocol)
   if (nameRoles.length === 0) return null
   return {
     key: name.namehash,

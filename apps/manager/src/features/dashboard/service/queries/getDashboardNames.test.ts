@@ -45,6 +45,7 @@ const summary = (
   relations: ['owner'],
   isPrimary: false,
   isMigrated: false,
+  isWrapped: false,
   registrationStatus: 'active',
   expiresAt: new Date('2027-01-01T00:00:00Z'),
   servedExpiry: null,
@@ -155,7 +156,7 @@ describe('readDashboardChunks', () => {
       },
       {
         address: SMART_ACCOUNT,
-        names: [['bob.eth', ['manager']]],
+        names: [['bob.eth', ['roles']]],
         hiddenCount: 0,
         nextCursor: null,
         totalCount: null,
