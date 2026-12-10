@@ -1,5 +1,5 @@
 import { errAsync, okAsync } from 'neverthrow'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./indexer.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./indexer.js')>()),
@@ -282,23 +282,19 @@ describe('fetchSweep', () => {
     )
     serveIndex([...earlier, ...crowd])
 
-    const result = (
-      await fetchSweep({
-        env: ENV,
-        windows: [
-          window('expiry-1d', 100, 200),
-          window('expiry-30d', 900, 1000),
-        ],
-      })
-    )._unsafeUnwrap()
+    const result = await fetchSweep({
+      env: ENV,
+      windows: [window('expiry-1d', 100, 200), window('expiry-30d', 900, 1000)],
+    })
+    assert(result.isOk())
 
-    expect(result.pages.get('expiry-1d')?.domains).toHaveLength(1000)
-    expect(result.pages.get('expiry-30d')).toEqual({
+    expect(result.value.pages.get('expiry-1d')?.domains).toHaveLength(1000)
+    expect(result.value.pages.get('expiry-30d')).toEqual({
       domains: expect.arrayContaining(crowd),
       cursorEnd: 1000,
       hasMore: false,
     })
-    expect(result.pages.get('expiry-30d')?.domains).toHaveLength(1500)
+    expect(result.value.pages.get('expiry-30d')?.domains).toHaveLength(1500)
     expect(fetchExpiringNamesPage).toHaveBeenCalledTimes(18)
   })
 
@@ -313,19 +309,18 @@ describe('fetchSweep', () => {
       )
       serveIndex([...earlier, ...crowd, held('outside.eth', 1001)])
 
-      const result = (
-        await fetchSweep({
-          env: ENV,
-          windows: [
-            window('expiry-1d', 100, 200),
-            window('expiry-30d', 900, 1000),
-            window('expiry-7d', 900, 950),
-          ],
-        })
-      )._unsafeUnwrap()
+      const result = await fetchSweep({
+        env: ENV,
+        windows: [
+          window('expiry-1d', 100, 200),
+          window('expiry-30d', 900, 1000),
+          window('expiry-7d', 900, 950),
+        ],
+      })
+      assert(result.isOk())
 
       for (const id of ['expiry-30d', 'expiry-7d'] as const) {
-        const read = result.pages.get(id)
+        const read = result.value.pages.get(id)
         expect(read?.domains).toHaveLength(2000)
         expect(read?.cursorEnd).toBe(
           count === 2000 ? (id === 'expiry-30d' ? 1000 : 950) : 901,

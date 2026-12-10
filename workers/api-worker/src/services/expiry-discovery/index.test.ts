@@ -1,5 +1,5 @@
 import { errAsync, okAsync } from 'neverthrow'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./page.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./page.js')>()),
@@ -202,7 +202,8 @@ describe('runExpiryDiscoveryCron', () => {
 
       const result = await runExpiryDiscoveryCron(makeEnv(kv, sendBatch))
 
-      expect(result._unsafeUnwrap()).toEqual({
+      assert(result.isOk())
+      expect(result.value).toEqual({
         totalEnqueued: 0,
         failedStages: mode === 'error' ? 2 : 0,
       })
@@ -222,18 +223,18 @@ describe('runExpiryDiscoveryCron', () => {
       )
       const env = makeEnv(kv, sendBatch)
 
-      expect(
-        (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
-      ).toBe(2500)
+      const first = await runExpiryDiscoveryCron(env)
+      assert(first.isOk())
+      expect(first.value.totalEnqueued).toBe(2500)
       expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
         getUpperBoundForStage(stage('expiry-30d'), NOW),
       )
       vi.setSystemTime((NOW + 3600) * 1000)
       vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW + 3600))
       // The next sweep picks up the same names at the seven-day stage.
-      expect(
-        (await runExpiryDiscoveryCron(env))._unsafeUnwrap().totalEnqueued,
-      ).toBe(1500)
+      const next = await runExpiryDiscoveryCron(env)
+      assert(next.isOk())
+      expect(next.value.totalEnqueued).toBe(1500)
 
       const reminders = sendBatch.mock.calls
         .flatMap(([messages]) => messages.map(({ body }) => body))
@@ -353,7 +354,8 @@ describe('runExpiryDiscoveryCron', () => {
 
     const result = await runExpiryDiscoveryCron(makeAlertEnv(kv))
 
-    expect(result._unsafeUnwrap().failedStages).toBe(0)
+    assert(result.isOk())
+    expect(result.value.failedStages).toBe(0)
     expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
       cursorEnd,
     )
@@ -434,7 +436,8 @@ describe('runExpiryDiscoveryCron', () => {
       KV_KEY.EXPIRY_DISCOVERY.STALL_STATE,
       expect.any(String),
     )
-    expect(result._unsafeUnwrap()).toEqual({
+    assert(result.isOk())
+    expect(result.value).toEqual({
       totalEnqueued: 1,
       failedStages: 0,
     })
