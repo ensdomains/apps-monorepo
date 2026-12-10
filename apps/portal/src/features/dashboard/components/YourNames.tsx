@@ -60,9 +60,14 @@ const Expiry = (
           .otherwise(() => `Expires in ${duration}`)}
       </span>{' '}
       {resolving.type === 'parent' && resolving.name && (
-        <span className="inline-flex items-center gap-1.5 text-entity-name font-normal text-neutral-7">
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-entity-name font-normal text-neutral-7">
           with{' '}
-          <EntityBadge variant="name" name={resolving.name} compact>
+          <EntityBadge
+            variant="name"
+            name={resolving.name}
+            compact
+            format="wrap"
+          >
             {resolving.name}
           </EntityBadge>
         </span>
