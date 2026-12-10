@@ -27,6 +27,12 @@ type RecordWrites = Pick<
   'texts' | 'coins' | 'contentHash' | 'abi'
 >
 
+// A read that names another resolver ends the hold; one that names none is a node that has not caught up.
+const isOtherResolver = (
+  held: Address | undefined,
+  read: Address | undefined,
+): boolean => Boolean(read && !(held && isAddressEqual(held, read)))
+
 const isSameResolver = (
   a: Address | undefined,
   b: Address | undefined,
@@ -76,7 +82,7 @@ export const holdPendingRecords = <T extends ReadRecords>(
   if (
     !pending ||
     now >= pending.until ||
-    !isSameResolver(pending.resolverAddress, read.resolverAddress)
+    isOtherResolver(pending.resolverAddress, read.resolverAddress)
   )
     return read
   const readTexts = new Map(read.texts.map(({ key, value }) => [key, value]))

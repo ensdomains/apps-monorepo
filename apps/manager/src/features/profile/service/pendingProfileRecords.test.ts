@@ -146,11 +146,8 @@ describe('holdPendingRecords', () => {
     })
   })
 
-  it.each([
-    { state: 'another resolver', resolverAddress: OTHER_RESOLVER },
-    { state: 'no resolver', resolverAddress: undefined },
-  ])('drops the hold for a read from $state', ({ resolverAddress }) => {
-    const read = { texts: [], coins: [], resolverAddress }
+  it('drops the hold for a read from another resolver', () => {
+    const read = { texts: [], coins: [], resolverAddress: OTHER_RESOLVER }
 
     expect(
       holdPendingRecords(
@@ -159,6 +156,16 @@ describe('holdPendingRecords', () => {
         NOW,
       ),
     ).toEqual(read)
+  })
+
+  it('keeps the hold for a read that reports no resolver, as a lagging node can', () => {
+    const result = holdPendingRecords(
+      { texts: [], coins: [], resolverAddress: undefined },
+      pending({ coins: [{ coinType: 60, value: CHECKSUMMED }] }),
+      NOW,
+    )
+
+    expect(result.coins).toEqual([{ coinType: 60, value: CHECKSUMMED }])
   })
 })
 
