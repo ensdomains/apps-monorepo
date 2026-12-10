@@ -161,9 +161,16 @@ interface UnsupportedSigner {
 
 // --- Internal helpers ---
 
+type RecordValues = {
+  readonly texts: readonly ServiceTextRecord[]
+  readonly coins: readonly ServiceCoinRecord[]
+  readonly contentHash?: string
+  readonly abi?: string
+}
+
 const computeRecordChanges = (
-  before: ServiceRecordSnapshot,
-  after: ServiceRecordSnapshot,
+  before: RecordValues,
+  after: RecordValues,
 ): RecordChanges => {
   const textChanges: TextChange[] = []
   const coinChanges: CoinChange[] = []
@@ -229,6 +236,47 @@ const computeRecordChanges = (
   }
 
   return changes
+}
+
+const applyChanges = <K>(
+  current: readonly (readonly [K, string])[],
+  changes: readonly (readonly [K, string | null])[],
+): (readonly [K, string])[] =>
+  [...new Map<K, string | null>([...current, ...changes])].flatMap(
+    ([key, value]) => (value ? [[key, value] as const] : []),
+  )
+
+/** The text, address, content hash and ABI records a write of `after` over `before` sets, or clears with `null`. */
+export const getRecordWrites = (before: RecordValues, after: RecordValues) => {
+  const { texts, coins, contentHash, abi } = computeRecordChanges(before, after)
+  return {
+    texts,
+    coins: coins.map(({ coin, value }) => ({ coinType: coin, value })),
+    ...(contentHash ? { contentHash: contentHash.after ?? null } : {}),
+    ...(abi ? { abi: abi.after ?? null } : {}),
+  }
+}
+
+/** The records on chain after a confirmed write of `after` over `before`. */
+export const getConfirmedRecords = (
+  before: RecordValues,
+  after: RecordValues,
+): RecordValues => {
+  const changes = computeRecordChanges(before, after)
+  return {
+    texts: applyChanges(
+      before.texts.map(({ key, value }) => [key, value] as const),
+      changes.texts.map(({ key, value }) => [key, value] as const),
+    ).map(([key, value]) => ({ key, value })),
+    coins: applyChanges(
+      before.coins.map(({ coinType, value }) => [coinType, value] as const),
+      changes.coins.map(({ coin, value }) => [coin, value] as const),
+    ).map(([coinType, value]) => ({ coinType, value })),
+    contentHash: changes.contentHash
+      ? changes.contentHash.after
+      : before.contentHash,
+    abi: changes.abi ? changes.abi.after : before.abi,
+  }
 }
 
 const bioUrlSchema = createSafeUrlSchema('Invalid Bio URL')

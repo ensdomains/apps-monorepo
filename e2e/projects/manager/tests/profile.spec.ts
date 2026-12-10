@@ -1,8 +1,11 @@
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { permissionedRegistryGetExpirySnippet } from '@ensdomains/ensjs-abi/v2'
 import { ethRegistrarRenewSnippet } from '@ensdomains/ensjs-abi/v2/ethRegistrar'
-import type { Web3ProviderBackend } from '@ensdomains/headless-web3-provider'
-import { expect, type Page } from '@playwright/test'
+import {
+  type Web3ProviderBackend,
+  Web3RequestKind,
+} from '@ensdomains/headless-web3-provider'
+import { expect, type Page, type Route } from '@playwright/test'
 import {
   type Account,
   type Address,
@@ -55,6 +58,7 @@ import {
   isRealBigname,
   waitForBignameBlock,
 } from '../../../helpers/bigname-sync.js'
+import { preserveWalletRpcErrors } from '../../../helpers/headless-wallet-errors.js'
 import { waitForIndexedName } from '../../../helpers/indexer-sync.js'
 import {
   authorizeTransactionsWhile,
@@ -95,6 +99,9 @@ function readExpiry(label: string): Promise<bigint> {
     args: [BigInt(keccak256(toHex(label)))],
   })
 }
+
+// The manager's hold on just-saved records (PENDING_RECORDS_HOLD_MS in pendingProfileRecords.ts).
+const PENDING_RECORDS_HOLD_MS = 60_000
 
 test.describe('ENS profile', () => {
   test.describe.configure({ timeout: 300_000 })
@@ -140,6 +147,163 @@ test.describe('ENS profile', () => {
     await waitForProfileUpdated(page)
 
     console.log(`[profile] ✅ Add lots of records succeeded for ${name}`)
+  })
+
+  test('records saved together all show right after publishing', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    wallet,
+    accounts,
+    mockBigname,
+  }) => {
+    const name = await makeV2Name({ label: 'profiletogether' })
+
+    await goToEditProfile(page, name)
+    await page.getByRole('tab', { name: 'Contact' }).click()
+    // Twitter is read on every profile load; Instagram only once indexed.
+    await page.getByLabel('Twitter', { exact: true }).fill('together_x')
+    await page
+      .getByRole('button', { name: 'Instagram' })
+      .and(page.locator(':not([aria-pressed])'))
+      .click()
+    await page.getByLabel('Instagram', { exact: true }).fill('together_ig')
+
+    await saveProfileChanges(page, wallet)
+    await waitForProfileUpdated(page)
+
+    await expect(page.getByText('together_x')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('together_ig')).toBeVisible({
+      timeout: 10_000,
+    })
+
+    // bigname catches up: a fresh load, with no cache, reads both from the index.
+    if (mockBigname.enabled) {
+      mockBigname.removeName(name)
+      mockBigname.addName({
+        name,
+        owner: accounts.getAddress('user'),
+        records: [
+          { key: 'com.twitter', value: 'together_x' },
+          { key: 'com.instagram', value: 'together_ig' },
+        ],
+      })
+    }
+    await goToProfile(page, name)
+    await expect(page.getByText('together_x')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('together_ig')).toBeVisible({
+      timeout: 10_000,
+    })
+  })
+
+  test('saved records survive a stale read after the first refetch', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    wallet,
+  }) => {
+    const name = await makeV2Name({ label: 'profilestale' })
+    const beforeSave = toHex(await publicClient.getBlockNumber())
+
+    await goToEditProfile(page, name)
+    await page.getByRole('tab', { name: 'Contact' }).click()
+    await page.getByLabel('Twitter', { exact: true }).fill('stale_x')
+    await page
+      .getByRole('button', { name: 'Instagram' })
+      .and(page.locator(':not([aria-pressed])'))
+      .click()
+    await page.getByLabel('Instagram', { exact: true }).fill('stale_ig')
+    await saveProfileChanges(page, wallet)
+    await waitForProfileUpdated(page)
+    await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
+    const savedAt = await page.evaluate(() => Date.now())
+    // The app refetches on window focus once data is 30 seconds old, still inside the 60-second hold.
+    // A real wait: fast-forwarding the browser clock let reads past the stale route below.
+    await page.waitForTimeout(31_000)
+
+    // From here every read is answered as of the block before the save, as a lagging RPC node would.
+    const INSTAGRAM_KEY = toHex('com.instagram').slice(2)
+    let recordReads = 0
+    const toStaleRead = async (route: Route) => {
+      const pin = (call: { method: string; params: unknown[] }) =>
+        call.method === 'eth_call'
+          ? {
+              ...call,
+              params: [call.params[0], beforeSave, ...call.params.slice(2)],
+            }
+          : call
+      const body = route.request().postDataJSON()
+      const response = await route.fetch({
+        postData: JSON.stringify(
+          Array.isArray(body) ? body.map(pin) : pin(body),
+        ),
+      })
+      await route.fulfill({ response })
+      // Count a read of the saved key once its stale answer has reached the page.
+      if (route.request().postData()?.includes(INSTAGRAM_KEY)) recordReads += 1
+    }
+    await page.route('**/rpc', toStaleRead)
+    await page.route('http://127.0.0.1:8545/**', toStaleRead)
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('visibilitychange')),
+    )
+    await expect.poll(() => recordReads, { timeout: 15_000 }).toBeGreaterThan(0)
+    // Let the rest of the stale read land, then let the page render it before checking.
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => requestAnimationFrame(() => resolve()), 0),
+        ),
+    )
+
+    await expect(page.getByText('stale_x')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
+    expect(
+      (await page.evaluate(() => Date.now())) - savedAt,
+      'the checks above ran after the hold had ended',
+    ).toBeLessThan(PENDING_RECORDS_HOLD_MS)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
+  test('a rejected save leaves the saved records as they were', async ({
+    profileConnectedPage: page,
+    makeV2Name,
+    wallet,
+  }) => {
+    preserveWalletRpcErrors(wallet)
+    const name = await makeV2Name({
+      label: 'profilereject',
+      records: [{ key: 'com.instagram', value: 'kept_ig' }],
+    })
+
+    await goToEditProfile(page, name)
+    await page.getByRole('tab', { name: 'Contact' }).click()
+    await page.getByLabel('Instagram', { exact: true }).fill('rejected_ig')
+    await page.getByRole('button', { name: 'Preview' }).click()
+    await page.getByRole('button', { name: 'Publish changes' }).click()
+    await expect
+      .poll(
+        () => wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThanOrEqual(1)
+    await wallet.reject(Web3RequestKind.SendTransaction)
+
+    await expect(page.getByText('Cannot save profile')).toBeVisible({
+      timeout: 15_000,
+    })
+    // The draft stays so the owner can publish again.
+    await expect(
+      page.getByRole('button', { name: 'Publish changes' }),
+    ).toBeVisible()
+
+    // Discarding shows the cached profile, which the rejected save never touched.
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByText('kept_ig')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('rejected_ig')).toHaveCount(0)
+
+    await goToProfile(page, name)
+    await expect(page.getByText('kept_ig')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('rejected_ig')).toHaveCount(0)
   })
 
   test('remove records from profile', async ({

@@ -15,6 +15,11 @@ import { useAccount, useChainId, useSignTypedData } from 'wagmi'
 import type { Actor } from 'xstate'
 import { NameRegistryNotFoundError } from '@/features/profile/service/changeResolver'
 import {
+  mergePendingWrites,
+  PENDING_RECORDS_HOLD_MS,
+  recordsAfterSave,
+} from '@/features/profile/service/pendingProfileRecords'
+import {
   refreshProfileImageCaches,
   updateProfileImageRecords,
 } from '@/features/profile/service/profileImageCache'
@@ -23,7 +28,14 @@ import {
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
 import { withSavedCustomTexts } from '@/features/profile/service/profileRecordKeys'
-import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
+import {
+  type ProfileRecordsResult,
+  profileRecordsQuery,
+} from '@/features/profile/service/profileRecords'
+import {
+  getConfirmedRecords,
+  getRecordWrites,
+} from '@/features/profile/service/profileRecordTransactions'
 import type {
   ResolverCopySource,
   ResolverImport,
@@ -43,7 +55,10 @@ import {
   ResolverChangeNotAuthorizedError,
 } from '@/features/profile/service/setupControlledResolver'
 import type { ProfileRecords } from '@/features/profile/types'
-import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
+import {
+  toConfirmedProfileRecordsResult,
+  transformToServiceFormat,
+} from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
@@ -174,15 +189,6 @@ const useCloseProfileDialogOnSuccessfulSave = ({
         records: savedRecords,
         queryClient,
       })
-      // The index lists a new custom key some time after the save confirms.
-      queryClient.setQueryData(
-        profileRecordsQuery(name).queryKey,
-        (previous) =>
-          previous && {
-            ...previous,
-            texts: withSavedCustomTexts(previous.texts, savedRecords.unknown),
-          },
-      )
       if (cancelled) return
       form.reset(savedRecords)
       await onUpdated?.()
@@ -326,7 +332,29 @@ export const useEditProfileDialogSave = ({
 
   const saveRecordsMutation = useMutation({
     ...getSaveRecordsMutationOptions(),
-    onSuccess: (_data, variables) => {
+    onSuccess: async (_data, variables) => {
+      // The write is confirmed: show what it left on chain, not only the keys bigname has indexed.
+      const { queryKey } = profileRecordsQuery(variables.name)
+      await queryClient.cancelQueries({ queryKey })
+      // A read served from before the receipt must not undo the save, so hold the writes briefly.
+      const now = Date.now()
+      queryClient.setQueryData(queryKey, (previous) =>
+        recordsAfterSave<ProfileRecordsResult>({
+          previous,
+          snapshot: toConfirmedProfileRecordsResult(
+            variables.currentRecords,
+            getConfirmedRecords(variables.before, variables.after),
+          ),
+          pending: mergePendingWrites({
+            previous: previous?.pending,
+            writes: getRecordWrites(variables.before, variables.after),
+            resolverAddress: variables.resolverAddress,
+            now,
+            until: now + PENDING_RECORDS_HOLD_MS,
+          }),
+          now,
+        }),
+      )
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,
@@ -343,7 +371,18 @@ export const useEditProfileDialogSave = ({
 
   const setupResolverMutation = useMutation({
     ...getSetupResolverMutationOptions(resolverImport),
-    onSuccess: ({ currentRecords, ethAddressChanged: ethChanged }) => {
+    onSuccess: async ({ currentRecords, ethAddressChanged: ethChanged }) => {
+      // The index lists a new custom key some time after the save confirms.
+      const { queryKey } = profileRecordsQuery(name)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(
+        queryKey,
+        (previous) =>
+          previous && {
+            ...previous,
+            texts: withSavedCustomTexts(previous.texts, currentRecords.unknown),
+          },
+      )
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords,

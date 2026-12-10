@@ -74,7 +74,11 @@ vi.mock('../data/records', () => ({
 }))
 
 import { NameRegistryNotFoundError } from './changeResolver'
-import { getProfileRecords, profileRecordsQuery } from './profileRecords'
+import {
+  getProfileRecords,
+  type ProfileRecordsResult,
+  profileRecordsQuery,
+} from './profileRecords'
 
 const resolverAddress = '0x2222222222222222222222222222222222222222'
 const ethAddress = '0x1111111111111111111111111111111111111111'
@@ -417,6 +421,108 @@ describe('profile records', () => {
       requestedCalls().filter((call) => call.functionName === 'addr'),
     ).toHaveLength(3)
   })
+
+  it('reads a key the cached profile shows before bigname indexes it', async () => {
+    const queryClient = new QueryClient()
+    const query = profileRecordsQuery('saved.eth')
+    queryClient.setQueryData(query.queryKey, {
+      texts: [{ key: 'com.discord', value: 'saved' }],
+      coins: [],
+    })
+    mocks.resolveNameData.mockResolvedValue(null)
+
+    await queryClient.fetchQuery(query)
+
+    expect(requestedTextKeys()).toEqual([
+      'avatar',
+      'theme',
+      'links',
+      'com.discord',
+    ])
+  })
+
+  it.each([
+    { read: 'fails', isKept: true },
+    { read: 'returns an empty value', isKept: false },
+  ])(
+    'keeps a shown record whose read $read: $isKept',
+    async ({ read, isKept }) => {
+      const shown: ProfileRecordsResult = {
+        texts: [{ key: 'com.instagram', value: 'saved' }],
+        coins: [],
+        resolverAddress,
+      }
+      const failed = {
+        success: false,
+        returnData: encodeErrorResult({
+          abi: parseAbi(['error Error(string)']),
+          errorName: 'Error',
+          args: ['temporary RPC failure'],
+        }),
+      }
+      const empty = {
+        success: true,
+        returnData: encodeAbiParameters([{ type: 'string' }], ['']),
+      }
+      const resolution = profileResolution()
+      mocks.resolveNameData.mockResolvedValue({
+        ...resolution,
+        resolvedData: [
+          ...resolution.resolvedData.slice(0, 3),
+          read === 'fails' ? failed : empty,
+          ...resolution.resolvedData.slice(3),
+        ],
+      })
+
+      const profile: ProfileRecordsResult = (
+        await getProfileRecords('saved.eth', shown)
+      )._unsafeUnwrap()
+
+      expect(requestedTextKeys()).toContain('com.instagram')
+      expect(profile.texts).toEqual([
+        { key: 'theme', value: '#123456' },
+        ...(isKept ? shown.texts : []),
+      ])
+    },
+  )
+
+  it.each([
+    { state: 'within the hold', until: Date.now() + 60_000, isHeld: true },
+    { state: 'after the hold', until: Date.now() - 1, isHeld: false },
+  ])(
+    'keeps a just-written record a stale read returns empty, $state',
+    async ({ until, isHeld }) => {
+      const written = { key: 'com.instagram', value: 'saved' }
+      const queryClient = new QueryClient()
+      const query = profileRecordsQuery('stale.eth')
+      const cached: ProfileRecordsResult = {
+        texts: [written],
+        coins: [],
+        resolverAddress,
+        pending: { texts: [written], coins: [], until, resolverAddress },
+      }
+      queryClient.setQueryData(query.queryKey, cached)
+      const resolution = profileResolution()
+      mocks.resolveNameData.mockResolvedValue({
+        ...resolution,
+        resolvedData: [
+          ...resolution.resolvedData.slice(0, 3),
+          {
+            success: true,
+            returnData: encodeAbiParameters([{ type: 'string' }], ['']),
+          },
+          ...resolution.resolvedData.slice(3),
+        ],
+      })
+
+      const profile = await queryClient.fetchQuery(query)
+
+      expect(profile.texts).toEqual([
+        { key: 'theme', value: '#123456' },
+        ...(isHeld ? [written] : []),
+      ])
+    },
+  )
 
   const gatewayError = (status: number) => ({
     success: false,

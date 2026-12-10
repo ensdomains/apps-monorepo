@@ -219,6 +219,29 @@ export const transformToServiceFormat = (
   return { texts, coins, contentHash: records.contentHash, abi: records.abi }
 }
 
+/** The profile read's result after a confirmed write left `confirmed` on chain. */
+export const toConfirmedProfileRecordsResult = (
+  records: ProfileRecords,
+  confirmed: Readonly<{
+    texts: readonly TextRecordInput[]
+    coins: readonly AddressRecordInput[]
+    contentHash?: string
+    abi?: string
+  }>,
+): ProfileRecordsResult => {
+  // The save never writes agent-registration records, so they stay on chain.
+  const agentTexts = records.agentRegistrations
+    .filter(({ key }) => !confirmed.texts.some((text) => text.key === key))
+    .map(({ key, value }) => ({ key, value }))
+  return {
+    texts: [...confirmed.texts, ...agentTexts],
+    coins: [...confirmed.coins],
+    contentHash: confirmed.contentHash,
+    abi: confirmed.abi,
+    resolverAddress: records.resolverAddress,
+  }
+}
+
 /**
  * Debug utility to log the structure of service records
  * Useful for troubleshooting data transformation issues

@@ -15,17 +15,9 @@ import {
   getContentHashParameters,
   getTextParameters,
 } from '@ensdomains/ensjs/utils'
-import { err, fromPromise, fromThrowable, ok, okAsync } from 'neverthrow'
-import { match } from 'ts-pattern'
+import { err, fromPromise, ok, okAsync } from 'neverthrow'
 import type { PublicClient } from 'viem'
-import {
-  type Address,
-  decodeErrorResult,
-  encodeFunctionData,
-  type Hex,
-  parseAbi,
-  zeroAddress,
-} from 'viem'
+import { type Address, encodeFunctionData, type Hex, zeroAddress } from 'viem'
 import { bigname } from '@/lib/bigname'
 import { publicClient } from '@/lib/wagmi'
 import { safeGetClient } from '@/lib/wagmi/helpers'
@@ -37,7 +29,12 @@ import {
   resolveNameRegistry,
 } from './changeResolver'
 import { decodeCoinResult } from './decodeCoinRecord'
+import {
+  holdPendingRecords,
+  type PendingProfileRecords,
+} from './pendingProfileRecords'
 import { selectProfileRecordKeys } from './profileRecordKeys'
+import { isNameRejection, selectReadRecords } from './profileRecordRead'
 import { readResolverRecords } from './resolverImport'
 
 class GetProfileRecordsError extends TaggedError('GetProfileRecordsError')<{
@@ -58,43 +55,29 @@ const normalizeContentHash = (
 const MAX_RESOLVER_SPLIT_DEPTH = 1
 const MAX_CONCURRENT_PROFILE_READS = 64
 
-const NAME_REJECTION_ABI = parseAbi([
-  'error HttpError(uint16 status, string message)',
-  'error UnreachableName(bytes name)',
-])
-// Statuses a gateway answers for a name it does not know (World answers 400).
-const UNKNOWN_NAME_STATUSES: ReadonlySet<number> = new Set([400, 404])
-
-// A resolver that reverts with no reason or UnreachableName (the ENSv2 resolver
-// for a reserved name with no v1 resolver), or a gateway that answers 400 or
-// 404, does not know the name. viem encodes every other gateway failure as an
-// HttpError or Error(string).
-const isNameRejection = (returnData: Hex): boolean =>
-  returnData === '0x' ||
-  fromThrowable(() =>
-    decodeErrorResult({ abi: NAME_REJECTION_ABI, data: returnData }),
-  )()
-    .map((error) =>
-      match(error)
-        .with({ errorName: 'UnreachableName' }, () => true)
-        .with({ errorName: 'HttpError' }, ({ args: [status] }) =>
-          UNKNOWN_NAME_STATUSES.has(status),
-        )
-        .otherwise(() => false),
-    )
-    .unwrapOr(false)
+type HeldProfileRecords = Pick<
+  ProfileRecordsResult,
+  'texts' | 'coins' | 'resolverAddress'
+>
 
 // Viewing/editing commonly used fields remains possible while the index
 // is unavailable. Resolver replacement performs a separate warned import.
-const getRecordKeys = (name: string, heldTextKeys: readonly string[]) =>
-  bigname
+const getRecordKeys = (name: string, held?: HeldProfileRecords) => {
+  const heldTextKeys = held?.texts.map(({ key }) => key) ?? []
+  const heldCoins = held?.coins.map(({ coinType }) => coinType) ?? []
+  return bigname
     .nameRecords(name, { namespace: 'ens', include: ['inventory'] })
-    .map(({ data }) => selectProfileRecordKeys(data.inventory, heldTextKeys))
-    .orElse(() => okAsync(selectProfileRecordKeys(undefined, heldTextKeys)))
+    .map(({ data }) =>
+      selectProfileRecordKeys(data.inventory, heldTextKeys, heldCoins),
+    )
+    .orElse(() =>
+      okAsync(selectProfileRecordKeys(undefined, heldTextKeys, heldCoins)),
+    )
+}
 
 export const getProfileRecords = ResultFn(async function* (
   name: string,
-  heldTextKeys: readonly string[] = [],
+  shown?: HeldProfileRecords,
 ) {
   const debugProfiles = isMaybeDebugName(name)
     ? await loadDebugProfiles?.()
@@ -103,7 +86,7 @@ export const getProfileRecords = ResultFn(async function* (
   if (debugProfile) return ok(debugProfile)
 
   const client = yield* safeGetClient()
-  const { texts, coins } = yield* getRecordKeys(name, heldTextKeys)
+  const { texts, coins } = yield* getRecordKeys(name, shown)
 
   const v2Source = yield* fromPromise(
     (async () => {
@@ -209,17 +192,16 @@ export const getProfileRecords = ResultFn(async function* (
     const item = resolution?.resolvedData[index]
     return item?.success ? item.returnData : undefined
   }
+  const reads = selectReadRecords({
+    texts,
+    coins,
+    resolution,
+    shown,
+    decodeText: (data) => decodeTextResult(data, { strict: false }),
+    decodeCoin: decodeCoinResult,
+  })
   const result: ProfileRecordsResult = {
-    texts: texts.flatMap((key, index) => {
-      const data = rawResult(index)
-      const value = data ? decodeTextResult(data, { strict: false }) : null
-      return value ? [{ key, value }] : []
-    }),
-    coins: coins.flatMap((coin, index) => {
-      const data = rawResult(texts.length + index)
-      const record = data ? decodeCoinResult(coin, data) : null
-      return record ? [record] : []
-    }),
+    ...reads,
     resolverAddress: normalizeResolverAddress(
       resolution?.resolverAddress ?? zeroAddress,
     ),
@@ -255,16 +237,16 @@ export type ProfileRecordsResult = {
   contentHash?: string
   abi?: string
   resolverAddress?: Address
+  readonly pending?: PendingProfileRecords
 }
 
 export const profileRecordsQuery = (name: string) =>
   resultQueryOptions({
     queryKey: qk('profile', 'get_records', { name }),
-    queryFn: ({ client, queryKey }) =>
-      getProfileRecords(
-        queryKey[0].name,
-        (client.getQueryData<ProfileRecordsResult>(queryKey)?.texts ?? []).map(
-          ({ key }) => key,
-        ),
-      ),
+    queryFn: ({ client, queryKey }) => {
+      const cached = client.getQueryData<ProfileRecordsResult>(queryKey)
+      return getProfileRecords(queryKey[0].name, cached).map((read) =>
+        holdPendingRecords(read, cached?.pending, Date.now()),
+      )
+    },
   })

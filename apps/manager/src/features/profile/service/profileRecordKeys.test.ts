@@ -47,6 +47,16 @@ describe('selectProfileRecordKeys', () => {
     },
   )
 
+  it('keeps reading the keys already shown, before bigname indexes them', () => {
+    const keys = selectProfileRecordKeys(
+      undefined,
+      ['org.example', 'avatar'],
+      [2147483785, 60],
+    )
+    expect(keys.texts).toEqual([...mainProfileRecords.texts, 'org.example'])
+    expect(keys.coins).toEqual([...mainProfileRecords.coins, 2147483785])
+  })
+
   it('keeps reading a custom key the last fetch held before the index lists it', () => {
     const keys = selectProfileRecordKeys(inventory({ known_keys: [] }), [
       'inphinity.symbol',
