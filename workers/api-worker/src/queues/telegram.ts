@@ -5,6 +5,7 @@ import {
 } from '#services/delivery/telegram.js'
 import type { TelegramDeliveryJob } from '#types/delivery.js'
 import { logger } from '#utils/logger.js'
+import { catchThrown } from '#utils/result.js'
 
 export const handleTelegramQueue = async (
   batch: MessageBatch<TelegramDeliveryJob>,
@@ -28,10 +29,8 @@ export const handleTelegramQueue = async (
     })
 
     // Attempt delivery
-    const result = await deliverTelegramNotification(
-      env.TELEGRAM_BOT_TOKEN,
-      db,
-      job,
+    const result = await catchThrown(() =>
+      deliverTelegramNotification(env.TELEGRAM_BOT_TOKEN, db, job),
     )
 
     if (result.isErr()) {

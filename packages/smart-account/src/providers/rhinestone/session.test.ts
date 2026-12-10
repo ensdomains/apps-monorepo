@@ -1,6 +1,6 @@
 import type { RhinestoneAccount } from '@rhinestone/sdk'
 import type { Account, Address, Chain } from 'viem'
-import { sepolia } from 'viem/chains'
+import { mainnet, sepolia } from 'viem/chains'
 import { describe, expect, it, vi } from 'vitest'
 import {
   getDestinationContracts,
@@ -151,6 +151,8 @@ describe('buildHcaSessionConfig', () => {
   })
 })
 
+const SDK_SESSION_DOMAIN = { name: 'SmartSessionEmissary', version: '1' }
+
 describe('createDestinationSession', () => {
   function mockAccount() {
     const experimental_getSessionDetails = vi.fn().mockResolvedValue({
@@ -158,7 +160,10 @@ describe('createDestinationSession', () => {
       hashesAndChainIds: [
         { chainId: 11155111n, sessionDigest: `0x${'5'.repeat(64)}` },
       ],
-      data: { message: { sessionsAndChainIds: [] } },
+      data: {
+        domain: SDK_SESSION_DOMAIN,
+        message: { sessionsAndChainIds: [] },
+      },
     })
     const experimental_signEnableSession = vi
       .fn()
@@ -199,6 +204,31 @@ describe('createDestinationSession', () => {
     expect(value.enableData.userSignature).toMatch(/^0x[0-9a-f]+$/)
     expect(value.session.account?.toLowerCase()).toBe(HCA.toLowerCase())
   })
+
+  // Sepolia's validator (contracts-v2 #498) only accepts its own domain;
+  // mainnet's validator still expects the SDK's.
+  it.each([
+    { chain: sepolia, domain: { name: 'ENS HCA Authorization', version: '1' } },
+    { chain: mainnet, domain: SDK_SESSION_DOMAIN },
+  ])(
+    'signs on $chain.name under the validator domain',
+    async ({ chain, domain }) => {
+      const { account, experimental_signEnableSession } = mockAccount()
+      await createDestinationSession({
+        rhinestoneAccount: account,
+        publicClient,
+        chain: chain as Chain,
+        hca: HCA,
+        resolver: RESOLVER,
+        sessionAccount,
+        validUntil: 1_800_000_000n,
+        alreadyDeployed: false,
+      })
+      const [details] = experimental_signEnableSession.mock.calls[0] ?? []
+      expect(details.data.domain).toEqual(domain)
+      expect(details.data.message).toEqual({ sessionsAndChainIds: [] })
+    },
+  )
 
   // Any other account in the signed set would get a SUDO, never-expiring
   // session from the same signature.

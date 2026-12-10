@@ -4,17 +4,31 @@ import { errAsync, okAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
+import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
 import { getProfile, isUnindexedResolver, parseRecordKeys } from './useProfile'
 import { getRecords } from './useRecords'
+
+const { mockReadContract } = vi.hoisted(() => ({ mockReadContract: vi.fn() }))
 
 vi.mock('@/lib/bigname', () => ({
   bigname: { nameRecords: vi.fn(), resolverRecords: vi.fn() },
 }))
 vi.mock('./useRecords', () => ({ getRecords: vi.fn() }))
 vi.mock('@ensdomains/ensjs/public/v2', () => ({ getRecordKeys: vi.fn() }))
+vi.mock('@/utils/ens/resolveEnsOwner', () => ({
+  resolveV2EthOwner: vi.fn(),
+  getExpiredV2Token: vi.fn(),
+}))
+vi.mock('viem/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('viem/utils')>()),
+  getAction: () => mockReadContract,
+}))
 
 const OWN_RESOLVER: Address = '0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63'
 const PARENT_RESOLVER: Address = '0x6C9Fb0A64dcE231A971ba3407D058F23E97Acad0'
+const LEGACY_RESOLVER: Address = '0x2222222222222222222222222222222222222222'
+const V2_OWNER: Address = '0x1111111111111111111111111111111111111111'
+const ETH_REGISTRY: Address = '0x00000000000000000000000000000000000e2000'
 
 const inventory = (
   knownKeys: readonly string[],
@@ -123,6 +137,20 @@ describe('getProfile', () => {
     expect(
       (await getProfile({ name: 'busy.eth' }))._unsafeUnwrapErr()._tag,
     ).toBe('GetProfileError')
+  })
+
+  it('does not show the legacy records of a name held in ENSv2', async () => {
+    inventory([])
+    vi.mocked(resolveV2EthOwner).mockResolvedValueOnce({
+      owner: V2_OWNER,
+      registryAddress: ETH_REGISTRY,
+    })
+    mockReadContract.mockResolvedValueOnce(LEGACY_RESOLVER)
+
+    const profile = await getProfile({ name: 'taken.eth' })
+
+    expect(profile._unsafeUnwrap()).toEqual({ records: {} })
+    expect(getRecords).toHaveBeenCalledOnce()
   })
 })
 
