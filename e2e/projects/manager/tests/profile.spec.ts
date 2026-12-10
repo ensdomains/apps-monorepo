@@ -246,8 +246,14 @@ test.describe('ENS profile', () => {
       window.dispatchEvent(new Event('visibilitychange')),
     )
     await expect.poll(() => recordReads, { timeout: 15_000 }).toBeGreaterThan(0)
-    // Give the page time to render the stale answer, so the checks below see it and not the screen before it.
-    await page.waitForTimeout(2_000)
+    // Let the rest of the stale read land, then let the page render it before checking.
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => requestAnimationFrame(() => resolve()), 0),
+        ),
+    )
 
     await expect(page.getByText('stale_x')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
