@@ -8,20 +8,34 @@ import type { CustomTransactionIntent } from '@ens-apps/transaction-manager'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { createSubnameWriteParameters } from '@ensdomains/ensjs/wallet/v2'
-import { registrySetSubnodeRecordSnippet } from '@ensdomains/ensjs-abi/registry'
-import { nameWrapperSetSubnodeRecordSnippet } from '@ensdomains/ensjs-abi/v1/nameWrapper'
+import {
+  registrySetRecordSnippet,
+  registrySetSubnodeRecordSnippet,
+} from '@ensdomains/ensjs-abi/registry'
+import {
+  nameWrapperSetRecordSnippet,
+  nameWrapperSetSubnodeRecordSnippet,
+} from '@ensdomains/ensjs-abi/v1/nameWrapper'
+import { publicResolverClearRecordsSnippet } from '@ensdomains/ensjs-abi/v1/publicResolver'
 import { match, P } from 'ts-pattern'
 import {
   type Address,
+  concatHex,
   encodeFunctionData,
+  type Hex,
   isAddressEqual,
+  keccak256,
   labelhash,
   namehash,
   type WalletClient,
   zeroAddress,
 } from 'viem'
 import type { SubnameLabelStatus } from '@/features/profile/hooks/useSubnames'
-import { toEoaIntent } from '@/features/transaction-manager/helpers/intents'
+import {
+  toEoaBatchIntent,
+  toEoaIntent,
+} from '@/features/transaction-manager/helpers/intents'
+import type { Transaction } from '@/features/transaction-manager/types'
 import type {
   V1ParentState,
   V1TransferSubject,
@@ -87,88 +101,242 @@ export interface PrepareCreateSubnameParams {
   readonly chainId: number
   /** V2 only: expiration timestamp in seconds */
   readonly expires?: bigint
+  /** V1: send the calls as one atomic EIP-5792 bundle. */
+  readonly canBatchAtomically: boolean
 }
 
 /**
- * The createSubname intent, shared by the gas estimate and {@link createSubname}.
+ * A call of a create. The V1 PublicResolver keeps a node's records across
+ * owners, so V1 makes the node, clears them, and only then sets resolver and owner.
+ */
+type CreateSubnameCall = 'create' | 'clear-records' | 'set-record'
+
+/** The calls of a create, in order. */
+const planCreateSubname = (
+  write: CreateSubnameWrite,
+): readonly CreateSubnameCall[] =>
+  write.protocol === 'ENSv2'
+    ? ['create']
+    : ['create', 'clear-records', 'set-record']
+
+/**
+ * The calls grouped by transaction: all in one atomic EIP-5792 bundle when the
+ * wallet can run one, else one transaction each.
+ */
+const groupCreateSubnameCalls = (
+  calls: readonly CreateSubnameCall[],
+  canBatchAtomically: boolean,
+): readonly (readonly CreateSubnameCall[])[] =>
+  canBatchAtomically && calls.length > 1 ? [calls] : calls.map((call) => [call])
+
+const CALL_TITLES = {
+  create: 'Create subname',
+  'clear-records': 'Clear old records',
+  'set-record': 'Set resolver and owner',
+} as const satisfies Record<CreateSubnameCall, string>
+
+/** How the modal names a transaction, and the facts the user commits to with it. */
+const describeCreateSubnameTransaction = (
+  calls: readonly CreateSubnameCall[],
+  { subname, owner }: { readonly subname: string; readonly owner: Address },
+): Pick<Transaction, 'title' | 'transactionName' | 'details'> => {
+  const [first] = calls
+  const title =
+    calls.length === 1 && first ? CALL_TITLES[first] : CALL_TITLES.create
+  const details = calls.flatMap(
+    (call): NonNullable<Transaction['details']> =>
+      match(call)
+        .with('create', () => [])
+        .with('clear-records', () => [
+          {
+            label: 'Records',
+            value: 'Records an earlier owner left on the Public Resolver',
+          },
+        ])
+        .with('set-record', () => [
+          { label: 'Resolver', value: 'Public Resolver' },
+          { label: 'Owner', value: owner },
+        ])
+        .exhaustive(),
+  )
+  return {
+    title,
+    transactionName:
+      calls.length === 1 ? `${title}: ${subname}` : `Create ${subname}`,
+    ...(details.length > 0 && { details }),
+  }
+}
+
+/**
+ * The transactions of a create, as the modal lists them. Before the write is
+ * settled it lists the one call a create starts with.
+ */
+export const getCreateSubnameTransactions = (
+  write: CreateSubnameWrite | undefined,
+  {
+    isBundled,
+    subname,
+    owner,
+  }: {
+    readonly isBundled: boolean
+    readonly subname: string
+    readonly owner: Address
+  },
+): readonly Pick<Transaction, 'title' | 'transactionName' | 'details'>[] =>
+  (write
+    ? groupCreateSubnameCalls(planCreateSubname(write), isBundled)
+    : [['create'] as const]
+  ).map((calls) => describeCreateSubnameTransaction(calls, { subname, owner }))
+
+type CreateV2Write = Extract<CreateSubnameWrite, { protocol: 'ENSv2' }>
+
+const prepareCreateV2Transaction = ({
+  write: { registryAddress, resolverAddress },
+  label,
+  owner,
+  walletClient,
+  chainId,
+  expires,
+}: Omit<PrepareCreateSubnameParams, 'write'> & {
+  readonly write: CreateV2Write
+}): CustomTransactionIntent => {
+  const writeParams = createSubnameWriteParameters(
+    walletClient as Parameters<typeof createSubnameWriteParameters>[0],
+    {
+      registryAddress,
+      label,
+      owner,
+      subregistryAddress: zeroAddress,
+      resolverAddress,
+      roleBitmap: DEFAULT_ROLE_BITMAP,
+      expires,
+    },
+  )
+  return toEoaIntent(walletClient, {
+    to: writeParams.address,
+    data: encodeFunctionData({
+      abi: writeParams.abi,
+      functionName: writeParams.functionName,
+      args: writeParams.args,
+    } as Parameters<typeof encodeFunctionData>[0]),
+    chainId,
+  })
+}
+
+/**
+ * The V1 write behind a call. The node is created owned by `account` with no
+ * resolver, no fuses and no expiry; `set-record` then points it at the
+ * PublicResolver and hands it to `owner`, as `account` still holds it.
+ */
+const prepareCreateV1Call = (
+  call: CreateSubnameCall,
+  {
+    isWrapped,
+    parentName,
+    label,
+    owner,
+    account,
+    walletClient,
+    chainId,
+  }: Pick<
+    PrepareCreateSubnameParams,
+    'parentName' | 'label' | 'owner' | 'walletClient' | 'chainId'
+  > & { readonly isWrapped: boolean; readonly account: Address },
+): CustomTransactionIntent => {
+  const parentNode = namehash(parentName)
+  const node = keccak256(concatHex([parentNode, labelhash(label)]))
+  const send = (to: Address, data: Hex) =>
+    toEoaIntent(walletClient, { to, data, chainId })
+
+  return match({ call, isWrapped })
+    .with({ call: 'create', isWrapped: true }, () =>
+      send(
+        NAME_WRAPPER,
+        encodeFunctionData({
+          abi: nameWrapperSetSubnodeRecordSnippet,
+          functionName: 'setSubnodeRecord',
+          args: [parentNode, label, account, zeroAddress, 0n, 0, 0n],
+        }),
+      ),
+    )
+    .with({ call: 'create', isWrapped: false }, () =>
+      send(
+        LEGACY_REGISTRY,
+        encodeFunctionData({
+          abi: registrySetSubnodeRecordSnippet,
+          functionName: 'setSubnodeRecord',
+          args: [parentNode, labelhash(label), account, zeroAddress, 0n],
+        }),
+      ),
+    )
+    .with({ call: 'clear-records' }, () =>
+      send(
+        V1_SUBNAME_RESOLVER,
+        encodeFunctionData({
+          abi: publicResolverClearRecordsSnippet,
+          functionName: 'clearRecords',
+          args: [node],
+        }),
+      ),
+    )
+    .with({ call: 'set-record', isWrapped: true }, () =>
+      send(
+        NAME_WRAPPER,
+        encodeFunctionData({
+          abi: nameWrapperSetRecordSnippet,
+          functionName: 'setRecord',
+          args: [node, owner, V1_SUBNAME_RESOLVER, 0n],
+        }),
+      ),
+    )
+    .with({ call: 'set-record', isWrapped: false }, () =>
+      send(
+        LEGACY_REGISTRY,
+        encodeFunctionData({
+          abi: registrySetRecordSnippet,
+          functionName: 'setRecord',
+          args: [node, owner, V1_SUBNAME_RESOLVER, 0n],
+        }),
+      ),
+    )
+    .exhaustive()
+}
+
+/**
+ * The create's transactions in order, shared by the gas estimate and the send:
+ * the {@link planCreateSubname} calls grouped by {@link groupCreateSubnameCalls}.
  *
  * V2: `createSubnameWriteParameters` defaults a missing `expires` to
  * `Date.now() + 1 year` at encode time, so a caller that wants the estimate to
  * stay byte-identical to the submitted call MUST pass a concrete, frozen
  * `expires` and reuse that same value in the actual `createSubname` call.
  *
- * V1: the `setSubnodeRecord` the legacy app sends, with no fuses and no expiry.
+ * V1: throws when the wallet client has no account.
  */
-export const prepareCreateSubnameTransaction = ({
-  write,
-  parentName,
-  label,
-  owner,
-  walletClient,
-  chainId,
-  expires,
-}: PrepareCreateSubnameParams): CustomTransactionIntent =>
-  match(write)
-    .with({ protocol: 'ENSv2' }, ({ registryAddress, resolverAddress }) => {
-      const writeParams = createSubnameWriteParameters(
-        walletClient as Parameters<typeof createSubnameWriteParameters>[0],
-        {
-          registryAddress,
-          label,
-          owner,
-          subregistryAddress: zeroAddress,
-          resolverAddress,
-          roleBitmap: DEFAULT_ROLE_BITMAP,
-          expires,
-        },
-      )
-      return toEoaIntent(walletClient, {
-        to: writeParams.address,
-        data: encodeFunctionData({
-          abi: writeParams.abi,
-          functionName: writeParams.functionName,
-          args: writeParams.args,
-        } as Parameters<typeof encodeFunctionData>[0]),
-        chainId,
-      })
-    })
-    .with({ protocol: 'ENSv1', isWrapped: true }, () =>
-      toEoaIntent(walletClient, {
-        to: NAME_WRAPPER,
-        data: encodeFunctionData({
-          abi: nameWrapperSetSubnodeRecordSnippet,
-          functionName: 'setSubnodeRecord',
-          args: [
-            namehash(parentName),
-            label,
-            owner,
-            V1_SUBNAME_RESOLVER,
-            0n,
-            0,
-            0n,
-          ],
-        }),
-        chainId,
+export const prepareCreateSubnameTransactions = (
+  params: PrepareCreateSubnameParams,
+): readonly CustomTransactionIntent[] => {
+  const { write, walletClient, canBatchAtomically } = params
+  if (write.protocol === 'ENSv2')
+    return [prepareCreateV2Transaction({ ...params, write })]
+
+  const account = walletClient.account?.address
+  if (!account) throw new Error('No account connected')
+  return groupCreateSubnameCalls(
+    planCreateSubname(write),
+    canBatchAtomically,
+  ).map((calls) => {
+    const intents = calls.map((call) =>
+      prepareCreateV1Call(call, {
+        ...params,
+        isWrapped: write.isWrapped,
+        account,
       }),
     )
-    .with({ protocol: 'ENSv1', isWrapped: false }, () =>
-      toEoaIntent(walletClient, {
-        to: LEGACY_REGISTRY,
-        data: encodeFunctionData({
-          abi: registrySetSubnodeRecordSnippet,
-          functionName: 'setSubnodeRecord',
-          args: [
-            namehash(parentName),
-            labelhash(label),
-            owner,
-            V1_SUBNAME_RESOLVER,
-            0n,
-          ],
-        }),
-        chainId,
-      }),
-    )
-    .exhaustive()
+    const [only, ...rest] = intents
+    return only && rest.length === 0 ? only : toEoaBatchIntent(intents)
+  })
+}
 
 /** Why a subname can or can't be created under a V1 name. */
 export type V1SubnameCreateGate =

@@ -15,7 +15,7 @@ import type { Address, Hex, WalletClient } from 'viem'
 import { startAnalyticsOperation } from '@/lib/posthog/events'
 import {
   type CreateSubnameWrite,
-  prepareCreateSubnameTransaction,
+  prepareCreateSubnameTransactions,
 } from '../utils/create-subname.helpers'
 
 export type CreateSubnameParameters = {
@@ -35,6 +35,10 @@ export type CreateSubnameParameters = {
   readonly parentName: string
   /** Transaction ID for tracking */
   readonly id: string
+  /** Which of the create's transactions to send, from 0 (V1 groups its calls by whether they bundle). */
+  readonly stepIndex: number
+  /** V1: whether the calls go as one atomic bundle; fixed for the whole create. */
+  readonly canBatchAtomically: boolean
   /** V2 only: expiry timestamp in seconds (unix). Defaults to 1 year via ensjs. */
   readonly expires?: bigint
 }
@@ -42,6 +46,7 @@ export type CreateSubnameParameters = {
 export interface CreateSubnameResult {
   readonly txId: string
   readonly hash: Hex
+  readonly isLastStep: boolean
 }
 
 export async function createSubname(
@@ -57,10 +62,12 @@ export async function createSubname(
     parentName,
     id,
     expires,
+    stepIndex,
+    canBatchAtomically,
   } = params
 
   const operation = startAnalyticsOperation()
-  const intent = prepareCreateSubnameTransaction({
+  const intents = prepareCreateSubnameTransactions({
     write,
     parentName,
     label,
@@ -68,7 +75,10 @@ export async function createSubname(
     walletClient,
     chainId,
     expires,
+    canBatchAtomically,
   })
+  const intent = intents[stepIndex]
+  if (!intent) throw new Error('No such create step')
 
   const txId = transactionManager.startTransaction(intent, signer, {
     id,
@@ -77,13 +87,17 @@ export async function createSubname(
   })
 
   const result = await waitForTransaction(txId)
-  operation.capture('subname:name_create', {
-    ...getAnalyticsNameProperties(`${label}.${parentName}`),
-    chain_id: chainId,
-  })
+  const isLastStep = stepIndex === intents.length - 1
+  if (isLastStep) {
+    operation.capture('subname:name_create', {
+      ...getAnalyticsNameProperties(`${label}.${parentName}`),
+      chain_id: chainId,
+    })
+  }
 
   return {
     txId,
     hash: result.hash,
+    isLastStep,
   }
 }

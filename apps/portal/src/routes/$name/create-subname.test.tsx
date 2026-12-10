@@ -5,7 +5,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { okAsync } from 'neverthrow'
 import { match } from 'ts-pattern'
@@ -125,21 +125,36 @@ vi.mock('@/features/registry/hooks/useCreateSubname', () => ({
     isSuccess: isCreated,
   }),
 }))
+/** What the wallet can do, as the transaction manager's hooks report it. */
+let canBatchAtomically = false
+let hasDeclinedUpgrade = false
+vi.mock('@ens-apps/transaction-manager', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ens-apps/transaction-manager')>()),
+  useAtomicBatchSupport: () => canBatchAtomically,
+  useHasDeclinedAtomicUpgrade: () => hasDeclinedUpgrade,
+}))
+
+type ModalTransaction = { onStart: () => void; onDone: () => void }
+/** The transactions the modal was last rendered with. */
+let modalTransactions: readonly ModalTransaction[] = []
 vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
   TransactionModal: ({
     transactions,
   }: {
-    transactions: { onStart: () => void; onDone: () => void }[]
-  }) => (
-    <>
-      <button type="button" onClick={() => transactions[0].onStart()}>
-        Start creation
-      </button>
-      <button type="button" onClick={() => transactions[0].onDone()}>
-        Complete creation
-      </button>
-    </>
-  ),
+    transactions: readonly ModalTransaction[]
+  }) => {
+    modalTransactions = transactions
+    return (
+      <>
+        <button type="button" onClick={() => transactions[0].onStart()}>
+          Start creation
+        </button>
+        <button type="button" onClick={() => transactions[0].onDone()}>
+          Complete creation
+        </button>
+      </>
+    )
+  },
 }))
 vi.mock('@/features/transaction-manager/hooks/useTransactionModal', () => ({
   useTransactionModal: () => ({
@@ -187,6 +202,9 @@ beforeEach(() => {
   rootRoleReads.mockReset()
   isCreated = false
   createSubname.mockReset()
+  canBatchAtomically = false
+  hasDeclinedUpgrade = false
+  modalTransactions = []
 })
 
 it.each([
@@ -308,6 +326,97 @@ describe('create subname under a V1 parent', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(labelLookupCalls.mock.calls.length).toBeGreaterThan(callsBeforeRetry)
+  })
+
+  describe('sending the create', () => {
+    // Waits for the modal to hold `count` transactions, which only a submit settles.
+    const submitCreate = async (count: number) => {
+      v1()
+      labelLookup = 'available'
+      const rendered = renderRoute()
+      await userEvent.type(await screen.findByLabelText('Subname'), 'sub')
+      const button = screen.getByRole('button', { name: /create subname/i })
+      await waitFor(() => expect(button).toBeEnabled())
+      await userEvent.click(button)
+      await waitFor(() => expect(modalTransactions).toHaveLength(count))
+      return rendered
+    }
+
+    it('sends one bundle on a wallet that can bundle', async () => {
+      canBatchAtomically = true
+      await submitCreate(1)
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Start creation' }),
+      )
+
+      expect(createSubname).toHaveBeenCalledOnce()
+      expect(createSubname).toHaveBeenCalledWith(
+        expect.objectContaining({ stepIndex: 0, canBatchAtomically: true }),
+      )
+    })
+
+    it('sends the transactions one after another otherwise, and opens the subname after the last', async () => {
+      await submitCreate(3)
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Start creation' }),
+      )
+      act(() => modalTransactions[0]?.onDone())
+      act(() => modalTransactions[1]?.onDone())
+
+      expect(
+        createSubname.mock.calls.map(([{ stepIndex }]) => stepIndex),
+      ).toEqual([0, 1, 2])
+      expect(createSubname).toHaveBeenCalledWith(
+        expect.objectContaining({ canBatchAtomically: false }),
+      )
+      expect(navigate).not.toHaveBeenCalled()
+
+      act(() => modalTransactions[2]?.onDone())
+
+      expect(navigate).toHaveBeenCalledWith({
+        to: '/$name',
+        params: { name: 'sub.parent.eth' },
+      })
+    })
+
+    // A declined account upgrade sent nothing from the bundle.
+    it('falls back to separate transactions once the account upgrade is declined', async () => {
+      canBatchAtomically = true
+      const { rerender, queryClient } = await submitCreate(1)
+
+      // The hook would re-render the form by itself.
+      hasDeclinedUpgrade = true
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <CreateSubnameRoute />
+        </QueryClientProvider>,
+      )
+      await waitFor(() => expect(modalTransactions).toHaveLength(3))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Start creation' }),
+      )
+
+      expect(createSubname).toHaveBeenCalledWith(
+        expect.objectContaining({ stepIndex: 0, canBatchAtomically: false }),
+      )
+    })
+  })
+
+  it('tells the owner of a half-created subname where to look', async () => {
+    labelLookup = 'registered'
+    v1()
+    renderRoute()
+
+    await userEvent.type(await screen.findByLabelText('Subname'), 'sub')
+
+    expect(
+      await screen.findByText('sub.parent.eth is already registered.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Open sub.parent.eth' }),
+    ).toHaveAttribute('href', '/$name')
   })
 })
 
