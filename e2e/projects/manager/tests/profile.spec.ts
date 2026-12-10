@@ -231,12 +231,14 @@ test.describe('ENS profile', () => {
             }
           : call
       const body = route.request().postDataJSON()
-      if (route.request().postData()?.includes(INSTAGRAM_KEY)) recordReads += 1
-      await route.continue({
+      const response = await route.fetch({
         postData: JSON.stringify(
           Array.isArray(body) ? body.map(pin) : pin(body),
         ),
       })
+      await route.fulfill({ response })
+      // Count a read of the saved key once its stale answer has reached the page.
+      if (route.request().postData()?.includes(INSTAGRAM_KEY)) recordReads += 1
     }
     await page.route('**/rpc', toStaleRead)
     await page.route('http://127.0.0.1:8545/**', toStaleRead)
@@ -244,7 +246,8 @@ test.describe('ENS profile', () => {
       window.dispatchEvent(new Event('visibilitychange')),
     )
     await expect.poll(() => recordReads, { timeout: 15_000 }).toBeGreaterThan(0)
-    await page.waitForLoadState('networkidle')
+    // Give the page time to render the stale answer, so the checks below see it and not the screen before it.
+    await page.waitForTimeout(2_000)
 
     await expect(page.getByText('stale_x')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
