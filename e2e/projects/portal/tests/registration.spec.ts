@@ -70,7 +70,6 @@ import {
 } from '../../../helpers/indexer-sync.js'
 import {
   authorizeTransaction,
-  switchWalletToSepolia,
   switchWalletToUndeclaredChain,
 } from '../../../helpers/portal-auth.js'
 import { driveTransactionsToSuccess } from '../../../helpers/transaction-modal.js'
@@ -1176,12 +1175,14 @@ test.describe('Portal registration success banner — not forgeable from a link 
 // paid renewal) on that other chain.
 //
 // Fix (#1108): the EOA transport refuses with `ChainIdMismatchError` before
-// the wallet is prompted.
+// the wallet is prompted. Since WEB-2363 the portal asks the wallet to switch
+// back to Sepolia first, and sends nothing until it has.
 //
 // This is the money path the transfer tests in `transfer.spec.ts` don't cover:
-// the oracle is the wallet's own `eth_sendTransaction` queue plus the USDC
-// balance, the renewer's allowance and the on-chain expiry. The second half is
-// the positive control: back on Sepolia, the same modal renews and charges.
+// the oracle is the wallet's own `wallet_switchEthereumChain` and
+// `eth_sendTransaction` queues plus the USDC balance, the renewer's allowance
+// and the on-chain expiry. Once the wallet switches, the same modal renews and
+// charges on Sepolia.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const V2_RENEWER = ensjsSepolia.ensEthRegistrar.address
@@ -1199,7 +1200,7 @@ async function readRenewerAllowance(owner: Address): Promise<bigint> {
 }
 
 test.describe('Portal Extend — wallet on an undeclared chain (WEB-281)', () => {
-  test('does not ask a wallet on another network to approve or pay, and renews once it is back on Sepolia', async ({
+  test('asks a wallet on another network to switch back before it approves or pays, then renews on Sepolia', async ({
     portalPage: page,
     wallet,
     accounts,
@@ -1242,23 +1243,17 @@ test.describe('Portal Extend — wallet on an undeclared chain (WEB-281)', () =>
       .click()
     await expect
       .poll(
-        async () =>
-          wallet.getPendingRequestCount(Web3RequestKind.SendTransaction) > 0 ||
-          (await txDialog.getByText('Transaction Error').isVisible()),
+        () =>
+          wallet.getPendingRequestCount(Web3RequestKind.SwitchEthereumChain),
         { timeout: 30_000 },
       )
-      .toBe(true)
+      .toBe(1)
 
     // ── The bug: the USDC approval was sent to the wallet on chain 1 ──
     expect(
       wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),
       'the wallet must not be prompted to approve while it is on another chain',
     ).toBe(0)
-    await expect(
-      txDialog
-        .getByText(/^Chain mismatch: this transaction is for chain/)
-        .first(),
-    ).toBeVisible()
     await expect(
       txDialog.getByText('Approve USDC for v2 renewal'),
     ).toBeVisible()
@@ -1268,11 +1263,8 @@ test.describe('Portal Extend — wallet on an undeclared chain (WEB-281)', () =>
     expect(await readRenewerAllowance(owner)).toBe(allowanceBefore)
     expect(await getExpiry(publicClient as never, { name })).toBe(expiryBefore)
 
-    // ── Positive control: back on Sepolia, the same modal renews ──
-    await switchWalletToSepolia(page, wallet)
-    await txDialog
-      .getByRole('button', { name: 'Try again', exact: true })
-      .click()
+    // ── Once the wallet switches, the same modal renews on Sepolia ──
+    await wallet.authorize(Web3RequestKind.SwitchEthereumChain)
     await expect
       .poll(
         () => wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),

@@ -60,7 +60,6 @@ import { preserveWalletRpcErrors } from '../../../helpers/headless-wallet-errors
 import { waitForIndexedRegistry } from '../../../helpers/indexer-sync.js'
 import {
   authorizeTransaction,
-  switchWalletToSepolia,
   switchWalletToUndeclaredChain,
 } from '../../../helpers/portal-auth.js'
 import {
@@ -1559,52 +1558,45 @@ test.describe('Portal name transfer', () => {
 // wallet is prompted, passes a real `Chain` to viem (never `null`), and the
 // machine treats the error as non-retryable.
 //
-// What these reach that the package's unit tests don't: the real wagmi
-// `walletClient` produced by a live `chainChanged` after connect (the unit
-// tests hand-build `{ chain: undefined }`), the real transaction machine with
-// its retry policy (the PR has no machine test), the modal copy a user reads,
-// and recovery in the same modal once the wallet is back on Sepolia.
+// Since WEB-2363 the portal's wallet client is pinned to Sepolia and asks the
+// wallet to switch back before it sends, so a wallet with no network setting
+// (Coinbase Wallet) can still finish. The calldata still never reaches the
+// wallet while it is on another chain.
 //
-// Oracle: the headless wallet's own queue of `eth_sendTransaction` prompts —
-// the exact boundary the bug crossed — plus chain reads of the name.
+// Oracle: the headless wallet's own queues of `wallet_switchEthereumChain` and
+// `eth_sendTransaction` prompts — the exact boundary the bug crossed — plus
+// chain reads of the name.
 // ---------------------------------------------------------------------------
 
-const CHAIN_MISMATCH_COPY =
-  'Chain mismatch: this transaction is for chain 11155111, but your wallet is on a network this app does not support.'
-
 /**
- * Presses Start, then Open wallet, and waits until the first step has settled
- * one way or the other: either the wallet got a send prompt, or the step shows
- * a Transaction Error. Waiting on both keeps the pre-fix build failing on the
- * prompt-count assertion that follows rather than on a timeout.
+ * Presses Start, then Open wallet, and waits for the wallet to be asked to
+ * switch back to Sepolia. Nothing is sent to it before it answers.
  */
-async function submitFirstStep(page: Page, wallet: Web3ProviderBackend) {
+async function startOnUndeclaredChain(page: Page, wallet: Web3ProviderBackend) {
   const dialog = page.locator('[data-slot="dialog-content"]')
   await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await dialog.getByRole('button', { name: 'Open wallet', exact: true }).click()
   await expect
     .poll(
-      async () =>
-        wallet.getPendingRequestCount(Web3RequestKind.SendTransaction) > 0 ||
-        (await dialog.getByText('Transaction Error').isVisible()),
+      () => wallet.getPendingRequestCount(Web3RequestKind.SwitchEthereumChain),
       { timeout: 30_000 },
     )
-    .toBe(true)
+    .toBe(1)
+  expect(
+    wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),
+    'the wallet must not be prompted to send while it is on another chain',
+  ).toBe(0)
   return dialog
 }
 
 test.describe('Portal name transfer — wallet on an undeclared chain (WEB-281)', () => {
-  test('does not ask a wallet on another network to send, and says why', {
+  test('asks a wallet on another network to switch back, and sends nothing when it declines', {
     tag: ['@smoke'],
   }, async ({ portalPage: page, wallet, accounts, makeName }) => {
     test.setTimeout(180_000)
 
-    const mismatchLogs: string[] = []
-    page.on('console', (msg) => {
-      if (msg.text().includes('EOA transaction chain mismatch'))
-        mismatchLogs.push(msg.text())
-    })
-
+    // Keep the decline's 4001 so the app does not retry it.
+    preserveWalletRpcErrors(wallet)
     await connectWithHeadlessWallet(page, wallet)
     const name = await makeName({
       label: `web281-${Date.now().toString(36)}`,
@@ -1631,27 +1623,22 @@ test.describe('Portal name transfer — wallet on an undeclared chain (WEB-281)'
     })
     await transferButton.click()
 
-    const dialog = await submitFirstStep(page, wallet)
+    const dialog = await startOnUndeclaredChain(page, wallet)
+    await wallet.reject(Web3RequestKind.SwitchEthereumChain)
 
-    // ── The bug: the wallet was asked to send Sepolia calldata on chain 1 ──
-    expect(
-      wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),
-      'the wallet must not be prompted to send while it is on another chain',
-    ).toBe(0)
-
-    // The user is told why, in the modal, instead of a silent failure.
-    await expect(dialog.getByText(CHAIN_MISMATCH_COPY).first()).toBeVisible()
+    // A declined switch fails the step as a rejection the user can retry.
+    await expect(
+      dialog.getByText('User rejected transaction', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(
       dialog.getByRole('button', { name: 'Try again', exact: true }),
     ).toBeVisible()
 
-    // Non-retryable: the machine must not keep re-running the same check in
-    // the background. Give a retry policy time to fire, then count.
+    // Not retried in the background: no new switch, and still nothing to send.
     await page.waitForTimeout(5_000)
     expect(
-      mismatchLogs,
-      'ChainIdMismatchError is not retried automatically',
-    ).toHaveLength(1)
+      wallet.getPendingRequestCount(Web3RequestKind.SwitchEthereumChain),
+    ).toBe(0)
     expect(wallet.getPendingRequestCount(Web3RequestKind.SendTransaction)).toBe(
       0,
     )
@@ -1663,7 +1650,7 @@ test.describe('Portal name transfer — wallet on an undeclared chain (WEB-281)'
     expect((await ownerOfName(label)).toLowerCase()).toBe(owner.toLowerCase())
   })
 
-  test('finishes the transfer from the same modal once the wallet is back on Sepolia', async ({
+  test('switches a wallet on another network back to Sepolia, then finishes the transfer', async ({
     portalPage: page,
     wallet,
     accounts,
@@ -1687,16 +1674,10 @@ test.describe('Portal name transfer — wallet on an undeclared chain (WEB-281)'
     await page.getByPlaceholder('ENS name or address').fill(recipient)
     await page.getByRole('button', { name: 'Transfer name' }).click()
 
-    const dialog = await submitFirstStep(page, wallet)
-    expect(wallet.getPendingRequestCount(Web3RequestKind.SendTransaction)).toBe(
-      0,
-    )
-    await expect(dialog.getByText(CHAIN_MISMATCH_COPY).first()).toBeVisible()
+    await startOnUndeclaredChain(page, wallet)
 
-    // Positive control: the guard blocks the wrong chain, not the flow. Back
-    // on Sepolia, "Try again" re-resolves the signer and the wallet is asked.
-    await switchWalletToSepolia(page, wallet)
-    await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+    // Once the wallet agrees to switch, the same step sends on Sepolia.
+    await wallet.authorize(Web3RequestKind.SwitchEthereumChain)
     await expect
       .poll(
         () => wallet.getPendingRequestCount(Web3RequestKind.SendTransaction),
