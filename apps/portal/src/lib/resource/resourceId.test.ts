@@ -116,6 +116,13 @@ describe('labelAddressesResourceId', () => {
     expect(labelAddressesResourceId('other', id)).toBe(false)
   })
 
+  it('holds for a label that reads as hex, like an address', () => {
+    const label = '0x1234567890abcdef1234567890abcdef12345678'
+    const id = requireResourceIdForName(`${label}.eth`)
+
+    expect(labelAddressesResourceId(label, id)).toBe(true)
+  })
+
   it('holds for an encoded label registered as those characters', () => {
     const literal = resourceIdFromChainValue(
       keccak256(toBytes(ENCODED_LABEL)),
