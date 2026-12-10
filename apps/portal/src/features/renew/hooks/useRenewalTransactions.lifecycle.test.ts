@@ -35,6 +35,10 @@ vi.mock('@wagmi/core/actions', () => ({
   getWalletClient: async () => wallet.signer.walletClient,
   getConnection: () => ({ connector: undefined }),
 }))
+// The wallet is already on the app chain.
+vi.mock('@/features/wallet/ensureWalletChain', () => ({
+  ensureWalletChain: async () => {},
+}))
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}) }))
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
