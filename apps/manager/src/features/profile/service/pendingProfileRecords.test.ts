@@ -4,7 +4,9 @@ import {
   holdPendingRecords,
   mergePendingWrites,
   type PendingProfileRecords,
+  recordsAfterSave,
 } from './pendingProfileRecords'
+import type { ProfileRecordsResult } from './profileRecords'
 
 const NOW = 1_000
 const RESOLVER: Address = '0x2222222222222222222222222222222222222222'
@@ -232,5 +234,75 @@ describe('mergePendingWrites', () => {
       until: NOW + 60_000,
       resolverAddress: RESOLVER,
     })
+  })
+})
+
+describe('recordsAfterSave', () => {
+  const AGENT_KEY = 'agent-registration[0x01][1]'
+  const written = pending({
+    texts: [
+      { key: 'com.instagram', value: 'new_ig' },
+      { key: 'description', value: null },
+    ],
+    coins: [{ coinType: 60, value: CHECKSUMMED.toLowerCase() }],
+  })
+  const snapshot = {
+    texts: [{ key: 'com.instagram', value: 'new_ig' }],
+    coins: [{ coinType: 60, value: CHECKSUMMED.toLowerCase() }],
+    resolverAddress: undefined,
+  }
+  const fromSnapshot = {
+    texts: [{ key: 'com.instagram', value: 'new_ig' }],
+    coins: [{ coinType: 60, value: CHECKSUMMED }],
+    resolverAddress: RESOLVER,
+    pending: written,
+  }
+  const cachedRead = (resolverAddress: Address) => ({
+    texts: [
+      { key: AGENT_KEY, value: '1' },
+      { key: 'com.instagram', value: 'old_ig' },
+      { key: 'description', value: 'old bio' },
+    ],
+    coins: [],
+    contentHash: 'ipfs://kept',
+    resolverAddress,
+  })
+
+  it.each([
+    {
+      state:
+        'applies the writes to the cached read, keeping what the save did not touch',
+      previous: cachedRead(RESOLVER),
+      result: {
+        texts: [
+          { key: AGENT_KEY, value: '1' },
+          { key: 'com.instagram', value: 'new_ig' },
+        ],
+        coins: [{ coinType: 60, value: CHECKSUMMED }],
+        contentHash: 'ipfs://kept',
+        resolverAddress: RESOLVER,
+        pending: written,
+      },
+    },
+    {
+      state: 'uses the editor snapshot when nothing is cached',
+      previous: undefined,
+      result: fromSnapshot,
+    },
+    {
+      state:
+        'uses the editor snapshot when the cached read is from another resolver',
+      previous: cachedRead(OTHER_RESOLVER),
+      result: fromSnapshot,
+    },
+  ])('$state', ({ previous, result }) => {
+    expect(
+      recordsAfterSave<ProfileRecordsResult>({
+        previous,
+        snapshot,
+        pending: written,
+        now: NOW,
+      }),
+    ).toEqual(result)
   })
 })

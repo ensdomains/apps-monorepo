@@ -17,6 +17,7 @@ import { NameRegistryNotFoundError } from '@/features/profile/service/changeReso
 import {
   mergePendingWrites,
   PENDING_RECORDS_HOLD_MS,
+  recordsAfterSave,
 } from '@/features/profile/service/pendingProfileRecords'
 import {
   refreshProfileImageCaches,
@@ -27,7 +28,10 @@ import {
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
 import { withSavedCustomTexts } from '@/features/profile/service/profileRecordKeys'
-import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
+import {
+  type ProfileRecordsResult,
+  profileRecordsQuery,
+} from '@/features/profile/service/profileRecords'
 import {
   getConfirmedRecords,
   getRecordWrites,
@@ -334,19 +338,23 @@ export const useEditProfileDialogSave = ({
       await queryClient.cancelQueries({ queryKey })
       // A read served from before the receipt must not undo the save, so hold the writes briefly.
       const now = Date.now()
-      queryClient.setQueryData(queryKey, (previous) => ({
-        ...toConfirmedProfileRecordsResult(
-          variables.currentRecords,
-          getConfirmedRecords(variables.before, variables.after),
-        ),
-        pending: mergePendingWrites({
-          previous: previous?.pending,
-          writes: getRecordWrites(variables.before, variables.after),
-          resolverAddress: variables.currentRecords.resolverAddress,
+      queryClient.setQueryData(queryKey, (previous) =>
+        recordsAfterSave<ProfileRecordsResult>({
+          previous,
+          snapshot: toConfirmedProfileRecordsResult(
+            variables.currentRecords,
+            getConfirmedRecords(variables.before, variables.after),
+          ),
+          pending: mergePendingWrites({
+            previous: previous?.pending,
+            writes: getRecordWrites(variables.before, variables.after),
+            resolverAddress: variables.resolverAddress,
+            now,
+            until: now + PENDING_RECORDS_HOLD_MS,
+          }),
           now,
-          until: now + PENDING_RECORDS_HOLD_MS,
         }),
-      }))
+      )
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,

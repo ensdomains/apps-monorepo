@@ -170,3 +170,24 @@ export const mergePendingWrites = ({
     resolverAddress,
   }
 }
+
+/** The cached records after a confirmed save: the writes applied to the cached read, or to the editor snapshot when no read from that resolver is cached. */
+export const recordsAfterSave = <T extends ReadRecords>({
+  previous,
+  snapshot,
+  pending,
+  now,
+}: {
+  readonly previous: T | undefined
+  readonly snapshot: T
+  readonly pending: PendingProfileRecords
+  readonly now: number
+}) =>
+  holdPendingRecords(
+    previous &&
+      isSameResolver(previous.resolverAddress, pending.resolverAddress)
+      ? previous
+      : { ...snapshot, resolverAddress: pending.resolverAddress },
+    pending,
+    now,
+  )
