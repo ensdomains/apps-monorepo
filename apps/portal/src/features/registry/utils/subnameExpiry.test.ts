@@ -104,7 +104,6 @@ describe('canChangeSubnameExpiration', () => {
       expiryDate: new Date(NOW_MS + 1),
       nowMs: NOW_MS,
       hasRootRenewRole: false,
-      perRowRenewRoles: undefined,
       ...overrides,
     })
 
@@ -115,14 +114,9 @@ describe('canChangeSubnameExpiration', () => {
       { hasRootRenewRole: true },
     ],
     [
-      'the account renews only that subname',
-      true,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), true]]) },
-    ],
-    [
-      'the account renews neither',
+      'the account lacks ROLE_RENEW on the registry',
       false,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), false]]) },
+      { hasRootRenewRole: false },
     ],
     [
       'the registry answer is still loading',

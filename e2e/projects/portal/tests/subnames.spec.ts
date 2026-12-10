@@ -22,14 +22,22 @@ import {
   type Account,
   type Address,
   createWalletClient,
+  encodeAbiParameters,
   http,
+  isAddressEqual,
   keccak256,
   maxUint64,
+  namehash,
+  pad,
   parseAbi,
   toHex,
   zeroAddress,
 } from 'viem'
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import {
+  generatePrivateKey,
+  type PrivateKeyAccount,
+  privateKeyToAccount,
+} from 'viem/accounts'
 import {
   type MakeSubname,
   registerSubname,
@@ -37,6 +45,7 @@ import {
 import {
   createMakeV1Name,
   V1_BASE_REGISTRAR,
+  V1_ENS_REGISTRY,
 } from '../../../fixtures/makeV1Name.js'
 import { makeV1RegistrySubname } from '../../../fixtures/makeV1RegistrySubname.js'
 import {
@@ -46,7 +55,11 @@ import {
   portalBignameMock,
   test,
 } from '../../../fixtures/playwright.portal.fixture.js'
-import { publicClient } from '../../../helpers/anvil-client.js'
+import {
+  publicClient,
+  testClient,
+  walletClient,
+} from '../../../helpers/anvil-client.js'
 import { isRealBigname } from '../../../helpers/bigname-sync.js'
 import {
   waitForIndexedBlock,
@@ -1238,9 +1251,9 @@ test.describe('Portal change expiration past the parent (WEB-2323)', () => {
  * resolving (as WEB-2122 does elsewhere), and a button beside Delete opens
  * "Change expiration", which signs the registry's `renew(id, expiry)`. The
  * button shows only where `renew` can succeed: the subname has an unlapsed
- * expiry of its own, and the account holds `ROLE_RENEW` at the registry root
- * or on that subname. A subname with no expiry of its own gets a greyed-out
- * hint naming what to extend instead.
+ * expiry of its own, and the account holds `ROLE_RENEW` at the registry root,
+ * the only place `renew` checks it. A subname with no expiry of its own gets a
+ * greyed-out hint naming what to extend instead.
  *
  * What these reach that the unit tests don't: roles granted on-chain at the
  * registry root and on one subname, the real `renew` with the registry's own
@@ -1486,7 +1499,7 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await expect(row(page, names.other)).toContainText(listDay(early))
   })
 
-  test('offers the change to an account granted ROLE_RENEW on one subname, on that row only', async ({
+  test('offers no change to an account granted ROLE_RENEW on one subname, since renew checks the root only', async ({
     portalPage: page,
     wallet,
     makeName,
@@ -1507,16 +1520,19 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await connectWithHeadlessWallet(page, wallet)
     await wallets.switchTo('manager')
     await openSubnames(page, parent, names.dated)
-    await expect(changeButton(page, names.dated)).toBeVisible({
-      timeout: 30_000,
-    })
+    // The controls stay hidden while the role reads are pending.
+    await page.waitForLoadState('networkidle')
+    await expect(
+      changeButton(page, names.dated),
+      'a grant on the subname alone does not pass Sepolia’s root-only renew check',
+    ).toHaveCount(0)
     await expect(
       changeButton(page, names.other),
       'no ROLE_RENEW on other',
     ).toHaveCount(0)
   })
 
-  test('offers the change to a ROLE_RENEW holder on a subname that was deleted and registered again', async ({
+  test('offers no change to a ROLE_RENEW holder on a subname that was deleted and registered again', async ({
     portalPage: page,
     wallet,
     makeName,
@@ -1551,10 +1567,11 @@ test.describe('Portal subname expiry on the Subnames tab (WEB-2130)', () => {
     await connectWithHeadlessWallet(page, wallet)
     await wallets.switchTo('manager')
     await openSubnames(page, parent, names.dated)
+    await page.waitForLoadState('networkidle')
     await expect(
       changeButton(page, names.dated),
-      'the per-subname grant is found under the subname’s current resource version',
-    ).toBeVisible({ timeout: 30_000 })
+      'a grant on the subname alone does not pass Sepolia’s root-only renew check',
+    ).toHaveCount(0)
   })
 })
 
@@ -1698,5 +1715,222 @@ test.describe('Portal create subname: a picked expiry keeps its day (WEB-2315)',
       row,
       'the registry labels table shows the picked day',
     ).toContainText(pickedText, { timeout: 30_000 })
+  })
+})
+
+// WEB-2345: a deleted V1 name's Subnames tab lists the subnames still owned
+// under it, and their own holder deletes them there without the parent.
+test.describe('Portal V1 subnames under a deleted parent (WEB-2345)', () => {
+  test.describe.configure({ timeout: 300_000 })
+
+  const V1_REGISTRY_ABI = parseAbi([
+    'function owner(bytes32 node) view returns (address)',
+    'function recordExists(bytes32 node) view returns (bool)',
+    'function old() view returns (address)',
+    'function setSubnodeOwner(bytes32 node, bytes32 label, address owner) returns (bytes32)',
+  ])
+
+  const ownerOf = (registry: Address, name: string) =>
+    publicClient.readContract({
+      address: registry,
+      abi: V1_REGISTRY_ABI,
+      functionName: 'owner',
+      args: [namehash(name)],
+    })
+
+  async function setSubnodeOwner(
+    account: Account,
+    registry: Address,
+    parent: string,
+    label: string,
+    owner: Address,
+  ) {
+    const hash = await walletClient.writeContract({
+      account,
+      address: registry,
+      abi: V1_REGISTRY_ABI,
+      functionName: 'setSubnodeOwner',
+      args: [namehash(parent), keccak256(toHex(label)), owner],
+    })
+    const receipt = await publicClient.waitForTransactionReceipt({ hash })
+    expect(receipt.status, `setSubnodeOwner(${label}.${parent})`).toBe(
+      'success',
+    )
+  }
+
+  /** A V1 2LD held by `account`, with `secondary` under it, both in the V1 registry. */
+  async function makeParent(account: PrivateKeyAccount) {
+    const twoLd = await createMakeV1Name({ userAccount: account })({
+      label: 'orphan',
+      type: 'unwrapped',
+    })
+    const parent = await makeV1RegistrySubname({
+      parentName: twoLd.replace(/\.eth$/, ''),
+      childLabel: 'secondary',
+      ownerAddress: account.address,
+      parentOwnerAccount: account,
+      seedLabel: false,
+    })
+    return { twoLd, parent }
+  }
+
+  /**
+   * `parent`'s subnames as bigname serves them: `child` while it still has an
+   * owner on-chain. The route mock lists no subnames, and a real index would
+   * not see a write to the 2017 registry's storage.
+   */
+  const serveSubnames = (
+    page: Page,
+    parent: string,
+    child: string,
+    authority: 'ens_v0' | 'ens_v1',
+  ) =>
+    page.route(
+      (url) => url.pathname === `/v1/names/${parent}/subnames`,
+      async (route) => {
+        const owner = await ownerOf(V1_ENS_REGISTRY, child)
+        const data = isAddressEqual(owner, zeroAddress)
+          ? []
+          : [
+              {
+                name: child,
+                display_name: child,
+                namespace: 'ens',
+                namehash: namehash(child),
+                labelhash: keccak256(toHex(child.split('.')[0] ?? '')),
+                owner: owner.toLowerCase(),
+                manager: owner.toLowerCase(),
+                status: 'active',
+                authority,
+                ens_v1: {
+                  expires_at: null,
+                  resolver: null,
+                  wrapper_state: 'unwrapped',
+                },
+                subname_count: 0,
+              },
+            ]
+        await route.fulfill({
+          json: {
+            data,
+            page: {
+              cursor: null,
+              next_cursor: null,
+              page_size: 100,
+              total_count: data.length,
+              has_more: false,
+            },
+            meta: { as_of: {} },
+          },
+          headers: { 'access-control-allow-origin': '*' },
+        })
+      },
+    )
+
+  async function deleteOnDeletedParent(
+    page: Page,
+    wallet: Parameters<typeof driveTransactionsToSuccess>[1],
+    parent: string,
+    child: string,
+  ) {
+    await page.goto(`${PORTAL_APP_URL}/${parent}/subnames`)
+    await expect(page.getByText(/still have owners/)).toBeVisible({
+      timeout: 30_000,
+    })
+    await subnamesTable(page)
+      .getByRole('button', { name: `Delete ${child}` })
+      .click({ timeout: 30_000 })
+    await subnamesTable(page)
+      .getByRole('button', { name: 'Confirm' })
+      .click({ timeout: 15_000 })
+    await driveTransactionsToSuccess(page, wallet, [deleteSubnameTx(child)])
+  }
+
+  test('its holder deletes a subname left in the V1 registry', async ({
+    portalPage: page,
+    wallet,
+    accounts,
+  }) => {
+    const user = privateKeyToAccount(accounts.getPrivateKey('user'))
+    const { twoLd, parent } = await makeParent(user)
+    const child = await makeV1RegistrySubname({
+      parentName: parent.replace(/\.eth$/, ''),
+      childLabel: 'rainbow',
+      ownerAddress: user.address,
+      parentOwnerAccount: user,
+      seedLabel: false,
+    })
+    await setSubnodeOwner(
+      user,
+      V1_ENS_REGISTRY,
+      twoLd,
+      'secondary',
+      zeroAddress,
+    )
+    expect(await ownerOf(V1_ENS_REGISTRY, parent)).toBe(zeroAddress)
+
+    await serveSubnames(page, parent, child, 'ens_v1')
+    await connectWithHeadlessWallet(page, wallet)
+    await deleteOnDeletedParent(page, wallet, parent, child)
+
+    expect(
+      await ownerOf(V1_ENS_REGISTRY, child),
+      'the delete should zero the subname in the V1 registry',
+    ).toBe(zeroAddress)
+  })
+
+  test('its holder deletes a subname only in the 2017 registry, through that registry', async ({
+    portalPage: page,
+    wallet,
+    accounts,
+  }) => {
+    const user = privateKeyToAccount(accounts.getPrivateKey('user'))
+    const { twoLd, parent } = await makeParent(user)
+    const oldRegistry = await publicClient.readContract({
+      address: V1_ENS_REGISTRY,
+      abi: V1_REGISTRY_ABI,
+      functionName: 'old',
+    })
+    // The 2017 registry's `records` mapping sits at slot 0, owner first.
+    await testClient.setStorageAt({
+      address: oldRegistry,
+      index: keccak256(
+        encodeAbiParameters(
+          [{ type: 'bytes32' }, { type: 'uint256' }],
+          [namehash(parent), 0n],
+        ),
+      ),
+      value: pad(user.address),
+    })
+    expect(await ownerOf(oldRegistry, parent)).toBe(user.address)
+    await setSubnodeOwner(user, oldRegistry, parent, 'rainbow', user.address)
+    await setSubnodeOwner(
+      user,
+      V1_ENS_REGISTRY,
+      twoLd,
+      'secondary',
+      zeroAddress,
+    )
+    const child = `rainbow.${parent}`
+    expect(
+      await publicClient.readContract({
+        address: V1_ENS_REGISTRY,
+        abi: V1_REGISTRY_ABI,
+        functionName: 'recordExists',
+        args: [namehash(child)],
+      }),
+      'the V1 registry should only read the subname through the 2017 one',
+    ).toBe(false)
+    expect(await ownerOf(V1_ENS_REGISTRY, child)).toBe(user.address)
+
+    await serveSubnames(page, parent, child, 'ens_v0')
+    await connectWithHeadlessWallet(page, wallet)
+    await deleteOnDeletedParent(page, wallet, parent, child)
+
+    expect(
+      await ownerOf(oldRegistry, child),
+      'the delete should zero the subname in the 2017 registry',
+    ).toBe(zeroAddress)
+    expect(await ownerOf(V1_ENS_REGISTRY, child)).toBe(zeroAddress)
   })
 })
