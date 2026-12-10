@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   getPrimaryNamePlan,
+  isPlannedSigner,
   type PrimaryNamePlanInput,
   shouldBundlePrimaryNameCalls,
 } from './primaryNamePlan'
@@ -106,4 +107,20 @@ describe('shouldBundlePrimaryNameCalls', () => {
       ).toBe(expected)
     },
   )
+})
+
+describe('isPlannedSigner', () => {
+  const scope = { account: ACCOUNT.toLowerCase() as `0x${string}`, nonce: 'n' }
+
+  it('accepts the wallet the attempt was planned for, in any case', () => {
+    expect(isPlannedSigner(scope, ACCOUNT)).toBe(true)
+  })
+
+  it.each<[string, Parameters<typeof isPlannedSigner>]>([
+    ['another wallet', [scope, OTHER]],
+    ['no wallet', [scope, undefined]],
+    ['no attempt', [null, ACCOUNT]],
+  ])('refuses %s', (_, args) => {
+    expect(isPlannedSigner(...args)).toBe(false)
+  })
 })

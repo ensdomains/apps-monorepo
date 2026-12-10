@@ -1,3 +1,4 @@
+import type { FlowScope } from '@ens-apps/transaction-manager'
 import { type Address, isAddressEqual } from 'viem'
 import type { NameReach } from './getNameReach'
 
@@ -86,3 +87,9 @@ export const shouldBundlePrimaryNameCalls = ({
   readonly canBatchAtomically: boolean
   readonly hasDeclinedUpgrade: boolean
 }): boolean => calls.length > 1 && canBatchAtomically && !hasDeclinedUpgrade
+
+/** The calls were planned for the wallet that started; only it may send them. */
+export const isPlannedSigner = (
+  scope: FlowScope | null,
+  address: Address | undefined,
+): boolean => !!scope && !!address && isAddressEqual(scope.account, address)
