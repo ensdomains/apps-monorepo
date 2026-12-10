@@ -320,6 +320,10 @@ const listedRoles = async (page: Page) => {
   return texts.toSorted()
 }
 
+// What bigname reports for an ENSv2 owner (seen on a real registration):
+// `manager` included, so the no-Manager assertions cover that relation too.
+const V2_OWNER_RELATIONS = ['owner', 'manager', 'role_holder'] as const
+
 // One power is one role on Explorer: admin and user grants count apart.
 const OWNER_POWERS = [
   'renew',
@@ -364,7 +368,7 @@ test.describe('WEB-2322: ENSv2 names show roles, not Manager', () => {
     addName(mockBigname, {
       name: v2Name,
       owner,
-      relations: ['owner', 'role_holder'],
+      relations: V2_OWNER_RELATIONS,
       heldPowers: OWNER_POWERS,
     })
     addName(mockBigname, { name: v1Name, owner, protocol: 'v1' })
@@ -405,7 +409,7 @@ test.describe('WEB-2322: ENSv2 names show roles, not Manager', () => {
       addName(mockBigname, {
         name,
         owner: accounts.getAddress('user'),
-        relations: ['owner', 'role_holder'],
+        relations: V2_OWNER_RELATIONS,
         heldPowers: ['set_resolver'],
       })
 
@@ -440,7 +444,7 @@ test.describe('WEB-2322: ENSv2 names show roles, not Manager', () => {
     addName(mockBigname, {
       name: v2Name,
       owner,
-      relations: ['owner', 'role_holder'],
+      relations: V2_OWNER_RELATIONS,
       heldPowers: OWNER_POWERS,
     })
     addName(mockBigname, { name: v1Name, owner, protocol: 'v1' })
@@ -499,7 +503,7 @@ test.describe('WEB-2322: ENSv2 names show roles, not Manager', () => {
     addName(mockBigname, {
       name,
       owner: accounts.getAddress('user'),
-      relations: ['owner', 'role_holder'],
+      relations: V2_OWNER_RELATIONS,
       heldPowers: OWNER_POWERS,
     })
 
@@ -542,7 +546,7 @@ test.describe('WEB-2322: ENSv2 names show roles, not Manager', () => {
     addName(mockBigname, {
       name,
       owner: wallet,
-      relations: ['owner', 'role_holder'],
+      relations: V2_OWNER_RELATIONS,
       heldPowers: ['renew', 'admin_renew'],
     })
     addName(mockBigname, {
@@ -579,7 +583,7 @@ test.describe('WEB-2322: ENSv2 names show roles, not Manager', () => {
     addName(mockBigname, {
       name: v2Name,
       owner: address,
-      relations: ['owner', 'role_holder'],
+      relations: V2_OWNER_RELATIONS,
       heldPowers: OWNER_POWERS,
     })
     addName(mockBigname, { name: v1Name, owner: address, protocol: 'v1' })
