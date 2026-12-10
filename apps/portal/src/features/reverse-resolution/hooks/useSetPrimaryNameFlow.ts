@@ -47,6 +47,7 @@ import { getNameReach } from '../helpers/getNameReach'
 import { buildPrimaryNameIntent } from '../helpers/primaryNameIntents'
 import {
   getPrimaryNamePlan,
+  isPlannedSigner,
   type PrimaryNameCall,
   shouldBundlePrimaryNameCalls,
 } from '../helpers/primaryNamePlan'
@@ -218,6 +219,8 @@ export const useSetPrimaryNameFlow = ({
       const walletClient = await getWalletClient(config, { account })
       if (!walletClient.account || !publicClient)
         throw new Error('No connected wallet')
+      if (!isPlannedSigner(attempt.scope, walletClient.account.address))
+        throw new Error('The connected wallet changed since the flow started')
       const txId = transactionManager.startTransaction(
         toIntent(walletClient.account.address),
         createEOASigner(walletClient),
@@ -297,6 +300,11 @@ export const useSetPrimaryNameFlow = ({
       setLayoutAtStart(null)
     }
   }, [scope, isOpen, isInFlight, endAttempt])
+
+  // Another wallet needs its own plan, so a wallet switch closes this attempt.
+  useEffect(() => {
+    if (scope && !isPlannedSigner(scope, account)) closeModal()
+  }, [scope, account, closeModal])
 
   const start = async () => {
     if (attempt.scope && isInFlight) {
