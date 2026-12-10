@@ -1,4 +1,5 @@
 import type { PermissionRow } from '@ens-apps/indexer/bigname'
+import { match } from 'ts-pattern'
 import {
   type Address,
   createClient,
@@ -11,10 +12,14 @@ import {
   parseAbiParameters,
   RpcRequestError,
 } from 'viem'
+import { mainnet } from 'viem/chains'
 import { describe, expect, it } from 'vitest'
 import {
+  classifyFactoryAnswers,
   decodeImplementationAddress,
   getVerifiedProxyImplementation,
+  isVerifiedPermissionedResolver,
+  type PermissionedResolverChain,
   selectContractsHoldingRoles,
   toRootResolverGrants,
 } from './permissionedResolver'
@@ -227,5 +232,156 @@ describe('getVerifiedProxyImplementation', () => {
         proxyAddress: PROXY,
       }),
     ).rejects.toThrow()
+  })
+})
+
+describe('classifyFactoryAnswers', () => {
+  const IMPLEMENTATION = getAddress(
+    '0x565b0f456a04ac9b48758190e90030623cff57c5',
+  )
+  const vouches = (
+    value: Address | null,
+  ): PromiseSettledResult<Address | null> => ({ status: 'fulfilled', value })
+  const fails: PromiseSettledResult<Address | null> = {
+    status: 'rejected',
+    reason: new Error('fetch failed'),
+  }
+
+  it.each<[string, PromiseSettledResult<Address | null>[], string]>([
+    [
+      'either factory vouches',
+      [vouches(null), vouches(IMPLEMENTATION)],
+      'verified',
+    ],
+    [
+      'one vouches while the other read fails',
+      [fails, vouches(IMPLEMENTATION)],
+      'verified',
+    ],
+    ['neither factory vouches', [vouches(null), vouches(null)], 'unverified'],
+    [
+      'a factory vouches for another implementation',
+      [
+        vouches(getAddress('0xdeaddeaddeaddeaddeaddeaddeaddeaddeaddead')),
+        vouches(null),
+      ],
+      'unverified',
+    ],
+    ['no factory vouches and a read fails', [vouches(null), fails], 'failed'],
+  ])('%s', (_, answers, kind) => {
+    expect(
+      classifyFactoryAnswers(answers, IMPLEMENTATION.toLowerCase()).kind,
+    ).toBe(kind)
+  })
+})
+
+describe('isVerifiedPermissionedResolver', () => {
+  const IMPLEMENTATION = getAddress(
+    '0x565b0f456a04ac9b48758190e90030623cff57c5',
+  )
+  const VERIFIABLE_FACTORY = getAddress(
+    '0x77510ba162dfea3d8989e3f0928a691b345730d2',
+  )
+  const USER_REGISTRY_FACTORY = getAddress(
+    '0x6b9bcaad92b05ed24d3e01950048b73e8633053f',
+  )
+  const PROXY = getAddress('0x4d6cac0e735c04303c4e9d828eadfe5c77bbf87d')
+
+  type Answer = 'implementation' | 'revert' | 'transport'
+
+  const word = (address: Address) =>
+    encodeAbiParameters(parseAbiParameters('address'), [address])
+
+  const run = ({
+    verifiableFactory,
+    userRegistryFactory,
+    userRegistryFactoryAddress = USER_REGISTRY_FACTORY,
+  }: {
+    readonly verifiableFactory: Answer
+    readonly userRegistryFactory: Answer
+    readonly userRegistryFactoryAddress?: Address
+  }) => {
+    const factoryCalls: Address[] = []
+    const answers = new Map<string, Answer>([
+      [userRegistryFactoryAddress.toLowerCase(), userRegistryFactory],
+      [VERIFIABLE_FACTORY.toLowerCase(), verifiableFactory],
+    ])
+    const chain = {
+      ...mainnet,
+      contracts: {
+        ...mainnet.contracts,
+        ensPermissionedResolverImpl: { address: IMPLEMENTATION },
+        ensVerifiableFactory: { address: VERIFIABLE_FACTORY },
+        ensUserRegistryFactory: { address: userRegistryFactoryAddress },
+      },
+    } satisfies PermissionedResolverChain
+    const client = createClient({
+      chain,
+      transport: custom(
+        {
+          request: async ({ method, params }) => {
+            if (method === 'eth_getStorageAt') return word(IMPLEMENTATION)
+            if (method !== 'eth_call') throw new Error(`unexpected ${method}`)
+            const [request] = params as [{ to: Address }]
+            factoryCalls.push(getAddress(request.to))
+            return match(answers.get(request.to.toLowerCase()))
+              .with('implementation', () => word(IMPLEMENTATION))
+              .with('transport', () => {
+                throw new Error('fetch failed')
+              })
+              .with('revert', () => {
+                throw new RpcRequestError({
+                  body: {},
+                  error: {
+                    code: 3,
+                    message: 'execution reverted',
+                    // VerificationFailed(address)
+                    data: `0x4c87e2b6${'0'.repeat(64)}`,
+                  },
+                  url: 'http://localhost',
+                })
+              })
+              .with(undefined, () => {
+                throw new Error(`unexpected factory ${request.to}`)
+              })
+              .exhaustive()
+          },
+        },
+        { retryCount: 0 },
+      ),
+    })
+    return {
+      factoryCalls,
+      verified: isVerifiedPermissionedResolver({ client, address: PROXY }),
+    }
+  }
+
+  it.each<[string, Answer, Answer]>([
+    ['the VerifiableFactory', 'implementation', 'revert'],
+    ['the UserRegistry factory', 'revert', 'implementation'],
+  ])(
+    'accepts a proxy vouched for by %s',
+    async (_, verifiableFactory, userRegistryFactory) => {
+      await expect(
+        run({ verifiableFactory, userRegistryFactory }).verified,
+      ).resolves.toBe(true)
+    },
+  )
+
+  it('surfaces a failed read when no factory vouches for the proxy', async () => {
+    await expect(
+      run({ verifiableFactory: 'revert', userRegistryFactory: 'transport' })
+        .verified,
+    ).rejects.toThrow('fetch failed')
+  })
+
+  it('asks a factory once when both names point at it', async () => {
+    const { verified, factoryCalls } = run({
+      verifiableFactory: 'implementation',
+      userRegistryFactory: 'implementation',
+      userRegistryFactoryAddress: VERIFIABLE_FACTORY,
+    })
+    await expect(verified).resolves.toBe(true)
+    expect(factoryCalls).toEqual([VERIFIABLE_FACTORY])
   })
 })

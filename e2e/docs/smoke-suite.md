@@ -52,6 +52,8 @@ Nightly runs every manager and migration spec.
 | Add 3LD / 4LD | Explorer | V1 | **gap** | — |
 | Upgrade an outdated registry (Case B) | Explorer | V2 | `registry-upgrade.spec.ts`: v2, 1 subname (per PR); the other 10 setup types (nightly) | per PR |
 | Subname expiry shown | Explorer | V2 | `subnames.spec.ts`: a subname renewed past its parent shows the parent’s date on the Ownership tab, and names it (WEB-2122, about 11s; see [the test plan](./subname-expiry-dates-web2122-test-plan.md)) | per PR |
+| Subname expiry picked | Explorer | V2 | `subnames.spec.ts`: stores a picked expiry at midday UTC on the day picked, where the local date is not the UTC date (WEB-2315, about 18s; see [the test plan](./subname-expiry-utc-day-web2315-test-plan.md)) | per PR |
+| Change a subname's expiration | Explorer | V2 | `subnames.spec.ts`: the Ownership tab dialog warns once the new date passes the parent’s, and still saves it (WEB-2323, about 9s; see [the test plan](./subname-shown-expiry-web2323-test-plan.md)) | per PR |
 | Renew | Explorer | V2 | `registration.spec.ts`: Extend approves exactly the renewal price and leaves no allowance behind | per PR |
 | Renew | Explorer | V1 | `registration.spec.ts`: renewing a V1 name approves ETHRenewerV1 exactly its price | per PR |
 | Renew | Manager | V2 | `profile.spec.ts`: extend owned name by 28 days | per PR |
@@ -71,7 +73,7 @@ Nightly runs every manager and migration spec.
 | CCIP read | Explorer | V2 | `offchain-resolver.spec.ts`: reads an offchain name and its wildcard subname in batches | per PR |
 | Transfer | Explorer | V1 | `transfer.spec.ts`: transfers an unwrapped V1 name, moving BOTH the registrant and the controller; transfers a WRAPPED V1 name in a single ERC-1155 step; transfers a V1 REGISTRY subname via setOwner alone | per PR |
 | Transfer | Explorer | V2 | `transfer.spec.ts`: transfers a name from wallet A to wallet B, and wallet B is shown as the owner; transfers a subname, moving the token in the parent subregistry | per PR |
-| My Names | Manager | V1 + V2 | `dashboard-names.spec.ts`: the dashboard pages and sorts the names bigname lists; the version chips list only ENSv1 or only ENSv2 names | per PR |
+| My Names | Manager | V1 + V2 | `dashboard-names.spec.ts`: the dashboard pages and sorts the names bigname lists; the version chips list only ENSv1 or only ENSv2 names; an ENSv2 owner reads Owner and its role count while an ENSv1 owner still reads Owner and Manager (WEB-2322, about 8s; see [the test plan](./dashboard-v2-roles-web2322-test-plan.md)) | per PR |
 | My Names | Explorer | V2 | **gap** (only indirect, in cross-app `transfer-in-explorer.spec.ts`) | — |
 | Change resolver | Explorer | V2 | `resolver.spec.ts`: points a name at a different resolver | per PR |
 | Change registry | Explorer | V2 | **gap** (`subnames.spec.ts` only checks the deploy is offered) | — |
@@ -113,6 +115,7 @@ They are cheap: most need one seeded name and no indexer.
 | offers the handover on by default for an unwrapped 2LD, warning when it is switched off | `transfer.spec.ts` | #1559, see [the test plan](./transfer-manager-handover-1559-test-plan.md) |
 | registers a name after connecting from the pricing page | manager `registration.spec.ts` | the connect-from-pricing registration path |
 | a duplicated tab does not free the original’s claim, and is told to wait for it | `registration-rhinestone.spec.ts` | WEB-1702, see [the test plan](./registration-tab-lock-web1702-test-plan.md) |
+| Try again renews when the expiry moved, but only by a shorter renewal | `profile.spec.ts` | #1847 (WEB-2194): a retry counted any expiry increase as its own renewal and showed "Renewal Complete!" without renewing, see [the test plan](./renewal-retry-target-web2194-test-plan.md) |
 | a grace-period name is offered for renewal from the dashboard and listed on /upgrade | `migration-grace.spec.ts` | WEB-424, see [the test plan](./migration-grace-web424-test-plan.md) |
 | switching accounts clears active records but keeps the archive (the report repro) | `transaction-history.spec.ts` | WEB-1223, see [the test plan](./transaction-history-web1223-test-plan.md) |
 

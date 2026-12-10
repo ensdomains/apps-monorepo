@@ -1,3 +1,4 @@
+import type { NameSummary } from '@ens-apps/indexer/reads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockTimeZone } from '@/test-utils/mockTimeZone'
 import {
@@ -6,6 +7,7 @@ import {
   getNamesAbove,
   getResolvingExpiry,
   isShownExpiryInRange,
+  toAddressNameItem,
 } from './addressNames'
 
 describe('getNamesAbove', () => {
@@ -157,5 +159,31 @@ describe('byShownExpiry', () => {
       'later',
       'never',
     ])
+  })
+})
+
+describe('toAddressNameItem', () => {
+  const summary = (isWrapped: boolean): NameSummary => ({
+    name: 'alice.eth',
+    displayName: 'alice.eth',
+    namehash: '0xabc',
+    protocol: 'v1',
+    relations: ['owner', 'manager'],
+    isPrimary: false,
+    isMigrated: false,
+    isWrapped,
+    registrationStatus: 'active',
+    expiresAt: null,
+    servedExpiry: null,
+    graceEndsAt: null,
+    registeredAt: null,
+    createdAt: null,
+  })
+
+  it.each([
+    ['only the owner role on a wrapped name', true, ['owner']],
+    ['both roles on an unwrapped name', false, ['owner', 'manager']],
+  ])('lists %s', (_, isWrapped, relations) => {
+    expect(toAddressNameItem(summary(isWrapped))?.relations).toEqual(relations)
   })
 })

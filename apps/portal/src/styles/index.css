@@ -406,14 +406,15 @@
       font-size: var(--text-base);
     }
   }
+}
 
-  /* Lower third-party widget z-index so they don't overlay drawers/dialogs */
-  .intercom-lightweight-app,
-  .intercom-namespace,
-  [class^="PostHogSurvey"] {
-    position: relative;
-    z-index: 40;
-  }
+/* Keep third-party widgets below drawers/dialogs (z-50). Unlayered, and `html`
+   outranks the widgets' own injected styles. */
+html .intercom-lightweight-app,
+html .intercom-namespace,
+html [class^="PostHogSurvey"] {
+  position: relative;
+  z-index: 40;
 }
 
 @theme {
