@@ -1,6 +1,7 @@
 import type { CustomTransactionIntent } from '@ens-apps/transaction-manager'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import {
+  registrySetOwnerSnippet,
   registrySetRecordSnippet,
   registrySetSubnodeRecordSnippet,
 } from '@ensdomains/ensjs-abi/registry'
@@ -52,6 +53,7 @@ const child = (
   wrapping: { isWrapped: false },
   subnameCount: 0,
   holder: OTHER,
+  isInOldRegistry: false,
   ...overrides,
 })
 const WRAPPED = {
@@ -189,6 +191,12 @@ describe('getV1SubnameDeleteAccess', () => {
 
   it.each([
     ['an unwrapped subname', asHolder(), 'registry-as-holder'],
+    // WEB-2345: the V1 registry reads it through, but only the 2017 one takes the write.
+    [
+      'a subname only in the 2017 registry',
+      asHolder({ isInOldRegistry: true }),
+      'old-registry-as-holder',
+    ],
     ['a wrapped subname', asHolder({ wrapping: WRAPPED }), 'wrapper-as-holder'],
     [
       'an emancipated subname',
@@ -427,7 +435,11 @@ describe('prepareDeleteV1SubnameTransactions as the holder', () => {
   // The row's own node, from the parent's namehash and the row's labelhash.
   const NODE = keccak256(concatHex([namehash('parent.eth'), labelhash('sub')]))
   const prepareAsHolder = (
-    target: 'registry-as-holder' | 'wrapper-as-holder',
+    target:
+      | 'registry-as-holder'
+      | 'wrapper-as-holder'
+      | 'old-registry-as-holder',
+    chainId: number = ensChain.id,
   ) =>
     calls(
       prepareDeleteV1SubnameTransactions({
@@ -436,7 +448,7 @@ describe('prepareDeleteV1SubnameTransactions as the holder', () => {
         labelhash: labelhash('sub'),
         labelName: null,
         walletClient,
-        chainId: ensChain.id,
+        chainId,
       }),
     )
 
@@ -452,6 +464,26 @@ describe('prepareDeleteV1SubnameTransactions as the holder', () => {
         decodeFunctionData({ abi: registrySetRecordSnippet, data: call.data })
           .args,
     ).toEqual([NODE, zeroAddress, zeroAddress, 0n])
+  })
+
+  // Sepolia's: the legacy registry's `old()` there.
+  it('zeroes a subname only in the 2017 registry on that registry', () => {
+    const [call, ...rest] = prepareAsHolder('old-registry-as-holder')
+
+    expect(rest).toEqual([])
+    expect(
+      call &&
+        isAddressEqual(call.to, '0x94f523b8261B815b87EFfCf4d18E6aBeF18d6e4b'),
+    ).toBe(true)
+    expect(
+      call &&
+        decodeFunctionData({ abi: registrySetOwnerSnippet, data: call.data })
+          .args,
+    ).toEqual([NODE, zeroAddress])
+  })
+
+  it('refuses a 2017 registry write on a chain without one', () => {
+    expect(() => prepareAsHolder('old-registry-as-holder', 1337)).toThrow()
   })
 
   it('zeroes a wrapped subname through the NameWrapper on its own node', () => {

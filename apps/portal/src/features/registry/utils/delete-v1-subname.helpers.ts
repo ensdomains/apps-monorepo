@@ -9,6 +9,7 @@
 import type { CustomTransactionIntent } from '@ens-apps/transaction-manager'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import {
+  registrySetOwnerSnippet,
   registrySetRecordSnippet,
   registrySetSubnodeRecordSnippet,
 } from '@ensdomains/ensjs-abi/registry'
@@ -33,6 +34,7 @@ import {
   type WalletClient,
   zeroAddress,
 } from 'viem'
+import { mainnet, sepolia } from 'viem/chains'
 import type { V1SubnameWrapping } from '@/features/profile/hooks/useSubnames'
 import { toEoaIntent } from '@/features/transaction-manager/helpers/intents'
 import type { V1ParentState } from '@/features/transfer/types'
@@ -51,6 +53,11 @@ const BASE_REGISTRAR = getChainContractAddress({
   chain: ensChain,
   contract: 'ensBaseRegistrarImplementation',
 })
+// The V1 registry's `old()`: it reads a record it never took over from here.
+const OLD_REGISTRIES: Partial<Record<number, Address>> = {
+  [mainnet.id]: '0x314159265dD8dbb310642f98f50C066173C1259b',
+  [sepolia.id]: '0x94f523b8261B815b87EFfCf4d18E6aBeF18d6e4b',
+}
 
 export type V1SubnameDeleteChild = {
   /** The label, when known: the NameWrapper takes the label, not its hash. */
@@ -60,6 +67,8 @@ export type V1SubnameDeleteChild = {
   readonly subnameCount: number | null | undefined
   /** Who holds the subname itself: its registry owner, or its NameWrapper owner. */
   readonly holder: Address | null
+  /** Its record is only in the 2017 registry, so the V1 registry refuses writes to it. */
+  readonly isInOldRegistry: boolean
 }
 
 /**
@@ -76,6 +85,7 @@ export type V1SubnameDeleteTarget =
   | 'unwrap-parent-then-delete'
   | 'registry-as-holder'
   | 'wrapper-as-holder'
+  | 'old-registry-as-holder'
 
 export type V1SubnameDeleteGate =
   | { readonly reason: 'ok'; readonly target: V1SubnameDeleteTarget }
@@ -144,8 +154,9 @@ export const getV1SubnameDeleteGate = (
 const getV1SubnameHolderDeleteGate = ({
   wrapping,
   subnameCount,
+  isInOldRegistry,
 }: V1SubnameDeleteChild): V1SubnameDeleteGate =>
-  match({ wrapping, subnameCount })
+  match({ wrapping, subnameCount, isInOldRegistry })
     .with(
       { subnameCount: P.nullish },
       { wrapping: P.nullish },
@@ -154,6 +165,10 @@ const getV1SubnameHolderDeleteGate = ({
     .with(
       { subnameCount: P.number.gt(0) },
       () => ({ reason: 'has-subnames' }) as const,
+    )
+    .with(
+      { isInOldRegistry: true, wrapping: { isWrapped: false } },
+      () => ({ reason: 'ok', target: 'old-registry-as-holder' }) as const,
     )
     .with(
       { wrapping: { isWrapped: false } },
@@ -338,5 +353,20 @@ export const prepareDeleteV1SubnameTransactions = ({
         chainId,
       }),
     ])
+    .with('old-registry-as-holder', () => {
+      const oldRegistry = OLD_REGISTRIES[chainId]
+      if (!oldRegistry) throw new Error('No 2017 registry on this chain')
+      return [
+        toEoaIntent(walletClient, {
+          to: oldRegistry,
+          data: encodeFunctionData({
+            abi: registrySetOwnerSnippet,
+            functionName: 'setOwner',
+            args: [node, zeroAddress],
+          }),
+          chainId,
+        }),
+      ]
+    })
     .exhaustive()
 }

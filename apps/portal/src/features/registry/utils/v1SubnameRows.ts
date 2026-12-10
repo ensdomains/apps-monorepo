@@ -23,6 +23,12 @@ const BLOCKED_REASONS: Record<
   unknown: 'Couldn’t check whether it can be deleted.',
 }
 
+/** Whether any loaded page lists a V1 subname, which a deleted V1 name still shows. */
+export const hasV1Subnames = (pages: readonly SubnamesPage[]): boolean =>
+  pages.some((page) =>
+    page.subnames.some((subname) => subname.protocol === 'v1'),
+  )
+
 export type V1SubnameRows = {
   readonly rows: readonly SubnameRow[]
   /** The delete each deletable row takes, by row name. */
@@ -49,6 +55,7 @@ export const toV1SubnameRows = (
             wrapping: subname.v1Wrapping,
             subnameCount: subname.subnameCount,
             holder: subname.owner,
+            isInOldRegistry: subname.isInOldRegistry,
           },
           account,
         )
