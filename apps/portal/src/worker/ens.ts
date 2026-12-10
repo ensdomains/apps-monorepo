@@ -153,7 +153,7 @@ export async function resolveOwner(
  * can render the "Permissioned Resolver" subtitle.
  *
  * Worker-side mirror of {@link useIsPermissionedResolver}: the EIP-1967 slot
- * must name the known implementation and the VerifiableFactory must vouch for
+ * must name the known implementation and a VerifiableFactory must vouch for
  * the proxy. Any failure resolves to `false` so the card still renders (just as
  * a plain "Resolver").
  */
