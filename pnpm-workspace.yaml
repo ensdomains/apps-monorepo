@@ -12,10 +12,10 @@ catalog:
   "@ensdomains/ensjs-abi": ^5.0.6
   xstate: ^5.33.3
   typescript: ^7.0.2
-  vite: ^8.3.4
-  vitest: ^4.1.12
+  vite: ^8.4.2
+  vitest: ^5.1.2
   fast-check: ^4.10.2
-  "@vitest/coverage-v8": ^4.1.12
+  "@vitest/coverage-v8": ^5.1.2
   happy-dom: ^20.14.6
   "@cloudflare/vite-plugin": ^1.64.0
   wrangler: ^4.151.3
