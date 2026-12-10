@@ -13,6 +13,7 @@ import { getBlockNumber, readContract } from 'viem/actions'
 import { getAction } from 'viem/utils'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { decodeRoleBitmap } from '@/lib/roles/decodeRoleBitmap'
+import { isIgnoredNameRole } from '@/lib/roles/permissions'
 import {
   getIndexedRoleChangeLogs,
   getNodeRoleChangeLogs,
@@ -73,7 +74,13 @@ const toHolders = (
 ): GetNameRolesAccountsReturnType =>
   new Map(
     [...bitmaps]
-      .map(([account, bitmap]) => [account, decodeRoleBitmap(bitmap)] as const)
+      .map(
+        ([account, bitmap]) =>
+          [
+            account,
+            decodeRoleBitmap(bitmap).filter((role) => !isIgnoredNameRole(role)),
+          ] as const,
+      )
       .filter(([, roles]) => roles.length > 0),
   )
 

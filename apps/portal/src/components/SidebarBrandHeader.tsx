@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { EnsLogoMarkSVG } from '@/assets/ens-logo-mark'
 import { ExplorerLogoSVG } from '@/assets/explorer-logo'
 import { HomeSearchInput } from '@/features/dashboard/components/HomeSearchInput'
+import { MobileNavCloseButton } from './MobileHeader'
 import { SidebarHeader, SidebarTrigger, useSidebar } from './ui/sidebar'
 
 /**
@@ -24,6 +25,7 @@ export const SidebarBrandHeader = () => {
         </div>
       ) : (
         <div className="px-6 pt-6 flex flex-col gap-6">
+          {isMobile && <MobileNavCloseButton />}
           <div className="flex items-center min-h-8">
             <Link to="/" className="flex items-center">
               <ExplorerLogoSVG />
@@ -33,7 +35,7 @@ export const SidebarBrandHeader = () => {
             <div className="flex-1">
               <HomeSearchInput />
             </div>
-            <SidebarTrigger className="shrink-0" />
+            {!isMobile && <SidebarTrigger className="shrink-0" />}
           </div>
         </div>
       )}

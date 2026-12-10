@@ -10,6 +10,7 @@ const summary = (name: string, heldPowers: readonly string[]): NameSummary => ({
   relations: ['role_holder'],
   isPrimary: false,
   isMigrated: false,
+  isWrapped: false,
   registrationStatus: 'active',
   expiresAt: null,
   servedExpiry: null,

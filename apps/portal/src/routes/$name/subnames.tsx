@@ -46,7 +46,6 @@ import {
 } from '@/features/registry/utils/pendingUpgradeRegistry'
 import {
   canChangeSubnameExpiration,
-  canExtendExpiry,
   getChangeExpirationBlockedReason,
 } from '@/features/registry/utils/subnameExpiry'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
@@ -328,7 +327,7 @@ const SubregistrySubnames = ({
       enabled: Boolean(connectedAccount),
     })
 
-  // `renew` checks ROLE_RENEW the same way: the root first, then only the rows that could move later.
+  // `renew` checks ROLE_RENEW on the registry root only (contracts-v2 #505).
   const { data: hasRootRenewRole } = useQuery({
     ...getHasRolesQueryOptions({
       registryAddress: subregistryAddress,
@@ -336,28 +335,6 @@ const SubregistrySubnames = ({
       account: connectedAccount as Address,
     }),
     enabled: Boolean(connectedAccount),
-  })
-  const renewResources = useMemo(
-    () =>
-      visibleSubnames.flatMap((subname) =>
-        subname.resourceId && canExtendExpiry(subname.expiryDate, Date.now())
-          ? [subname.resourceId.toString()]
-          : [],
-      ),
-    [visibleSubnames],
-  )
-  const { data: perRowRenewRoles } = useQuery({
-    ...getResourceRolesQueryOptions({
-      registryAddress: subregistryAddress,
-      account: connectedAccount as Address,
-      roles: ['ROLE_RENEW'],
-      resources: renewResources,
-    }),
-    enabled:
-      Boolean(connectedAccount) &&
-      hasRootRenewRole === false &&
-      renewResources.length > 0,
-    placeholderData: keepPreviousData,
   })
   const [changingExpiration, setChangingExpiration] =
     useState<SubnameRow | null>(null)
@@ -431,7 +408,6 @@ const SubregistrySubnames = ({
           expiryDate: subname.expiryDate,
           nowMs: Date.now(),
           hasRootRenewRole,
-          perRowRenewRoles,
         }),
         changeExpirationBlockedReason: getChangeExpirationBlockedReason({
           expiryDate: subname.expiryDate,
@@ -444,7 +420,6 @@ const SubregistrySubnames = ({
       hasRootUnregisterRole,
       perRowUnregisterRoles,
       hasRootRenewRole,
-      perRowRenewRoles,
       expiresWithName,
     ],
   )
