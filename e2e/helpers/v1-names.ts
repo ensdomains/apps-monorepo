@@ -174,6 +174,13 @@ export async function serveV1Names(
       name: n.name,
       owner: n.ownerAddress,
       protocol: 'v1',
+      // Same states `mockV1Names` serves for the name's detail record.
+      wrapperState:
+        n.type === 'locked'
+          ? 'locked'
+          : n.type === 'wrapped'
+            ? 'emancipated'
+            : 'unwrapped',
       ...(n.expiryDate !== undefined && { expiryDate: n.expiryDate }),
     })
 }

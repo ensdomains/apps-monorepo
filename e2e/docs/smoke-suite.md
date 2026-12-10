@@ -73,6 +73,7 @@ Nightly runs every manager and migration spec.
 | CCIP read | Explorer | V2 | `offchain-resolver.spec.ts`: reads an offchain name and its wildcard subname in batches | per PR |
 | Transfer | Explorer | V1 | `transfer.spec.ts`: transfers an unwrapped V1 name, moving BOTH the registrant and the controller; transfers a WRAPPED V1 name in a single ERC-1155 step; transfers a V1 REGISTRY subname via setOwner alone | per PR |
 | Transfer | Explorer | V2 | `transfer.spec.ts`: transfers a name from wallet A to wallet B, and wallet B is shown as the owner; transfers a subname, moving the token in the parent subregistry | per PR |
+| Change manager | Explorer | V1 | `ownership.spec.ts`: the registrant hands the manager role to another wallet and stays the owner (WEB-2177, about 13s; see [the test plan](./change-manager-web2177-test-plan.md)) | per PR |
 | My Names | Manager | V1 + V2 | `dashboard-names.spec.ts`: the dashboard pages and sorts the names bigname lists; the version chips list only ENSv1 or only ENSv2 names | per PR |
 | My Names | Explorer | V2 | **gap** (only indirect, in cross-app `transfer-in-explorer.spec.ts`) | — |
 | Change resolver | Explorer | V2 | `resolver.spec.ts`: points a name at a different resolver | per PR |
