@@ -25,6 +25,6 @@
     "@types/ws": "^8.18.2",
     "html-to-image": "1.11.13",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "^8.4.2"
   }
 }
