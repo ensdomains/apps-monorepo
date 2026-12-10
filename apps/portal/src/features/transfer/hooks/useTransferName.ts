@@ -6,7 +6,6 @@ import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultMutationOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { getWalletClient } from '@wagmi/core/actions'
 import {
   err,
   errAsync,
@@ -38,6 +37,7 @@ import {
 } from '@/features/transaction-manager/hooks/useTransactionGasEstimate'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { getParentName, is2LD } from '@/utils/ens/tldHelpers'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
@@ -539,7 +539,7 @@ export const useTransferName = ({
   const preflightMove = (params: SavedParams) =>
     fromPromise(
       (async () => {
-        const walletClient = await getWalletClient(config, { account })
+        const walletClient = await getAppWalletClient(config, { account })
         if (!walletClient?.account || !publicClient)
           throw new Error('No connected wallet')
         const plan = buildTransferPlan(
@@ -723,7 +723,7 @@ export const useTransferName = ({
       startedStepsRef.current.add(id)
       let txId: string | undefined
       try {
-        const walletClient = await getWalletClient(config, { account })
+        const walletClient = await getAppWalletClient(config, { account })
         if (!walletClient?.account || !publicClient)
           throw new Error('No connected wallet')
         const tokenId = await getStepTokenId(step, stepContext)

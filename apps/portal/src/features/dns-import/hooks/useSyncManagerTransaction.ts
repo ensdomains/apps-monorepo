@@ -7,7 +7,6 @@ import { getAnalyticsNameProperties } from '@ens-apps/utils/posthog/nameProperti
 import { resultMutationOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import type { GetDnsImportDataReturnType } from '@ensdomains/ensjs/dns'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { getWalletClient } from '@wagmi/core/actions'
 import { useRef, useState } from 'react'
 import { useConfig, useConnection, usePublicClient } from 'wagmi'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
@@ -15,6 +14,7 @@ import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { startAnalyticsOperation } from '@/lib/posthog/events'
 import { ensChain } from '@/lib/wagmi'
 import { prepareSyncManagerTransaction } from '../helpers/syncManager'
@@ -78,7 +78,7 @@ export const useSyncManagerTransaction = ({
     const operation = startAnalyticsOperation()
     try {
       if (!proof) throw new Error('DNS proof not ready')
-      const walletClient = await getWalletClient(config, {
+      const walletClient = await getAppWalletClient(config, {
         account: connectedAddress,
       })
       if (!walletClient?.account || !publicClient) {

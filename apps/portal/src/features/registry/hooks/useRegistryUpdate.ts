@@ -6,7 +6,6 @@ import {
   waitForTransaction,
 } from '@ens-apps/transaction-manager'
 import { useQueryClient } from '@tanstack/react-query'
-import { getWalletClient } from '@wagmi/core/actions'
 import { useActorRef, useSelector } from '@xstate/react'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
@@ -17,6 +16,7 @@ import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { getRegistryUpdatePlanQueryOptions } from '../queries/getRegistryUpdatePlan'
@@ -86,7 +86,7 @@ export const useRegistryUpdate = ({
       )
     },
     sendStep: async (step, index) => {
-      const walletClient = await getWalletClient(config, { account })
+      const walletClient = await getAppWalletClient(config, { account })
       if (!walletClient.account || !publicClient)
         throw new Error('No connected wallet')
       const txId = transactionManager.startTransaction(

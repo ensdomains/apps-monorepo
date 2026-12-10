@@ -8,8 +8,9 @@
 import type { SetForwardResolutionRequest } from '@ens-apps/l2-primary/utils'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Hex } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { setForwardResolution } from '../helpers/setForwardResolution'
 
 interface UseSetForwardResolutionParams {
@@ -22,7 +23,7 @@ export const useSetForwardResolution = ({
   id,
 }: UseSetForwardResolutionParams) => {
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const mutation = useMutation({

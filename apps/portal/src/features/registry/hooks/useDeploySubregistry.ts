@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Address } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { deploySubregistry } from '@/features/registry/helpers/deploySubregistry'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { getNameRegistriesQueryOptions } from './useNameRegistryDiscovery'
@@ -20,7 +21,7 @@ export const useDeploySubregistry = ({
 }: UseDeploySubregistryParams) => {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const mutation = useMutation({

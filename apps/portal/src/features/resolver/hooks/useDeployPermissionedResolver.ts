@@ -9,13 +9,14 @@ import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { verifiableFactoryDeployProxySnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type Address, encodeFunctionData, type Hash } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import {
   generateResolverSalt,
   getResolverInitCalldata,
 } from '@/features/resolver/utils/permissionedResolver'
 import { toEoaCustomIntent } from '@/features/transaction-manager/helpers/intents'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { invalidateResolverQueries } from '../utils/invalidateResolverQueries'
@@ -125,7 +126,7 @@ export const useDeployPermissionedResolver = ({
 }: UseDeployPermissionedResolverParams) => {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const mutation = useMutation({
