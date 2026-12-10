@@ -200,7 +200,7 @@ export const runExpiryDiscoveryCron = ResultFn(async function* (
     return ok({ totalEnqueued: 0, failedStages: 0 })
   }
 
-  const cursors = yield* loadNotificationCursors(env, nowSec)
+  const { cursors, savedStageIds } = yield* loadNotificationCursors(env, nowSec)
   logger.debug('Loaded expiry notification cursors', {
     cursors: Object.fromEntries(
       Object.entries(cursors).map(([k, v]) => [k, v.expiry_timestamp]),
@@ -260,9 +260,10 @@ export const runExpiryDiscoveryCron = ResultFn(async function* (
     })),
   )
 
-  const nextCursors: NotificationCursors = {
-    ...cursors,
-  }
+  // A default cursor becomes a saved cursor only after its stage succeeds.
+  const nextCursors: Partial<NotificationCursors> = Object.fromEntries(
+    savedStageIds.map((id) => [id, cursors[id]]),
+  )
 
   let totalEnqueued = 0
   let failedStages = 0
@@ -310,6 +311,7 @@ export const runExpiryDiscoveryCron = ResultFn(async function* (
   await reportExpiryCursorAlerts({
     env,
     nowSec,
+    savedStageIds,
     stages: Object.values(stageMetrics),
   })
 

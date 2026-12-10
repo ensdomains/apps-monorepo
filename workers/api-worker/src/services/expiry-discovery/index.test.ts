@@ -75,8 +75,9 @@ const makeEnv = (
     EVENT_INGESTION_QUEUE: { sendBatch },
   }) as unknown as CloudflareBindings
 
-const makeAlertEnv = (kv: MockKV) => ({
-  ...makeEnv(kv),
+const makeAlertEnv = (...args: Parameters<typeof makeEnv>) => ({
+  ...makeEnv(...args),
+  CHAIN: 'mainnet' as const,
   TELEGRAM: {
     ALERT_CHAT_ID: '-123' as CloudflareBindings['TELEGRAM']['ALERT_CHAT_ID'],
   },
@@ -362,11 +363,86 @@ describe('runExpiryDiscoveryCron', () => {
       'sendMessage',
       {
         chat_id: '-123',
-        text: expect.stringContaining(
-          `expiry-30d: skipped expiry timestamps (${cursorStart}, ${lowerBound}]`,
-        ),
+        text: `Expiry discovery cursor alert (mainnet)\nexpiry-30d: skipped expiry timestamps (${cursorStart}, ${lowerBound}]`,
       },
     )
+  })
+
+  it('initializes missing stage cursors without a skipped-range alert', async () => {
+    const kv = new MockKV()
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, {
+      'expiry-7d': caughtUpCursors()['expiry-7d'],
+    })
+    sweepWith((window) => readOf([], window))
+
+    await runExpiryDiscoveryCron(makeAlertEnv(kv))
+
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      getUpperBoundForStage(stage('expiry-30d'), NOW),
+    )
+    expect(makeTelegramRequest).not.toHaveBeenCalled()
+  })
+
+  it('initializes a stage without a skipped-range alert after its first sweep fails', async () => {
+    const kv = new MockKV()
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, {
+      'expiry-7d': caughtUpCursors()['expiry-7d'],
+    })
+    const env = makeAlertEnv(kv)
+    vi.mocked(fetchSweep).mockReturnValue(errAsync(failure()))
+
+    await runExpiryDiscoveryCron(env)
+    expect(await readCursors(kv)).not.toHaveProperty('expiry-30d')
+
+    sweepWith((window) => readOf([], window))
+    await runExpiryDiscoveryCron(env)
+
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      getUpperBoundForStage(stage('expiry-30d'), NOW),
+    )
+    expect(makeTelegramRequest).not.toHaveBeenCalled()
+  })
+
+  it('keeps reminder progress and reports skips when the alert-state write fails', async () => {
+    const kv = new MockKV()
+    const cursors = caughtUpCursors()
+    cursors['expiry-30d'] = {
+      expiry_timestamp: getLowerBoundForStage(stage('expiry-30d'), NOW) - 3600,
+    }
+    cursors['expiry-7d'] = { expiry_timestamp: NOW + 2 * 86_400 }
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+    const put = kv.put.bind(kv)
+    const putSpy = vi
+      .spyOn(kv, 'put')
+      .mockImplementation((key, value) =>
+        key === KV_KEY.EXPIRY_DISCOVERY.STALL_STATE
+          ? Promise.reject(new Error('Alert state unavailable'))
+          : put(key, value),
+      )
+    sweepWith((window) =>
+      window.stage.id === 'expiry-7d'
+        ? { domains: [], cursorEnd: window.cursor, hasMore: true }
+        : readOf([stageName('alpha.eth', window.upperBound)], window),
+    )
+    const sendBatch = vi.fn(
+      async (_messages: Array<{ body: unknown }>) => undefined,
+    )
+
+    const result = await runExpiryDiscoveryCron(makeAlertEnv(kv, sendBatch))
+
+    expect(putSpy).toHaveBeenCalledWith(
+      KV_KEY.EXPIRY_DISCOVERY.STALL_STATE,
+      expect.any(String),
+    )
+    expect(result._unsafeUnwrap()).toEqual({
+      totalEnqueued: 1,
+      failedStages: 0,
+    })
+    expect(sendBatch).toHaveBeenCalledTimes(1)
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      getUpperBoundForStage(stage('expiry-30d'), NOW),
+    )
+    expect(makeTelegramRequest).toHaveBeenCalledTimes(1)
   })
 
   it('alerts once per stall after three consecutive hourly runs', async () => {

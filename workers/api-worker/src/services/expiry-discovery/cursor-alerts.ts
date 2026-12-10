@@ -32,11 +32,16 @@ class ExpiryCursorAlertError extends TaggedError('EXPIRY_CURSOR_ALERT_ERROR')<{
 
 const toAlertError = (cause: unknown) => new ExpiryCursorAlertError({ cause })
 
-const skippedRanges = (stages: readonly StageProgress[]) =>
+const skippedRanges = (
+  stages: readonly StageProgress[],
+  savedStageIds: readonly string[],
+) =>
   stages
     .filter(
-      ({ cursorStart, queryCursor, cursorEnd }) =>
-        cursorStart < queryCursor && queryCursor <= cursorEnd,
+      ({ stageId, cursorStart, queryCursor, cursorEnd }) =>
+        savedStageIds.includes(stageId) &&
+        cursorStart < queryCursor &&
+        queryCursor <= cursorEnd,
     )
     .map(
       ({ stageId, cursorStart, queryCursor }) =>
@@ -104,10 +109,12 @@ const sendAlert = fromAsyncThrowable(
 export async function reportExpiryCursorAlerts({
   env,
   nowSec,
+  savedStageIds,
   stages,
 }: {
   readonly env: CloudflareBindings
   readonly nowSec: number
+  readonly savedStageIds: readonly string[]
   readonly stages: readonly StageProgress[]
 }): Promise<void> {
   const stalls = await recordStalls(env.KV, nowSec, stages)
@@ -115,7 +122,10 @@ export async function reportExpiryCursorAlerts({
     logger.error('Failed to track expiry stage stalls', { error: stalls.error })
   }
 
-  const alerts = [...skippedRanges(stages), ...stalls.unwrapOr([])]
+  const alerts = [
+    ...skippedRanges(stages, savedStageIds),
+    ...stalls.unwrapOr([]),
+  ]
   if (alerts.length === 0) return
   logger.warn('Expiry discovery cursor alert', { alerts })
 
@@ -129,7 +139,7 @@ export async function reportExpiryCursorAlerts({
   const sent = await sendAlert(
     token,
     chatId,
-    ['Expiry discovery cursor alert', ...alerts].join('\n'),
+    [`Expiry discovery cursor alert (${env.CHAIN})`, ...alerts].join('\n'),
   ).andThen((result) => result)
   if (sent.isErr()) {
     logger.error('Expiry cursor Telegram alert failed')

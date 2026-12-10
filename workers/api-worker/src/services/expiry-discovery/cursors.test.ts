@@ -40,7 +40,10 @@ describe('notification cursors', () => {
       { KV: new MockKV() } as unknown as CloudflareBindings,
       now,
     )
-    expect(result._unsafeUnwrap()).toEqual(defaultsAt(now))
+    expect(result._unsafeUnwrap()).toEqual({
+      cursors: defaultsAt(now),
+      savedStageIds: [],
+    })
   })
 
   it('fills missing lifecycle keys without reading legacy keys', async () => {
@@ -54,8 +57,11 @@ describe('notification cursors', () => {
       100,
     )
     expect(result._unsafeUnwrap()).toEqual({
-      ...defaultsAt(100),
-      'expiry-30d': { expiry_timestamp: 10 },
+      cursors: {
+        ...defaultsAt(100),
+        'expiry-30d': { expiry_timestamp: 10 },
+      },
+      savedStageIds: ['expiry-30d'],
     })
   })
 
