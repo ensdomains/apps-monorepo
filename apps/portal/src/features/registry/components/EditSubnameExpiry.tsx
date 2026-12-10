@@ -45,7 +45,6 @@ const SubnameExpiryAction = ({
   const { data: canRenew } = useQuery({
     ...getHasRolesQueryOptions({
       registryAddress,
-      resource,
       roles: ['ROLE_RENEW'],
       account: account as Address,
     }),
@@ -73,6 +72,7 @@ const SubnameExpiryAction = ({
             parentName={parentName}
             registryAddress={registryAddress}
             subname={{ name, resourceId: resource, expiryDate }}
+            expiresWith={firstToExpire}
             onClose={() => setIsEditing(false)}
           />
         )}
@@ -100,7 +100,7 @@ const SubnameExpiryAction = ({
     .exhaustive()
 }
 
-/** "Edit" beside an ENSv2 subname's expiry, for an account that holds ROLE_RENEW on it. */
+/** "Edit" beside an ENSv2 subname's expiry, for an account that holds ROLE_RENEW on the registry. */
 export const EditSubnameExpiry = ({
   name,
   registryAddress,

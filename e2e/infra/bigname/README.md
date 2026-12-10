@@ -57,9 +57,9 @@ writes; `makeV2Name` already does.
 - `fork`: 2,064 blocks below Anvil's fork block (2 x 1,024 slots + 16; the
   verify phase needs Anvil's finalized block above the start). Ready a couple
   of minutes after a new fork. Every name the suite creates is complete.
-- `ensv2`: block 11,820,280, just below the 2026-10-01 ENSv2 redeploy, which
+- `ensv2`: block 12,287,080, just below the 2026-12-07 ENSv2 redeploy, which
   adds every pre-fork ENSv2 registry and name and the Universal Resolver
-  cutover (block 11,821,680). Backfilling that through the public upstream RPC
+  cutover (block 12,287,625). Backfilling that through the public upstream RPC
   takes an hour or more.
 - a block number.
 

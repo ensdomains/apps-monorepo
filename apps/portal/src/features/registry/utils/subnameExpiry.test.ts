@@ -10,6 +10,7 @@ import {
   getChangeExpirationBlockedReason,
   getExpiryChange,
   getExtendedExpirySeconds,
+  getPassedExpiresWith,
   getSubnameExpirySeconds,
   type SubnameExpiry,
 } from './subnameExpiry'
@@ -103,7 +104,6 @@ describe('canChangeSubnameExpiration', () => {
       expiryDate: new Date(NOW_MS + 1),
       nowMs: NOW_MS,
       hasRootRenewRole: false,
-      perRowRenewRoles: undefined,
       ...overrides,
     })
 
@@ -114,14 +114,9 @@ describe('canChangeSubnameExpiration', () => {
       { hasRootRenewRole: true },
     ],
     [
-      'the account renews only that subname',
-      true,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), true]]) },
-    ],
-    [
-      'the account renews neither',
+      'the account lacks ROLE_RENEW on the registry',
       false,
-      { perRowRenewRoles: new Map([[RESOURCE_ID.toString(), false]]) },
+      { hasRootRenewRole: false },
     ],
     [
       'the registry answer is still loading',
@@ -208,5 +203,42 @@ describe('getExpiryChange', () => {
     ],
   ])('%s', (_, overrides, expected) => {
     expect(getExpiryChange({ ...base, ...overrides })).toEqual(expected)
+  })
+})
+
+describe('getPassedExpiresWith', () => {
+  const parent = {
+    name: 'chakri.eth',
+    date: new Date(Date.UTC(2027, 10, 26, 15, 38)),
+  }
+  const secondsAt = (date: Date) => BigInt(date.getTime() / 1000)
+
+  it.each([
+    [
+      'gives the name above when the new expiry falls on a later UTC day',
+      secondsAt(new Date(Date.UTC(2027, 10, 27, 12))),
+      parent,
+      parent,
+    ],
+    [
+      'gives none on the same UTC day, which the lists show as the same date',
+      secondsAt(new Date(Date.UTC(2027, 10, 26, 23))),
+      parent,
+      undefined,
+    ],
+    [
+      'gives none when the new expiry is earlier',
+      secondsAt(new Date(Date.UTC(2027, 5, 1, 12))),
+      parent,
+      undefined,
+    ],
+    [
+      'gives none while no name above expires or it is unread',
+      secondsAt(new Date(Date.UTC(2040, 0, 1, 12))),
+      null,
+      undefined,
+    ],
+  ])('%s', (_, expires, expiresWith, expected) => {
+    expect(getPassedExpiresWith(expires, expiresWith)).toBe(expected)
   })
 })
