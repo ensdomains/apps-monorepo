@@ -12,8 +12,8 @@
  *    `ROLE_SET_SUBREGISTRY(+_ADMIN)` and `ROLE_CAN_TRANSFER_ADMIN`. It does
  *    **not** hold `ROLE_RENEW` or `ROLE_UNREGISTER`.
  * 2. The UI can only grant manager-level roles the caller holds the matching
- *    `_ADMIN` for, and `lib/roles/permissions.ts` additionally disables
- *    `ROLE_RENEW` always and `ROLE_UNREGISTER` for 2LDs. So on a 2LD exactly
+ *    `_ADMIN` for, and `lib/roles/permissions.ts` does not offer `ROLE_RENEW`
+ *    and disables `ROLE_UNREGISTER` for 2LDs. So on a 2LD exactly
  *    two roles are grantable through the sheet: Set Resolver and
  *    Set Subregistry — which is precisely the pair the owner has admin over.
  */

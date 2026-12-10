@@ -815,10 +815,10 @@ describe('subnames route role checks', () => {
   it.each([
     ['with ROLE_RENEW on the registry', true, null, ['dated']],
     [
-      'with ROLE_RENEW on that subname only',
+      'with ROLE_RENEW on that subname only, which renew ignores',
       false,
       new Set([BigInt(labelhash('dated')).toString()]),
-      ['dated'],
+      [],
     ],
     ['without ROLE_RENEW', false, new Set<string>(), []],
   ])(

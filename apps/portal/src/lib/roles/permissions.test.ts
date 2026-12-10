@@ -12,11 +12,6 @@ describe('permissions', () => {
     expect(permissions).toMatchInlineSnapshot(`
       [
         {
-          "description": "Can renew name registrations",
-          "key": "ROLE_RENEW",
-          "title": "Renew",
-        },
-        {
           "description": "Can change subregistry addresses",
           "key": "ROLE_SET_SUBREGISTRY",
           "title": "Set Subregistry",
