@@ -216,7 +216,8 @@ test.describe('ENS profile', () => {
     await expect(page.getByText('stale_ig')).toBeVisible({ timeout: 10_000 })
     const savedAt = await page.evaluate(() => Date.now())
     // The app refetches on window focus once data is 30 seconds old, still inside the 60-second hold.
-    await page.clock.fastForward(31_000)
+    // A real wait: fast-forwarding the browser clock let reads past the stale route below.
+    await page.waitForTimeout(31_000)
 
     // From here every read is answered as of the block before the save, as a lagging RPC node would.
     const INSTAGRAM_KEY = toHex('com.instagram').slice(2)
