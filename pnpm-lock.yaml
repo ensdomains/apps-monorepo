@@ -1034,7 +1034,7 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
       vite:
-        specifier: 'catalog:'
+        specifier: ^8.4.2
         version: 8.4.2(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/indexer:
