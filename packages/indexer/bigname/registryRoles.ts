@@ -1,5 +1,5 @@
-import type { Power, RegistryPower } from '@ens-apps/indexer/bigname'
 import { type Role, registryRoles } from '@ensdomains/ensjs/utils/v2'
+import type { Power, RegistryPower } from './types'
 
 /** Registry roles ensjs does not list yet: `can_name` and its admin bit. */
 const EXTRA_REGISTRY_ROLES = {
