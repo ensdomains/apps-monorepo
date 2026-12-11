@@ -8,7 +8,10 @@ function u32be(value: number): number[] {
   return [...u16be(value >>> 16), ...u16be(value & 0xffff)]
 }
 
-export function pngBytes(width: number, height: number): Uint8Array {
+export function pngBytes(
+  width: number,
+  height: number,
+): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
     ...u32be(13),
@@ -34,7 +37,7 @@ export function gifBytes(
     width,
     height,
   },
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     ...[0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
     ...u16le(width),
@@ -92,7 +95,7 @@ export function jpegApp1(payload: readonly number[]): number[] {
 /** SOI, the given segments, EOI. */
 export function jpegBytes(
   ...segments: readonly (readonly number[])[]
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   return new Uint8Array([0xff, 0xd8, ...segments.flat(), 0xff, 0xd9])
 }
 
@@ -101,7 +104,7 @@ export function progressiveJpegBytes(
   width: number,
   height: number,
   scans: number,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   return jpegBytes(
     jpegFrame(width, height),
     ...Array.from({ length: scans }, () => jpegScan()),
