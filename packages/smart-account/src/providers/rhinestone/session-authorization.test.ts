@@ -177,6 +177,7 @@ describe('isOwnerSessionAuthorization with malformed stored digests', () => {
       expect(
         await isOwnerSessionAuthorization({
           owner: OWNER.address,
+          chainId: sepolia.id,
           hashesAndChainIds,
           userSignature: asUserSignature(await ownerSignature()),
         }),

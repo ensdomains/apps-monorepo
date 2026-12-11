@@ -187,7 +187,13 @@ describe('createDestinationSession', () => {
         message: { sessionsAndChainIds: [] },
       },
     })
-    const experimental_signEnableSession = vi.fn(() => signOwnerAuthorization())
+    const experimental_signEnableSession = vi.fn(
+      (
+        _details: Parameters<
+          RhinestoneAccount['experimental_signEnableSession']
+        >[0],
+      ) => signOwnerAuthorization(),
+    )
     return {
       account: {
         experimental_getSessionDetails,
@@ -240,6 +246,7 @@ describe('createDestinationSession', () => {
         publicClient,
         chain: chain as Chain,
         hca: HCA,
+        owner: OWNER.address,
         resolver: RESOLVER,
         sessionAccount,
         validUntil: 1_800_000_000n,

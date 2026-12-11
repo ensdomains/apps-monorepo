@@ -471,9 +471,10 @@ describe('SmartAccountContext', () => {
         authorization: concat([
           zeroAddress,
           await signer.sign({
-            hash: getSessionAuthorizationDigest([
-              { chainId: BigInt(appChain.id), sessionDigest: SESSION_DIGEST },
-            ]),
+            hash: getSessionAuthorizationDigest(
+              [{ chainId: BigInt(appChain.id), sessionDigest: SESSION_DIGEST }],
+              appChain.id,
+            ),
           }),
         ]),
         hashesAndChainIds: [
