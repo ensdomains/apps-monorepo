@@ -6,8 +6,10 @@ import {
   computeResolverAddress,
   getDestinationContracts,
   HCA_ADDR_REVERSE_CLEAR_GAS,
+  HcaBudgetUnquotedError,
   primaryNameGas,
 } from '@ens-apps/smart-account'
+import { GAS_COVERAGE_REFUSAL } from '@ens-apps/smart-account/test-fixtures'
 import { defaultReverseRegistrarAdapterSetNameWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/defaultReverseRegistrarAdapter'
 import { reverseRegistrarAdapterClaimWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
 import { RhinestoneSDK } from '@rhinestone/sdk'
@@ -1775,5 +1777,21 @@ describe('estimateHcaBudgetActor', () => {
     expect(result._unsafeUnwrapErr().message).toMatch(/canonical form/)
     // The refusal lands before any leg is priced.
     expect(prepareTransaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses to fund from a fallback and tags a gas-coverage refusal', async () => {
+    prepareTransaction.mockRejectedValue(new Error(GAS_COVERAGE_REFUSAL))
+
+    const result = await estimateHcaBudgetActor(input)
+
+    expect(result.isErr()).toBe(true)
+    const error = result._unsafeUnwrapErr()
+    expect(error).toBeInstanceOf(HcaBudgetUnquotedError)
+    expect(error).toHaveProperty('kind', 'gas-coverage')
+    expect(error).toHaveProperty('fallbackReasons', [
+      `commit: quote threw — ${GAS_COVERAGE_REFUSAL}`,
+      `register: quote threw — ${GAS_COVERAGE_REFUSAL}`,
+      'no quote market data (flat per-leg fee used)',
+    ])
   })
 })

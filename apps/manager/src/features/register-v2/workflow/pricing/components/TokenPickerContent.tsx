@@ -1,4 +1,4 @@
-import { TaggedError } from '@ens-apps/utils/neverthrow'
+import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -48,6 +48,12 @@ import {
   type L2PaymentRow,
   useL2Payment,
 } from '../hooks/useL2Payment'
+import { getBudgetQuoteFailureKind } from '../lib/budgetQuoteRecovery'
+import {
+  BudgetQuoteUnavailableError,
+  InsufficientFundingError,
+  PaymentSessionError,
+} from '../lib/checkoutErrors'
 import { getCheckoutTotalRaw } from '../lib/checkoutSummary'
 import { getEthPaymentDebit, getEthPaymentRow } from '../lib/ethPaymentRow'
 import {
@@ -64,6 +70,7 @@ import {
   getWalletShortfall,
 } from '../lib/paymentReceiptFigures'
 import { getPremiumLabel } from '../lib/premiumLabel'
+import { getPricingWarning, type PricingWarning } from '../lib/pricingWarning'
 import { computeRegistrationFunding } from '../lib/registrationFunding'
 import { EthNameText } from './EthNameText'
 import {
@@ -75,6 +82,7 @@ import {
   getEthSwapGasUsdcRaw,
   isEthShortOfFunds,
 } from './EthPaymentListItem'
+import { GasRefusalWarning } from './GasRefusalWarning'
 import {
   getEstimatedL2AmountIn,
   getL2SelectionMessage,
@@ -89,39 +97,13 @@ import {
 import { NetworkFeeReceipt, PaymentReceipt } from './PaymentReceipt'
 import { PriceCooldownPill } from './PriceCooldownPill'
 import { RECEIPT_LABEL } from './receiptTypography'
+import { getExplorerRegisterUrl } from './SafeWalletDialog'
 import { TokenListItem } from './TokenListItem'
 
 const MEDIUM_NAME_CHAR_THRESHOLD = 10
 const LONG_NAME_CHAR_THRESHOLD = 43
 
 const USDC_DECIMALS = TOKENS.USDC.decimals
-
-/** Raised when the wallet cannot cover the funding budget. */
-class InsufficientFundingError extends Error {
-  constructor(
-    readonly required: number,
-    readonly available: number,
-  ) {
-    super('Insufficient USDC to fund the registration')
-    this.name = 'InsufficientFundingError'
-  }
-}
-
-/**
- * The funding budget could not be quoted. Not a funding failure, but still a
- * hard stop: the only figure left is the price, which is less than the permit
- * must cover, so proceeding strands a paid-for commitment (Immunefi #93021).
- */
-class BudgetQuoteUnavailableError extends TaggedError(
-  'BudgetQuoteUnavailableError',
-)<{
-  cause: unknown
-}> {}
-
-/** The session an ETH or L2 payment signs with was declined or could not be authorized. */
-class PaymentSessionError extends TaggedError('PaymentSessionError')<{
-  readonly isDeclined: boolean
-}> {}
 
 /** The session an ETH or L2 payment in Circle's USDC signs with, reused or signed; none for any other payment. */
 const enableCirclePaymentSession = async (
@@ -179,6 +161,22 @@ const getDomainSizeClasses = (domainName: string): string => {
   return 'text-[40px]'
 }
 
+/** Render the sheet warning; the gas refusal is the one with a link. */
+const renderPricingWarning = (
+  warning: PricingWarning,
+  i18n: { readonly _: (descriptor: MessageDescriptor) => string },
+  explorerRegisterUrl: string | null,
+): ReactNode =>
+  match(warning)
+    .with(null, () => null)
+    .with({ kind: 'gas-refusal' }, () => (
+      <GasRefusalWarning explorerRegisterUrl={explorerRegisterUrl} />
+    ))
+    .with({ kind: 'text' }, ({ message }) =>
+      typeof message === 'string' ? message : i18n._(message),
+    )
+    .exhaustive()
+
 const PaymentMethods = <T extends TOKEN_SYMBOL>({
   showNetworkFeeDetails,
   paymentMethodItems,
@@ -215,7 +213,7 @@ const PaymentMethods = <T extends TOKEN_SYMBOL>({
 }
 
 export const TokenPickerContent = () => {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const { label, uiActor, registrationActor } = useRegistrationV2Context()
   const approvalState = useSelector(uiActor, (state) => ({
     isApproving: state.matches({ pricing: 'approving' }),
@@ -613,58 +611,24 @@ export const TokenPickerContent = () => {
     revalidatedFundingError?.available,
   )
 
-  const globalErrorMessage = match({
-    approvalState,
-    isPaidFromElsewhere,
+  const budgetFailureKind = getBudgetQuoteFailureKind({
     hasBudgetQuoteFailed,
+    budgetError: paymentBudgetQuery.error,
     mutationError: availabilityMutation.error,
-    isAvailabilityError: availabilityMutation.isError,
+    isBudgetQuerySuccess: paymentBudgetQuery.isSuccess,
   })
-    .with(
-      { approvalState: { approvalOutcome: 'rejected' } },
-      () => t`Signature cancelled. You can try again.`,
-    )
-    // An L2 or ETH payment fails for reasons worth reading, such as one still
-    // settling or a price that moved.
-    .with(
-      {
-        isPaidFromElsewhere: true,
-        approvalState: { approvalOutcome: 'failed', errorMessage: P.string },
-      },
-      ({ approvalState }) => approvalState.errorMessage,
-    )
-    .with(
-      { approvalState: { approvalOutcome: 'failed' } },
-      () =>
-        t`We couldn't approve your payment. Please try again and approve the payment in your wallet.`,
-    )
-    .with(
-      { approvalState: { errorMessage: P.string } },
-      () => t`We couldn't start your registration. Please try again.`,
-    )
-    .with(
-      P.union(
-        { hasBudgetQuoteFailed: true },
-        { mutationError: P.instanceOf(BudgetQuoteUnavailableError) },
-      ),
-      () => t`We couldn't calculate the total. Please try again.`,
-    )
-    .with(
-      { mutationError: P.instanceOf(PaymentSessionError) },
-      ({ mutationError }) =>
-        mutationError.isDeclined
-          ? t`Signature cancelled. You can try again.`
-          : t`We couldn't set up this payment. Please try again.`,
-    )
-    .with(
-      {
-        isAvailabilityError: true,
-        mutationError: P.not(P.instanceOf(InsufficientFundingError)),
-      },
-      () =>
-        t`We couldn't confirm that ${domainName} is still available. Please try again.`,
-    )
-    .otherwise(() => null)
+  const globalErrorMessage = renderPricingWarning(
+    getPricingWarning({
+      approvalState,
+      isPaidFromElsewhere,
+      budgetFailureKind,
+      mutationError: availabilityMutation.error,
+      isAvailabilityError: availabilityMutation.isError,
+      domainName,
+    }),
+    i18n,
+    getExplorerRegisterUrl(label),
+  )
 
   const isBusy = availabilityMutation.isPending || approvalState.isApproving
   const isPaymentApprovalRequired =
@@ -1125,7 +1089,7 @@ const PaymentPicker = <T extends TOKEN_SYMBOL>({
   readonly pricingData: number | undefined
   readonly isInPriceCooldown?: boolean
   readonly selectedToken: T | undefined
-  readonly globalErrorMessage?: string | null
+  readonly globalErrorMessage?: ReactNode
   /** A shortfall found at click time, shown when the render saw none. */
   readonly revalidatedShortfall?: number | undefined
   readonly helpMessage?: ReactNode
