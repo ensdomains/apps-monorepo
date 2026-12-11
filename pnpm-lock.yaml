@@ -190,8 +190,8 @@ catalogs:
       specifier: ^3.0.0
       version: 3.0.0
     '@ensdomains/ensjs':
-      specifier: ^5.4.2
-      version: 5.4.2
+      specifier: ^5.4.3
+      version: 5.4.3
     '@ensdomains/ensjs-abi':
       specifier: ^5.0.6
       version: 5.0.6
@@ -349,7 +349,7 @@ importers:
         version: 3.0.0
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -647,7 +647,7 @@ importers:
         version: 1.0.1
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -867,7 +867,7 @@ importers:
         version: link:../packages/v1-name-shapes
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -895,7 +895,7 @@ importers:
     dependencies:
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       viem:
         specifier: 'catalog:'
         version: 2.57.7(typescript@7.0.2)(zod@4.6.7)
@@ -932,7 +932,7 @@ importers:
         version: link:../utils
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -1035,7 +1035,7 @@ importers:
         version: link:../utils
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       neverthrow:
         specifier: ^8.2.0
         version: 8.2.0
@@ -1054,7 +1054,7 @@ importers:
     dependencies:
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       viem:
         specifier: 'catalog:'
         version: 2.57.7(typescript@7.0.2)(zod@4.6.7)
@@ -1078,7 +1078,7 @@ importers:
         version: link:../utils
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -1135,7 +1135,7 @@ importers:
         version: link:../utils
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -1191,7 +1191,7 @@ importers:
         version: 3.0.0
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@ensdomains/ensjs-abi':
         specifier: 'catalog:'
         version: 5.0.6
@@ -1240,7 +1240,7 @@ importers:
         version: 3.0.0
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@tanstack/react-query':
         specifier: ^5.104.4
         version: 5.104.4(@types/react@19.3.0)(react@19.3.1)
@@ -1326,7 +1326,7 @@ importers:
         version: link:../../packages/utils
       '@ensdomains/ensjs':
         specifier: 'catalog:'
-        version: 5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
+        version: 5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))
       '@hono/valibot-validator':
         specifier: ^0.5.3
         version: 0.5.3(hono@4.13.13)(valibot@1.5.0(typescript@7.0.2))
@@ -1771,8 +1771,8 @@ packages:
     resolution: {integrity: sha512-h0G7KHKsgXjhS4CZfYZtnNU8s4gjyw9oEIMZ9rIw06z7S7L2B+WEOKUAUlNFxTHtv43L6lHj+HEG/ZGuNpcBDw==}
     engines: {node: '>=22'}
 
-  '@ensdomains/ensjs@5.4.2':
-    resolution: {integrity: sha512-eWEyA23jjdv2TXcWpuQzbzAhyKVqA8H+7t3GpQmoCc/3sl3qjbLP34FcBJu3GXp7UOYlYmFlQRuVDE1hcTy91A==}
+  '@ensdomains/ensjs@5.4.3':
+    resolution: {integrity: sha512-UUTEZcQY+IoIO16+HtDeAMLViBGtDwuEnVu0jtld8b+65Bu/00RAJtXICz5WTC5FW9VpcDWWaNZgfcWDU57OWQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@ensdomains/dnsprovejs': ^0.5.4 || ^1.0.0
@@ -8540,7 +8540,7 @@ snapshots:
 
   '@ensdomains/ensjs-abi@5.0.6': {}
 
-  '@ensdomains/ensjs@5.4.2(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))':
+  '@ensdomains/ensjs@5.4.3(@ensdomains/dnsprovejs@1.0.1)(viem@2.57.7(typescript@7.0.2)(zod@4.6.7))':
     dependencies:
       '@adraffy/ens-normalize': 1.10.1
       '@ensdomains/address-encoder': 2.0.1
