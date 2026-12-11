@@ -7,9 +7,11 @@
  * label for an EAC resource, and grouping role rows by account and scope.
  */
 
+import type { Power, ResolverPower } from '@ens-apps/indexer/bigname'
 import {
   computeResolverResource,
   decodeResolverRoleBitmap,
+  encodeResolverRoleBitmap,
   type ResolverRole,
   type ResolverSetterScope,
 } from '@ensdomains/ensjs/utils/v2'
@@ -28,6 +30,44 @@ export {
   resolverSetterScopeRole,
 } from '@ensdomains/ensjs/utils/v2'
 export type { ResolverRole, ResolverSetterScope }
+
+/**
+ * bigname's power names for a `PermissionedResolver` role, mapped onto the
+ * role names its bitmap is built from. `set_pubkey`, `set_alias` and
+ * `clear_records` have no bit on this resolver generation.
+ */
+const RESOLVER_ROLE_BY_POWER: Readonly<Record<ResolverPower, ResolverRole>> = {
+  set_addr: 'ROLE_SET_ADDRESS',
+  set_text: 'ROLE_SET_TEXT',
+  set_contenthash: 'ROLE_SET_CONTENTHASH',
+  set_abi: 'ROLE_SET_ABI',
+  set_interface: 'ROLE_SET_INTERFACE',
+  set_name: 'ROLE_SET_NAME',
+  set_data: 'ROLE_SET_DATA',
+  link: 'ROLE_LINK',
+  can_name: 'ROLE_CAN_NAME',
+  upgrade: 'ROLE_UPGRADE',
+  admin_set_addr: 'ROLE_SET_ADDRESS_ADMIN',
+  admin_set_text: 'ROLE_SET_TEXT_ADMIN',
+  admin_set_contenthash: 'ROLE_SET_CONTENTHASH_ADMIN',
+  admin_set_abi: 'ROLE_SET_ABI_ADMIN',
+  admin_set_interface: 'ROLE_SET_INTERFACE_ADMIN',
+  admin_set_name: 'ROLE_SET_NAME_ADMIN',
+  admin_set_data: 'ROLE_SET_DATA_ADMIN',
+  admin_link: 'ROLE_LINK_ADMIN',
+  admin_can_name: 'ROLE_CAN_NAME_ADMIN',
+  admin_upgrade: 'ROLE_UPGRADE_ADMIN',
+}
+
+const isResolverPower = (power: Power): power is ResolverPower =>
+  Object.hasOwn(RESOLVER_ROLE_BY_POWER, power)
+
+export const powersToResolverRoleBitmap = (powers: readonly Power[]): bigint =>
+  encodeResolverRoleBitmap(
+    powers.flatMap((power) =>
+      isResolverPower(power) ? [RESOLVER_ROLE_BY_POWER[power]] : [],
+    ),
+  )
 
 /** A role a user can be granted from the UI, admin variants excluded. */
 export type ResolverPermissionKey = Exclude<ResolverRole, `${string}_ADMIN`>

@@ -1,3 +1,4 @@
+import type { PermissionRow } from '@ens-apps/indexer/bigname'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { permissionedResolverInitializeSnippet } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
 import { verifiableFactoryVerifyContractSnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
@@ -14,6 +15,7 @@ import {
   type Transport,
 } from 'viem'
 import { getStorageAt, readContract } from 'viem/actions'
+import { powersToResolverRoleBitmap } from '@/lib/roles/resolverRoles'
 import { isContractRevert } from '@/utils/errors/isContractRevert'
 
 const permissionedResolverRoleBitmap = BigInt(
@@ -61,36 +63,47 @@ export const decodeImplementationAddress = (
   }
 }
 
-export interface ProxyDeployedLog {
-  readonly args: {
-    readonly implementation: Address
-    readonly proxyAddress: Address
-  }
+/** One account's `EACRolesChanged` on a contract's root resource. */
+export interface RootRolesChangedLog {
+  readonly address: Address
+  readonly args: { readonly newRoleBitmap: bigint }
 }
 
-export const filterPermissionedResolverAddresses = (
-  logs: readonly ProxyDeployedLog[],
-  expectedImplementation: Address,
+// Root grants carry no `record_resource`; argument-scoped ones are not enough to use the resolver.
+export const toRootResolverGrants = (
+  rows: readonly PermissionRow[],
+  chainId: number,
+): RootRolesChangedLog[] =>
+  rows.flatMap((row) =>
+    row.grant_scope.kind === 'resolver' &&
+    row.grant_scope.detail.resolver.chain_id === chainId &&
+    row.record_resource === undefined
+      ? [
+          {
+            address: row.grant_scope.detail.resolver.address,
+            args: { newRoleBitmap: powersToResolverRoleBitmap(row.powers) },
+          },
+        ]
+      : [],
+  )
+
+/** Contracts whose latest bitmap holds all of `requiredBitmap`, newest first; `logs` must be in chain order. */
+export const selectContractsHoldingRoles = (
+  logs: readonly RootRolesChangedLog[],
+  requiredBitmap: bigint,
 ): Address[] => {
-  const addresses: Address[] = []
-  const seen = new Set<string>()
+  // Later logs overwrite earlier ones, leaving each contract's last index.
+  const lastIndex = new Map(
+    logs.map((log, index) => [log.address.toLowerCase(), index]),
+  )
 
-  for (const log of [...logs].reverse()) {
-    if (
-      log.args.implementation.toLowerCase() !==
-      expectedImplementation.toLowerCase()
-    ) {
-      continue
-    }
-
-    const normalized = log.args.proxyAddress.toLowerCase()
-    if (seen.has(normalized)) continue
-
-    seen.add(normalized)
-    addresses.push(log.args.proxyAddress)
-  }
-
-  return addresses
+  return logs
+    .filter((log, index) => lastIndex.get(log.address.toLowerCase()) === index)
+    .reverse()
+    .filter(
+      (log) => (log.args.newRoleBitmap & requiredBitmap) === requiredBitmap,
+    )
+    .map((log) => getAddress(log.address))
 }
 
 export const EIP1967_IMPLEMENTATION_SLOT: Hex =

@@ -1,3 +1,4 @@
+import type { PermissionRow } from '@ens-apps/indexer/bigname'
 import { match } from 'ts-pattern'
 import {
   type Address,
@@ -16,11 +17,11 @@ import { describe, expect, it } from 'vitest'
 import {
   classifyFactoryAnswers,
   decodeImplementationAddress,
-  filterPermissionedResolverAddresses,
   getVerifiedProxyImplementation,
   isVerifiedPermissionedResolver,
   type PermissionedResolverChain,
-  type ProxyDeployedLog,
+  selectContractsHoldingRoles,
+  toRootResolverGrants,
 } from './permissionedResolver'
 
 describe('decodeImplementationAddress', () => {
@@ -54,72 +55,91 @@ describe('decodeImplementationAddress', () => {
   })
 })
 
-describe('filterPermissionedResolverAddresses', () => {
-  const expectedImpl = '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' as Address
-
-  it('returns empty array for empty logs', () => {
-    expect(filterPermissionedResolverAddresses([], expectedImpl)).toEqual([])
+describe('selectContractsHoldingRoles', () => {
+  const REQUIRED = 0b1010n
+  const A = getAddress('0xa111111111111111111111111111111111111111')
+  const B = getAddress('0xb222222222222222222222222222222222222222')
+  const log = (address: Address, newRoleBitmap: bigint) => ({
+    address,
+    args: { newRoleBitmap },
   })
 
-  it('filters logs by implementation address', () => {
-    const logs: ProxyDeployedLog[] = [
-      {
-        args: {
-          implementation: expectedImpl,
-          proxyAddress: '0x1111111111111111111111111111111111111111' as Address,
-        },
-      },
-      {
-        args: {
-          implementation:
-            '0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' as Address,
-          proxyAddress: '0x2222222222222222222222222222222222222222' as Address,
-        },
-      },
-    ]
+  it.each([
+    ['nothing for no logs', [], []],
+    ['a contract granting every required role', [log(A, REQUIRED)], [A]],
+    ['a contract granting more than required', [log(A, 0b1111n)], [A]],
+    ['not a contract granting only some', [log(A, 0b1000n)], []],
+    [
+      'not a contract whose roles were later revoked',
+      [log(A, REQUIRED), log(B, REQUIRED), log(A, 0n)],
+      [B],
+    ],
+    [
+      'a contract whose roles were granted again after a revoke',
+      [log(A, REQUIRED), log(A, 0n), log(A, REQUIRED)],
+      [A],
+    ],
+    [
+      'each contract once, most recently changed first',
+      [log(A, REQUIRED), log(B, REQUIRED), log(A, REQUIRED)],
+      [A, B],
+    ],
+    [
+      'one checksummed contract across address casing',
+      [log(A, 0n), log(A.toLowerCase() as Address, REQUIRED)],
+      [A],
+    ],
+  ])('lists %s', (_, logs, expected) => {
+    expect(selectContractsHoldingRoles(logs, REQUIRED)).toEqual(expected)
+  })
+})
 
-    const result = filterPermissionedResolverAddresses(logs, expectedImpl)
-    expect(result).toHaveLength(1)
-    expect(result[0]?.toLowerCase()).toBe(
-      '0x1111111111111111111111111111111111111111',
-    )
+describe('toRootResolverGrants', () => {
+  const CHAIN = 1
+  const RESOLVER = getAddress('0xa111111111111111111111111111111111111111')
+  const row = (overrides: Partial<PermissionRow> = {}): PermissionRow => ({
+    address: '0x173e184a4cabe64778f7662d756d042ea6767fd6',
+    grant_scope: {
+      kind: 'resolver',
+      detail: { resolver: { chain_id: CHAIN, address: RESOLVER } },
+    },
+    powers: ['set_addr', 'admin_set_addr'],
+    ...overrides,
   })
 
-  it('deduplicates addresses (case-insensitive)', () => {
-    const proxy = '0x1111111111111111111111111111111111111111' as Address
-    const logs: ProxyDeployedLog[] = [
-      { args: { implementation: expectedImpl, proxyAddress: proxy } },
-      { args: { implementation: expectedImpl, proxyAddress: proxy } },
-    ]
-
-    const result = filterPermissionedResolverAddresses(logs, expectedImpl)
-    expect(result).toHaveLength(1)
+  it('turns a root resolver grant into its role bitmap', () => {
+    expect(toRootResolverGrants([row()], CHAIN)).toEqual([
+      { address: RESOLVER, args: { newRoleBitmap: 1n | (1n << 128n) } },
+    ])
   })
 
-  it('returns addresses in reverse log order (most recent first)', () => {
-    const logs: ProxyDeployedLog[] = [
-      {
-        args: {
-          implementation: expectedImpl,
-          proxyAddress: '0x1111111111111111111111111111111111111111' as Address,
+  it.each([
+    [
+      'an argument-scoped grant',
+      row({
+        record_resource: { kind: 'text', hash: '0x01', key: 'avatar' },
+      }),
+    ],
+    [
+      'a grant on another chain',
+      row({
+        grant_scope: {
+          kind: 'resolver',
+          detail: { resolver: { chain_id: 10, address: RESOLVER } },
         },
-      },
-      {
-        args: {
-          implementation: expectedImpl,
-          proxyAddress: '0x2222222222222222222222222222222222222222' as Address,
+      }),
+    ],
+    [
+      'a registry grant',
+      row({
+        grant_scope: {
+          kind: 'root',
+          detail: { registry: { chain_id: CHAIN, address: RESOLVER } },
         },
-      },
-    ]
-
-    const result = filterPermissionedResolverAddresses(logs, expectedImpl)
-    expect(result).toHaveLength(2)
-    expect(result[0]?.toLowerCase()).toBe(
-      '0x2222222222222222222222222222222222222222',
-    )
-    expect(result[1]?.toLowerCase()).toBe(
-      '0x1111111111111111111111111111111111111111',
-    )
+      }),
+    ],
+  ])('leaves out %s', (_, grant) => {
+    expect(toRootResolverGrants([grant], CHAIN)).toEqual([])
   })
 })
 
