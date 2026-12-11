@@ -234,6 +234,7 @@ test.describe('registration resume after reload (Rhinestone HCA)', () => {
       wallet as never,
       () => registrationComplete,
     )
+    await dismissNotificationSettings(page)
     await expectFlowSuccess(page, {
       success: page
         .getByRole('status')
