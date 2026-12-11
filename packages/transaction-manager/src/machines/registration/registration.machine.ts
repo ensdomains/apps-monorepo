@@ -1043,6 +1043,8 @@ export const registrationMachine = setup({
     // A landed bridge kept for the balance read is not awaited again.
     hasPriorL2BridgeTx: ({ context }) => context.priorL2BridgeTx !== undefined,
     isHcaBudgetMissing: ({ context }) => context.hcaBudget === undefined,
+    // Only a retry after the commit stage re-enters funding with a commitment.
+    holdsCommitment: ({ context }) => context.commitment !== undefined,
     hasUnsettledL2Bridge: ({ context }) =>
       context.signer?.type === 'rhinestone' &&
       context.unsettledL2Bridge !== undefined &&
@@ -1514,6 +1516,16 @@ export const registrationMachine = setup({
         // balance we could not read risks an under-funded, reverting reveal.
         // An L2 bridge is sized the same way.
         onError: [
+          {
+            // A commit already landed, so the HCA likely still holds the
+            // register leg's funds: stop for Retry instead of over-asking.
+            guard: 'holdsCommitment',
+            target: 'error',
+            actions: assign({
+              error: ({ event }) => event.error as Error,
+              retryTarget: () => 'signingFundingPermit' as const,
+            }),
+          },
           {
             guard: 'hasUnsettledL2Bridge',
             target: 'awaitingL2Bridge',

@@ -2349,17 +2349,31 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     run.actor.stop()
   })
 
-  it('signs for the whole re-quoted budget when the balance read fails', async () => {
+  it('stops in error with Retry when the balance read fails, then re-reads', async () => {
+    const balance = 5_000_000n
     const run = resumeIntoFailedCommitCheck({
-      readHcaUsdcBalance: vi.fn(async () => {
-        throw new Error('503')
-      }),
+      readHcaUsdcBalance: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('503'))
+        .mockResolvedValue(balance),
     })
     await failThenRetry(run)
 
+    await waitFor(run.actor, (s) => s.matches('error'))
+
+    expect(run.actor.getSnapshot().status).toBe('active')
+    expect(run.actor.getSnapshot().context.retryTarget).toBe(
+      'signingFundingPermit',
+    )
+    expect(run.signFundingPermit).not.toHaveBeenCalled()
+
+    run.actor.send({ type: 'RETRY' })
     await waitFor(run.actor, (s) => s.matches('submittingSetupBundle'))
 
-    expect(run.signFundingPermit.mock.calls[0][0].input.value).toBe(BUDGET)
+    expect(run.readHcaUsdcBalance).toHaveBeenCalledTimes(2)
+    expect(run.signFundingPermit.mock.calls[0][0].input.value).toBe(
+      BUDGET - balance,
+    )
     run.actor.stop()
   })
 
