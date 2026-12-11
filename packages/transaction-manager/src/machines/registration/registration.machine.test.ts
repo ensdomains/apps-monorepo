@@ -2290,6 +2290,45 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     run.actor.stop()
   })
 
+  it('drops a commitment whose send was declined, so a reload restarts', async () => {
+    const declined = new TransactionUserRejectedError({} as TransactionRequest)
+    const { actor } = startHcaRegistration({
+      submitFundingAndCommit: vi.fn(async () => ({
+        commitment: { commitment: COMMITMENT, secret: SECRET },
+        txId: 'tx-reg-commit',
+        resolverAddress: RESOLVER,
+      })),
+      pollTransactionStatus: vi.fn(async () => {
+        throw declined
+      }),
+      signFundingPermit: vi
+        .fn()
+        .mockResolvedValueOnce(permit)
+        .mockImplementation(() => new Promise(() => {})),
+    })
+    const record = () => {
+      const snapshot = actor.getSnapshot()
+      return buildRegistrationRecord(
+        String(snapshot.value),
+        snapshot.context,
+        Date.now(),
+      )
+    }
+
+    await waitFor(actor, (s) => s.matches('error'))
+    expect(actor.getSnapshot().context.retryTarget).toBe(
+      'submittingSetupBundle',
+    )
+    expect(getResumeTarget(record())).toBe('settingUpRegistration')
+
+    actor.send({ type: 'RETRY' })
+    await waitFor(actor, (s) => s.matches('signingFundingPermit'))
+
+    expect(record().context.commitment).toBeUndefined()
+    expect(getResumeTarget(record())).toBe('settingUpRegistration')
+    actor.stop()
+  })
+
   it('replaces the old commitment once the new commit is sent', async () => {
     const replacement = {
       commitment: `0x${'ef'.repeat(32)}`,

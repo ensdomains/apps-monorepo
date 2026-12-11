@@ -2237,6 +2237,17 @@ export const registrationMachine = setup({
             actions: assign({
               error: ({ event }) => event.error as Error,
               retryTarget: ({ context }) => commitRetryTarget(context),
+              // An HCA commit here never landed, so neither a reload nor its
+              // retry should go looking for it. EOA keeps the tx id, which a
+              // timed-out bundle's retry waits on.
+              commitment: ({ context }) =>
+                context.signer?.type === 'rhinestone'
+                  ? undefined
+                  : context.commitment,
+              commitmentTxId: ({ context }) =>
+                context.signer?.type === 'rhinestone'
+                  ? undefined
+                  : context.commitmentTxId,
               // A declined 7702 upgrade sent nothing from the bundle, so the
               // retry re-reads the resolver and goes out as separate steps.
               canBatchAtomically: ({ context, event }) =>
