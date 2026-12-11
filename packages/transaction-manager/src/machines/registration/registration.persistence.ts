@@ -93,6 +93,7 @@ export type PersistedRegistrationContext = {
   resolverAddress?: Address
   resolverTxId?: string
   resolverSalt?: bigint
+  resolverNonce?: bigint
   commitment?: { commitment: Hash; secret: Hex }
   commitmentTxId?: string
   approvalTxId?: string
@@ -257,6 +258,7 @@ export function serializeRegistrationContext(
     resolverAddress: context.resolverAddress,
     resolverTxId: context.resolverTxId,
     resolverSalt: context.resolverSalt,
+    resolverNonce: context.resolverNonce,
     commitment: context.commitment,
     commitmentTxId: context.commitmentTxId,
     approvalTxId: context.approvalTxId,
@@ -358,6 +360,7 @@ const persistedContextSchema = v.object({
   resolverAddress: v.optional(addressSchema),
   resolverTxId: v.optional(v.string()),
   resolverSalt: v.optional(v.bigint()),
+  resolverNonce: v.optional(v.bigint()),
   commitment: v.optional(
     v.object({ commitment: hashSchema, secret: hexSchema }),
   ),
