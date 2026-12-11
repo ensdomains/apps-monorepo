@@ -3,6 +3,7 @@ import { err, fromPromise, ok, type Result } from 'neverthrow'
 import type { ExpiryEvent } from '#types/events/index.js'
 import { chunk } from '#utils/chunk.js'
 import { logger } from '#utils/logger.js'
+import { reportExpiryCursorAlerts } from './cursor-alerts.js'
 import {
   loadNotificationCursors,
   type NotificationCursors,
@@ -199,7 +200,7 @@ export const runExpiryDiscoveryCron = ResultFn(async function* (
     return ok({ totalEnqueued: 0, failedStages: 0 })
   }
 
-  const cursors = yield* loadNotificationCursors(env, nowSec)
+  const { cursors, savedStageIds } = yield* loadNotificationCursors(env, nowSec)
   logger.debug('Loaded expiry notification cursors', {
     cursors: Object.fromEntries(
       Object.entries(cursors).map(([k, v]) => [k, v.expiry_timestamp]),
@@ -259,9 +260,10 @@ export const runExpiryDiscoveryCron = ResultFn(async function* (
     })),
   )
 
-  const nextCursors: NotificationCursors = {
-    ...cursors,
-  }
+  // A default cursor becomes a saved cursor only after its stage succeeds.
+  const nextCursors: Partial<NotificationCursors> = Object.fromEntries(
+    savedStageIds.map((id) => [id, cursors[id]]),
+  )
 
   let totalEnqueued = 0
   let failedStages = 0
@@ -306,6 +308,12 @@ export const runExpiryDiscoveryCron = ResultFn(async function* (
   }
 
   yield* storeNotificationCursors(env, nextCursors)
+  await reportExpiryCursorAlerts({
+    env,
+    nowSec,
+    savedStageIds,
+    stages: Object.values(stageMetrics),
+  })
 
   const durationMs = Date.now() - startedAt
   const successfulStages = STAGES.length - failedStages

@@ -1,5 +1,5 @@
 import { errAsync, okAsync } from 'neverthrow'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./indexer.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./indexer.js')>()),
@@ -59,23 +59,28 @@ const page = (
   indexedAtSec = INDEXED_AT,
 ): ExpiringNamesPage => ({ names, nextCursor, indexedAtSec })
 
-/** Answers a read as bigname would: every row inside one of its windows. */
+/** Answers ordered pages within the requested bounds, with a cursor per walk. */
 const serveIndex = (names: readonly ExpiringName[]) =>
   vi
     .mocked(fetchExpiringNamesPage)
-    .mockImplementation((query: ExpiringNamesQuery) =>
-      okAsync(
-        page(
-          names
-            .filter(({ expiryDate }) =>
-              query.windows.some(
-                ({ from, to }) => expiryDate >= from && expiryDate <= to,
-              ),
-            )
-            .toSorted((left, right) => left.expiryDate - right.expiryDate),
-        ),
-      ),
-    )
+    .mockImplementation((query: ExpiringNamesQuery) => {
+      const rows = names
+        .filter(({ expiryDate }) =>
+          query.windows.some(
+            ({ from, to }) => expiryDate >= from && expiryDate <= to,
+          ),
+        )
+        .toSorted(
+          (left, right) =>
+            left.expiryDate - right.expiryDate ||
+            left.name.localeCompare(right.name),
+        )
+      const start = Number(query.pageCursor ?? 0)
+      const end = start + PAGE_SIZE
+      return okAsync(
+        page(rows.slice(start, end), end < rows.length ? String(end) : null),
+      )
+    })
 
 const fullPageAt = (expiryDate: number, prefix: string) =>
   Array.from({ length: PAGE_SIZE }, (_, index) =>
@@ -204,27 +209,26 @@ describe('fetchSweep', () => {
     })
   })
 
-  it('stops the window it ran out of pages in, and leaves later windows for next run', async () => {
-    for (let read = 0; read < MAX_PAGES_PER_READ; read++) {
-      vi.mocked(fetchExpiringNamesPage).mockReturnValueOnce(
-        okAsync(page(fullPageAt(110 + read, `p${read}`), `c${read + 1}`)),
-      )
-    }
+  it('stops the window it ran out of pages in, and completes an unreached window', async () => {
+    const lastSecond = 110 + MAX_PAGES_PER_READ - 1
+    const earlier = Array.from({ length: MAX_PAGES_PER_READ }, (_, read) =>
+      fullPageAt(110 + read, `p${read}`),
+    ).flat()
+    serveIndex([...earlier, held('remaining.eth', lastSecond)])
 
     const result = await fetchSweep({
       env: ENV,
       windows: [window('expiry-1d', 100, 200), window('expiry-30d', 900, 1000)],
     })
 
-    const lastSecond = 110 + MAX_PAGES_PER_READ - 1
     const first = result._unsafeUnwrap().pages.get('expiry-1d')
     expect(first?.cursorEnd).toBe(lastSecond - 1)
     expect(first?.hasMore).toBe(true)
     expect(first?.domains).toHaveLength(PAGE_SIZE * (MAX_PAGES_PER_READ - 1))
     expect(result._unsafeUnwrap().pages.get('expiry-30d')).toEqual({
       domains: [],
-      cursorEnd: 900,
-      hasMore: true,
+      cursorEnd: 1000,
+      hasMore: false,
     })
   })
 
@@ -248,15 +252,13 @@ describe('fetchSweep', () => {
     })
   })
 
-  it('leaves a later window whole when earlier rows used the budget and the walk stopped at its first second', async () => {
-    for (let read = 0; read < MAX_PAGES_PER_READ - 1; read++) {
-      vi.mocked(fetchExpiringNamesPage).mockReturnValueOnce(
-        okAsync(page(fullPageAt(110 + read, `p${read}`), `c${read + 1}`)),
-      )
-    }
-    vi.mocked(fetchExpiringNamesPage).mockReturnValueOnce(
-      okAsync(page(fullPageAt(901, 'late'), 'more')),
+  it('completes a later window when earlier rows used the budget at its first second', async () => {
+    const earlier = Array.from(
+      { length: PAGE_SIZE * MAX_PAGES_PER_READ - 1 },
+      (_, index) => held(`early-${index}.eth`, 150),
     )
+    const later = [held('late-a.eth', 901), held('late-b.eth', 901)]
+    serveIndex([...earlier, ...later])
 
     const result = await fetchSweep({
       env: ENV,
@@ -265,11 +267,81 @@ describe('fetchSweep', () => {
 
     expect(result._unsafeUnwrap().pages.get('expiry-1d')?.cursorEnd).toBe(200)
     expect(result._unsafeUnwrap().pages.get('expiry-30d')).toEqual({
-      domains: [],
-      cursorEnd: 900,
-      hasMore: true,
+      domains: later,
+      cursorEnd: 1000,
+      hasMore: false,
     })
   })
+
+  it('reads a below-limit first second whole after earlier rows consume shared pages', async () => {
+    const earlier = Array.from({ length: 1000 }, (_, index) =>
+      held(`early-${index}.eth`, 150),
+    )
+    const crowd = Array.from({ length: 1500 }, (_, index) =>
+      held(`crowd-${index}.eth`, 901),
+    )
+    serveIndex([...earlier, ...crowd])
+
+    const result = await fetchSweep({
+      env: ENV,
+      windows: [window('expiry-1d', 100, 200), window('expiry-30d', 900, 1000)],
+    })
+    assert(result.isOk())
+
+    expect(result.value.pages.get('expiry-1d')?.domains).toHaveLength(1000)
+    expect(result.value.pages.get('expiry-30d')).toEqual({
+      domains: expect.arrayContaining(crowd),
+      cursorEnd: 1000,
+      hasMore: false,
+    })
+    expect(result.value.pages.get('expiry-30d')?.domains).toHaveLength(1500)
+    expect(fetchExpiringNamesPage).toHaveBeenCalledTimes(18)
+  })
+
+  it.each([2000, 2001])(
+    'preserves the complete/overflow distinction for %i names in a dedicated second',
+    async (count) => {
+      const earlier = Array.from({ length: 2001 }, (_, index) =>
+        held(`early-${index}.eth`, 101),
+      )
+      const crowd = Array.from({ length: count }, (_, index) =>
+        held(`crowd-${index}.eth`, 901),
+      )
+      serveIndex([...earlier, ...crowd, held('outside.eth', 1001)])
+
+      const result = await fetchSweep({
+        env: ENV,
+        windows: [
+          window('expiry-1d', 100, 200),
+          window('expiry-30d', 900, 1000),
+          window('expiry-7d', 900, 950),
+        ],
+      })
+      assert(result.isOk())
+
+      for (const id of ['expiry-30d', 'expiry-7d'] as const) {
+        const read = result.value.pages.get(id)
+        expect(read?.domains).toHaveLength(2000)
+        expect(read?.cursorEnd).toBe(
+          count === 2000 ? (id === 'expiry-30d' ? 1000 : 950) : 901,
+        )
+        expect(read?.hasMore).toBe(count > 2000)
+        expect(read?.overflow).toEqual(
+          count === 2000
+            ? undefined
+            : { expiryTimestamp: 901, processedCount: 2000 },
+        )
+      }
+      expect(fetchExpiringNamesPage).toHaveBeenCalledTimes(30)
+      const calls = vi.mocked(fetchExpiringNamesPage).mock.calls
+      const firstDedicated = calls[10]?.[0]
+      const secondDedicated = calls[20]?.[0]
+      expect(firstDedicated?.windows).toEqual([{ from: 901, to: 1000 }])
+      expect(secondDedicated?.windows).toEqual([{ from: 901, to: 950 }])
+      expect(firstDedicated).not.toHaveProperty('pageCursor')
+      expect(secondDedicated).not.toHaveProperty('pageCursor')
+    },
+  )
 
   it('reports the oldest index position across pages', async () => {
     vi.mocked(fetchExpiringNamesPage)

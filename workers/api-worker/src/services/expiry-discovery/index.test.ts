@@ -1,5 +1,5 @@
 import { errAsync, okAsync } from 'neverthrow'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./page.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./page.js')>()),
@@ -9,15 +9,22 @@ vi.mock('./indexer.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./indexer.js')>()),
   fetchIndexedAtSec: vi.fn(),
   fetchIndexReadiness: vi.fn(),
+  fetchExpiringNamesPage: vi.fn(),
+}))
+vi.mock('#services/telegram/utils.js', () => ({
+  makeTelegramRequest: vi.fn(),
 }))
 
 import { KV_KEY } from '#core/kv/index.js'
+import { makeTelegramRequest } from '#services/telegram/utils.js'
 import { runExpiryDiscoveryCron } from './index.js'
 import {
   type ExpiringName,
+  fetchExpiringNamesPage,
   fetchIndexedAtSec,
   fetchIndexReadiness,
   IndexerRequestError,
+  PAGE_SIZE,
 } from './indexer.js'
 import {
   fetchSweep,
@@ -67,6 +74,15 @@ const makeEnv = (
     KV: kv,
     EVENT_INGESTION_QUEUE: { sendBatch },
   }) as unknown as CloudflareBindings
+
+const makeAlertEnv = (...args: Parameters<typeof makeEnv>) => ({
+  ...makeEnv(...args),
+  CHAIN: 'mainnet' as const,
+  TELEGRAM: {
+    ALERT_CHAT_ID: '-123' as CloudflareBindings['TELEGRAM']['ALERT_CHAT_ID'],
+  },
+  TELEGRAM_BOT_TOKEN: 'test-token',
+})
 
 const stageName = (
   name: string,
@@ -118,7 +134,10 @@ const failure = () =>
 
 describe('runExpiryDiscoveryCron', () => {
   beforeEach(() => {
+    vi.mocked(makeTelegramRequest).mockReset()
+    vi.mocked(makeTelegramRequest).mockReturnValue(okAsync(true as const))
     vi.mocked(fetchSweep).mockReset()
+    vi.mocked(fetchExpiringNamesPage).mockReset()
     vi.mocked(fetchIndexedAtSec).mockReset()
     vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW))
     vi.mocked(fetchIndexReadiness).mockReset()
@@ -126,6 +145,116 @@ describe('runExpiryDiscoveryCron', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(NOW * 1000))
   })
+
+  const useRealSweep = async (
+    mode: 'current' | 'stale' | 'error',
+    crowdOffset = 1,
+  ) => {
+    const actual =
+      await vi.importActual<typeof import('./page.js')>('./page.js')
+    vi.mocked(fetchSweep).mockImplementation(actual.fetchSweep)
+    const lower = getLowerBoundForStage(stage('expiry-30d'), NOW)
+    const crowd = Array.from({ length: 1500 }, (_, index) =>
+      stageName(`crowd-${index}.eth`, lower + crowdOffset),
+    )
+    const earlier = Array.from({ length: 1000 }, (_, index) =>
+      stageName(`early-${index}.eth`, lower - 100),
+    )
+    vi.mocked(fetchExpiringNamesPage).mockImplementation(
+      ({ windows, pageCursor }) => {
+        const isFallback =
+          windows.length === 1 && windows[0]?.from === lower + 1
+        if (isFallback && mode === 'error') return errAsync(failure())
+        const rows = [...earlier, ...crowd].filter(({ expiryDate }) =>
+          windows.some(
+            ({ from, to }) => expiryDate >= from && expiryDate <= to,
+          ),
+        )
+        const start = Number(pageCursor ?? 0)
+        const end = start + PAGE_SIZE
+        return okAsync({
+          names: rows.slice(start, end),
+          nextCursor: end < rows.length ? String(end) : null,
+          indexedAtSec:
+            isFallback && mode === 'stale'
+              ? NOW - 1
+              : Math.floor(Date.now() / 1000),
+        })
+      },
+    )
+    const cursors = {
+      ...caughtUpCursors(),
+      'expiry-30d': { expiry_timestamp: lower },
+      'expiry-7d': { expiry_timestamp: lower - 101 },
+    }
+    return { cursors, crowd }
+  }
+
+  it.each(['stale', 'error'] as const)(
+    'publishes nothing and holds all cursors when a fallback is %s',
+    async (mode) => {
+      const { cursors } = await useRealSweep(mode, 50)
+      const kv = new MockKV()
+      kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+      const sendBatch = vi.fn(
+        async (_messages: Array<{ body: unknown }>) => undefined,
+      )
+
+      const result = await runExpiryDiscoveryCron(makeEnv(kv, sendBatch))
+
+      assert(result.isOk())
+      expect(result.value).toEqual({
+        totalEnqueued: 0,
+        failedStages: mode === 'error' ? 2 : 0,
+      })
+      expect(sendBatch).not.toHaveBeenCalled()
+      expect(await readCursors(kv)).toEqual(cursors)
+    },
+  )
+
+  it.each([1, 50])(
+    'delivers the crowd at cursor + %i before the moving clamp excludes it and resumes from persisted cursors',
+    async (crowdOffset) => {
+      const { cursors, crowd } = await useRealSweep('current', crowdOffset)
+      const kv = new MockKV()
+      kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+      const sendBatch = vi.fn(
+        async (_messages: Array<{ body: unknown }>) => undefined,
+      )
+      const env = makeEnv(kv, sendBatch)
+
+      const first = await runExpiryDiscoveryCron(env)
+      assert(first.isOk())
+      expect(first.value.totalEnqueued).toBe(2500)
+      expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+        getUpperBoundForStage(stage('expiry-30d'), NOW),
+      )
+      vi.setSystemTime((NOW + 3600) * 1000)
+      vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(NOW + 3600))
+      // The next sweep picks up the same names at the seven-day stage.
+      const next = await runExpiryDiscoveryCron(env)
+      assert(next.isOk())
+      expect(next.value.totalEnqueued).toBe(1500)
+
+      const reminders = sendBatch.mock.calls
+        .flatMap(([messages]) => messages.map(({ body }) => body))
+        .filter((body) => (body as { stage: string }).stage === 'expiry-30d')
+      expect(reminders).toHaveLength(crowd.length)
+      expect(reminders).toEqual(
+        crowd.map(({ name, expiryDate }) => ({
+          type: 'name_expiring',
+          name,
+          expiryDate,
+          stage: 'expiry-30d',
+          owner: undefined,
+          includeFavorites: false,
+        })),
+      )
+      expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+        getUpperBoundForStage(stage('expiry-30d'), NOW + 3600),
+      )
+    },
+  )
 
   it('emits a staged lifecycle event from the clamped window', async () => {
     const kv = new MockKV()
@@ -206,6 +335,155 @@ describe('runExpiryDiscoveryCron', () => {
     )
     expect(stored['expiry-7d']?.expiry_timestamp).toBe(
       getUpperBoundForStage(stage('expiry-7d'), NOW),
+    )
+  })
+
+  it('alerts on a skipped range after saving progress even if Telegram fails', async () => {
+    const kv = new MockKV()
+    const cursors = caughtUpCursors()
+    const lowerBound = getLowerBoundForStage(stage('expiry-30d'), NOW)
+    const cursorStart = lowerBound - 3600
+    const cursorEnd = getUpperBoundForStage(stage('expiry-30d'), NOW)
+    cursors['expiry-30d'] = { expiry_timestamp: cursorStart }
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+    sweepWith((window) => readOf([], window))
+    vi.mocked(makeTelegramRequest).mockImplementation(() => {
+      throw new Error('Telegram unavailable')
+    })
+    const put = vi.spyOn(kv, 'put')
+
+    const result = await runExpiryDiscoveryCron(makeAlertEnv(kv))
+
+    assert(result.isOk())
+    expect(result.value.failedStages).toBe(0)
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      cursorEnd,
+    )
+    expect(put).toHaveBeenCalledBefore(vi.mocked(makeTelegramRequest))
+    expect(makeTelegramRequest).toHaveBeenCalledWith(
+      'test-token',
+      'sendMessage',
+      {
+        chat_id: '-123',
+        text: `Expiry discovery cursor alert (mainnet)\nexpiry-30d: skipped expiry timestamps (${cursorStart}, ${lowerBound}]`,
+      },
+    )
+  })
+
+  it('initializes missing stage cursors without a skipped-range alert', async () => {
+    const kv = new MockKV()
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, {
+      'expiry-7d': caughtUpCursors()['expiry-7d'],
+    })
+    sweepWith((window) => readOf([], window))
+
+    await runExpiryDiscoveryCron(makeAlertEnv(kv))
+
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      getUpperBoundForStage(stage('expiry-30d'), NOW),
+    )
+    expect(makeTelegramRequest).not.toHaveBeenCalled()
+  })
+
+  it('initializes a stage without a skipped-range alert after its first sweep fails', async () => {
+    const kv = new MockKV()
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, {
+      'expiry-7d': caughtUpCursors()['expiry-7d'],
+    })
+    const env = makeAlertEnv(kv)
+    vi.mocked(fetchSweep).mockReturnValue(errAsync(failure()))
+
+    await runExpiryDiscoveryCron(env)
+    expect(await readCursors(kv)).not.toHaveProperty('expiry-30d')
+
+    sweepWith((window) => readOf([], window))
+    await runExpiryDiscoveryCron(env)
+
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      getUpperBoundForStage(stage('expiry-30d'), NOW),
+    )
+    expect(makeTelegramRequest).not.toHaveBeenCalled()
+  })
+
+  it('keeps reminder progress and reports skips when the alert-state write fails', async () => {
+    const kv = new MockKV()
+    const cursors = caughtUpCursors()
+    cursors['expiry-30d'] = {
+      expiry_timestamp: getLowerBoundForStage(stage('expiry-30d'), NOW) - 3600,
+    }
+    cursors['expiry-7d'] = { expiry_timestamp: NOW + 2 * 86_400 }
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+    const put = kv.put.bind(kv)
+    const putSpy = vi
+      .spyOn(kv, 'put')
+      .mockImplementation((key, value) =>
+        key === KV_KEY.EXPIRY_DISCOVERY.STALL_STATE
+          ? Promise.reject(new Error('Alert state unavailable'))
+          : put(key, value),
+      )
+    sweepWith((window) =>
+      window.stage.id === 'expiry-7d'
+        ? { domains: [], cursorEnd: window.cursor, hasMore: true }
+        : readOf([stageName('alpha.eth', window.upperBound)], window),
+    )
+    const sendBatch = vi.fn(
+      async (_messages: Array<{ body: unknown }>) => undefined,
+    )
+
+    const result = await runExpiryDiscoveryCron(makeAlertEnv(kv, sendBatch))
+
+    expect(putSpy).toHaveBeenCalledWith(
+      KV_KEY.EXPIRY_DISCOVERY.STALL_STATE,
+      expect.any(String),
+    )
+    assert(result.isOk())
+    expect(result.value).toEqual({
+      totalEnqueued: 1,
+      failedStages: 0,
+    })
+    expect(sendBatch).toHaveBeenCalledTimes(1)
+    expect((await readCursors(kv))['expiry-30d']?.expiry_timestamp).toBe(
+      getUpperBoundForStage(stage('expiry-30d'), NOW),
+    )
+    expect(makeTelegramRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('alerts once per stall after three consecutive hourly runs', async () => {
+    const kv = new MockKV()
+    const cursors = caughtUpCursors()
+    cursors['expiry-30d'] = { expiry_timestamp: NOW + 10 * 86_400 }
+    kv.seed(KV_KEY.EXPIRY_DISCOVERY.CURSORS, cursors)
+    const env = makeAlertEnv(kv)
+    let alertCounts: readonly number[] = []
+
+    for (const hour of [0, 1, 3, 4, 5, 6]) {
+      const now = NOW + hour * 3600
+      vi.setSystemTime(new Date(now * 1000))
+      vi.mocked(fetchIndexedAtSec).mockReturnValue(okAsync(now))
+      sweepWith(
+        (window) =>
+          window.stage.id === 'expiry-30d'
+            ? { domains: [], cursorEnd: window.cursor, hasMore: true }
+            : readOf([], window),
+        now,
+      )
+      await runExpiryDiscoveryCron(env)
+      alertCounts = [
+        ...alertCounts,
+        vi.mocked(makeTelegramRequest).mock.calls.length,
+      ]
+    }
+
+    expect(alertCounts).toEqual([0, 0, 0, 0, 1, 1])
+    expect(makeTelegramRequest).toHaveBeenCalledWith(
+      'test-token',
+      'sendMessage',
+      {
+        chat_id: '-123',
+        text: expect.stringContaining(
+          'expiry-30d: cursor stalled for 3 consecutive runs',
+        ),
+      },
     )
   })
 

@@ -4,6 +4,7 @@ import { fromPromise, type ResultAsync } from 'neverthrow'
 export const KV_KEY = {
   EXPIRY_DISCOVERY: {
     CURSORS: 'expiry_discovery:cursors',
+    STALL_STATE: 'expiry_discovery:stall_state',
   },
   WALLET: {
     // Per-address lock serializing faucet funding so concurrent /wallet/fund
