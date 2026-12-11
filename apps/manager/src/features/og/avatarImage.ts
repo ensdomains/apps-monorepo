@@ -1,9 +1,8 @@
 /**
  * Decode budgets for a raster avatar, checked from its header before resvg sees it.
  *
- * The byte cap bounds the download, not the decode: a progressive JPEG can repeat
- * a 13-byte scan that walks the whole image every time, and a flat PNG of
- * 8000×8000 compresses to kilobytes (WEB-2353).
+ * The byte cap bounds the download, not the decode: JPEG decode time grows with
+ * the scan count and memory with the pixel count, and neither tracks file size.
  */
 
 /** 3072² ≈ 9.4 MP: above the 2400² avatars cards draw today, well under 8000². */
@@ -26,10 +25,17 @@ const PNG_IHDR = [0x49, 0x48, 0x44, 0x52]
 const GIF87A_SIGNATURE = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]
 const GIF89A_SIGNATURE = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
 
+const GIF_EXTENSION = 0x21
+const GIF_IMAGE_DESCRIPTOR = 0x2c
+
 const JPEG_SOS = 0xda
 const JPEG_EOI = 0xd9
 
-function startsWith(view: DataView, at: number, expected: number[]): boolean {
+function startsWith(
+  view: DataView,
+  at: number,
+  expected: readonly number[],
+): boolean {
   return (
     at + expected.length <= view.byteLength &&
     expected.every((byte, index) => view.getUint8(at + index) === byte)
@@ -48,18 +54,47 @@ function pngHeader(view: DataView): RasterHeader | null {
   }
 }
 
-/** resvg decodes the first frame, which the logical screen bounds. */
+/** Offset just past the data sub-blocks at `at`, which end with an empty one. */
+function skipGifSubBlocks(view: DataView, at: number): number {
+  let offset = at
+
+  while (offset < view.byteLength) {
+    const size = view.getUint8(offset)
+    offset += 1 + size
+    if (size === 0) return offset
+  }
+
+  return view.byteLength
+}
+
+/** resvg sizes its pixmap from the first frame's descriptor, not the logical screen. */
 function gifHeader(view: DataView): RasterHeader | null {
   const isGif =
     startsWith(view, 0, GIF87A_SIGNATURE) ||
     startsWith(view, 0, GIF89A_SIGNATURE)
-  if (!isGif || view.byteLength < 10) return null
+  if (!isGif || view.byteLength < 13) return null
 
-  return {
-    type: 'image/gif',
-    width: view.getUint16(6, true),
-    height: view.getUint16(8, true),
+  // A global color table of 2^(n+1) RGB entries follows the screen descriptor.
+  const packed = view.getUint8(10)
+  let at = 13 + (packed & 0x80 ? 3 * 2 ** ((packed & 0x07) + 1) : 0)
+
+  while (at < view.byteLength) {
+    const block = view.getUint8(at)
+
+    if (block === GIF_IMAGE_DESCRIPTOR) {
+      if (at + 9 > view.byteLength) return null
+      return {
+        type: 'image/gif',
+        width: view.getUint16(at + 5, true),
+        height: view.getUint16(at + 7, true),
+      }
+    }
+    if (block !== GIF_EXTENSION) return null
+
+    at = skipGifSubBlocks(view, at + 2)
   }
+
+  return null
 }
 
 /** SOF0–SOF15, less DHT (C4), JPG (C8) and DAC (CC). */

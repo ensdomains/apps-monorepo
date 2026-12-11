@@ -19,21 +19,41 @@ export function pngBytes(width: number, height: number): Uint8Array {
   ])
 }
 
-export function gifBytes(width: number, height: number): Uint8Array {
+function u16le(value: number): number[] {
+  return [value & 0xff, value >> 8]
+}
+
+/**
+ * A GIF with a two-entry global color table, a graphic control extension and
+ * a first frame sized `frame`, which defaults to the logical screen.
+ */
+export function gifBytes(
+  width: number,
+  height: number,
+  frame: { readonly width: number; readonly height: number } = {
+    width,
+    height,
+  },
+): Uint8Array {
   return new Uint8Array([
     ...[0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
-    width & 0xff,
-    width >> 8,
-    height & 0xff,
-    height >> 8,
+    ...u16le(width),
+    ...u16le(height),
+    ...[0x80, 0, 0],
+    ...[0, 0, 0, 0xff, 0xff, 0xff],
+    ...[0x21, 0xf9, 4, 0, 0, 0, 0, 0],
+    0x2c,
+    ...u16le(0),
+    ...u16le(0),
+    ...u16le(frame.width),
+    ...u16le(frame.height),
     0,
-    0,
-    0,
+    ...[2, 0, 0x3b],
   ])
 }
 
 /** A marker segment: `FF <marker>`, then a length that counts itself. */
-function segment(marker: number, payload: number[]): number[] {
+function segment(marker: number, payload: readonly number[]): number[] {
   return [0xff, marker, ...u16be(payload.length + 2), ...payload]
 }
 
@@ -60,17 +80,19 @@ export function jpegFrame(
  * a restart marker and a fill byte, none of which end the scan.
  */
 export function jpegScan(
-  data: number[] = [0x12, 0xff, 0x00, 0xda, 0xff, 0xd0, 0x34, 0xff],
+  data: readonly number[] = [0x12, 0xff, 0x00, 0xda, 0xff, 0xd0, 0x34, 0xff],
 ): number[] {
   return [...segment(0xda, [1, 1, 0, 1, 1, 0]), ...data]
 }
 
-export function jpegApp1(payload: number[]): number[] {
+export function jpegApp1(payload: readonly number[]): number[] {
   return segment(0xe1, payload)
 }
 
 /** SOI, the given segments, EOI. */
-export function jpegBytes(...segments: number[][]): Uint8Array {
+export function jpegBytes(
+  ...segments: readonly (readonly number[])[]
+): Uint8Array {
   return new Uint8Array([0xff, 0xd8, ...segments.flat(), 0xff, 0xd9])
 }
 

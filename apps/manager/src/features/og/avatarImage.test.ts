@@ -37,6 +37,15 @@ describe('decodableRasterType', () => {
     expect(decodableRasterType(bytes)).toBeNull()
   })
 
+  it('budgets a GIF by its first frame, not its logical screen', () => {
+    expect(
+      decodableRasterType(gifBytes(1, 1, { width: 400, height: 400 })),
+    ).toBe('image/gif')
+    expect(
+      decodableRasterType(gifBytes(1, 1, { width: 8000, height: 8000 })),
+    ).toBeNull()
+  })
+
   it('drops a JPEG that repeats scans past the budget', () => {
     expect(decodableRasterType(progressiveJpegBytes(1024, 1024, 32))).toBe(
       'image/jpeg',
@@ -78,6 +87,7 @@ describe('decodableRasterType', () => {
     ['a zero-height frame', jpegBytes(jpegFrame(16, 0), jpegScan())],
     ['a truncated segment', jpegBytes(jpegFrame(16, 16)).subarray(0, 8)],
     ['a zero-width PNG', pngBytes(0, 16)],
+    ['a GIF with no frame', gifBytes(16, 16).subarray(0, 27)],
     ['a WebP', new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 ')],
     ['no recognisable header', new Uint8Array(64)],
   ])('drops %s', (_, bytes) => {
