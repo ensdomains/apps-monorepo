@@ -86,6 +86,7 @@ export const NameSuggestionItem = ({
   const isDisabled =
     outcome.type === 'invalid' ||
     ((kind.type === 'eth-subname' ||
+      kind.type === 'eth-short-2ld' ||
       (kind.type === 'dns-name' && kind.isSubname)) &&
       outcome.type === 'not-found')
 

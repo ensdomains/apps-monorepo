@@ -1,4 +1,10 @@
+import { isRegistrable } from '@/utils/ens/tldHelpers'
+import { validateNameLength } from '@/utils/token/nameValidation'
 import type { Suggestion } from './buildSearchSuggestions'
+
+// A short .eth name like on.eth can't be registered, whatever the registrar says
+export const needsAvailabilityCheck = (name: string): boolean =>
+  isRegistrable(name) && validateNameLength(name) === null
 
 /**
  * Flat item for keyboard nav and selection: suggestions, then owned names.

@@ -39,6 +39,21 @@ describe('getSearchNameKind', () => {
     })
   })
 
+  it.each(['on.eth', 'ON.ETH'])('lets %s through as a short 2LD', (input) => {
+    expect(getSearchNameKind(input)).toEqual({
+      type: 'eth-short-2ld',
+      name: 'on.eth',
+    })
+  })
+
+  it.each(['o.eth', 'no.eth'])('keeps %s blocked as too short', (input) => {
+    expect(getSearchNameKind(input)).toEqual({
+      type: 'invalid',
+      name: input,
+      reason: 'too-short',
+    })
+  })
+
   it('rejects invalid characters', () => {
     expect(getSearchNameKind('bad!.sugh1405202602.eth')).toMatchObject({
       type: 'invalid',

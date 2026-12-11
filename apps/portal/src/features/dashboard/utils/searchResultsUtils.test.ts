@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Suggestion } from './buildSearchSuggestions'
 import {
   buildSearchResultItems,
+  needsAvailabilityCheck,
   sortExactMatchFirst,
 } from './searchResultsUtils'
 
@@ -129,5 +130,15 @@ describe('sortExactMatchFirst', () => {
   it('returns the list unchanged when there is no exact match', () => {
     expect(sortExactMatchFirst(suggestions, 'other.eth')).toBe(suggestions)
     expect(sortExactMatchFirst(suggestions, '')).toBe(suggestions)
+  })
+})
+
+describe('needsAvailabilityCheck', () => {
+  it.each([
+    ['vitalik.eth', true],
+    ['on.eth', false],
+    ['vitalik.xyz', false],
+  ])('%s → %s', (name, expected) => {
+    expect(needsAvailabilityCheck(name)).toBe(expected)
   })
 })

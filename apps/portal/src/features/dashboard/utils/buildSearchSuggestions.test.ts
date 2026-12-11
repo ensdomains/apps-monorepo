@@ -50,6 +50,31 @@ describe('buildSearchSuggestions', () => {
       expect(buildSearchSuggestions({ ...withTlds, value: 'ab.' })).toEqual([])
     })
 
+    it.each(['on', 'on.', 'on.e', 'on.eth', 'ON.ETH'])(
+      'suggests only on.eth for %s, the one short .eth name that exists',
+      (value) => {
+        const result = buildSearchSuggestions({
+          ...defaultOptions,
+          validTlds: ['eth', 'com'],
+          value,
+        })
+
+        expect(result.map((s) => s.inputValue)).toEqual(['on.eth'])
+        result[0]?.action()
+        expect(mockNavigateToName).toHaveBeenCalledWith('on.eth')
+      },
+    )
+
+    it('keeps on blocked under TLDs other than .eth', () => {
+      expect(
+        buildSearchSuggestions({
+          ...defaultOptions,
+          validTlds: ['eth', 'com'],
+          value: 'on.com',
+        }),
+      ).toEqual([])
+    })
+
     it('should trim leading and trailing whitespace', () => {
       const result = buildSearchSuggestions({
         ...defaultOptions,
@@ -490,6 +515,11 @@ describe('getSearchNotice', () => {
     expect(getSearchNotice('tt')).toBe(NOTICE)
     expect(getSearchNotice('tt.eth')).toBe(NOTICE)
     expect(getSearchNotice('12.eth')).toBe(NOTICE)
+  })
+
+  it('stays quiet for on.eth, the one short .eth name that exists', () => {
+    expect(getSearchNotice('on')).toBeNull()
+    expect(getSearchNotice('on.eth')).toBeNull()
   })
 
   it('stays quiet for registrable labels', () => {

@@ -1,22 +1,29 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EXPLORER_URL } from '@/constants'
 import { render } from '@/utils/test-utils'
 import { NameSuggestionItem } from './SuggestionItem'
 
 const dnsSecLookups = vi.hoisted(() => [] as string[])
+const ownedNames = vi.hoisted(() => new Set<string>())
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   Link: ({
     children,
+    onClick,
     params,
     to,
   }: {
     readonly children: React.ReactNode
+    readonly onClick?: React.MouseEventHandler<HTMLAnchorElement>
     readonly params: { readonly name: string }
     readonly to: string
-  }) => <a href={to.replace('$name', params.name)}>{children}</a>,
+  }) => (
+    <a href={to.replace('$name', params.name)} onClick={onClick}>
+      {children}
+    </a>
+  ),
 }))
 
 vi.mock('@/features/shared/service/checkNameAvailabilityService', () => ({
@@ -44,7 +51,7 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
   profileOwnerQuery: (name: string) => ({
     queryKey: ['test-owner', name],
     queryFn: async () =>
-      name === 'owned.xyz'
+      ownedNames.has(name)
         ? {
             owner: '0x0000000000000000000000000000000000000001',
             protocol: 'v1',
@@ -82,6 +89,8 @@ vi.mock('@/features/profile/service/dnsSecEnabled', () => ({
 describe('NameSuggestionItem', () => {
   beforeEach(() => {
     dnsSecLookups.length = 0
+    ownedNames.clear()
+    ownedNames.add('owned.xyz').add('on.eth')
   })
 
   it('links an unimported DNS 2LD to Explorer instead of not found', async () => {
@@ -133,5 +142,22 @@ describe('NameSuggestionItem', () => {
     const badge = await screen.findByText('Registered')
     expect(badge.closest('a')).toHaveAttribute('href', '/owned.xyz')
     expect(dnsSecLookups).toEqual([])
+  })
+
+  it('links on.eth to its profile even though its label is short', async () => {
+    render(<NameSuggestionItem name="on.eth" />)
+
+    const badge = await screen.findByText('Registered')
+    expect(badge.closest('a')).toHaveAttribute('href', '/on.eth')
+  })
+
+  it('does not open on.eth when it has no owner', async () => {
+    ownedNames.delete('on.eth')
+    const onNavigate = vi.fn()
+    render(<NameSuggestionItem name="on.eth" onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByText('Name not found'))
+
+    expect(onNavigate).not.toHaveBeenCalled()
   })
 })
