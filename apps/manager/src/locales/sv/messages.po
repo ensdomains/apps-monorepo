@@ -4808,6 +4808,22 @@ msgstr ""
 msgid "Your wallet does not have permission to change the resolver for this name. For a subname, the parent name’s owner controls this."
 msgstr ""
 
+#: src/features/profile/components/dialogs/edit-profile/LockedRecordsNotice.tsx
+msgid "Your wallet doesn’t have permission to change this name’s addresses."
+msgstr ""
+
+#: src/features/profile/components/dialogs/edit-profile/LockedRecordsNotice.tsx
+msgid "Your wallet doesn’t have permission to change this name’s content hash."
+msgstr ""
+
+#: src/features/profile/components/dialogs/edit-profile/LockedRecordsNotice.tsx
+msgid "Your wallet doesn’t have permission to change this name’s contract ABI."
+msgstr ""
+
+#: src/features/profile/components/dialogs/edit-profile/LockedRecordsNotice.tsx
+msgid "Your wallet doesn’t have permission to change this name’s text records."
+msgstr ""
+
 #: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
 msgid "Your wallet first asks you to sign a payment of the amount shown on {l2ChainName}. Once it arrives, you sign the renewal itself."
 msgstr ""
