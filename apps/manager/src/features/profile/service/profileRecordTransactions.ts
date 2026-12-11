@@ -89,6 +89,7 @@ export interface SaveRecordsParams {
   retryCount?: number
   readonly assertCurrentIdentity?: () => void
   readonly assertCurrentResolver?: () => Promise<void>
+  readonly onTxId?: (txId: string) => void
 }
 
 export interface SaveRecordsResult extends WaitForTransactionResult {
@@ -531,6 +532,7 @@ export async function saveRecords(
     retryCount,
     assertCurrentIdentity,
     assertCurrentResolver,
+    onTxId,
     ...requestParams
   } = params
 
@@ -563,6 +565,8 @@ export async function saveRecords(
       retryCount,
     },
   )
+
+  onTxId?.(txId)
 
   console.log('📝 [SAVE_RECORDS] Transaction started:', { txId })
 

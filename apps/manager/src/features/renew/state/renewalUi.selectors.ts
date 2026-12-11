@@ -36,3 +36,19 @@ export const useRenewalPaymentUpdate = createRenewalUiSelector(
   },
   (a, b) => a?.status === b?.status && a?.prompt === b?.prompt,
 )
+
+/** The EOA transaction a waiting step is following; the wallet may still hold it. */
+export const walletTxIdOf = (
+  step: string,
+  context: { readonly approvalTxId?: string; readonly renewalTxId?: string },
+): string | undefined =>
+  match(step)
+    .with('waitingForTokenApproval', () => context.approvalTxId)
+    .with('waitingForRenewal', () => context.renewalTxId)
+    .otherwise(() => undefined)
+
+export const useRenewalWalletTxId = createRenewalUiSelector((state) =>
+  typeof state.value === 'string'
+    ? walletTxIdOf(state.value, state.context)
+    : undefined,
+)

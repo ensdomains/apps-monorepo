@@ -274,6 +274,52 @@ describe('eoa-batch through the transaction machine', () => {
       throw new Error(`unexpected RPC call: ${method}`)
     })
 
+  it('marks the wallet as holding the bundle only once wallet_sendCalls is asked', async () => {
+    let releaseCapabilities: () => void = () => undefined
+    const capabilitiesHeld = new Promise<void>((resolve) => {
+      releaseCapabilities = resolve
+    })
+    let releaseSend: () => void = () => undefined
+    const sendHeld = new Promise<void>((resolve) => {
+      releaseSend = resolve
+    })
+    const sendAsked = vi.fn()
+    const txId = transactionManager.startTransaction(
+      batchRequest(),
+      signerWith(async (method) => {
+        if (method === 'wallet_getCapabilities') {
+          await capabilitiesHeld
+          return capabilities()
+        }
+        if (method === 'wallet_sendCalls') {
+          sendAsked()
+          await sendHeld
+          return { id: CALLS_ID }
+        }
+        if (method === 'wallet_getCallsStatus') return callsStatus(200)
+        throw new Error(`unexpected RPC call: ${method}`)
+      }),
+      { id: 'tx-batch-wallet', publicClient },
+    )
+    const context = () =>
+      transactionManager.getTransaction(txId)?.getSnapshot().context
+
+    await vi.waitFor(() =>
+      expect(transactionManager.getTransaction(txId)?.getSnapshot().value).toBe(
+        'submitting',
+      ),
+    )
+    expect(context()?.isAwaitingWallet).toBe(false)
+
+    releaseCapabilities()
+    await vi.waitFor(() => expect(sendAsked).toHaveBeenCalled())
+    expect(context()?.isAwaitingWallet).toBe(true)
+
+    releaseSend()
+    await waitForTransaction(txId)
+    expect(context()?.isAwaitingWallet).toBe(false)
+  })
+
   it('resolves the bundle to the transaction that carried it', async () => {
     const txId = transactionManager.startTransaction(
       batchRequest(),

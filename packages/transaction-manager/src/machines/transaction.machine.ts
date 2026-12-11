@@ -71,6 +71,8 @@ export const transactionMachine = setup({
       retryCount: number
       fallbackChecks: number
       modal: TransactionModalState
+      /** The wallet holds the signing request; set inside `submitting` only. */
+      isAwaitingWallet: boolean
     },
     input: {} as {
       publicClient: PublicClient
@@ -90,6 +92,7 @@ export const transactionMachine = setup({
         }
       | { type: 'RETRY' }
       | { type: 'CANCEL' }
+      | { type: 'WALLET_REQUESTED' }
       | { type: 'FORCE_SUCCESS' }
       | { type: 'OPEN_MODAL'; data?: Partial<TransactionModalState> }
       | { type: 'CLOSE_MODAL' }
@@ -134,11 +137,13 @@ export const transactionMachine = setup({
       ({
         request,
         signer,
+        onWalletRequest,
       }: {
         request?: TransactionRequest
         signer?: Signer
         options?: TransactionOptions
         publicClient: PublicClient
+        onWalletRequest?: () => void
       }): ResultAsync<
         SubmittedTransaction,
         | TransactionSubmissionError
@@ -170,12 +175,12 @@ export const transactionMachine = setup({
         switch (signer.type) {
           case 'eoa':
             return request.type === 'eoa-batch'
-              ? submitEOABatch({ request, signer }).map((callsId) => ({
-                  callsId,
-                }))
-              : submitEOATransaction({ request, signer }).map((hash) => ({
-                  hash,
-                }))
+              ? submitEOABatch({ request, signer, onWalletRequest }).map(
+                  (callsId) => ({ callsId }),
+                )
+              : submitEOATransaction({ request, signer, onWalletRequest }).map(
+                  (hash) => ({ hash }),
+                )
 
           case 'rhinestone':
             // Rhinestone HCA operations always route through the Warp
@@ -340,6 +345,7 @@ export const transactionMachine = setup({
       useSmartAccount: input.useSmartAccount || false,
       retryCount: 0,
       fallbackChecks: 0,
+      isAwaitingWallet: false,
       modal: {
         isOpen: false,
         flowType: 'single',
@@ -447,13 +453,18 @@ export const transactionMachine = setup({
     },
 
     submitting: {
+      exit: assign({ isAwaitingWallet: false }),
+      on: {
+        WALLET_REQUESTED: { actions: assign({ isAwaitingWallet: true }) },
+      },
       invoke: {
         src: 'submitTransaction',
-        input: ({ context }) => ({
+        input: ({ context, self }) => ({
           request: context.request,
           signer: context.signer,
           options: context.options,
           publicClient: context.publicClient,
+          onWalletRequest: () => self.send({ type: 'WALLET_REQUESTED' }),
         }),
         onDone: {
           target: 'pending',

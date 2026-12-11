@@ -483,10 +483,6 @@ msgid "Approve renewal payment"
 msgstr ""
 
 #: src/features/migration/components/GameStep.tsx
-msgid "Approve renewal payment in your wallet"
-msgstr ""
-
-#: src/features/migration/components/GameStep.tsx
 msgid "Approve restoring your managers in your wallet"
 msgstr ""
 
@@ -2094,7 +2090,7 @@ msgid "Network fee"
 msgstr ""
 
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
-msgid "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
+msgid "Network fees changed since you authorized this registration. Switch over to your wallet to confirm."
 msgstr ""
 
 #: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
@@ -3269,10 +3265,6 @@ msgstr ""
 msgid "Sign renewal"
 msgstr ""
 
-#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
-msgid "Sign the gasless payment approval in your wallet"
-msgstr ""
-
 #: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
 msgid "Sign-in link copied. Open it in your browser, then return here."
 msgstr ""
@@ -3487,6 +3479,21 @@ msgstr ""
 #. placeholder {0}: formatGasEth(row.chargeRaw)
 #: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
 msgid "Swaps up to {0} ETH"
+msgstr ""
+
+#: src/components/HcaFundingApprovalDialog.tsx
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+#: src/features/migration/components/GameStep.tsx
+#: src/features/navigation/Header/account/WalletSection.tsx
+#: src/features/notifications/RequireBackendAuth.tsx
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+#: src/features/wallet/components/BackendAuthModal.tsx
+#: src/features/wallet/components/EnableSessionModal.tsx
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Switch over to your wallet to confirm"
 msgstr ""
 
 #. placeholder {0}: appChain.name
@@ -4257,10 +4264,6 @@ msgstr ""
 
 #: src/features/renew/workflow/renewing/RenewingStep.tsx
 msgid "Waiting for token approval"
-msgstr ""
-
-#: src/components/HcaFundingApprovalDialog.tsx
-msgid "Waiting for your wallet"
 msgstr ""
 
 #: src/lib/smart-account/SmartAccountContext.tsx

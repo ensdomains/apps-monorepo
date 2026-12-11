@@ -18,6 +18,10 @@ import type { Config as WagmiConfig } from 'wagmi'
 import { chain } from '@/config'
 import { TOKENS } from '@/lib/tokens'
 import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
+import {
+  type WalletRequestListener,
+  whileWalletAsks,
+} from '@/lib/wallet/walletSignaturePrompt'
 
 /** The account only ever holds USDC: every intent is funded and paid in it. */
 const LEFTOVER_TOKENS = [TOKENS.USDC]
@@ -94,14 +98,17 @@ const send = async (
   wagmiConfig: WagmiConfig,
   owner: Address,
   call: Call,
+  onWalletRequestChange: WalletRequestListener | undefined,
 ): Promise<void> => {
-  const hash = await sendTransaction(wagmiConfig, {
-    account: owner,
-    chainId: chain.id,
-    to: call.to,
-    data: call.data,
-    value: call.value,
-  })
+  const hash = await whileWalletAsks(onWalletRequestChange, () =>
+    sendTransaction(wagmiConfig, {
+      account: owner,
+      chainId: chain.id,
+      to: call.to,
+      data: call.data,
+      value: call.value,
+    }),
+  )
   const receipt = await waitForTransactionReceipt(wagmiConfig, {
     hash,
     chainId: chain.id,
@@ -135,6 +142,8 @@ export const withdrawLeftoverFunds = async (params: {
   readonly refreshAccount: () => Promise<void>
   /** The name of a registration that still needs the funds, if any. */
   readonly findPendingRegistration: () => Promise<string | null>
+  /** True only while the wallet holds one of the transactions. */
+  readonly onWalletRequestChange?: WalletRequestListener
 }): Promise<WithdrawLeftoverFundsResult> => {
   const { hca, owner, hcaClient, publicClient, wagmiConfig } = params
   await ensureWalletChain(wagmiConfig, chain.id)
@@ -169,6 +178,7 @@ export const withdrawLeftoverFunds = async (params: {
         expectedHca: hca,
         expectedOwner: owner,
       }),
+      params.onWalletRequestChange,
     )
     // Right away, not after the withdrawal: a declined withdrawal must not
     // leave a counterfactual client that re-deploys inside the next intent.
@@ -197,6 +207,7 @@ export const withdrawLeftoverFunds = async (params: {
         }),
       })),
     }),
+    params.onWalletRequestChange,
   )
   return { withdrawn: funds }
 }

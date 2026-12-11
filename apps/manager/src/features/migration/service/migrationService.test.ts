@@ -16,6 +16,7 @@ import {
   type TransactionReceipt,
 } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { assign, createActor, createMachine } from 'xstate'
 import { OPERATOR_APPROVAL_ABI } from '../contracts/abis'
 import { V1_CONTRACTS, V2_CONTRACTS } from '../contracts/addresses'
 
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   getArchivedTransactions: vi.fn(),
   waitForTransactionHash: vi.fn(),
   waitForTransaction: vi.fn(),
+  getActiveTransaction: vi.fn(),
   buildAtomicMigrationBatches: vi.fn(),
   checkMigrationApprovals: vi.fn(),
   planMigrationApprovals: vi.fn(),
@@ -59,7 +61,10 @@ vi.mock('@ens-apps/smart-account', async (importOriginal) => ({
 }))
 
 vi.mock('@ens-apps/transaction-manager', () => ({
-  transactionManager: { startTransaction: mocks.startTransaction },
+  transactionManager: {
+    startTransaction: mocks.startTransaction,
+    getTransaction: mocks.getActiveTransaction,
+  },
   getAtomicBatchSupport: mocks.getAtomicBatchSupport,
   getTransaction: mocks.getPersistedTransaction,
   getArchivedTransactions: mocks.getArchivedTransactions,
@@ -2031,6 +2036,44 @@ describe('executeMigration HCA orchestration', () => {
     const { progressEvents } = await runExecute({ onProgress })
     expect(progressEvents.at(-1)).toMatchObject({ currentStep: 1 })
     expect(progressEvents.at(-1)?.isAwaitingConfirmation).toBeUndefined()
+  })
+
+  it('marks a request as awaiting the wallet only once the wallet is asked, until it returns a hash', async () => {
+    const walletTx = createActor(
+      createMachine({
+        types: {} as {
+          context: { isAwaitingWallet: boolean }
+          events: { type: 'WALLET_REQUESTED' }
+        },
+        initial: 'submitting',
+        context: { isAwaitingWallet: false },
+        states: {
+          submitting: {
+            on: {
+              WALLET_REQUESTED: {
+                actions: assign({ isAwaitingWallet: true }),
+              },
+            },
+          },
+        },
+      }),
+    ).start()
+    mocks.getActiveTransaction.mockReturnValueOnce(walletTx)
+    const onProgress = vi.fn()
+    mocks.waitForTransactionHash.mockImplementationOnce(async () => {
+      // Still before the wallet request (e.g. the chain read is pending).
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBeUndefined()
+      walletTx.send({ type: 'WALLET_REQUESTED' })
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBe(true)
+      return hashFor(1)
+    })
+    mocks.waitForTransaction.mockImplementationOnce(async () => {
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBeUndefined()
+      return { hash: hashFor(1) }
+    })
+
+    const { progressEvents } = await runExecute({ onProgress })
+    expect(progressEvents.at(-1)?.isAwaitingWallet).toBeUndefined()
   })
 
   it('replays records from the wallet before submitting the atomic batch', async () => {
