@@ -3,7 +3,7 @@ import type { RhinestoneAccount } from '@rhinestone/sdk'
 import type { Connector, Config as WagmiConfig } from '@wagmi/core'
 import { errAsync, fromPromise, okAsync } from 'neverthrow'
 import type { Address, Hex, WalletClient } from 'viem'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
 
 const capture = vi.hoisted(() => vi.fn())
@@ -234,6 +234,29 @@ const migrationResult = (
   ...overrides,
 })
 
+/** In-memory Web Locks: a busy lock refuses `ifAvailable` and never grants a waiting request. */
+const fakeLockManager = (): LockManager => {
+  let held: ReadonlySet<string> = new Set()
+  const request = async <T>(
+    name: string,
+    ...args:
+      | readonly [LockGrantedCallback<T>]
+      | readonly [LockOptions, LockGrantedCallback<T>]
+  ): Promise<Awaited<T>> => {
+    const [options, callback] = args.length === 1 ? [{}, args[0]] : args
+    if (held.has(name) && !options.ifAvailable)
+      return new Promise<Awaited<T>>(() => {})
+    if (held.has(name)) return await callback(null)
+    held = new Set([...held, name])
+    try {
+      return await callback({ name, mode: 'exclusive' })
+    } finally {
+      held = new Set([...held].filter((heldName) => heldName !== name))
+    }
+  }
+  return { query: async () => ({ held: [], pending: [] }), request }
+}
+
 const retryWithAnalyticsCheck = (
   actor: ReturnType<typeof start>,
   stage: 'renewal' | 'execution',
@@ -257,6 +280,14 @@ beforeEach(() => {
   prepareGraceRenewalMigrationMock.mockReset()
   REFRESH_ACCOUNT.mockReset()
   vi.useFakeTimers()
+  vi.spyOn(globalThis.navigator, 'locks', 'get').mockReturnValue(
+    fakeLockManager(),
+  )
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('migrationUiMachine', () => {
@@ -1177,6 +1208,82 @@ describe('migrationUiMachine', () => {
       actor.send({ type: 'cancel' })
       expect(actor.getSnapshot().value).toBe('select')
       expect(actor.getSnapshot().context.plan).toBeUndefined()
+    })
+  })
+
+  describe('one run per wallet across tabs', () => {
+    it.each([
+      ['an upgrade', () => start()],
+      ['a renewal', () => startRenewal()],
+    ])(
+      'blocks %s in a second tab while the first is upgrading',
+      async (_, startSecondTab) => {
+        executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+        const first = start()
+        await vi.advanceTimersByTimeAsync(0)
+
+        const second = startSecondTab()
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(executeMigrationMock).toHaveBeenCalledTimes(1)
+        expect(executeGraceRenewalMock).not.toHaveBeenCalled()
+        expect(second.getSnapshot().value).toBe('failure')
+        expect(second.getSnapshot().context.lastError).toEqual({
+          type: 'other-tab-active',
+        })
+        first.stop()
+      },
+    )
+
+    it('frees the wallet when the running tab stops', async () => {
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+      start().stop()
+      await vi.advanceTimersByTimeAsync(0)
+
+      const next = start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(next.getSnapshot().value).toEqual({ migrate: 'running' })
+    })
+
+    it('runs unguarded when the browser has no Web Locks', async () => {
+      vi.stubGlobal('navigator', undefined)
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+
+      expect(start().getSnapshot().value).toEqual({ migrate: 'running' })
+    })
+
+    it('runs unguarded and warns when the lock request fails', async () => {
+      vi.spyOn(globalThis.navigator, 'locks', 'get').mockReturnValue({
+        query: async () => ({ held: [], pending: [] }),
+        request: () => Promise.reject(new DOMException('', 'SecurityError')),
+      })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+      const actor = start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(actor.getSnapshot().value).toEqual({ migrate: 'running' })
+      expect(warn).toHaveBeenCalledOnce()
+    })
+
+    it('lets a refused tab retry only once the other tab stops', async () => {
+      executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+      const first = start()
+      const second = start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      second.send({ type: 'retry' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(second.getSnapshot().value).toBe('failure')
+      expect(executeMigrationMock).toHaveBeenCalledTimes(1)
+
+      first.stop()
+      await vi.advanceTimersByTimeAsync(0)
+      second.send({ type: 'retry' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(second.getSnapshot().value).toEqual({ migrate: 'running' })
+      expect(executeMigrationMock).toHaveBeenCalledTimes(2)
     })
   })
 })
