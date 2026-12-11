@@ -1,15 +1,15 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ConnectModalProvider } from '@/lib/wallet/stacks/custom/ConnectModalProvider'
+import { WalletConnectionProvider } from '@/features/wallet/WalletConnectionProvider'
 import { render } from '@/utils/test-utils'
 import { ProfileFavoriteAction } from './ProfileFavoriteAction'
 
 describe('ProfileFavoriteAction', () => {
   it('asks a visitor with no wallet to connect one', async () => {
     render(
-      <ConnectModalProvider>
+      <WalletConnectionProvider>
         <ProfileFavoriteAction name="nick.eth" />
-      </ConnectModalProvider>,
+      </WalletConnectionProvider>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Add favorite' }))
