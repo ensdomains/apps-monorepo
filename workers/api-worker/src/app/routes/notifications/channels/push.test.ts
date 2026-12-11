@@ -42,7 +42,10 @@ vi.mock('#core/database/index.js', async (importOriginal) => {
 
 import { INVALID_PUSH_KEYS_REASON } from '#services/delivery/push-encryption.js'
 import { PUSH_KEYS } from '#test-utils/push.js'
-import pushApp, { MAX_ACTIVE_PUSH_SUBSCRIPTIONS } from './push.js'
+import pushApp, {
+  MAX_ACTIVE_PUSH_SUBSCRIPTIONS,
+  MAX_PUSH_ENDPOINT_LENGTH,
+} from './push.js'
 
 const JWT_SECRET = 'test-jwt-secret'
 const env = { JWT_SECRET } as CloudflareBindings
@@ -125,6 +128,37 @@ describe('POST /push', () => {
     expect(response.status).toBe(400)
     expect(mocks.db.insert).not.toHaveBeenCalled()
     expect(mocks.db.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'an endpoint longer than any push service issues',
+      {
+        endpoint: `https://fcm.googleapis.com/fcm/send/${'a'.repeat(MAX_PUSH_ENDPOINT_LENGTH)}`,
+      },
+    ],
+    ['a subscription that expired long ago', { expirationTime: 1 }],
+    [
+      'a subscription that expired a second ago',
+      { expirationTime: Date.now() - 1_000 },
+    ],
+  ])('rejects %s without storing it', async (_, override) => {
+    const response = await postSubscription({ ...requestBody, ...override })
+
+    expect(response.status).toBe(400)
+    expect(mocks.findFirst).not.toHaveBeenCalled()
+    expect(mocks.db.insert).not.toHaveBeenCalled()
+    expect(mocks.db.update).not.toHaveBeenCalled()
+  })
+
+  it('accepts an endpoint at the length limit', async () => {
+    const prefix = 'https://fcm.googleapis.com/fcm/send/'
+    const response = await postSubscription({
+      ...requestBody,
+      endpoint: `${prefix}${'a'.repeat(MAX_PUSH_ENDPOINT_LENGTH - prefix.length)}`,
+    })
+
+    expect(response.status).toBe(201)
   })
 
   it('updates an existing endpoint even when the user is at the cap', async () => {

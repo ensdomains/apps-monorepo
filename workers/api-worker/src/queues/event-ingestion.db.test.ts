@@ -22,6 +22,8 @@ import type { ExpiryEvent } from '#types/events/index.js'
 import {
   buildIdempotencyKey,
   DATABASE_WRITE_BATCH_SIZE,
+  deliverableChannelsQuery,
+  MAX_CHANNEL_FIELD_BYTES,
   processRecipientPage,
   QUEUE_BATCH_SIZE,
   RECIPIENT_PAGE_SIZE,
@@ -517,6 +519,41 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
         )
       expect((await register()).status).toBe(201)
       expect((await register()).status).toBe(409)
+    })
+
+    it('reads only unexpired channels of bounded size for a recipient page', async () => {
+      await seedRecipients(2)
+      const [watcher, other] = users
+      if (!watcher || !other) throw new Error('Missing fixtures')
+      const push = (target: string, data: object) => ({
+        user_id: other.id,
+        channel: 'push' as const,
+        target: `https://fcm.googleapis.com/${target}`,
+        status: 'verified' as const,
+        data: { ...PUSH_KEYS, expirationTime: null, ...data },
+      })
+      await db.insert(TABLE.userChannels).values([
+        push('active', { expirationTime: Date.now() + 3_600_000 }),
+        push('expired', { expirationTime: 1 }),
+        push('long-data', {
+          p256dh: 'A'.repeat(MAX_CHANNEL_FIELD_BYTES),
+        }),
+        push('A'.repeat(MAX_CHANNEL_FIELD_BYTES), {}),
+      ])
+
+      const channels = await deliverableChannelsQuery(
+        db,
+        [watcher.id, other.id],
+        Date.now(),
+      )
+
+      expect(channels.map((channel) => channel.target).sort()).toEqual(
+        [
+          `${watcher.id}@example.com`,
+          `${other.id}@example.com`,
+          'https://fcm.googleapis.com/active',
+        ].sort(),
+      )
     })
   },
 )
