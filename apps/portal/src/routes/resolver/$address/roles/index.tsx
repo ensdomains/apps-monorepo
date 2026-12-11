@@ -106,7 +106,14 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
         collection="roles"
         status={resolver?.rolesStatus}
       />
-      {roles.length === 0 ? (
+      {resolver === null ? (
+        // A null overview means the indexer has never seen this resolver, not that nobody holds a role.
+        <NoResultsMessage
+          title="Roles unavailable"
+          description="The indexer has no record of this resolver yet, so its role holders can't be listed."
+          className="mx-0"
+        />
+      ) : roles.length === 0 ? (
         resolver?.rolesStatus && resolver.rolesStatus !== 'full' ? null : (
           <NoResultsMessage
             title="No role holders yet"
