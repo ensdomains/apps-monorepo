@@ -25,7 +25,7 @@ export class GetMigrationHcaApprovalError extends TaggedError(
   cause: unknown
 }> {}
 
-export const getMigrationOperatorApprovals = ResultFn(async function* (params: {
+const getMigrationOperatorApprovals = ResultFn(async function* (params: {
   readonly owner: Address
   readonly hca: Address
   readonly wagmiConfig: WagmiConfig
@@ -42,7 +42,7 @@ export const getMigrationOperatorApprovals = ResultFn(async function* (params: {
   return ok(approvals)
 })
 
-export const getMigrationHcaApproval = ResultFn(async function* (params: {
+const getMigrationHcaApproval = ResultFn(async function* (params: {
   readonly owner: Address
   readonly hca: Address
   readonly publicClient: PublicClient

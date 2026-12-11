@@ -219,7 +219,7 @@ export const createRegistrationV2UiSelector =
   (uiActor: Actor<typeof registrationV2UiMachine>) =>
     useSelector(uiActor, selector, compare)
 
-export const createRegistrationV2TransactionSelector =
+const createRegistrationV2TransactionSelector =
   <T,>(
     selector: (
       snapshot?: SnapshotFrom<NonNullable<typeof registrationMachine>>,
@@ -229,7 +229,7 @@ export const createRegistrationV2TransactionSelector =
   (registrationActor?: ActorRefFrom<typeof registrationMachine>) =>
     useSelector(registrationActor, selector, compare)
 
-export const useRegistrationV2Selector = <T,>(
+const useRegistrationV2Selector = <T,>(
   selector: (snapshot: RegistrationV2UiSnapshot) => T,
   compare?: (a: T, b: T) => boolean,
 ) => {
@@ -237,7 +237,7 @@ export const useRegistrationV2Selector = <T,>(
   return useSelector(uiActor, selector, compare)
 }
 
-export const useRegistrationV2TransactionSelector = <T,>(
+const useRegistrationV2TransactionSelector = <T,>(
   selector: (
     snapshot?: SnapshotFrom<NonNullable<typeof registrationMachine>>,
   ) => T,

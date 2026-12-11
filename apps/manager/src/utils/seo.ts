@@ -17,7 +17,7 @@ export const BASE_URL = new URL(
  * context in `start.ts`) and from `location` once hydrated. `BASE_URL` is the
  * last resort, for renders that happen outside a request.
  */
-export const getSiteOrigin = (): string => {
+const getSiteOrigin = (): string => {
   if (typeof window !== 'undefined') return window.location.origin
 
   return getGlobalStartContext()?.origin ?? BASE_URL.origin

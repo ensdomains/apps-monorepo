@@ -24,7 +24,7 @@ import {
 } from '@/features/notifications/utils/telegram/login'
 import { backendAuthStore, getBackendApiBaseUrl } from '@/utils/backend-client'
 
-export const getTelegramLoginQueryOptions = ({
+const getTelegramLoginQueryOptions = ({
   address,
   baseUrl,
   isAuthenticated,

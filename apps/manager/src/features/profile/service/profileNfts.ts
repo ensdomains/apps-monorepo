@@ -56,7 +56,7 @@ type AlchemyNftsResponse = {
   readonly ownedNfts?: readonly AlchemyNft[]
 }
 
-export class GetProfileNftsError extends TaggedError('GetProfileNftsError')<{
+class GetProfileNftsError extends TaggedError('GetProfileNftsError')<{
   cause: unknown
 }> {}
 
@@ -231,7 +231,7 @@ const fetchNftsForChain = async ({
   })
 }
 
-export const getProfileNfts = ResultFn(async function* ({
+const getProfileNfts = ResultFn(async function* ({
   address,
   chainId = DEFAULT_CHAIN_ID,
   limit = DEFAULT_LIMIT,

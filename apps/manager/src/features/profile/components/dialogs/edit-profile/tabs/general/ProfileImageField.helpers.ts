@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import type { ProfileImageKind } from './ProfileImageField.types'
 
-export const MAX_FILE_SIZE_MB = 3
+const MAX_FILE_SIZE_MB = 3
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
 const UPLOAD_IMAGE_TYPES: readonly string[] = [

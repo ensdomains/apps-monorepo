@@ -19,7 +19,7 @@ type Separator = {
 
 export type SuggestionItem = NameSuggestion | AddressSuggestion | Separator
 
-export type ParsedInput = ParsedSearchQuery
+type ParsedInput = ParsedSearchQuery
 
 export const parseSearchInput = parseSearchQuery
 

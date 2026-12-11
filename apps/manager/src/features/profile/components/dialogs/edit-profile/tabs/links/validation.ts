@@ -21,7 +21,7 @@ const reservedTextRecordKeys = new Set<string>([
   ...textRecords.map((record) => record.key),
 ])
 
-export const isReservedTextRecordKey = (name: string) =>
+const isReservedTextRecordKey = (name: string) =>
   reservedTextRecordKeys.has(name.trim())
 
 const isEmptyLink = (link: LinkItem) =>

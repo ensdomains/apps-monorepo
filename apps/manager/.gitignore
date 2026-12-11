@@ -9,7 +9,6 @@ storybook-static
 
 .tanstack
 .output
-.nitro
 .wrangler
 .dev.vars
 .env

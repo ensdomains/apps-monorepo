@@ -65,9 +65,7 @@ export const invalidateDashboardNames = (
     ),
   )
 
-export class GetDashboardNamesError extends TaggedError(
-  'GetDashboardNamesError',
-)<{
+class GetDashboardNamesError extends TaggedError('GetDashboardNamesError')<{
   cause: BignameError | IndexerReadError
 }> {}
 

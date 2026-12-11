@@ -9,7 +9,7 @@ type RenewableNameErrorReason =
   | 'SUBNAMES_NOT_SUPPORTED'
   | 'LABEL_NOT_NORMALIZED'
 
-export class RenewableNameError<
+class RenewableNameError<
   TReason extends RenewableNameErrorReason,
 > extends TaggedError('RenewableNameError')<{
   reason: TReason

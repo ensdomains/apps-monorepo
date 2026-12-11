@@ -3,7 +3,7 @@ import { Wallet } from 'lucide-react'
 import type { Address } from 'viem'
 import { cn } from '@/lib/utils'
 
-export type AddressSuggestionCardVariant = 'compact' | 'card'
+type AddressSuggestionCardVariant = 'compact' | 'card'
 
 export interface AddressSuggestionCardProps {
   readonly address: string

@@ -8,10 +8,10 @@
 // ---------------------------------------------------------------------------
 
 export const PREMIUM_START_PRICE = 100_000_000
-export const PREMIUM_OFFSET = 47.6837158203125
-export const PREMIUM_FACTOR = 0.5
+const PREMIUM_OFFSET = 47.6837158203125
+const PREMIUM_FACTOR = 0.5
 export const PREMIUM_DURATION_MS = 21 * 24 * 60 * 60 * 1000
-export const PREMIUM_DAYS = 21
+const PREMIUM_DAYS = 21
 export const PREMIUM_RESOLUTION = 65536
 export const PREMIUM_RES_PER_DAY = PREMIUM_RESOLUTION / PREMIUM_DAYS
 
@@ -23,7 +23,7 @@ export function priceAtDay(day: number): number {
 }
 
 /** Highest premium on the decay curve — at window start (day 0), below the $100M label. */
-export function getPremiumMaxPrice(): number {
+function getPremiumMaxPrice(): number {
   return priceAtDay(0)
 }
 
@@ -95,7 +95,7 @@ export function buildCurvePath(geo: ChartGeometry, step = 500): string {
   return d
 }
 
-export function localSlope(point: number, geo: ChartGeometry): number {
+function localSlope(point: number, geo: ChartGeometry): number {
   const step = Math.max(50, Math.floor(PREMIUM_RES_PER_DAY / 4))
   const before = posAtPoint(Math.max(0, point - step), geo)
   const after = posAtPoint(Math.min(PREMIUM_RESOLUTION, point + step), geo)
@@ -130,7 +130,7 @@ export function buildSteepZonePath(
 }
 
 export type LeaderAxis = 'horizontal' | 'vertical'
-export type LeaderDir = 'right' | 'left' | 'up' | 'down'
+type LeaderDir = 'right' | 'left' | 'up' | 'down'
 
 export type LeaderPlacement = {
   axis: LeaderAxis
@@ -257,24 +257,6 @@ export function labelBox(
   return { left, top, right: left + width, bottom: top + height }
 }
 
-export function labelsCollide(
-  anchorA: { x: number; y: number },
-  transformA: string,
-  anchorB: { x: number; y: number },
-  transformB: string,
-  width: number,
-  height: number,
-): boolean {
-  const a = labelBox(anchorA, transformA, width, height)
-  const b = labelBox(anchorB, transformB, width, height)
-  return !(
-    a.right < b.left ||
-    a.left > b.right ||
-    a.bottom < b.top ||
-    a.top > b.bottom
-  )
-}
-
 export function findHorizontalLeaderClearance(
   pos: PointPosition,
   placement: LeaderPlacement,
@@ -309,11 +291,6 @@ export function findHorizontalLeaderClearance(
   return null
 }
 
-export function dateToInputValue(date: Date): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-  return local.toISOString().slice(0, 16)
-}
-
 export function formatMoney(n: number): string {
   // Millions are abbreviated with at most one decimal and no trailing ".0"
   // ($100M, $26.5M, $26M) — matching the clean axis labels rather than the
@@ -337,17 +314,6 @@ export function formatChartDate(d: Date): string {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
-    minute: '2-digit',
-    hourCycle: 'h12',
-  })
-}
-
-export function formatHoverDate(d: Date): string {
-  return d.toLocaleString(undefined, {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h12',
   })
