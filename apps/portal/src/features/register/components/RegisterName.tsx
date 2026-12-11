@@ -10,6 +10,7 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { MessageCard } from '@/components/ui/message-card'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
+import { useInheritedResolverSummary } from '@/features/register/hooks/useInheritedResolverSummary'
 import { useRegistrationFlowView } from '@/features/register/hooks/useRegistrationFlowView'
 import { useRegistrationResume } from '@/features/register/hooks/useRegistrationResume'
 import { useRegistrationSuccessRedirect } from '@/features/register/hooks/useRegistrationSuccessRedirect'
@@ -25,6 +26,7 @@ import {
   validateNameLength,
   validateRegistrableEthName,
 } from '@/utils/token/nameValidation'
+import { InheritedResolverNotice } from './InheritedResolverNotice'
 import { PaymentTokenSection } from './PaymentTokenSection'
 import { RegisterNameForm } from './RegisterNameForm'
 import { RegisterNameCheckoutSummary } from './RegisterNameSummary'
@@ -39,7 +41,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     getDurationInSecondsFromYears(1),
   )
 
-  const { isConnected } = useConnection()
+  const { isConnected, address } = useConnection()
   const { openConnectModal } = useConnectModal()
   const { openModal } = useTransactionModal()
 
@@ -54,7 +56,15 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     paid,
     startFlow,
     resumeFlow,
+    walletResolverAddress,
+    walletResolverCode,
   } = useRegistrationTransactions({ name, duration, analyticsFlowId })
+  const inheritedResolver = useInheritedResolverSummary({
+    resolver: walletResolverAddress,
+    wallet: address,
+    code: walletResolverCode,
+    isRunActive: hasActiveRun,
+  })
 
   const resume = useRegistrationResume({
     name,
@@ -227,6 +237,9 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
             disabled={isRegistering}
           />
           <RegisterNameCheckoutSummary name={name} duration={duration} />
+          {inheritedResolver && (
+            <InheritedResolverNotice name={name} summary={inheritedResolver} />
+          )}
           <PaymentTokenSection
             // The section snapshots the selected token WITH its quote, and the
             // quote is duration-keyed — remount on duration change so a stale

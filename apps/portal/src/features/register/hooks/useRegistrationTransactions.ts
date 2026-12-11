@@ -29,6 +29,7 @@ import {
   useReadContract,
 } from 'wagmi'
 import { waitFor } from 'xstate'
+import { toInheritedResolverCodeRead } from '@/features/register/utils/inheritedResolverPermissions'
 import { isRunAtEthAddressRetry } from '@/features/register/utils/registrationPage'
 import { formatPriceDisplay } from '@/features/register/utils/registrationPrice'
 import { getTokenMetadataWithAddress } from '@/features/register/utils/tokenLookup'
@@ -456,6 +457,7 @@ export const useRegistrationTransactions = ({
   // Not `!shouldDeployResolver`: a pending or failed read says nothing either way.
   const isWalletResolverDeployed =
     walletResolverQuery.isSuccess && hasDeployedCode(walletResolverQuery.data)
+  const walletResolverCode = toInheritedResolverCodeRead(walletResolverQuery)
   const isEthAddressBundled = isEthAddressInRegisterBundle(
     shouldBundleSetup,
     resumed,
@@ -924,5 +926,7 @@ export const useRegistrationTransactions = ({
     suspendableRunOwner,
     suspendFlow,
     resetRegistration,
+    walletResolverAddress,
+    walletResolverCode,
   }
 }
