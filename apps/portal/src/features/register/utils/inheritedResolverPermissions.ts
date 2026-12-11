@@ -2,15 +2,18 @@ import { hasDeployedCode } from '@ens-apps/transaction-manager'
 import { match } from 'ts-pattern'
 import type { Address, Hex } from 'viem'
 import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
+import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
+import { isAdminRole } from '@/lib/roles/permissions'
 import {
   buildResourceLabels,
   groupRolesByAccount,
   type ResolverRole,
+  resolverAdminRoleOf,
   resolverPermissions,
 } from '@/lib/roles/resolverRoles'
 
 /** A query's outcome; a pending or failed read says nothing either way. */
-export type QueryRead<T> =
+type QueryRead<T> =
   | { readonly status: 'pending' }
   | { readonly status: 'error' }
   | ({ readonly status: 'success' } & T)
@@ -53,7 +56,9 @@ export const toInheritedResolverRolesRead = (
 ): InheritedResolverRolesRead =>
   toQueryRead(query, (overview) => ({ overview: overview ?? null }))
 
-export type ResolverPermissionGrant = {
+type ResolverPermissionGrant = {
+  /** The granted resource; two scopes can share a label, never an id. */
+  readonly id: string
   /** "All names" for a resolver-wide grant, else the narrower scope. */
   readonly scope: string
   readonly permissions: readonly string[]
@@ -79,11 +84,13 @@ export type InheritedResolverSummary =
       readonly isComplete: boolean
     }
 
+/** The resolver roles page's title for the permission, marked when it is the admin role. */
 const permissionTitle = (role: ResolverRole): string => {
-  const base = role.replace(/_ADMIN$/, '')
   const title =
-    resolverPermissions.find(({ key }) => key === base)?.title ?? base
-  return base === role ? title : `${title} (can grant)`
+    resolverPermissions.find(
+      ({ key }) => resolverAdminRoleOf(key) === resolverAdminRoleOf(role),
+    )?.title ?? formatRoleLabel(role)
+  return isAdminRole(role) ? `${title} (admin)` : title
 }
 
 const toHolders = (
@@ -98,7 +105,7 @@ const toHolders = (
     const grants = byAccount.get(group.account) ?? []
     byAccount.set(group.account, [
       ...grants,
-      { scope: group.resourceLabel, permissions },
+      { id: group.resource, scope: group.resourceLabel, permissions },
     ])
   }
   const you = wallet.toLowerCase()

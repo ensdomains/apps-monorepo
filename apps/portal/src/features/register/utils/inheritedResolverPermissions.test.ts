@@ -116,21 +116,26 @@ describe('summarizeInheritedResolver', () => {
           account: TEST_ACCOUNTS.bob,
           isYou: false,
           grants: [
-            { scope: 'All names', permissions: ['Set Address', 'Set Text'] },
+            {
+              id: '0',
+              scope: 'All names',
+              permissions: ['Set Address', 'Set Text'],
+            },
           ],
         },
         {
           account: TEST_ACCOUNTS.charlie.toLowerCase(),
           isYou: false,
-          grants: [{ scope: 'All names', permissions: ['Upgrade'] }],
+          grants: [{ id: '0', scope: 'All names', permissions: ['Upgrade'] }],
         },
         {
           account: wallet.toLowerCase(),
           isYou: true,
           grants: [
             {
+              id: '0',
               scope: 'All names',
-              permissions: ['Set Text', 'Set Text (can grant)'],
+              permissions: ['Set Text', 'Set Text (admin)'],
             },
           ],
         },
@@ -149,8 +154,12 @@ describe('summarizeInheritedResolver', () => {
     })
 
     expect(summary.kind === 'existing' && summary.holders[0]?.grants).toEqual([
-      { scope: 'All names', permissions: ['Set Address'] },
-      { scope: 'text "avatar"', permissions: ['Set Text'] },
+      { id: '0', scope: 'All names', permissions: ['Set Address'] },
+      {
+        id: avatar.toString(),
+        scope: 'text "avatar"',
+        permissions: ['Set Text'],
+      },
     ])
   })
 

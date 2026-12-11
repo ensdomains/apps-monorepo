@@ -1,9 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InheritedResolverSummary } from '@/features/register/utils/inheritedResolverPermissions'
-import { createTestQueryClient, TEST_ACCOUNTS } from '@/test-utils'
+import { TEST_ACCOUNTS } from '@/test-utils'
 import { InheritedResolverNotice } from './InheritedResolverNotice'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -16,14 +15,16 @@ vi.mock('@tanstack/react-router', () => ({
   }) => <a href={`/resolver/${params.address}/roles`}>{children}</a>,
 }))
 
+vi.mock('@/features/roles/components/RoleAccountBadge', () => ({
+  RoleAccountBadge: ({ account }: { readonly account: string }) => (
+    <span>{account}</span>
+  ),
+}))
+
 const resolver = '0x00000000000000000000000000000000000000aa'
 
 const renderNotice = (summary: InheritedResolverSummary) =>
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <InheritedResolverNotice name="leon.eth" summary={summary} />
-    </QueryClientProvider>,
-  )
+  render(<InheritedResolverNotice name="leon.eth" summary={summary} />)
 
 describe('InheritedResolverNotice', () => {
   it('says the permissions are still loading, not that there are none', () => {
@@ -84,13 +85,19 @@ describe('InheritedResolverNotice', () => {
           account: TEST_ACCOUNTS.bob,
           isYou: false,
           grants: [
-            { scope: 'All names', permissions: ['Set Address', 'Set Text'] },
+            {
+              id: '0',
+              scope: 'All names',
+              permissions: ['Set Address', 'Set Text'],
+            },
           ],
         },
         {
           account: TEST_ACCOUNTS.alice.toLowerCase(),
           isYou: true,
-          grants: [{ scope: 'text "avatar"', permissions: ['Set Text'] }],
+          grants: [
+            { id: '1', scope: 'text "avatar"', permissions: ['Set Text'] },
+          ],
         },
       ],
     })
@@ -120,7 +127,7 @@ describe('InheritedResolverNotice', () => {
         {
           account: TEST_ACCOUNTS.alice.toLowerCase(),
           isYou: true,
-          grants: [{ scope: 'All names', permissions: ['Set Text'] }],
+          grants: [{ id: '0', scope: 'All names', permissions: ['Set Text'] }],
         },
       ],
     })

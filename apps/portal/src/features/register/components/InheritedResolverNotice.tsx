@@ -2,13 +2,13 @@ import { Link } from '@tanstack/react-router'
 import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import { match } from 'ts-pattern'
 import type { Address } from 'viem'
-import { EntityBadge } from '@/components/EntityBadge'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import type {
   InheritedResolverSummary,
   ResolverPermissionHolder,
 } from '@/features/register/utils/inheritedResolverPermissions'
+import { RoleAccountBadge } from '@/features/roles/components/RoleAccountBadge'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 
 type InheritedResolverNoticeProps = {
@@ -20,7 +20,7 @@ const ResolverRolesLink = ({ resolver }: { readonly resolver: Address }) => (
   <Link
     to="/resolver/$address/roles"
     params={{ address: resolver }}
-    className="underline underline-offset-2 break-all"
+    className="underline underline-offset-2"
   >
     {truncateAddress(resolver)}
   </Link>
@@ -35,13 +35,11 @@ const HolderList = ({
     {holders.map((holder) => (
       <li key={holder.account} className="flex flex-col gap-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <EntityBadge variant="address">
-            {truncateAddress(holder.account)}
-          </EntityBadge>
+          <RoleAccountBadge account={holder.account as Address} />
           {holder.isYou && <span className="text-sm font-medium">You</span>}
         </div>
         {holder.grants.map((grant) => (
-          <p key={grant.scope} className="text-sm break-words">
+          <p key={grant.id} className="text-sm wrap-anywhere">
             {grant.scope}: {grant.permissions.join(', ')}
           </p>
         ))}
@@ -72,8 +70,8 @@ export const InheritedResolverNotice = ({
       <Alert variant="warning">
         <ShieldAlert />
         <AlertTitle>Resolver permissions unavailable</AlertTitle>
-        <AlertDescription>
-          <p>
+        <AlertDescription className="min-w-0">
+          <p className="wrap-anywhere">
             {name} will use your resolver {resolverLink}, but we couldn't read
             who holds permissions on it. Check its roles before you register.
           </p>
@@ -84,8 +82,8 @@ export const InheritedResolverNotice = ({
       <Alert>
         <ShieldCheck />
         <AlertTitle>A new resolver will be set up</AlertTitle>
-        <AlertDescription>
-          <p>
+        <AlertDescription className="min-w-0">
+          <p className="wrap-anywhere">
             {name} will get a new resolver at {resolverLink}. Only you will hold
             permissions on it.
           </p>
@@ -98,8 +96,8 @@ export const InheritedResolverNotice = ({
         <Alert variant={isSafe ? 'default' : 'warning'}>
           {isSafe ? <ShieldCheck /> : <ShieldAlert />}
           <AlertTitle>{EXISTING_TITLES[exposure]}</AlertTitle>
-          <AlertDescription>
-            <p>
+          <AlertDescription className="min-w-0">
+            <p className="wrap-anywhere">
               {name} will use your resolver {resolverLink}. Every address with a
               role on it gets the same permissions on {name}.
             </p>
