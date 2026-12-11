@@ -44,7 +44,7 @@ type PendingChanges = {
 export type SaveRecordsTransactionParameters = {
   name: string
   resolverAddress: Address
-  originalRecords: NameRecord[]
+  readonly originalRecords: readonly NameRecord[]
   pendingChanges: PendingChanges
   walletClient: WalletClient
   chainId: number
@@ -54,6 +54,7 @@ export type SaveRecordsParameters = SaveRecordsTransactionParameters & {
   publicClient: PublicClient
   signer: Signer
   id: string
+  readonly assertCurrent?: () => void
   readonly analyticsAttempt?: ProfileSaveAttempt
 }
 
@@ -176,6 +177,7 @@ export async function saveRecords(
   let stage: 'preparation' | 'execution' = 'preparation'
   try {
     const intent = await prepareSaveRecordsTransaction(params)
+    params.assertCurrent?.()
     stage = 'execution'
 
     const txId = transactionManager.startTransaction(intent, signer, {
