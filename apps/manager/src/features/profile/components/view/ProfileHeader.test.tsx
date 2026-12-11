@@ -37,7 +37,7 @@ describe('ProfileHeader', () => {
       .getByRole('heading', { name: 'About' })
       .closest('.mt-6')
 
-    expect(aboutRow).toHaveClass('xl:mt-0')
+    expect(aboutRow).toHaveClass('lg:mt-0')
   })
 
   it('matches the desktop avatar to the about card, capped at 240px', () => {

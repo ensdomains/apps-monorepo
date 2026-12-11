@@ -247,10 +247,10 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
     : themeVars['--theme-color']
 
   // Figma page background and bottom padding (sticky bar height plus safe area)
-  // have no matching tokens; below xl the floating edit bar can wrap to two rows
+  // have no matching tokens; below lg the floating edit bar can wrap to two rows
   return (
     <div
-      className="relative -mt-13.5 min-h-screen bg-[#FCFBFB] pb-[calc(117px+env(safe-area-inset-bottom,0))] max-xl:data-[floating-bar=true]:pb-[calc(173px+env(safe-area-inset-bottom,0))] xl:-mt-20 xl:pb-28.5 xl:data-[owner=true]:pb-44"
+      className="relative -mt-13.5 min-h-screen bg-[#FCFBFB] pb-[calc(117px+env(safe-area-inset-bottom,0))] max-lg:data-[floating-bar=true]:pb-[calc(173px+env(safe-area-inset-bottom,0))] lg:-mt-20 lg:pb-28.5 lg:data-[owner=true]:pb-44"
       data-floating-bar={hasFloatingBar}
       data-owner={resolvedIsOwner === true}
       style={expiry.isInGrace ? undefined : (themeVars as React.CSSProperties)}
@@ -263,21 +263,21 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
           name={name}
         />
         <UpgradeBanner
-          className="absolute inset-x-4 top-32 z-20 mx-auto hidden max-w-275.5 xl:block"
+          className="absolute inset-x-4 top-32 z-20 mx-auto hidden max-w-275.5 lg:block"
           profileName={name}
         />
         <ProfileGracePeriodBanner
-          className="absolute inset-x-4 top-24.5 z-20 mx-auto hidden max-w-275.5 xl:block"
+          className="absolute inset-x-4 top-24.5 z-20 mx-auto hidden max-w-275.5 lg:block"
           expiry={expiry}
           isOwner={resolvedIsOwner}
           name={name}
           protocol={ownerData?.protocol}
         />
-        <div className="relative z-10 mx-auto -mt-21 w-full max-w-97.5 space-y-0 xl:-mt-11.25 xl:max-w-226.25">
+        <div className="relative z-10 mx-auto -mt-21 w-full max-w-97.5 space-y-0 lg:-mt-11.25 lg:max-w-226.25">
           <div>
-            <UpgradeBanner className="mb-6 xl:hidden" profileName={name} />
+            <UpgradeBanner className="mb-6 lg:hidden" profileName={name} />
             <ProfileGracePeriodBanner
-              className="mb-6 xl:hidden"
+              className="mb-6 lg:hidden"
               expiry={expiry}
               isOwner={resolvedIsOwner}
               name={name}

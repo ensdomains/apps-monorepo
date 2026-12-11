@@ -83,7 +83,7 @@ const IconAction = ({
 export const InOwnerBar: Story = {
   decorators: [
     (Story) => (
-      <div className="mx-auto w-full max-w-97.5 overflow-hidden bg-white xl:max-w-226.25">
+      <div className="mx-auto w-full max-w-97.5 overflow-hidden bg-white lg:max-w-226.25">
         <div className={ownerBarContentClassName}>
           <div className={profileBarActionsClassName}>
             <IconAction className={favoriteActionClassName} symbol="favorite" />
@@ -104,10 +104,10 @@ export const InOwnerBar: Story = {
               )}
             >
               <MSymbol className={barEditActionSymbolClassName} symbol="edit" />
-              <span className={cn(actionLabelClassName, 'xl:hidden')}>
+              <span className={cn(actionLabelClassName, 'lg:hidden')}>
                 Edit
               </span>
-              <span className={cn(actionLabelClassName, 'hidden xl:inline')}>
+              <span className={cn(actionLabelClassName, 'hidden lg:inline')}>
                 Edit Profile
               </span>
             </span>

@@ -33,7 +33,7 @@ const SocialCard = ({ record }: { readonly record: TextRecordValue }) => {
       <div className="flex size-6 shrink-0 items-center justify-center text-ens-quartz-900">
         <IconRenderer className="size-6" icon={recordDef?.icon} />
       </div>
-      <div className="min-w-0 flex-1 xl:h-10.5">
+      <div className="min-w-0 flex-1 lg:h-10.5">
         <p className={socialLabelClassName}>{recordDef?.name ?? record.key}</p>
         <p className={socialValueClassName}>
           {recordDef?.displayPrefix}
@@ -42,7 +42,7 @@ const SocialCard = ({ record }: { readonly record: TextRecordValue }) => {
       </div>
     </>
   )
-  const className = `${profileTileClassName} group flex-row transition hover:bg-ens-quartz-50 ${socialCardPaddingClassName} min-h-17 w-full items-center gap-2 font-sans text-left xl:min-h-22.75 xl:gap-3`
+  const className = `${profileTileClassName} group flex-row transition hover:bg-ens-quartz-50 ${socialCardPaddingClassName} min-h-17 w-full items-center gap-2 font-sans text-left lg:min-h-22.75 lg:gap-3`
 
   if (href) {
     return (
@@ -81,7 +81,7 @@ export const ProfileSocialSection = ({
 
   return (
     <ProfileCard title={<Trans>Social</Trans>}>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 xl:gap-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-6">
         {socialRecords.map((record) => (
           <SocialCard key={`${record.key}-${record.value}`} record={record} />
         ))}

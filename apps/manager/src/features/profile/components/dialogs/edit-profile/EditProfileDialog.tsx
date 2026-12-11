@@ -241,11 +241,11 @@ export const EditProfileDialog = ({
                       className={barEditActionSymbolClassName}
                       symbol="edit"
                     />
-                    <span className={cn(actionLabelClassName, 'xl:hidden')}>
+                    <span className={cn(actionLabelClassName, 'lg:hidden')}>
                       <Trans>Edit</Trans>
                     </span>
                     <span
-                      className={cn(actionLabelClassName, 'hidden xl:inline')}
+                      className={cn(actionLabelClassName, 'hidden lg:inline')}
                     >
                       <Trans>Edit Profile</Trans>
                     </span>

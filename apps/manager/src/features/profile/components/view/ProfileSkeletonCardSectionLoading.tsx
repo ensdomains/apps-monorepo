@@ -20,7 +20,7 @@ const SkeletonCardLoading = ({
   readonly shouldReduceMotion: boolean
   readonly valueWidth: string
 }) => (
-  <Card className="relative min-h-28 w-full items-start gap-2 rounded-[14px] p-6 text-left xl:min-h-33.5 xl:rounded-xl">
+  <Card className="relative min-h-28 w-full items-start gap-2 rounded-[14px] p-6 text-left lg:min-h-33.5 lg:rounded-xl">
     <div className="flex w-full min-w-0 flex-col items-start gap-2">
       <div className="flex w-full items-center justify-between">
         <SkeletonBlock
@@ -29,7 +29,7 @@ const SkeletonCardLoading = ({
         />
       </div>
       <SkeletonBlock
-        className={cn('h-[16.5px] rounded-sm xl:h-4.5', labelWidth)}
+        className={cn('h-[16.5px] rounded-sm lg:h-4.5', labelWidth)}
         shouldReduceMotion={shouldReduceMotion}
       />
     </div>
@@ -38,7 +38,7 @@ const SkeletonCardLoading = ({
       shouldReduceMotion={shouldReduceMotion}
     />
     <SkeletonBlock
-      className={cn('h-[19.5px] max-w-full rounded-sm xl:h-5', valueWidth)}
+      className={cn('h-[19.5px] max-w-full rounded-sm lg:h-5', valueWidth)}
       shouldReduceMotion={shouldReduceMotion}
     />
   </Card>
@@ -58,7 +58,7 @@ const cardPlaceholders = [
   {
     id: 'mailing-address',
     labelWidth: 'w-[96px]',
-    valueWidth: 'w-[128px] xl:w-[168px]',
+    valueWidth: 'w-[128px] lg:w-[168px]',
   },
 ]
 
@@ -72,7 +72,7 @@ export const ProfileSkeletonCardSectionLoading = ({
     shouldReduceMotion={shouldReduceMotion}
     titleWidth={titleWidth}
   >
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 xl:gap-6">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-6">
       {cardPlaceholders.map(({ id, labelWidth, valueWidth }) => (
         <SkeletonCardLoading
           key={id}

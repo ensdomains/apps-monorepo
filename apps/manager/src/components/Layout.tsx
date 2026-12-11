@@ -53,7 +53,7 @@ export const Layout = ({ children }: LayoutProps) => {
       <NoticeBanner />
       <div className="sticky inset-x-0 top-(--notice-bar-h) z-30 shrink-0">
         <Header
-          desktopBreakpoint={isProfilePage ? 'xl' : 'md'}
+          desktopBreakpoint={isProfilePage ? 'lg' : 'md'}
           hasMobileBlurredBackground={isProfilePage}
           profileThemeColor={
             isMigrationPage ? migrationHeaderColor : profileThemeColor

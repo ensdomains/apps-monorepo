@@ -398,6 +398,53 @@ describe('ProfileView expiry details', () => {
     expect(screen.queryByText('Grace period ends')).not.toBeInTheDocument()
   })
 
+  it('shows the expiry date, with the time left on hover', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    const expiry = screen.getByText('Aug 29, 2026')
+    expect(expiry).toHaveAttribute('dateTime', expiresAt.toISOString())
+
+    fireEvent.pointerMove(expiry, { pointerType: 'mouse' })
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('in 28 days')
+  })
+
+  it('shows the time left on keyboard focus', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    const expiry = screen.getByRole('button', {
+      name: /^Aug 29, 2026\s*, in 28 days$/,
+    })
+    expect(expiry).toHaveAttribute('type', 'button')
+    act(() => expiry.focus())
+
+    expect(document.activeElement).toBe(expiry)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('in 28 days')
+  })
+
+  it('keeps the time left current while the page stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-08-29T11:30:00Z'))
+    renderProfile()
+    await profileLoaded()
+    expect(detailValue('Expires')).toHaveTextContent('in 30 minutes')
+
+    act(() => vi.advanceTimersByTime(60_000))
+
+    expect(detailValue('Expires')).toHaveTextContent('in 29 minutes')
+  })
+
+  it('shows how long ago a name in grace expired', async () => {
+    vi.setSystemTime(new Date('2026-11-03T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('2 months ago')
+  })
+
   it('shows a subname’s parent’s expiry when the parent expires first', async () => {
     vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
     mocks.expiryByName.set('sub.example.eth', {

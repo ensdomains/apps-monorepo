@@ -44,7 +44,7 @@ export const ProfileSectionLoading = ({
 }: ProfileSectionLoadingProps) => (
   <motion.section
     className={cn(
-      'border-[0.25px] border-transparent bg-transparent px-5 py-6 shadow-none xl:px-8 xl:pt-8 xl:pb-6',
+      'border-[0.25px] border-transparent bg-transparent px-5 py-6 shadow-none lg:px-8 lg:pt-8 lg:pb-6',
       className,
     )}
     {...getMotionProps(shouldReduceMotion, index * 0.05)}
