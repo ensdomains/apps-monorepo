@@ -1,3 +1,4 @@
+import { isSearchableShortEthName } from '@ens-apps/utils/searchableShortEthName'
 import { normalize } from 'viem/ens'
 import {
   getLabelLength,
@@ -39,7 +40,9 @@ export const getSearchNameKind = (name: string): SearchNameKind => {
     !isSubname &&
     getLabelLength(parsedName.value.label) < MIN_REGISTRABLE_LABEL_LENGTH
   ) {
-    return { type: 'invalid', name: normalized, reason: 'too-short' }
+    return isSearchableShortEthName(normalized)
+      ? { type: 'eth-short-2ld', name: normalized }
+      : { type: 'invalid', name: normalized, reason: 'too-short' }
   }
 
   if (isSubname) {

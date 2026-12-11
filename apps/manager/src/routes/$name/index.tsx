@@ -52,7 +52,11 @@ const classifyMissingName = (
   match(getSearchNameKind(name))
     .with({ type: 'eth-2ld' }, () => 'registrable' as const)
     .with({ type: 'eth-subname' }, () => 'not-found' as const)
-    .with({ type: 'invalid', reason: 'too-short' }, () => 'too-short' as const)
+    .with(
+      { type: 'invalid', reason: 'too-short' },
+      { type: 'eth-short-2ld' },
+      () => 'too-short' as const,
+    )
     .otherwise(() => 'not-imported' as const)
 
 const isEthName = (parsed: ReturnType<typeof parseName>): boolean =>
