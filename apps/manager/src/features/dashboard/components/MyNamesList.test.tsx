@@ -14,6 +14,10 @@ const rolesMock = vi.hoisted(() => ({
   read: vi.fn(() => Promise.resolve(new Map())),
 }))
 
+const subnameCountsMock = vi.hoisted(() => ({
+  read: vi.fn<() => Promise<ReadonlyMap<string, number>>>(),
+}))
+
 const eligibilityMock = vi.hoisted(() => ({
   useDashboardMigrationEligibility: vi.fn(),
 }))
@@ -42,6 +46,16 @@ vi.mock('./ChoosePrimaryNameDialog', () => ({
 vi.mock('../useDashboardNames', () => ({
   ...dashboardNamesMock,
   DASHBOARD_PAGE_SIZE: 5,
+}))
+vi.mock('../service/queries/getDashboardNames', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../service/queries/getDashboardNames')
+  >()),
+  // One query per test: the shared test client keeps its cache between tests.
+  getDashboardSubnameCountsQueryOptions: () => ({
+    queryKey: ['subname-counts', expect.getState().currentTestName],
+    queryFn: () => subnameCountsMock.read(),
+  }),
 }))
 vi.mock('../useDashboardMigrationEligibility', () => eligibilityMock)
 vi.mock('../service/queries/getDashboardRoles', () => ({
@@ -77,6 +91,7 @@ vi.mock('./NameRow', () => ({
     primaryNameAction,
     selectable,
     status,
+    subnameCount,
   }: {
     readonly heldRoles?: string | { readonly count: number }
     readonly cta?: string | null
@@ -88,6 +103,7 @@ vi.mock('./NameRow', () => ({
     readonly primaryNameAction?: ReactNode
     readonly selectable?: boolean
     readonly status?: string | null
+    readonly subnameCount?: number | string
   }) => (
     <div
       data-cta={cta ?? ''}
@@ -100,6 +116,7 @@ vi.mock('./NameRow', () => ({
       data-selectable={String(selectable ?? false)}
       data-selected={String(isSelected ?? false)}
       data-status={status ?? ''}
+      data-subname-count={String(subnameCount ?? '')}
       data-testid="name-row"
     >
       {label}
@@ -159,6 +176,7 @@ describe('MyNamesList', () => {
       isPending: false,
       isError: false,
     })
+    subnameCountsMock.read.mockReturnValue(new Promise(() => {}))
     mockNames([
       makeName({
         key: '0x02',
@@ -486,6 +504,41 @@ describe('MyNamesList', () => {
       screen.getByText('Some names could not be loaded'),
     ).toBeInTheDocument()
     expect(screen.getByText('alaska.eth')).toBeInTheDocument()
+  })
+
+  it('gives each row the number of names the accounts own below it once they are read', async () => {
+    subnameCountsMock.read.mockResolvedValue(new Map([['fgeorgescu.eth', 1]]))
+
+    renderList()
+
+    const counts = () =>
+      screen
+        .getAllByTestId('name-row')
+        .map((row) => [row.textContent, row.dataset.subnameCount])
+    expect(counts()).toEqual([
+      ['fgeorgescu.eth', 'pending'],
+      ['pokemon.fgeorgescu.eth', 'pending'],
+    ])
+    await waitFor(() =>
+      expect(counts()).toEqual([
+        ['fgeorgescu.eth', '1'],
+        ['pokemon.fgeorgescu.eth', '0'],
+      ]),
+    )
+  })
+
+  it('marks every row count unavailable when the subname counts could not be read', async () => {
+    subnameCountsMock.read.mockRejectedValue(new Error('bigname is down'))
+
+    renderList()
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId('name-row')
+          .map((row) => row.dataset.subnameCount),
+      ).toEqual(['unavailable', 'unavailable']),
+    )
   })
 
   it('offers bulk renewal only for names the accounts hold', () => {

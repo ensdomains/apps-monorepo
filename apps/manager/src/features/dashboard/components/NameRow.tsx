@@ -24,6 +24,10 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { EXPLORER_URL } from '@/constants'
+import {
+  isSubnameCountShown,
+  type SubnameCount,
+} from '@/features/dashboard/subnameCounts'
 import { NON_EXPIRING_DATE_LABEL } from '@/features/dashboard/utils'
 import { GracePeriodBadge } from '@/features/grace/components/GracePeriodBadge'
 import {
@@ -44,6 +48,7 @@ import {
   Ensv1Pill,
   type NameRole,
   RolePill,
+  SubnameCountPill,
 } from './DashboardPills'
 import { NamePill } from './NamePill'
 import { PrimaryBadge } from './PrimaryBadge'
@@ -79,6 +84,8 @@ interface NameRowProps {
   readonly isSelected?: boolean
   readonly onToggleSelect?: () => void
   readonly renewalProtocol?: RenewalProtocol
+  /** Names the connected accounts own below this one, at any depth. */
+  readonly subnameCount?: SubnameCount
 }
 
 const ctaVariants = cva(
@@ -257,14 +264,24 @@ const NameRowTop = ({
   isInGrace,
   verified,
   primaryNameAction,
+  subnameCount,
 }: Pick<
   NameRowProps,
-  'status' | 'isInGrace' | 'verified' | 'primaryNameAction' | 'heldRoles'
+  | 'status'
+  | 'isInGrace'
+  | 'verified'
+  | 'primaryNameAction'
+  | 'heldRoles'
+  | 'subnameCount'
 > & {
   readonly nameRoles: readonly NameRole[]
 }) => {
   const hasTopRow = Boolean(
-    isInGrace || status || nameRoles.length > 0 || verified,
+    isInGrace ||
+      status ||
+      nameRoles.length > 0 ||
+      verified ||
+      isSubnameCountShown(subnameCount),
   )
   if (!hasTopRow) return null
 
@@ -286,6 +303,9 @@ const NameRowTop = ({
           ) : (
             <RolePill key={role} role={role} />
           ),
+        )}
+        {isSubnameCountShown(subnameCount) && (
+          <SubnameCountPill count={subnameCount} />
         )}
       </div>
       {isInGrace ? <GracePeriodBadge /> : <span />}
@@ -585,6 +605,7 @@ export const NameRow = ({
   isSelected = false,
   onToggleSelect,
   renewalProtocol = 'v2',
+  subnameCount,
 }: NameRowProps) => {
   const themeVars =
     themeColor && !isInGrace ? getThemeVars(themeColor) : undefined
@@ -599,6 +620,7 @@ export const NameRow = ({
         nameRoles={resolvedNameRoles}
         primaryNameAction={primaryNameAction}
         status={status}
+        subnameCount={subnameCount}
         verified={verified}
       />
 
