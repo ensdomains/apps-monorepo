@@ -3,11 +3,7 @@ import { getRecords } from '@ensdomains/ensjs/public'
 import { concatBytes } from 'viem/utils'
 import { buildNameAvatarUrl } from '@/features/profile/service/profileAvatar'
 import { publicClient } from '@/lib/wagmi'
-import {
-  type AvatarImages,
-  isRasterAvatar,
-  reencodeAvatar,
-} from './avatarImage'
+import { decodableRasterType } from './avatarImage'
 import type { NameOgCard } from './card'
 
 /**
@@ -75,18 +71,15 @@ async function readCapped(response: Response): Promise<Uint8Array | null> {
 /**
  * Fetch a name's avatar as a `data:` URI.
  *
- * A raster avatar is re-encoded through the Images binding before it is
- * embedded; without a binding, or if it fails, the card gets no avatar.
+ * The avatar is embedded only if its header fits the decode budgets in
+ * `avatarImage.ts`; otherwise the card gets no avatar.
  *
  * Dereferencing the raw `avatar` record would mean following `ipfs://` and
  * `eip155:` URIs out to whatever host they name; the metadata service already
  * does that resolution for the app's own avatars, so the card asks it instead
  * and never fetches an attacker-chosen origin itself.
  */
-async function fetchAvatarDataUri(
-  name: string,
-  images: AvatarImages | undefined,
-): Promise<string | null> {
+async function fetchAvatarDataUri(name: string): Promise<string | null> {
   try {
     const response = await fetch(buildNameAvatarUrl(name))
     if (!response.ok) return null
@@ -102,14 +95,10 @@ async function fetchAvatarDataUri(
     const bytes = await readCapped(response)
     if (!bytes) return null
 
-    if (!isRasterAvatar(contentType)) {
-      return `data:${contentType};base64,${bytesToBase64(bytes)}`
-    }
+    const rasterType = decodableRasterType(bytes)
+    if (!rasterType) return null
 
-    const bitmap = await reencodeAvatar(images, bytes)
-    if (!bitmap) return null
-
-    return `data:${bitmap.contentType};base64,${bytesToBase64(bitmap.bytes)}`
+    return `data:${rasterType};base64,${bytesToBase64(bytes)}`
   } catch {
     return null
   }
@@ -121,10 +110,7 @@ async function fetchAvatarDataUri(
  * A name whose records can't be read still gets a card — the default theme, no
  * avatar — so a resolution failure degrades the card rather than failing it.
  */
-export async function fetchNameOgCard(
-  name: string,
-  images: AvatarImages | undefined,
-): Promise<NameOgCard> {
+export async function fetchNameOgCard(name: string): Promise<NameOgCard> {
   const records = await getRecords(publicClient, {
     name,
     texts: ['avatar', 'theme'],
@@ -134,9 +120,7 @@ export async function fetchNameOgCard(
     records?.texts.find((text) => text.key === key)?.value.trim() || undefined
 
   return {
-    avatar: textRecord('avatar')
-      ? await fetchAvatarDataUri(name, images)
-      : null,
+    avatar: textRecord('avatar') ? await fetchAvatarDataUri(name) : null,
     name,
     themeColor: textRecord('theme') ?? null,
   }

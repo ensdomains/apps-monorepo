@@ -1,44 +1,86 @@
 import { describe, expect, it } from 'vitest'
-import { isRasterAvatar, reencodeAvatar } from './avatarImage'
+import { decodableRasterType } from './avatarImage'
+import {
+  gifBytes,
+  JPEG_SOF0,
+  jpegApp1,
+  jpegBytes,
+  jpegFrame,
+  jpegScan,
+  pngBytes,
+  progressiveJpegBytes,
+} from './avatarImage.fixture'
 
-describe('isRasterAvatar', () => {
+describe('decodableRasterType', () => {
   it.each([
-    ['image/png', true],
-    ['image/jpeg', true],
-    ['image/webp', true],
-    ['image/svg+xml', false],
-    ['IMAGE/SVG+XML', false],
-  ])('%s -> %s', (contentType, expected) => {
-    expect(isRasterAvatar(contentType)).toBe(expected)
+    ['a PNG', pngBytes(2400, 2400), 'image/png'],
+    ['a GIF', gifBytes(400, 400), 'image/gif'],
+    [
+      'a baseline JPEG',
+      jpegBytes(jpegFrame(704, 704, JPEG_SOF0), jpegScan()),
+      'image/jpeg',
+    ],
+    [
+      'a progressive JPEG with a libjpeg scan script',
+      progressiveJpegBytes(960, 960, 10),
+      'image/jpeg',
+    ],
+  ])('embeds %s, typed from its bytes', (_, bytes, expected) => {
+    expect(decodableRasterType(bytes)).toBe(expected)
   })
-})
 
-describe('reencodeAvatar', () => {
-  it('caps the longest edge at 280px and outputs a single-frame PNG', async () => {
-    const calls: { transform: ImageTransform[]; output: ImageOutputOptions[] } =
-      { transform: [], output: [] }
-    const transformer: ImageTransformer = {
-      transform(options) {
-        calls.transform.push(options)
-        return transformer
-      },
-      draw: () => transformer,
-      async output(options) {
-        calls.output.push(options)
-        return {
-          contentType: () => 'image/png',
-          image: () =>
-            new Response(new Uint8Array([1])).body ?? new ReadableStream(),
-          response: () => new Response(),
-        }
-      },
-    }
+  it.each([
+    ['PNG', pngBytes(8000, 8000)],
+    ['GIF', gifBytes(4000, 4000)],
+    ['JPEG', progressiveJpegBytes(4000, 4000, 1)],
+  ])('drops a %s whose decoded size is over the pixel budget', (_, bytes) => {
+    expect(decodableRasterType(bytes)).toBeNull()
+  })
 
-    await reencodeAvatar({ input: () => transformer }, new Uint8Array([9]))
+  it('drops a JPEG that repeats scans past the budget', () => {
+    expect(decodableRasterType(progressiveJpegBytes(1024, 1024, 32))).toBe(
+      'image/jpeg',
+    )
+    expect(decodableRasterType(progressiveJpegBytes(1024, 1024, 33))).toBeNull()
+  })
 
-    expect(calls.transform).toEqual([
-      { width: 280, height: 280, fit: 'scale-down' },
-    ])
-    expect(calls.output).toEqual([{ format: 'image/png', anim: false }])
+  it('does not count scan markers inside a metadata segment', () => {
+    const thumbnail = Array.from({ length: 40 }, () => [0xff, 0xda]).flat()
+
+    expect(
+      decodableRasterType(
+        jpegBytes(jpegApp1(thumbnail), jpegFrame(704, 704), jpegScan()),
+      ),
+    ).toBe('image/jpeg')
+  })
+
+  it('counts a scan whose data hides marker-like bytes once', () => {
+    const scan = jpegScan(
+      Array.from({ length: 40 }, () => [0xff, 0x00, 0xda, 0xff, 0xd3]).flat(),
+    )
+
+    expect(
+      decodableRasterType(
+        jpegBytes(
+          jpegFrame(704, 704),
+          ...Array.from({ length: 32 }, () => scan),
+        ),
+      ),
+    ).toBe('image/jpeg')
+  })
+
+  it.each([
+    [
+      'a second frame',
+      jpegBytes(jpegFrame(16, 16), jpegFrame(16, 16), jpegScan()),
+    ],
+    ['a scan before its frame', jpegBytes(jpegScan(), jpegFrame(16, 16))],
+    ['a zero-height frame', jpegBytes(jpegFrame(16, 0), jpegScan())],
+    ['a truncated segment', jpegBytes(jpegFrame(16, 16)).subarray(0, 8)],
+    ['a zero-width PNG', pngBytes(0, 16)],
+    ['a WebP', new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 ')],
+    ['no recognisable header', new Uint8Array(64)],
+  ])('drops %s', (_, bytes) => {
+    expect(decodableRasterType(bytes)).toBeNull()
   })
 })

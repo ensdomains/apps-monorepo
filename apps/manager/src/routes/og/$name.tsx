@@ -14,14 +14,11 @@ async function renderSubject(
       return card.renderAddressOgImage(subject.address, requestUrl)
     case 'invalid':
       return card.renderInvalidNameOgImage(requestUrl)
-    case 'name': {
-      const { env } = await import('cloudflare:workers')
-
+    case 'name':
       return card.renderNameOgImage(
-        await fetchNameOgCard(subject.name, env.IMAGES),
+        await fetchNameOgCard(subject.name),
         requestUrl,
       )
-    }
     case 'generic':
       return null
   }
