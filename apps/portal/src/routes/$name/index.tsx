@@ -49,7 +49,9 @@ import { readRegistrationSuccessState } from '@/features/register/types/registra
 import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
 import { ExtendNameButton } from '@/features/renew/components/ExtendNameButton'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
+import { SetPrimaryNameButton } from '@/features/reverse-resolution/components/SetPrimaryNameButton'
 import { universalResolverAddress } from '@/lib/constants/universalResolver'
+import { cn } from '@/lib/utils'
 import {
   getTLD,
   is2LD,
@@ -449,10 +451,13 @@ const Profile = ({
       {/* Header */}
       <div className="flex flex-row justify-between items-center">
         <NameHeading name={name} />
-        <ExtendNameButton
-          name={name}
-          protocolVersion={resolvedProtocolVersion}
-        />
+        <div className={cn('flex flex-row flex-wrap justify-end gap-2')}>
+          <SetPrimaryNameButton name={name} isExpired={grace.isExpired} />
+          <ExtendNameButton
+            name={name}
+            protocolVersion={resolvedProtocolVersion}
+          />
+        </div>
       </div>
 
       {/* Profile | metadata | counters at xl; counters wrap to their own row below that */}
