@@ -87,7 +87,7 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
   profileOwnerQuery: (name: string) => ({
     queryKey: ['test-owner', name],
     queryFn: async () =>
-      name === '1.1.sugh004.eth'
+      name === '1.1.sugh004.eth' || name === 'on.eth'
         ? {
             owner: '0x0000000000000000000000000000000000000001',
             protocol: 'v2',
@@ -189,6 +189,16 @@ describe('CheckAvailability', () => {
     await waitFor(() => {
       expect(screen.getByText('1.1.sugh004.eth')).toBeInTheDocument()
     })
+    expect(screen.queryByText('Not supported')).not.toBeInTheDocument()
+  })
+
+  it('shows on.eth as registered even though its label is short', async () => {
+    render(<CheckAvailability />)
+
+    searchFor('on')
+
+    expect(await screen.findByText('Registered')).toBeInTheDocument()
+    expect(screen.getByText('on.eth')).toBeInTheDocument()
     expect(screen.queryByText('Not supported')).not.toBeInTheDocument()
   })
 

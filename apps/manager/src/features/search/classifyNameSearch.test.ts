@@ -97,6 +97,23 @@ describe('classifyNameSearch', () => {
     ).toEqual({ type: 'not-found', name: '1.1.sugh004.eth' })
   })
 
+  it.each([
+    { existence: 'owned', outcome: 'owned' },
+    { existence: 'unowned', outcome: 'not-found' },
+  ] as const)(
+    'classifies a short .eth 2LD by its owner ($existence → $outcome)',
+    ({ existence, outcome }) => {
+      expect(
+        classifyNameSearch({
+          kind: { type: 'eth-short-2ld', name: 'on.eth' },
+          existence: { status: existence },
+          availability: { status: 'skipped' },
+          tldSupport: { status: 'skipped' },
+        }),
+      ).toEqual({ type: outcome, name: 'on.eth' })
+    },
+  )
+
   it('surfaces a subname existence lookup failure as an error', () => {
     expect(
       classifyNameSearch({

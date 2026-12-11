@@ -111,7 +111,10 @@ const getTld = (name: string) => name.slice(name.lastIndexOf('.') + 1)
 export const useNameClassification = (name: string): NameClassification => {
   const kind = getSearchNameKind(name)
   const isEth2ld = kind.type === 'eth-2ld'
-  const isProfileName = kind.type === 'eth-subname' || kind.type === 'dns-name'
+  const isProfileName =
+    kind.type === 'eth-subname' ||
+    kind.type === 'eth-short-2ld' ||
+    kind.type === 'dns-name'
 
   const availabilityQuery = useQuery({
     ...getSearchNameQueryOptions(name),

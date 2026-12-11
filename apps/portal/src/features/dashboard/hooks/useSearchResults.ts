@@ -10,7 +10,6 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { getSupportsInterfacesQueryOptions } from '@/hooks/useSupportsInterfaces'
 import { RESOLVER_INTERFACE_IDS } from '@/lib/constants/resolverInterfaceIds'
 import { ensureEthSuffix } from '@/utils/ens/ensureEthSuffix'
-import { isRegistrable } from '@/utils/ens/tldHelpers'
 import type { AddressNameItem } from '@/utils/names/addressNames'
 import type { ProtocolVersion } from '@/utils/types'
 import type { Suggestion } from '../utils/buildSearchSuggestions'
@@ -22,6 +21,7 @@ import { filterAndSortOwnedNames } from '../utils/ownedNamesUtils'
 import {
   buildSearchResultItems,
   isSubname,
+  needsAvailabilityCheck,
   type SearchResultItem,
   sortExactMatchFirst,
 } from '../utils/searchResultsUtils'
@@ -255,7 +255,7 @@ export const useSearchResults = ({
   // Owner isn't a proxy for registered: an expired name keeps a registry entry
   // pointing at the NameWrapper, so it has an owner and is still available.
   const namesToCheckAvailability = useMemo(
-    () => nameSuggestions.filter((s) => isRegistrable(s.inputValue)),
+    () => nameSuggestions.filter((s) => needsAvailabilityCheck(s.inputValue)),
     [nameSuggestions],
   )
 

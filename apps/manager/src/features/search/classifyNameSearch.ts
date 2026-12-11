@@ -74,8 +74,8 @@ export const classifyNameSearch = ({
         }))
         .exhaustive(),
     )
-    .with({ type: 'eth-subname' }, (subname) =>
-      classifyProfileName(subname.name, existence),
+    .with({ type: 'eth-subname' }, { type: 'eth-short-2ld' }, (profileName) =>
+      classifyProfileName(profileName.name, existence),
     )
     .with({ type: 'dns-name', isSubname: false }, (dnsName) => {
       const outcome = classifyProfileName(dnsName.name, existence)
