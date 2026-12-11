@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useState } from 'react'
 import { match } from 'ts-pattern'
 import { type Address, zeroAddress } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -28,6 +28,7 @@ import { useGrantResolverRoles } from '@/features/resolver/hooks/useGrantResolve
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import {
   computeResolverResource,
   type ResolverPermissionKey,
@@ -159,7 +160,7 @@ export const ResolverAddUserSheet = ({
   resolverAddress,
   rootAdminRoles,
 }: ResolverAddUserSheetProps) => {
-  const { data: walletClient } = useWalletClient({ chainId })
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient({ chainId })
 
   const [nameOrAddressInput, setNameOrAddressInput] = useState('')

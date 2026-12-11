@@ -4,8 +4,9 @@ import {
 } from '@ens-apps/transaction-manager'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { prepareDeleteV1SubnamesSubmit } from '../helpers/prepareDeleteV1SubnamesSubmit'
 import {
@@ -34,7 +35,7 @@ const walletNotConnected = () =>
  */
 export const useDeleteV1Subname = ({ name }: { readonly name: string }) => {
   const chainId = ensChain.id
-  const { data: walletClient } = useWalletClient({ chainId })
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient({ chainId })
   const queryClient = useQueryClient()
 

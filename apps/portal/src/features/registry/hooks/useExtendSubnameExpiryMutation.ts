@@ -4,8 +4,9 @@ import {
 } from '@ens-apps/transaction-manager'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Address } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { ensChain } from '@/lib/wagmi'
 import { prepareExtendSubnameExpiryTransaction } from '../utils/extend-subname-expiry.helpers'
@@ -30,7 +31,7 @@ export const useExtendSubnameExpiryMutation = ({
   readonly registryAddress: Address
 }) => {
   const chainId = ensChain.id
-  const { data: walletClient } = useWalletClient({ chainId })
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient({ chainId })
   const queryClient = useQueryClient()
 

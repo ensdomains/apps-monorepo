@@ -10,7 +10,7 @@ import {
   ShieldX,
 } from 'lucide-react'
 import { useState } from 'react'
-import { useConnection, usePublicClient, useWalletClient } from 'wagmi'
+import { useConnection, usePublicClient } from 'wagmi'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
@@ -33,6 +33,7 @@ import { TransactionModal } from '@/features/transaction-manager/components/Tran
 import { useActiveTransactionState } from '@/features/transaction-manager/hooks/useActiveTransactionState'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ConnectWalletAlert } from '@/features/wallet/ConnectWalletAlert'
 import { ensChain } from '@/lib/wagmi'
 
@@ -61,7 +62,7 @@ function RouteComponent() {
   const queryClient = useQueryClient()
   const chainId = ensChain.id
 
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const wrapperDataQuery = useQuery({

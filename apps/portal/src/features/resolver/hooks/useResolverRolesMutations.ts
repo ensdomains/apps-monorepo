@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Address } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import { grantResolverRoles } from '@/features/resolver/helpers/grantResolverRoles'
 import type { ResolverRolesSaveAction } from '@/features/resolver/helpers/prepareResolverRolesIntent'
 import { revokeResolverRoles } from '@/features/resolver/helpers/revokeResolverRoles'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import {
   type ResolverRevocation,
   ROOT_RESOURCE,
@@ -28,7 +29,7 @@ export type RevokeResolverGrantParams = {
 export const useResolverRolesMutations = (resolverAddress: Address) => {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient({ chainId })
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient({ chainId })
 
   const getWriteClients = () => {

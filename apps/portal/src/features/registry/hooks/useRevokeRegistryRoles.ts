@@ -9,9 +9,10 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Address } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { invalidateRegistryQueries } from '@/features/registry/utils/invalidateRegistryQueries'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { revokeRegistryRoles } from '../helpers/revokeRegistryRoles'
@@ -26,7 +27,7 @@ type UseRevokeRegistryRolesParameters = {
 export function useRevokeRegistryRolesMutation() {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const invalidate = () => invalidateRegistryQueries(queryClient)

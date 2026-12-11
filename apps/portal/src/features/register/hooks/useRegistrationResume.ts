@@ -18,7 +18,6 @@ import { ResultFn } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { useQuery } from '@tanstack/react-query'
-import { getWalletClient } from '@wagmi/core/actions'
 import { fromPromise, ok } from 'neverthrow'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -26,6 +25,7 @@ import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConfig, useConnection } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import type { PaymentToken } from '../constants/paymentTokens'
@@ -237,7 +237,7 @@ export const useRegistrationResume = ({
     let cancelled = false
 
     void fromPromise(
-      getWalletClient(config, { account: address }),
+      getAppWalletClient(config, { account: address }),
       (error) => error,
     ).match(
       (walletClient) => {
