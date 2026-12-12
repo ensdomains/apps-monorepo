@@ -1042,6 +1042,9 @@ export const registrationMachine = setup({
       context.signer?.type === 'rhinestone' && context.ethFunding !== undefined,
     // A landed bridge kept for the balance read is not awaited again.
     hasPriorL2BridgeTx: ({ context }) => context.priorL2BridgeTx !== undefined,
+    isHcaBudgetMissing: ({ context }) => context.hcaBudget === undefined,
+    // Only a retry after the commit stage re-enters funding with a commitment.
+    holdsCommitment: ({ context }) => context.commitment !== undefined,
     hasUnsettledL2Bridge: ({ context }) =>
       context.signer?.type === 'rhinestone' &&
       context.unsettledL2Bridge !== undefined &&
@@ -1431,10 +1434,11 @@ export const registrationMachine = setup({
 
     checkingHcaFunding: {
       entry: ['logTransition'],
-      always: {
-        guard: 'hasPriorL2BridgeTx',
-        target: 'awaitingPriorL2BridgeTx',
-      },
+      always: [
+        // A resume drops the budget, and a retry can land here without one.
+        { guard: 'isHcaBudgetMissing', target: 'computingHcaBudget' },
+        { guard: 'hasPriorL2BridgeTx', target: 'awaitingPriorL2BridgeTx' },
+      ],
       invoke: {
         src: 'readHcaUsdcBalance',
         input: ({ context }) => ({
@@ -1512,6 +1516,16 @@ export const registrationMachine = setup({
         // balance we could not read risks an under-funded, reverting reveal.
         // An L2 bridge is sized the same way.
         onError: [
+          {
+            // A commit already landed, so the HCA likely still holds the
+            // register leg's funds: stop for Retry instead of over-asking.
+            guard: 'holdsCommitment',
+            target: 'error',
+            actions: assign({
+              error: ({ event }) => event.error as Error,
+              retryTarget: () => 'signingFundingPermit' as const,
+            }),
+          },
           {
             guard: 'hasUnsettledL2Bridge',
             target: 'awaitingL2Bridge',
@@ -2235,6 +2249,17 @@ export const registrationMachine = setup({
             actions: assign({
               error: ({ event }) => event.error as Error,
               retryTarget: ({ context }) => commitRetryTarget(context),
+              // An HCA commit here never landed, so neither a reload nor its
+              // retry should go looking for it. EOA keeps the tx id, which a
+              // timed-out bundle's retry waits on.
+              commitment: ({ context }) =>
+                context.signer?.type === 'rhinestone'
+                  ? undefined
+                  : context.commitment,
+              commitmentTxId: ({ context }) =>
+                context.signer?.type === 'rhinestone'
+                  ? undefined
+                  : context.commitmentTxId,
               // A declined 7702 upgrade sent nothing from the bundle, so the
               // retry re-reads the resolver and goes out as separate steps.
               canBatchAtomically: ({ context, event }) =>
@@ -3251,17 +3276,18 @@ export const registrationMachine = setup({
             // check either skips the permit (the HCA is now funded from a prior
             // partial attempt — `checkingHcaFunding` detects the balance) or
             // re-signs a fresh permit via `signingFundingPermit`.
+            // The last commitment and its resolver stay until the new commit
+            // replaces them, so a reload meanwhile can still resume it. Its
+            // transaction id goes: apps read one as "this run's commit is sent".
             target: 'checkingHcaFunding',
             actions: assign(({ context }) => ({
               ...context,
               error: undefined,
               retryTarget: undefined,
               permit: undefined,
-              resolverAddress: undefined,
+              commitmentTxId: undefined,
               resolverTxId: undefined,
               resolverSalt: undefined,
-              commitment: undefined,
-              commitmentTxId: undefined,
               registrationIntentId: undefined,
               registerReadyTimestamp: undefined,
             })),
