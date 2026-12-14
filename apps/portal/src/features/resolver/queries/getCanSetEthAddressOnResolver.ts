@@ -51,7 +51,7 @@ export const getCanSetEthAddressOnResolver = ResultFn(async function* ({
   return ok(accepted)
 })
 
-const getCanSetEthAddressOnResolverQueryKey = createQueryKey<
+export const getCanSetEthAddressOnResolverQueryKey = createQueryKey<
   'can-set-eth-address-on-resolver',
   GetCanSetEthAddressOnResolverParams
 >('can-set-eth-address-on-resolver')

@@ -38,6 +38,8 @@ import {
   type ResolverRole as ResolverRoleName,
 } from '@/lib/roles/resolverRoles'
 import { flattenHistoryData } from '@/utils/history/historyEventsToTableEvents'
+import { getCanSetEthAddressOnResolverQueryKey } from '../queries/getCanSetEthAddressOnResolver'
+import { getResolverHasCodeQueryKey } from '../queries/getResolverHasCode'
 import { NODES_WITH_RECORDS } from './useNodesWithRecords'
 import { RESOLVER_ROLES_FOR_ACCOUNT } from './useResolverCallerAdminRoles'
 
@@ -653,6 +655,12 @@ const RESOLVER_QUERY_KEYS: ReadonlySet<unknown> = new Set([
   NODES_WITH_RECORDS,
 ])
 
+// The registration checks on a resolver: a role change can flip whether the wallet may set an address.
+const RESOLVER_CHECK_KEYS: ReadonlySet<unknown> = new Set([
+  getCanSetEthAddressOnResolverQueryKey.key,
+  getResolverHasCodeQueryKey.key,
+])
+
 const isResolver = (value: unknown, address: Address): boolean =>
   String(value).toLowerCase() === address.toLowerCase()
 
@@ -667,7 +675,7 @@ export const invalidateResolverOverview = (
       if (RESOLVER_QUERY_KEYS.has(key))
         return 'address' in params && isResolver(params.address, address)
       return (
-        key === 'hasRoles' &&
+        (key === 'hasRoles' || RESOLVER_CHECK_KEYS.has(key)) &&
         'resolverAddress' in params &&
         isResolver(params.resolverAddress, address)
       )

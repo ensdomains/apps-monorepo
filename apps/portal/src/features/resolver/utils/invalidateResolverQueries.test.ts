@@ -9,6 +9,8 @@ import { getNameDetailQueryOptions } from '@/features/profile/hooks/useNameDetai
 import { getNameResolverAddressQueryOptions } from '@/features/records/hooks/useNameResolverAddress'
 import { getResolverNodesQueryOptions } from '../hooks/useResolverOverview'
 import { userPermissionedResolversQueryKey } from '../hooks/useUserPermissionedResolvers'
+import { getCanSetEthAddressOnResolverQueryOptions } from '../queries/getCanSetEthAddressOnResolver'
+import { getResolverHasCodeQueryOptions } from '../queries/getResolverHasCode'
 import { invalidateResolverQueries } from './invalidateResolverQueries'
 
 const NAME = 'alice.eth'
@@ -44,6 +46,18 @@ describe('invalidateResolverQueries', () => {
     ],
     // wagmi's own key for `useEnsResolver`.
     ['wagmi resolver', ['ensResolver', { name: NAME }]],
+    [
+      'resolver code check',
+      getResolverHasCodeQueryOptions({ resolverAddress: ADDRESS }).queryKey,
+    ],
+    [
+      'address write check',
+      getCanSetEthAddressOnResolverQueryOptions({
+        resolverAddress: ADDRESS,
+        name: NAME,
+        account: ADDRESS,
+      }).queryKey,
+    ],
   ] as const)('invalidates %s', async (_, queryKey) => {
     const queryClient = new QueryClient()
     seed(queryClient, queryKey)

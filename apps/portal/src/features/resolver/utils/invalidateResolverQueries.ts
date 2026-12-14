@@ -7,6 +7,8 @@ import { nameDetailQueryKey } from '@/features/profile/hooks/useNameDetail'
 import { getNameResolverAddressQueryKey } from '@/features/records/hooks/useNameResolverAddress'
 import { resolverNodesQueryKey } from '../hooks/useResolverOverview'
 import { userPermissionedResolversQueryKey } from '../hooks/useUserPermissionedResolvers'
+import { getCanSetEthAddressOnResolverQueryKey } from '../queries/getCanSetEthAddressOnResolver'
+import { getResolverHasCodeQueryKey } from '../queries/getResolverHasCode'
 
 const resolverQueryKeys: ReadonlySet<unknown> = new Set([
   userPermissionedResolversQueryKey.key,
@@ -23,6 +25,9 @@ const resolverQueryKeys: ReadonlySet<unknown> = new Set([
   // nodes list and link picker read which names it serves.
   nameDetailQueryKey.key,
   resolverNodesQueryKey.key,
+  // The registration checks: a deployed resolver gains code and the wallet's roles.
+  getResolverHasCodeQueryKey.key,
+  getCanSetEthAddressOnResolverQueryKey.key,
 ])
 
 /**
