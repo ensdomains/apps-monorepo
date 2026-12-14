@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { TEST_ACCOUNTS } from '@/test-utils/wagmi.mock'
 import {
   registrationResolverAddress,
+  resolverChoiceForRun,
   toRegistrationResolverChoice,
 } from './registrationResolver'
 
@@ -70,4 +71,42 @@ describe('registrationResolverAddress', () => {
       registrationResolverAddress({ choice, chainId: CHAIN, wallet }),
     ).toBe(address)
   })
+})
+
+describe('resolverChoiceForRun', () => {
+  const confirmed = {
+    wallet,
+    defaultResolver: walletResolver,
+    choice: { kind: 'existing', address: OTHER },
+  } as const
+
+  it('keeps the confirmed resolver while its checks are re-read', () => {
+    expect(
+      resolverChoiceForRun({
+        confirmed,
+        wallet,
+        defaultResolver: walletResolver,
+        live: undefined,
+      }),
+    ).toEqual({ kind: 'existing', address: OTHER })
+  })
+
+  it.each([
+    ['nothing was confirmed', null, wallet, walletResolver],
+    ['another wallet connected', confirmed, TEST_ACCOUNTS.bob, walletResolver],
+    ['the wallet disconnected', confirmed, undefined, null],
+    ['the default changed', confirmed, wallet, OTHER],
+  ] as const)(
+    'follows the live choice when %s',
+    (_, held, connected, defaultResolver) => {
+      expect(
+        resolverChoiceForRun({
+          confirmed: held,
+          wallet: connected,
+          defaultResolver,
+          live: { kind: 'wallet' },
+        }),
+      ).toEqual({ kind: 'wallet' })
+    },
+  )
 })

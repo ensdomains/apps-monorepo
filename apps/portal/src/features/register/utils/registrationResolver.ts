@@ -46,3 +46,34 @@ export const toRegistrationResolverChoice = ({
     ? { kind: 'wallet' }
     : { kind: 'existing', address: selection.address }
 }
+
+/** The choice as it stood when Start was pressed, with what it was made from. */
+export type ConfirmedResolverChoice = {
+  readonly wallet: Address
+  readonly defaultResolver: Address
+  readonly choice: ResolverChoice
+}
+
+/**
+ * The choice a run uses. The one confirmed at Start holds while its wallet and
+ * default are unchanged: the checks re-read later, and a choice that is only
+ * being re-checked must never fall back to the wallet's own resolver.
+ */
+export const resolverChoiceForRun = ({
+  confirmed,
+  wallet,
+  defaultResolver,
+  live,
+}: {
+  readonly confirmed: ConfirmedResolverChoice | null
+  readonly wallet: Address | undefined
+  readonly defaultResolver: Address | null
+  readonly live: ResolverChoice | undefined
+}): ResolverChoice | undefined =>
+  confirmed &&
+  wallet &&
+  defaultResolver &&
+  isAddressEqual(confirmed.wallet, wallet) &&
+  isAddressEqual(confirmed.defaultResolver, defaultResolver)
+    ? confirmed.choice
+    : live

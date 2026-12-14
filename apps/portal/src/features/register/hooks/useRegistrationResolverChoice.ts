@@ -1,6 +1,11 @@
 import type { ResolverChoice } from '@ens-apps/transaction-manager'
 import { useState } from 'react'
-import { toRegistrationResolverChoice } from '@/features/register/utils/registrationResolver'
+import {
+  type ConfirmedResolverChoice,
+  resolverChoiceForRun,
+  toRegistrationResolverChoice,
+} from '@/features/register/utils/registrationResolver'
+import type { ResolverChoiceDraft } from '@/features/resolver/defaultResolver/resolverChoice'
 import { useDefaultResolver } from '@/features/resolver/defaultResolver/useDefaultResolver'
 import { useResolverChoice } from '@/features/resolver/defaultResolver/useResolverChoice'
 import { generateResolverSalt } from '@/features/resolver/utils/permissionedResolver'
@@ -8,6 +13,7 @@ import { generateResolverSalt } from '@/features/resolver/utils/permissionedReso
 /**
  * The resolver a new name gets: the wallet's default unless another is picked.
  * `resolverChoice` is undefined while the pick cannot be used yet.
+ * `runResolverChoice` is what the run gets: the pick as confirmed at Start.
  */
 export const useRegistrationResolverChoice = ({
   name,
@@ -17,6 +23,9 @@ export const useRegistrationResolverChoice = ({
   const { wallet, walletResolver, defaultResolver } = useDefaultResolver()
   // Drawn once per page, so a resumed or repeated estimate names the same new resolver.
   const [newResolverSalt] = useState(() => generateResolverSalt(name))
+  const [confirmed, setConfirmed] = useState<ConfirmedResolverChoice | null>(
+    null,
+  )
   const choice = useResolverChoice({
     wallet,
     walletResolver,
@@ -33,5 +42,30 @@ export const useRegistrationResolverChoice = ({
         })
       : undefined
 
-  return { ...choice, defaultResolver, resolverChoice }
+  const setDraft = (draft: ResolverChoiceDraft) => {
+    setConfirmed(null)
+    choice.setDraft(draft)
+  }
+  const confirmResolverChoice = () => {
+    if (!wallet || !defaultResolver || !resolverChoice) return
+    setConfirmed({
+      wallet,
+      defaultResolver: defaultResolver.address,
+      choice: resolverChoice,
+    })
+  }
+
+  return {
+    ...choice,
+    setDraft,
+    defaultResolver,
+    resolverChoice,
+    runResolverChoice: resolverChoiceForRun({
+      confirmed,
+      wallet,
+      defaultResolver: defaultResolver?.address ?? null,
+      live: resolverChoice,
+    }),
+    confirmResolverChoice,
+  }
 }

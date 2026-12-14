@@ -65,7 +65,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     name,
     duration,
     analyticsFlowId,
-    resolverChoice: resolver.resolverChoice,
+    resolverChoice: resolver.runResolverChoice,
   })
   const inheritedResolver = useInheritedResolverSummary({
     resolver: walletResolverAddress,
@@ -139,6 +139,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
   usePreventUnload(isRegistering)
 
   const handleConfirm = (selectedTokenAddress: Address, tokenPrice: bigint) => {
+    resolver.confirmResolverChoice()
     startFlow(selectedTokenAddress, tokenPrice)
     openModal()
   }
