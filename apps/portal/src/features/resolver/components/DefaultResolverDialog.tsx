@@ -47,10 +47,12 @@ const DefaultResolverForm = ({
 
   const handleSave = () => {
     if (!selected) return
-    save(wallet, storedDefaultFor(selected, walletResolver)).match(
-      onSaved,
-      () => setSaveFailed(true),
-    )
+    const result = save(wallet, storedDefaultFor(selected, walletResolver))
+    if (result.isErr()) {
+      setSaveFailed(true)
+      return
+    }
+    onSaved()
   }
 
   return (
