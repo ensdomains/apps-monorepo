@@ -8,7 +8,11 @@ export const ResolverPermissionHolderList = ({
 }: {
   readonly holders: readonly ResolverPermissionHolder[]
 }) => (
-  <ul className="flex flex-col gap-3 mt-2" aria-label="Permission holders">
+  // The badge's hover chips are wider than a phone screen; clipped here so the page does not scroll sideways.
+  <ul
+    className="flex flex-col gap-3 mt-2 overflow-x-clip"
+    aria-label="Permission holders"
+  >
     {holders.map((holder) => (
       <li key={holder.account} className="flex flex-col gap-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
