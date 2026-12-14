@@ -25,6 +25,8 @@ export const useInheritedResolverSummary = ({
   const rolesQuery = useQuery({
     ...getResolverOverviewQueryOptions({ address: resolver ?? zeroAddress }),
     enabled: Boolean(resolver),
+    // Someone may have been granted a role since the last read; checkout must not show an old list.
+    staleTime: 0,
   })
   if (!resolver || !wallet || isRunActive) return null
   return summarizeInheritedResolver({
