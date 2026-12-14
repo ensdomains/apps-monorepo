@@ -95,4 +95,11 @@ describe('resolver roles page', () => {
 
     expect(screen.getByText('No role holders yet')).toBeInTheDocument()
   })
+
+  it('does not call a partial list with no rows empty', () => {
+    renderWith({ ...emptyOverview, rolesStatus: 'partial' })
+
+    expect(screen.queryByText('No role holders yet')).toBeNull()
+    expect(screen.queryByText('Roles unavailable')).toBeNull()
+  })
 })

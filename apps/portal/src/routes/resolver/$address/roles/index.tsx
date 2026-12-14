@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
+import { match, P } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConnection } from 'wagmi'
 import { EntityBadge } from '@/components/EntityBadge'
@@ -106,30 +107,35 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
         collection="roles"
         status={resolver?.rolesStatus}
       />
-      {resolver === null ? (
+      {match(resolver)
         // A null overview means the indexer has never seen this resolver, not that nobody holds a role.
-        <NoResultsMessage
-          title="Roles unavailable"
-          description="The indexer has no record of this resolver yet, so its role holders can't be listed."
-          className="mx-0"
-        />
-      ) : roles.length === 0 ? (
-        resolver?.rolesStatus && resolver.rolesStatus !== 'full' ? null : (
+        .with(null, () => (
+          <NoResultsMessage
+            title="Roles unavailable"
+            description="The indexer has no record of this resolver yet, so its role holders can't be listed."
+            className="mx-0"
+          />
+        ))
+        .when(
+          () => roles.length > 0,
+          () => (
+            <ResolverRolesTable
+              roles={roles}
+              isComplete={resolver?.rolesStatus === 'full'}
+              namedResources={resolver?.namedResources ?? []}
+              resolverAddress={address}
+              canManageRoles={canManageRoles}
+            />
+          ),
+        )
+        .with({ rolesStatus: P.not('full') }, () => null)
+        .otherwise(() => (
           <NoResultsMessage
             title="No role holders yet"
             description="Accounts with roles on this resolver will appear here."
             className="mx-0"
           />
-        )
-      ) : (
-        <ResolverRolesTable
-          roles={roles}
-          isComplete={resolver?.rolesStatus === 'full'}
-          namedResources={resolver?.namedResources ?? []}
-          resolverAddress={address}
-          canManageRoles={canManageRoles}
-        />
-      )}
+        ))}
       <ResolverAddUserSheet
         open={addUserOpen}
         onOpenChange={setAddUserOpen}
