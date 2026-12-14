@@ -41,6 +41,9 @@ export const useResolverChoice = ({
       resolverAddress: candidate ?? zeroAddress,
     }),
     enabled: candidate !== null,
+    // Deploys and role changes happen outside this form; read again each time the choice is used.
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
   // Empty code answers the write dry-run with success, so it waits until code is present.
   const canProbeWrite =
@@ -52,6 +55,8 @@ export const useResolverChoice = ({
       account: wallet ?? zeroAddress,
     }),
     enabled: canProbeWrite,
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
   const writeCheck =
     candidate === null

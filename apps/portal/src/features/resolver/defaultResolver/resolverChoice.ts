@@ -123,6 +123,8 @@ export const DEFAULT_RESOLVER_PROBE_NAME = 'default-resolver-check.eth'
 type FlagQuery = {
   readonly isSuccess: boolean
   readonly isError: boolean
+  /** A read in flight, including a re-read over a cached answer. */
+  readonly isFetching: boolean
   readonly data: boolean | undefined
 }
 
@@ -131,6 +133,8 @@ const flagRead = <TTrue extends string, TFalse extends string>(
   whenTrue: TTrue,
   whenFalse: TFalse,
 ): TTrue | TFalse | 'pending' | 'failed' => {
+  // A cached answer may predate a deploy or a role change, so it does not count until re-read.
+  if (query.isFetching) return 'pending'
   if (query.isSuccess && typeof query.data === 'boolean')
     return query.data ? whenTrue : whenFalse
   return query.isError ? 'failed' : 'pending'

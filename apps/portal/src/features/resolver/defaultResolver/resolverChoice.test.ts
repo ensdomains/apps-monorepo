@@ -217,10 +217,31 @@ describe('checkResolverAddress', () => {
 
 describe('codeReadFromQuery', () => {
   it.each([
-    [{ isSuccess: true, isError: false, data: true }, 'present'],
-    [{ isSuccess: true, isError: false, data: false }, 'absent'],
-    [{ isSuccess: false, isError: true, data: undefined }, 'failed'],
-    [{ isSuccess: false, isError: false, data: undefined }, 'pending'],
+    [
+      { isSuccess: true, isError: false, isFetching: false, data: true },
+      'present',
+    ],
+    [
+      { isSuccess: true, isError: false, isFetching: false, data: false },
+      'absent',
+    ],
+    [
+      { isSuccess: false, isError: true, isFetching: false, data: undefined },
+      'failed',
+    ],
+    [
+      { isSuccess: false, isError: false, isFetching: true, data: undefined },
+      'pending',
+    ],
+    // A cached answer being re-read is not trusted until the fresh one lands.
+    [
+      { isSuccess: true, isError: false, isFetching: true, data: true },
+      'pending',
+    ],
+    [
+      { isSuccess: true, isError: false, isFetching: true, data: false },
+      'pending',
+    ],
   ] as const)('reads %o as %s', (query, read) => {
     expect(codeReadFromQuery(query)).toBe(read)
   })
@@ -228,10 +249,25 @@ describe('codeReadFromQuery', () => {
 
 describe('writeReadFromQuery', () => {
   it.each([
-    [{ isSuccess: true, isError: false, data: true }, 'yes'],
-    [{ isSuccess: true, isError: false, data: false }, 'no'],
-    [{ isSuccess: false, isError: true, data: undefined }, 'failed'],
-    [{ isSuccess: false, isError: false, data: undefined }, 'pending'],
+    [{ isSuccess: true, isError: false, isFetching: false, data: true }, 'yes'],
+    [{ isSuccess: true, isError: false, isFetching: false, data: false }, 'no'],
+    [
+      { isSuccess: false, isError: true, isFetching: false, data: undefined },
+      'failed',
+    ],
+    [
+      { isSuccess: false, isError: false, isFetching: true, data: undefined },
+      'pending',
+    ],
+    // A cached answer being re-read is not trusted until the fresh one lands.
+    [
+      { isSuccess: true, isError: false, isFetching: true, data: true },
+      'pending',
+    ],
+    [
+      { isSuccess: true, isError: false, isFetching: true, data: false },
+      'pending',
+    ],
   ] as const)('reads %o as %s', (query, read) => {
     expect(writeReadFromQuery(query)).toBe(read)
   })
