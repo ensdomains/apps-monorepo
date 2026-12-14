@@ -1,4 +1,5 @@
 import { hasDeployedCode } from '@ens-apps/transaction-manager'
+import { match } from 'ts-pattern'
 import type { Address, Hex } from 'viem'
 import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
@@ -141,20 +142,33 @@ export const summarizeInheritedResolver = ({
   readonly code: InheritedResolverCodeRead
   readonly roles: InheritedResolverRolesRead
 }): InheritedResolverSummary => {
-  if (code.status === 'pending') return { kind: 'loading', resolver }
-  if (code.status === 'error') return { kind: 'unavailable', resolver }
-  if (!code.isDeployed) return { kind: 'new', resolver }
-  if (roles.status === 'pending') return { kind: 'loading', resolver }
-  // A deployed resolver the indexer has not seen still has holders we cannot list.
-  if (
-    roles.status === 'error' ||
-    !roles.overview ||
-    roles.overview.rolesStatus === 'unsupported'
-  )
-    return { kind: 'unavailable', resolver }
+  const loading = { kind: 'loading', resolver } as const
+  const unavailable = { kind: 'unavailable', resolver } as const
 
-  const holders = toHolders(roles.overview, wallet)
-  const isComplete = roles.overview.rolesStatus === 'full'
-  const exposure = exposureOf(holders, isComplete)
-  return { kind: 'existing', resolver, holders, exposure, isComplete }
+  const fromRoles = (): InheritedResolverSummary =>
+    match(roles)
+      .returnType<InheritedResolverSummary>()
+      .with({ status: 'pending' }, () => loading)
+      .with({ status: 'error' }, () => unavailable)
+      .with({ status: 'success' }, ({ overview }) => {
+        // A deployed resolver the indexer has not seen still has holders we cannot list.
+        if (!overview || overview.rolesStatus === 'unsupported')
+          return unavailable
+        const holders = toHolders(overview, wallet)
+        const isComplete = overview.rolesStatus === 'full'
+        const exposure = exposureOf(holders, isComplete)
+        return { kind: 'existing', resolver, holders, exposure, isComplete }
+      })
+      .exhaustive()
+
+  return match(code)
+    .returnType<InheritedResolverSummary>()
+    .with({ status: 'pending' }, () => loading)
+    .with({ status: 'error' }, () => unavailable)
+    .with({ status: 'success', isDeployed: false }, () => ({
+      kind: 'new',
+      resolver,
+    }))
+    .with({ status: 'success', isDeployed: true }, fromRoles)
+    .exhaustive()
 }
