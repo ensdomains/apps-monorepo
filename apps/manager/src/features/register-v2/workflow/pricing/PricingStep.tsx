@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useSelector } from '@xstate/react'
 import { useEffect } from 'react'
 import { useGlobalBackButton } from '@/components/GlobalBackButton'
+import { AddressLikeNameNotice } from '@/features/profile/components/view/AddressLikeNameNotice'
 import { getRegistrationV2AvailabilityQueryOptions } from '../../data/queries/availability.query'
 import { useRegistrationV2Context } from '../../state/registrationUi.context'
 import { DurationSelector } from './components/DurationSelector'
@@ -49,6 +50,7 @@ export const PricingStep = () => {
     <div className="mx-auto mt-12 mb-4 w-full-[32px] max-w-6xl space-y-6.5">
       <PriceCooldownBannerSection />
       <PricingDomainHeader label={label} />
+      <AddressLikeNameNotice name={`${label}.eth`} />
       <ResumeConnectWalletBanner />
 
       <div className="grid grid-cols-1 gap-1.5 md:gap-2 lg:grid-cols-[2fr_420px] lg:items-stretch">

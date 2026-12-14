@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
+    "@walletconnect/ethereum-provider": "catalog:",
     "react": "^19.3.1",
     "typescript": "catalog:",
     "vitest": "catalog:",

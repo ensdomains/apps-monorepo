@@ -43,7 +43,7 @@ const NAME_WRAPPER = getChainContractAddress({
 
 export type ProfileProtocol = 'v1' | 'v2'
 
-export type ProfileOwnerResult = {
+type ProfileOwnerResult = {
   readonly owner: Address | undefined
   readonly protocol: ProfileProtocol
 }

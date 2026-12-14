@@ -15,7 +15,6 @@ import {
 
 export type {
   DashboardName,
-  DashboardNameRole,
   NameVersion,
   SortDir,
   SortField,
@@ -33,7 +32,7 @@ export type MergedItem = {
   readonly isMigrationUpgradeable: boolean
 }
 
-export type ExpiryCta = 'renew' | 'remindMe'
+type ExpiryCta = 'renew' | 'remindMe'
 
 const RENEW_CTA_THRESHOLD_DAYS = 7
 

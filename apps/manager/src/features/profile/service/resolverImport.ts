@@ -102,7 +102,7 @@ export type ResolverCopySource = {
   readonly chainId: number
 }
 
-export const getResolverEditSource = async (
+const getResolverEditSource = async (
   name: string,
   wallet: Address,
 ): Promise<ResolverCopySource | null> => {
@@ -153,14 +153,6 @@ export const getResolverEditSource = async (
     wallet,
     chainId: envConfig.chain.id,
   }
-}
-
-export const getResolverCopySource = async (
-  name: string,
-  wallet: Address,
-): Promise<ResolverCopySource | null> => {
-  const source = await getResolverEditSource(name, wallet)
-  return source?.kind === 'copy' ? source : null
 }
 
 export const resolverCopySourceQuery = (name: string, wallet?: Address) => ({

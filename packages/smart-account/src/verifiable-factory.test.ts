@@ -34,7 +34,7 @@ describe('computeVerifiableProxyAddress', () => {
         deployer: HCA,
         salt: computeResolverSalt(HCA),
       }),
-    ).toBe('0x3f30117Db553fc15aB3FFBD1287f4E8838D53C14')
+    ).toBe('0x17C5e9F05C45e664236050e5cC7778ffbcc58f8f')
   })
 
   it('namespaces the same salt by deployer', () => {

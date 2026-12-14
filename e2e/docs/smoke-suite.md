@@ -73,7 +73,7 @@ Nightly runs every manager and migration spec.
 | CCIP read | Explorer | V2 | `offchain-resolver.spec.ts`: reads an offchain name and its wildcard subname in batches | per PR |
 | Transfer | Explorer | V1 | `transfer.spec.ts`: transfers an unwrapped V1 name, moving BOTH the registrant and the controller; transfers a WRAPPED V1 name in a single ERC-1155 step; transfers a V1 REGISTRY subname via setOwner alone | per PR |
 | Transfer | Explorer | V2 | `transfer.spec.ts`: transfers a name from wallet A to wallet B, and wallet B is shown as the owner; transfers a subname, moving the token in the parent subregistry | per PR |
-| My Names | Manager | V1 + V2 | `dashboard-names.spec.ts`: the dashboard pages and sorts the names bigname lists; the version chips list only ENSv1 or only ENSv2 names | per PR |
+| My Names | Manager | V1 + V2 | `dashboard-names.spec.ts`: the dashboard pages and sorts the names bigname lists; the version chips list only ENSv1 or only ENSv2 names; an ENSv2 owner reads Owner and its role count while an ENSv1 owner still reads Owner and Manager (WEB-2322, about 8s; see [the test plan](./dashboard-v2-roles-web2322-test-plan.md)) | per PR |
 | My Names | Explorer | V2 | **gap** (only indirect, in cross-app `transfer-in-explorer.spec.ts`) | — |
 | Change resolver | Explorer | V2 | `resolver.spec.ts`: points a name at a different resolver | per PR |
 | Change registry | Explorer | V2 | **gap** (`subnames.spec.ts` only checks the deploy is offered) | — |
@@ -110,6 +110,7 @@ They are cheap: most need one seeded name and no indexer.
 | attaches the resolver the factory deployed, not one another contract announced first | `resolver.spec.ts` | #1832 (WEB-2200): a relayed deploy pointed the name at an address another contract announced, see [the test plan](./deployed-proxy-address-web2200-test-plan.md) |
 | blocks detaching a registry with third-party subnames until the exact blast radius is acknowledged… | `transfer.spec.ts` | #1170: the registry-detach consent gate |
 | shows "Registry detached" instead of "Configure registry" after a detach transfer | `transfer.spec.ts` | #1170: a detached slot let the new holder re-mint the old subnames |
+| keeps the restore disabled while the previous registry has to be upgraded | `transfer.spec.ts` | #1886 (WEB-2199): a detached name could be pointed back at a registry on an outdated implementation (about 5s after the name is made), see [the test plan](./restore-previous-registry-web2199-test-plan.md) |
 | does not ask a wallet on another network to send, and says why | `transfer.spec.ts` | #1108 (WEB-281), see [the test plan](./chain-mismatch-web281-test-plan.md) |
 | lets the user opt out of the ETH repoint when the resolver detach is not on offer | `transfer.spec.ts` | #1217 (WEB-1508), see [the test plan](./transfer-eth-addr-strand-web1508-test-plan.md) |
 | offers the handover on by default for an unwrapped 2LD, warning when it is switched off | `transfer.spec.ts` | #1559, see [the test plan](./transfer-manager-handover-1559-test-plan.md) |

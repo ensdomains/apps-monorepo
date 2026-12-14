@@ -1,5 +1,5 @@
 import { maxUint64 } from 'viem'
-import { mainnet } from 'viem/chains'
+import { mainnet, sepolia } from 'viem/chains'
 
 import { type DirectClassifiedName, FUSES, hasFuse } from './classifyNames'
 
@@ -17,14 +17,13 @@ const V1_GRACE_PERIOD_SECONDS = 90n * 24n * 60n * 60n
 export type CanExtendExpiryGrant = 'renew-role' | 'max-expiry'
 
 /**
- * Mainnet runs the #475 receiver (WrapperRegistry impl 0xe86A…f888). Sepolia
- * still runs the earlier one (0xBe768b…1880, checked on 2026-12-02). Update
- * this when Sepolia is redeployed.
+ * Mainnet (WrapperRegistry impl 0xe86A…f888) and Sepolia (0x5e3F…f5DC) both
+ * run the #475 receiver.
  */
 export const canExtendExpiryGrantFor = (
   chainId: number,
 ): CanExtendExpiryGrant =>
-  chainId === mainnet.id ? 'max-expiry' : 'renew-role'
+  chainId === mainnet.id || chainId === sepolia.id ? 'max-expiry' : 'renew-role'
 
 /** Exact expiry the deployed direct migration route must preserve. */
 export const directMigrationExpiry = (
