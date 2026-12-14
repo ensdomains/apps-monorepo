@@ -28,7 +28,7 @@
 # `eth_sendTransaction` per call in the batch. Measured on a clean fork with
 # identical repo code and the same mockestrator image, manager shard 3/3:
 #
-#   anvil 1.7.1            (the pin below)  — all 6 calls mined, 3/3 tests pass
+#   anvil 1.7.1            (the previous pin)   — all 6 calls mined, 3/3 tests pass
 #   anvil 1.8.0-nightly    (56b854e401f5748989d346f0aea871bac5d3e266,
 #                           `:latest` on 2026-08-12) — only the first 3 calls
 #                           mined; calls 4-6 were handed a transaction hash and
@@ -64,7 +64,7 @@
 # history, only on each chain's USDC (Circle FiatToken) and Permit2.
 x-anvil-l2: &anvil-l2
   profiles: ["l2"]
-  image: ghcr.io/foundry-rs/foundry@sha256:8347b728d5d393dac1c018691b36f506d23b9dcd78341d40ea0fcb11c3a19cdd
+  image: ghcr.io/foundry-rs/foundry@sha256:3a392c18f9b16e665e932de159fb6fa9ed972c4b4352f2f76a1a8c7ca9b57d39
   entrypoint: ["anvil"]
   healthcheck:
     test: ["CMD", "cast", "rpc", "eth_chainId", "--rpc-url", "http://127.0.0.1:8545"]
@@ -103,9 +103,9 @@ services:
       - anvil-fork-cache:/cache
 
   anvil:
-    # anvil 1.7.1 (Commit SHA 4072e48705af9d93e3c0f6e29e93b5e9a40caed8).
+    # anvil 1.9.0 (Commit SHA 6056c5845d34205a83cf7108042adb137325c9df).
     # Do not move this to `:latest` — see the note above.
-    image: ghcr.io/foundry-rs/foundry@sha256:8347b728d5d393dac1c018691b36f506d23b9dcd78341d40ea0fcb11c3a19cdd
+    image: ghcr.io/foundry-rs/foundry@sha256:3a392c18f9b16e665e932de159fb6fa9ed972c4b4352f2f76a1a8c7ca9b57d39
     networks:
       e2e:
         aliases:
@@ -156,6 +156,10 @@ services:
       # to stay deeper than any evm_revert a test does.
       - --slots-in-an-epoch
       - '1024'
+      # 1.9 defaults to Amsterdam, whose gas repricing makes forked contracts run
+      # out of gas. BPO2 is what 1.7.1 defaulted to and what Sepolia runs.
+      - --hardfork
+      - bpo2
     ports:
       - "8545:8545"
     volumes:
@@ -177,7 +181,7 @@ services:
   # used in those tests are real, already-registered names, so this fork only
   # needs to serve reads at a pinned block for determinism.
   anvil-mainnet:
-    image: ghcr.io/foundry-rs/foundry@sha256:8347b728d5d393dac1c018691b36f506d23b9dcd78341d40ea0fcb11c3a19cdd
+    image: ghcr.io/foundry-rs/foundry@sha256:3a392c18f9b16e665e932de159fb6fa9ed972c4b4352f2f76a1a8c7ca9b57d39
     networks:
       e2e:
         aliases:
@@ -192,6 +196,8 @@ services:
       - "8546"
       - --host
       - "0.0.0.0"
+      - --hardfork
+      - bpo2
     ports:
       - "8546:8546"
     healthcheck:
@@ -220,7 +226,7 @@ services:
       e2e:
         aliases:
           - anvil-base
-    command: ["--fork-url", "${BASE_SEPOLIA_FORK_URL:-https://base-sepolia-rpc.publicnode.com}", "--chain-id", "84532", "--port", "8545", "--host", "0.0.0.0", "--retries", "20", "--timeout", "120000", "--fork-retry-backoff", "2000"]
+    command: ["--fork-url", "${BASE_SEPOLIA_FORK_URL:-https://base-sepolia-rpc.publicnode.com}", "--chain-id", "84532", "--port", "8545", "--host", "0.0.0.0", "--retries", "20", "--timeout", "120000", "--fork-retry-backoff", "2000", "--hardfork", "bpo2"]
     ports:
       - "8547:8545"
 
@@ -230,7 +236,7 @@ services:
       e2e:
         aliases:
           - anvil-arb
-    command: ["--fork-url", "${ARBITRUM_SEPOLIA_FORK_URL:-https://arbitrum-sepolia-rpc.publicnode.com}", "--chain-id", "421614", "--port", "8545", "--host", "0.0.0.0", "--retries", "20", "--timeout", "120000", "--fork-retry-backoff", "2000"]
+    command: ["--fork-url", "${ARBITRUM_SEPOLIA_FORK_URL:-https://arbitrum-sepolia-rpc.publicnode.com}", "--chain-id", "421614", "--port", "8545", "--host", "0.0.0.0", "--retries", "20", "--timeout", "120000", "--fork-retry-backoff", "2000", "--hardfork", "bpo2"]
     ports:
       - "8549:8545"
 
@@ -240,7 +246,7 @@ services:
       e2e:
         aliases:
           - anvil-op
-    command: ["--fork-url", "${OPTIMISM_SEPOLIA_FORK_URL:-https://optimism-sepolia-rpc.publicnode.com}", "--chain-id", "11155420", "--port", "8545", "--host", "0.0.0.0", "--retries", "20", "--timeout", "120000", "--fork-retry-backoff", "2000"]
+    command: ["--fork-url", "${OPTIMISM_SEPOLIA_FORK_URL:-https://optimism-sepolia-rpc.publicnode.com}", "--chain-id", "11155420", "--port", "8545", "--host", "0.0.0.0", "--retries", "20", "--timeout", "120000", "--fork-retry-backoff", "2000", "--hardfork", "bpo2"]
     ports:
       - "8550:8545"
 

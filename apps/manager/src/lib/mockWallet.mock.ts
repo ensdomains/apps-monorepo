@@ -13,7 +13,7 @@ import { mock } from 'wagmi'
 
 // First account of the well-known `test test … junk` mnemonic that local dev
 // nodes unlock by default. Overridable via `VITE_MOCK_ACCOUNT`.
-export const DEFAULT_MOCK_ACCOUNT: Address =
+const DEFAULT_MOCK_ACCOUNT: Address =
   '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 
 /** Master toggle — build-time flag; never set in production. */

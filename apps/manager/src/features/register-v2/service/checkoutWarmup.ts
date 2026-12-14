@@ -11,7 +11,7 @@ import {
 import { getRegisterPriceQueryOptions } from '../data/queries/pricing.query'
 import { getManagerRegistrationPostRegistrationSetup } from '../state/registrationAutoSetup'
 
-export type CheckoutAccount = Pick<
+type CheckoutAccount = Pick<
   SmartAccountContextValue,
   'accountAddress' | 'signer' | 'ownerAddress' | 'getSessionEnablePayload'
 >
@@ -27,7 +27,7 @@ export interface CheckoutWarmupParams {
  * The smart-account route cannot proceed without the quote, so this only
  * bounds a hung request: past it the dialog opens and loads in place.
  */
-export const CHECKOUT_WARMUP_TIMEOUT_MS = 30_000
+const CHECKOUT_WARMUP_TIMEOUT_MS = 30_000
 
 /**
  * Whether the primary-name toggle defaults on, which the budget quote depends
