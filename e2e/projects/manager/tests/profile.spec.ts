@@ -24,6 +24,7 @@ import {
   zeroHash,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { PENDING_RECORDS_HOLD_MS } from '../../../../apps/manager/src/features/profile/service/pendingProfileRecords.ts'
 import { getDestinationContracts } from '../../../../packages/smart-account/src/providers/rhinestone/manifest.ts'
 import {
   createMakeSubname,
@@ -99,9 +100,6 @@ function readExpiry(label: string): Promise<bigint> {
     args: [BigInt(keccak256(toHex(label)))],
   })
 }
-
-// The manager's hold on just-saved records (PENDING_RECORDS_HOLD_MS in pendingProfileRecords.ts).
-const PENDING_RECORDS_HOLD_MS = 60_000
 
 test.describe('ENS profile', () => {
   test.describe.configure({ timeout: 300_000 })
