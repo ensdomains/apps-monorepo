@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { Address } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { writeDefaultResolver } from '@/features/resolver/defaultResolver/defaultResolver'
+import { useIsPermissionedResolver } from '@/features/resolver/hooks/useIsPermissionedResolver'
 import {
   getResolverOverviewQueryOptions,
   type ResolverOverview,
@@ -34,7 +35,7 @@ vi.mock('wagmi', async (importOriginal) => ({
   useConnection: () => ({ address: wallet }),
 }))
 vi.mock('@/features/resolver/hooks/useIsPermissionedResolver', () => ({
-  useIsPermissionedResolver: () => ({ data: true }),
+  useIsPermissionedResolver: vi.fn(() => ({ data: true })),
 }))
 vi.mock('@/hooks/useSupportsInterfaces', () => ({
   useSupportsInterfaces: () => ({ data: [], isLoading: false }),
@@ -84,12 +85,15 @@ const overview = (address: string): ResolverOverview => ({
   eventsHasMore: false,
 })
 
-const renderPage = (address: Address) => {
+const renderPage = (
+  address: Address,
+  data: ResolverOverview | null = overview(address),
+) => {
   route.address = address
   const client = createTestQueryClient()
   client.setQueryData(
     getResolverOverviewQueryOptions({ address }).queryKey,
-    overview(address),
+    data,
   )
   return render(
     <QueryClientProvider client={client}>
@@ -112,6 +116,29 @@ describe('resolver page', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByText(TEST_ACCOUNTS.bob)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a resolver that is not permissioned', { data: false }],
+    ['a resolver whose type is still being read', { data: undefined }],
+  ])('shows no permission list on %s', (_, read) => {
+    vi.mocked(useIsPermissionedResolver).mockReturnValueOnce(
+      read as ReturnType<typeof useIsPermissionedResolver>,
+    )
+    renderPage(OTHER)
+
+    expect(screen.queryByText(/permissions/i)).toBeNull()
+    expect(
+      screen.queryByRole('list', { name: 'Permission holders' }),
+    ).toBeNull()
+  })
+
+  it('says the permissions are unavailable for a permissioned resolver the indexer does not know', () => {
+    renderPage(OTHER, null)
+
+    expect(
+      screen.getByText('Resolver permissions unavailable'),
+    ).toBeInTheDocument()
   })
 
   it("calls the wallet's own resolver its default while no other is saved", () => {

@@ -154,9 +154,12 @@ function RouteComponent() {
         </p>
       )}
 
-      <ResolverPermissionsSection
-        summary={summarizeResolverHolders(resolver ?? null, wallet)}
-      />
+      {/* Roles gate record edits only on a permissioned resolver; elsewhere name owners edit, and a role list would mislead. */}
+      {isPermissionedResolver && (
+        <ResolverPermissionsSection
+          summary={summarizeResolverHolders(resolver ?? null, wallet)}
+        />
+      )}
 
       <ContractCounterCards>
         <ContractCounterCard to="/resolver/$address/nodes" params={{ address }}>
