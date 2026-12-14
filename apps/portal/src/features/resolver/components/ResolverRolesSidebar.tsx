@@ -231,7 +231,10 @@ const ConfirmSaveDialog = ({
               <p className="text-p">
                 Revoking: {save.rolesToRevoke.join(', ')}
               </p>
-              <SmartAccountRemovalNotice status={smartAccountStatus} />
+              <SmartAccountRemovalNotice
+                status={smartAccountStatus}
+                extent="some-roles"
+              />
             </>
           )}
         </DialogHeader>
@@ -301,7 +304,10 @@ const RemoveUserDialog = ({
             </AlertDescription>
           </Alert>
         )}
-        <SmartAccountRemovalNotice status={smartAccountStatus} />
+        <SmartAccountRemovalNotice
+          status={smartAccountStatus}
+          extent="all-roles"
+        />
       </DialogHeader>
       <DialogFooter>
         <DialogClose asChild>

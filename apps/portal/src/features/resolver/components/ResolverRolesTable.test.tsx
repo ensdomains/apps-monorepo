@@ -299,6 +299,25 @@ describe('ResolverRolesTable Remove user', () => {
     },
   )
 
+  it('says only the revoked roles stop working when a smart account keeps others', async () => {
+    hcaOwnerRead.current = { isSuccess: true, data: bob }
+    renderTable([role(alice, SET_ADDRESS | SET_TEXT)])
+
+    await editRow(0)
+    await userEvent.click(userCheckbox('ROLE_SET_TEXT'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Change global roles' })
+    expect(
+      within(dialog).getByText(
+        'This is an ENS App smart account. Once these roles are removed, the ENS App will no longer be able to do what these roles allow on the names on this resolver.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(/no longer be able to manage the names/),
+    ).toBeNull()
+  })
+
   it('does not warn about the ENS App for an account that is not a smart account', async () => {
     hcaOwnerRead.current = { isSuccess: true, data: null }
     renderTable([role(alice, SET_ADDRESS)])
