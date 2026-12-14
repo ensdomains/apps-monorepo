@@ -31,26 +31,17 @@ describe('getSearchNameKind', () => {
     })
   })
 
-  it('rejects 2LDs shorter than 3 code points', () => {
+  it('sends 2LDs shorter than 3 code points to the owner lookup', () => {
     expect(getSearchNameKind('ab.eth')).toEqual({
-      type: 'invalid',
+      type: 'eth-short-2ld',
       name: 'ab.eth',
-      reason: 'too-short',
     })
   })
 
-  it.each(['on.eth', 'ON.ETH'])('lets %s through as a short 2LD', (input) => {
+  it.each(['on.eth', 'ON.ETH'])('normalizes %s as a short 2LD', (input) => {
     expect(getSearchNameKind(input)).toEqual({
       type: 'eth-short-2ld',
       name: 'on.eth',
-    })
-  })
-
-  it.each(['o.eth', 'no.eth'])('keeps %s blocked as too short', (input) => {
-    expect(getSearchNameKind(input)).toEqual({
-      type: 'invalid',
-      name: input,
-      reason: 'too-short',
     })
   })
 

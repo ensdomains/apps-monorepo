@@ -1,10 +1,36 @@
+import type { ResolvedEnsOwner } from '@/utils/ens/resolveEnsOwner'
 import { isRegistrable } from '@/utils/ens/tldHelpers'
-import { validateNameLength } from '@/utils/token/nameValidation'
 import type { Suggestion } from './buildSearchSuggestions'
 
-// A short .eth name like on.eth can't be registered, whatever the registrar says
+const MIN_ETH_LABEL_LENGTH = 3
+
+// Counts code points, as the registrar does
+const isShortEthName = (name: string): boolean => {
+  const [label = '', ...rest] = name.split('.')
+  return (
+    rest.length === 1 &&
+    rest[0] === 'eth' &&
+    [...label].length < MIN_ETH_LABEL_LENGTH
+  )
+}
+
+// A short .eth name can't be registered, whatever the registrar says
 export const needsAvailabilityCheck = (name: string): boolean =>
-  isRegistrable(name) && validateNameLength(name) === null
+  isRegistrable(name) && !isShortEthName(name)
+
+type OwnerLookup = {
+  readonly data: ResolvedEnsOwner | undefined
+  readonly isError: boolean
+}
+
+// A short .eth name exists only if owned; a failed lookup leaves it to the name page
+export const isVisibleSuggestion = (
+  name: string,
+  ownerLookup: OwnerLookup | undefined,
+): boolean =>
+  !isShortEthName(name) ||
+  ownerLookup?.isError === true ||
+  Boolean(ownerLookup?.data)
 
 /**
  * Flat item for keyboard nav and selection: suggestions, then owned names.

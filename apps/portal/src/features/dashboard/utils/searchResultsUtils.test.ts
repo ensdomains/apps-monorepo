@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Suggestion } from './buildSearchSuggestions'
 import {
   buildSearchResultItems,
+  isVisibleSuggestion,
   needsAvailabilityCheck,
   sortExactMatchFirst,
 } from './searchResultsUtils'
@@ -137,8 +138,53 @@ describe('needsAvailabilityCheck', () => {
   it.each([
     ['vitalik.eth', true],
     ['on.eth', false],
+    ['👍👍.eth', false],
     ['vitalik.xyz', false],
   ])('%s → %s', (name, expected) => {
     expect(needsAvailabilityCheck(name)).toBe(expected)
+  })
+})
+
+describe('isVisibleSuggestion', () => {
+  const owner = {
+    owner: '0x0000000000000000000000000000000000000001',
+    registryAddress: '0x0000000000000000000000000000000000000002',
+    protocolVersion: 'ENSv2',
+  } as const
+
+  it.each([
+    ['a long name, before its lookup', 'vitalik.eth', undefined, true],
+    [
+      'a short name with an owner',
+      'on.eth',
+      { data: owner, isError: false },
+      true,
+    ],
+    [
+      'a short name nobody owns',
+      'ab.eth',
+      { data: null, isError: false },
+      false,
+    ],
+    [
+      'a short name still being looked up',
+      'ab.eth',
+      { data: undefined, isError: false },
+      false,
+    ],
+    [
+      'a short name whose lookup failed',
+      'ab.eth',
+      { data: undefined, isError: true },
+      true,
+    ],
+    [
+      'a short emoji name nobody owns',
+      '👍👍.eth',
+      { data: null, isError: false },
+      false,
+    ],
+  ] as const)('%s', (_, name, lookup, expected) => {
+    expect(isVisibleSuggestion(name, lookup)).toBe(expected)
   })
 })

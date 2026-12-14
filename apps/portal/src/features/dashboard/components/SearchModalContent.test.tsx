@@ -46,7 +46,18 @@ vi.mock('../utils/buildSearchSuggestions', async (importOriginal) => ({
 vi.mock('@/features/profile/hooks/useEnsOwner', () => ({
   getEnsOwnerQueryOptions: (params: { name: string }) => ({
     queryKey: ['get-ens-owner', params],
-    queryFn: () => Promise.resolve(null),
+    queryFn: () =>
+      params.name === 'xy.eth'
+        ? new Promise(() => {})
+        : Promise.resolve(
+            params.name === 'on.eth'
+              ? {
+                  owner: '0x0000000000000000000000000000000000000001',
+                  registryAddress: '0x0000000000000000000000000000000000000002',
+                  protocolVersion: 'ENSv2',
+                }
+              : null,
+          ),
   }),
 }))
 let availabilityOverride: { isAvailable: boolean; name: string } | null = null
@@ -289,6 +300,59 @@ describe('SearchModalContent', () => {
     expect(mockOnSelectAvailableName).toHaveBeenCalledWith('new.eth')
     expect(mockOnSelectSuggestion).not.toHaveBeenCalled()
     availabilityOverride = null
+  })
+
+  const searchForOneName = (name: string) => {
+    mockBuildSearchSuggestions.mockReturnValue([
+      {
+        id: `name:${name}`,
+        label: name,
+        description: 'View ENS name details',
+        inputValue: name,
+        action: () => mockNavigateToName(name),
+      },
+    ])
+    render(
+      <SearchModalContent
+        searchValue={name}
+        onSelectSuggestion={mockOnSelectSuggestion}
+        navigateToName={mockNavigateToName}
+        navigateToAddress={mockNavigateToAddress}
+        navigateToResolver={mockNavigateToResolver}
+      />,
+      { wrapper: createWrapper() },
+    )
+  }
+
+  it('shows a short name once its owner lookup finds one', async () => {
+    searchForOneName('on.eth')
+
+    expect(
+      await screen.findByRole('option', { name: /on\.eth/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Names are at least 3 characters'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('hides a short name nobody owns and shows the length notice', async () => {
+    searchForOneName('ab.eth')
+
+    expect(
+      await screen.findByText('Names are at least 3 characters'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('ab.eth')).not.toBeInTheDocument()
+  })
+
+  it('holds the length notice while a short name is being looked up', async () => {
+    searchForOneName('xy.eth')
+
+    await vi.waitFor(() => {
+      expect(screen.getByText('No results found.')).toBeInTheDocument()
+    })
+    expect(
+      screen.queryByText('Names are at least 3 characters'),
+    ).not.toBeInTheDocument()
   })
 
   it('passes searchValue and validTlds into buildSearchSuggestions', () => {

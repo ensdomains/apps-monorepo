@@ -11,7 +11,7 @@ type SearchNameInvalidReason = 'too-short' | 'invalid-format'
 export type SearchNameKind =
   | { readonly type: 'eth-2ld'; readonly name: string; readonly label: string }
   | { readonly type: 'eth-subname'; readonly name: string }
-  /** A .eth 2LD under the registration minimum that exists anyway, e.g. on.eth */
+  /** A .eth 2LD under the registration minimum; it exists only if owned, e.g. on.eth */
   | { readonly type: 'eth-short-2ld'; readonly name: string }
   | {
       readonly type: 'dns-name'

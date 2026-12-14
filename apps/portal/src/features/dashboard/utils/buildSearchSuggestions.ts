@@ -1,4 +1,3 @@
-import { isSearchableShortEthName } from '@ens-apps/utils/searchableShortEthName'
 import { type Address, checksumAddress, isAddress } from 'viem'
 import { ensureEthSuffix } from '@/utils/ens/ensureEthSuffix'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
@@ -39,21 +38,15 @@ export const getSearchNotice = (value: string): string | null => {
   const [label = '', ...rest] = value.trim().toLowerCase().split('.')
   if (rest.length > 1) return null
   if (rest[0] !== undefined && !'eth'.startsWith(rest[0])) return null
-  if (isSearchableShortEthName(`${label}.eth`)) return null
 
   const length = [...label].length
   return length > 0 && length < 3 ? SHORT_LABEL_NOTICE : null
 }
 
-// A short label only reaches search as a known .eth name, like on.eth
-const getSearchableShortEthNames = (
-  label: string,
-  tldPart: string,
-): string[] => {
+// Search offers a label under 3 characters only as a .eth name
+const getShortEthNames = (label: string, tldPart: string): string[] => {
   const name = `${label}.eth`
-  return 'eth'.startsWith(tldPart) && isSearchableShortEthName(name)
-    ? [name]
-    : []
+  return 'eth'.startsWith(tldPart) && isValidEnsName(name) ? [name] : []
 }
 
 /**
@@ -136,7 +129,7 @@ export const buildSearchSuggestions = ({
     (dotCount === 1 && afterFirstDot !== '' && !isTldPrefix(afterFirstDot))
 
   if (!isSubname && [...labelBeforeFirstDot].length < 3) {
-    return getSearchableShortEthNames(labelBeforeFirstDot, afterFirstDot).map(
+    return getShortEthNames(labelBeforeFirstDot, afterFirstDot).map(
       createNameSuggestion,
     )
   }

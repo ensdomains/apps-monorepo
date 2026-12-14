@@ -5,7 +5,6 @@ import { render } from '@/utils/test-utils'
 import { NameSuggestionItem } from './SuggestionItem'
 
 const dnsSecLookups = vi.hoisted(() => [] as string[])
-const ownedNames = vi.hoisted(() => new Set<string>())
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
@@ -51,7 +50,7 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
   profileOwnerQuery: (name: string) => ({
     queryKey: ['test-owner', name],
     queryFn: async () =>
-      ownedNames.has(name)
+      name === 'owned.xyz' || name === 'on.eth'
         ? {
             owner: '0x0000000000000000000000000000000000000001',
             protocol: 'v1',
@@ -89,8 +88,6 @@ vi.mock('@/features/profile/service/dnsSecEnabled', () => ({
 describe('NameSuggestionItem', () => {
   beforeEach(() => {
     dnsSecLookups.length = 0
-    ownedNames.clear()
-    ownedNames.add('owned.xyz').add('on.eth')
   })
 
   it('links an unimported DNS 2LD to Explorer instead of not found', async () => {
@@ -151,12 +148,11 @@ describe('NameSuggestionItem', () => {
     expect(badge.closest('a')).toHaveAttribute('href', '/on.eth')
   })
 
-  it('does not open on.eth when it has no owner', async () => {
-    ownedNames.delete('on.eth')
+  it('greys out a short name nobody owns as not supported', async () => {
     const onNavigate = vi.fn()
-    render(<NameSuggestionItem name="on.eth" onNavigate={onNavigate} />)
+    render(<NameSuggestionItem name="ab.eth" onNavigate={onNavigate} />)
 
-    fireEvent.click(await screen.findByText('Name not found'))
+    fireEvent.click(await screen.findByText('Not supported'))
 
     expect(onNavigate).not.toHaveBeenCalled()
   })

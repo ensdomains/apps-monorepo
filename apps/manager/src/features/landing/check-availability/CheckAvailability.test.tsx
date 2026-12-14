@@ -37,6 +37,7 @@ vi.mock('@/features/shared/service/checkNameAvailabilityService', () => ({
 }))
 
 const UNRESOLVED_NAMES: ReadonlySet<string> = new Set([
+  'ab.eth',
   'missing.alice.eth',
   'vitalik.xyz',
   'vitalik.ethh',
@@ -200,6 +201,15 @@ describe('CheckAvailability', () => {
     expect(await screen.findByText('Registered')).toBeInTheDocument()
     expect(screen.getByText('on.eth')).toBeInTheDocument()
     expect(screen.queryByText('Not supported')).not.toBeInTheDocument()
+  })
+
+  it('still marks a short name nobody owns as not supported', async () => {
+    render(<CheckAvailability />)
+
+    searchFor('ab')
+
+    expect(await screen.findByText('Not supported')).toBeInTheDocument()
+    expect(screen.queryByText('Registered')).not.toBeInTheDocument()
   })
 
   it('shows a not-found state for an unowned subname', async () => {

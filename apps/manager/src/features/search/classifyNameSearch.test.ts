@@ -98,10 +98,15 @@ describe('classifyNameSearch', () => {
   })
 
   it.each([
-    { existence: 'owned', outcome: 'owned' },
-    { existence: 'unowned', outcome: 'not-found' },
+    { existence: 'owned', outcome: { type: 'owned', name: 'on.eth' } },
+    {
+      existence: 'unowned',
+      outcome: { type: 'invalid', name: 'on.eth', reason: 'too-short' },
+    },
+    { existence: 'unknown', outcome: { type: 'error', name: 'on.eth' } },
+    { existence: 'pending', outcome: { type: 'loading', name: 'on.eth' } },
   ] as const)(
-    'classifies a short .eth 2LD by its owner ($existence → $outcome)',
+    'classifies a short .eth 2LD by its owner ($existence)',
     ({ existence, outcome }) => {
       expect(
         classifyNameSearch({
@@ -110,7 +115,7 @@ describe('classifyNameSearch', () => {
           availability: { status: 'skipped' },
           tldSupport: { status: 'skipped' },
         }),
-      ).toEqual({ type: outcome, name: 'on.eth' })
+      ).toEqual(outcome)
     },
   )
 

@@ -74,9 +74,20 @@ export const classifyNameSearch = ({
         }))
         .exhaustive(),
     )
-    .with({ type: 'eth-subname' }, { type: 'eth-short-2ld' }, (profileName) =>
-      classifyProfileName(profileName.name, existence),
+    .with({ type: 'eth-subname' }, (subname) =>
+      classifyProfileName(subname.name, existence),
     )
+    .with({ type: 'eth-short-2ld' }, (shortName) => {
+      const outcome = classifyProfileName(shortName.name, existence)
+      // Nobody can register it, so an unowned short name doesn't exist
+      return outcome.type === 'not-found'
+        ? {
+            type: 'invalid' as const,
+            name: shortName.name,
+            reason: 'too-short' as const,
+          }
+        : outcome
+    })
     .with({ type: 'dns-name', isSubname: false }, (dnsName) => {
       const outcome = classifyProfileName(dnsName.name, existence)
       if (outcome.type !== 'not-found') return outcome
