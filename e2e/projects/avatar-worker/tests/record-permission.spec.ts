@@ -26,15 +26,29 @@
  * expired signature from a wallet that may set the record. The RPC failure is
  * injected by the container's fault proxy (infra/avatar-worker/
  * rpc-fault-proxy.mjs) for RPC_FAULT_SIGNER only.
+ *
+ * "Role coverage" walks the rest of both resolvers' permission models: root
+ * vs key roles, the admin bit, revocation, a role's scope being the resolver
+ * rather than the name, an HCA that isn't deployed yet, and V1 approvals that
+ * are per name, follow the owner, and don't include registry or NameWrapper
+ * operators.
  */
 
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
+import {
+  computeResolverResource,
+  RESOLVER_ROLE_SET_TEXT,
+  RESOLVER_ROLE_SET_TEXT_ADMIN,
+} from '@ensdomains/ensjs/utils/v2'
+import { setResolver } from '@ensdomains/ensjs/wallet/v2'
 import { expect, test } from '@playwright/test'
 import {
   type Address,
+  createWalletClient,
   encodeFunctionData,
   getAddress,
   type Hex,
+  http,
   type LocalAccount,
   namehash,
   parseAbi,
@@ -46,6 +60,8 @@ import { withChainSnapshot } from '../../../fixtures/chain-snapshot.js'
 import { createMakeSubname } from '../../../fixtures/makeSubname.js'
 import {
   createMakeV1Name,
+  V1_ENS_REGISTRY,
+  V1_NAME_WRAPPER,
   V1_PUBLIC_RESOLVER,
 } from '../../../fixtures/makeV1Name.js'
 import { createMakeV2Name } from '../../../fixtures/makeV2Name.js'
@@ -60,6 +76,7 @@ import {
   makeJpeg,
   uploadImage,
 } from '../../../helpers/avatarWorker.js'
+import { ETH_REGISTRY } from '../../../helpers/role-assertions.js'
 
 const sepolia = ensL1Contracts[supportedL1Chains.sepolia]
 
@@ -84,13 +101,41 @@ const HCA_SIGNER = wallet(9)
  * runs with a non-revert error (`RPC_FAULT_FROM` in infra/docker-compose.yml).
  */
 const RPC_FAULT_SIGNER = wallet(4)
+/** Takes over a V1 name in the "approvals follow the owner" case. */
+const V1_NEW_OWNER = wallet(2)
 
 const RESOLVER_ABI = parseAbi([
   'function findResolver(bytes name) view returns (address resolver, bytes32 node, uint256 offset)',
   'function grantSetterRoles(bytes setter, address account) returns (bool)',
   'function setApprovalForAll(address operator, bool approved)',
   'function approve(bytes32 node, address delegate, bool approved)',
+  'function grantRootRoles(uint256 roleBitmap, address account) returns (bool)',
+  'function revokeRoles(uint256 resource, uint256 roleBitmap, address account) returns (bool)',
+  'function setOwner(bytes32 node, address owner)',
 ])
+
+/** Send one call from `account` and require it to succeed. */
+async function write(
+  account: LocalAccount,
+  to: Address,
+  functionName:
+    | 'setApprovalForAll'
+    | 'approve'
+    | 'grantRootRoles'
+    | 'revokeRoles'
+    | 'setOwner',
+  args: readonly unknown[],
+) {
+  await send(
+    account,
+    to,
+    encodeFunctionData({
+      abi: RESOLVER_ABI,
+      functionName,
+      args,
+    } as Parameters<typeof encodeFunctionData>[0]),
+  )
+}
 const V2_SET_TEXT = parseAbi([
   'function setText(bytes name, string key, string value)',
 ])
@@ -154,6 +199,51 @@ async function findResolverAt(name: string) {
 
 const findResolver = async (name: string) =>
   (await findResolverAt(name)).resolver
+
+/** The standalone HCA the factory would deploy for `owner`, without deploying it. */
+const HCA_DEPLOY = (owner: Address) =>
+  ({
+    address: sepolia.ensHcaFactory.address,
+    abi: HCA_FACTORY_ABI,
+    functionName: 'deploy',
+    args: [owner, sepolia.ensHcaImplementation.address, 0n],
+  }) as const
+
+async function predictHca(owner: Address) {
+  const { result } = await publicClient.simulateContract({
+    ...HCA_DEPLOY(owner),
+    account: V2_OWNER,
+  })
+  return result
+}
+
+async function deployHca(owner: Address) {
+  const hca = await predictHca(owner)
+  await send(
+    V2_OWNER,
+    sepolia.ensHcaFactory.address,
+    encodeFunctionData(HCA_DEPLOY(owner)),
+  )
+  return hca
+}
+
+/** Point a V2 2LD at another resolver, as its owner. */
+async function pointV2At(name: string, resolverAddress: Address) {
+  const client = createWalletClient({
+    account: V2_OWNER,
+    chain: publicClient.chain,
+    transport: http(process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'),
+  })
+  const hash = await setResolver(
+    client as never,
+    {
+      registryAddress: ETH_REGISTRY,
+      label: name.replace(/\.eth$/, ''),
+      resolverAddress,
+    } as never,
+  )
+  await publicClient.waitForTransactionReceipt({ hash: hash as Hex })
+}
 
 /** Register a V2 name owned by V2_OWNER, whose HCA holds nothing on it. */
 async function makeV2(label: string) {
@@ -292,17 +382,7 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
       await withChainSnapshot(async () => {
         const { name, resolver } = await makeV2('aw-hca-role')
         await prepareWallets([HCA_SIGNER])
-        const deploy = {
-          address: sepolia.ensHcaFactory.address,
-          abi: HCA_FACTORY_ABI,
-          functionName: 'deploy',
-          args: [HCA_SIGNER.address, sepolia.ensHcaImplementation.address, 0n],
-        } as const
-        const { result: hca } = await publicClient.simulateContract({
-          ...deploy,
-          account: V2_OWNER,
-        })
-        await send(V2_OWNER, deploy.address, encodeFunctionData(deploy))
+        const hca = await deployHca(HCA_SIGNER.address)
         await grantTextKey(resolver, name, 'avatar', hca)
 
         // Only the HCA can write the record; the EOA that signs cannot.
@@ -536,6 +616,326 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
           'avatar',
           notOwner(STRANGER, name),
         )
+      })
+    })
+  })
+
+  test.describe('Role coverage', () => {
+    test.describe('V2 PermissionedResolver', () => {
+      test('a root text role allows both images', async ({ request }) => {
+        await withChainSnapshot(async () => {
+          const { name, resolver } = await makeV2('aw-root-role')
+          await prepareWallets([SIGNER_A])
+          await write(V2_OWNER, resolver, 'grantRootRoles', [
+            RESOLVER_ROLE_SET_TEXT,
+            SIGNER_A.address,
+          ])
+          for (const kind of ['avatar', 'header'] as const) {
+            expect(
+              await canSetText(
+                SIGNER_A.address,
+                resolver,
+                v2SetText(name, kind),
+              ),
+            ).toBe(true)
+            await expectUploaded(request, SIGNER_A, name, kind)
+          }
+        })
+      })
+
+      test('the admin bit alone (may grant, may not set) is refused', async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          const { name, resolver } = await makeV2('aw-admin-only')
+          await prepareWallets([SIGNER_B])
+          await write(V2_OWNER, resolver, 'grantRootRoles', [
+            RESOLVER_ROLE_SET_TEXT_ADMIN,
+            SIGNER_B.address,
+          ])
+          // The admin bit is real: this wallet could grant the role to anyone.
+          await publicClient.simulateContract({
+            account: SIGNER_B,
+            address: resolver,
+            abi: RESOLVER_ABI,
+            functionName: 'grantSetterRoles',
+            args: [v2SetText(name, 'avatar'), STRANGER.address],
+          })
+          // But it can't set the record itself, so it may not upload.
+          expect(
+            await canSetText(
+              SIGNER_B.address,
+              resolver,
+              v2SetText(name, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectRefused(
+            request,
+            SIGNER_B,
+            name,
+            'avatar',
+            refused(SIGNER_B, name, 'avatar', resolver),
+          )
+        })
+      })
+
+      test('a revoked role stops the next upload', async ({ request }) => {
+        await withChainSnapshot(async () => {
+          const { name, resolver } = await makeV2('aw-revoked')
+          await prepareWallets([SIGNER_A])
+          await grantTextKey(resolver, name, 'avatar', SIGNER_A.address)
+          await expectUploaded(request, SIGNER_A, name, 'avatar')
+
+          await write(V2_OWNER, resolver, 'revokeRoles', [
+            computeResolverResource({ kind: 'text', key: 'avatar' }),
+            RESOLVER_ROLE_SET_TEXT,
+            SIGNER_A.address,
+          ])
+          expect(
+            await canSetText(
+              SIGNER_A.address,
+              resolver,
+              v2SetText(name, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectRefused(
+            request,
+            SIGNER_A,
+            name,
+            'avatar',
+            refused(SIGNER_A, name, 'avatar', resolver),
+          )
+        })
+      })
+
+      test('a role counts on the resolver it was granted on, for any name using it', async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          const a = await makeV2('aw-res-a')
+          const b = await makeV2('aw-res-b')
+          expect(b.resolver).not.toBe(a.resolver)
+          await prepareWallets([SIGNER_A])
+          await grantTextKey(a.resolver, a.name, 'avatar', SIGNER_A.address)
+
+          // b has its own resolver, where SIGNER_A holds nothing.
+          await expectRefused(
+            request,
+            SIGNER_A,
+            b.name,
+            'avatar',
+            refused(SIGNER_A, b.name, 'avatar', b.resolver),
+          )
+
+          // Once b uses a's resolver, a's key role writes b's record too.
+          await pointV2At(b.name, a.resolver)
+          expect(await findResolver(b.name)).toBe(a.resolver)
+          expect(
+            await canSetText(
+              SIGNER_A.address,
+              a.resolver,
+              v2SetText(b.name, 'avatar'),
+            ),
+          ).toBe(true)
+          await expectUploaded(request, SIGNER_A, b.name, 'avatar')
+        })
+      })
+
+      test("a role granted to the signer's HCA counts only once the HCA is deployed", async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          const { name, resolver } = await makeV2('aw-hca-undeployed')
+          await prepareWallets([HCA_SIGNER])
+          const hca = await predictHca(HCA_SIGNER.address)
+          expect(await publicClient.getCode({ address: hca })).toBeUndefined()
+          await grantTextKey(resolver, name, 'avatar', hca)
+
+          // Nothing can call from an address without code yet, and the
+          // factory can't certify it, so the worker refuses.
+          await expectRefused(
+            request,
+            HCA_SIGNER,
+            name,
+            'avatar',
+            refused(HCA_SIGNER, name, 'avatar', resolver),
+          )
+
+          expect(await deployHca(HCA_SIGNER.address)).toBe(hca)
+          await expectUploaded(request, HCA_SIGNER, name, 'avatar')
+        })
+      })
+    })
+
+    test.describe('V1 PublicResolver', () => {
+      const makeV1 = (label: string, type?: 'wrapped') =>
+        createMakeV1Name({ userAccount: V1_OWNER })({
+          label,
+          type,
+          // Any record makes the fixture set V1_PUBLIC_RESOLVER on the name.
+          records: { texts: [{ key: 'url', value: 'https://example.com' }] },
+        })
+
+      test('a delegate is approved for one name, and a revoked operator is refused', async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          await prepareWallets([V1_OWNER, SIGNER_A, SIGNER_B])
+          const delegated = await makeV1('aw-v1-delegated')
+          const sibling = await makeV1('aw-v1-sibling')
+          await write(V1_OWNER, V1_PUBLIC_RESOLVER, 'approve', [
+            namehash(delegated),
+            SIGNER_B.address,
+            true,
+          ])
+          expect(
+            await canSetText(
+              SIGNER_B.address,
+              V1_PUBLIC_RESOLVER,
+              v1SetText(sibling, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectUploaded(request, SIGNER_B, delegated, 'avatar')
+          await expectRefused(
+            request,
+            SIGNER_B,
+            sibling,
+            'avatar',
+            refused(
+              SIGNER_B,
+              sibling,
+              'avatar',
+              getAddress(V1_PUBLIC_RESOLVER),
+            ),
+          )
+
+          await write(V1_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
+            SIGNER_A.address,
+            true,
+          ])
+          await expectUploaded(request, SIGNER_A, sibling, 'avatar')
+          await write(V1_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
+            SIGNER_A.address,
+            false,
+          ])
+          await expectRefused(
+            request,
+            SIGNER_A,
+            sibling,
+            'header',
+            refused(
+              SIGNER_A,
+              sibling,
+              'header',
+              getAddress(V1_PUBLIC_RESOLVER),
+            ),
+          )
+        })
+      })
+
+      test('resolver approvals follow the owner', async ({ request }) => {
+        await withChainSnapshot(async () => {
+          await prepareWallets([V1_OWNER, V1_NEW_OWNER, SIGNER_A])
+          const name = await makeV1('aw-v1-transferred')
+          await write(V1_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
+            SIGNER_A.address,
+            true,
+          ])
+          await expectUploaded(request, SIGNER_A, name, 'avatar')
+
+          // The old owner's operator loses the name with the owner.
+          await write(V1_OWNER, V1_ENS_REGISTRY, 'setOwner', [
+            namehash(name),
+            V1_NEW_OWNER.address,
+          ])
+          expect(
+            await canSetText(
+              SIGNER_A.address,
+              V1_PUBLIC_RESOLVER,
+              v1SetText(name, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectRefused(
+            request,
+            SIGNER_A,
+            name,
+            'avatar',
+            refused(SIGNER_A, name, 'avatar', getAddress(V1_PUBLIC_RESOLVER)),
+          )
+
+          // And regains it when the new owner approves it.
+          await write(V1_NEW_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
+            SIGNER_A.address,
+            true,
+          ])
+          await expectUploaded(request, SIGNER_A, name, 'avatar')
+        })
+      })
+
+      test('a registry operator, not approved on the resolver, is refused', async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          await prepareWallets([V1_OWNER, STRANGER])
+          const name = await makeV1('aw-v1-registry-op')
+          await write(V1_OWNER, V1_ENS_REGISTRY, 'setApprovalForAll', [
+            STRANGER.address,
+            true,
+          ])
+          expect(
+            await canSetText(
+              STRANGER.address,
+              V1_PUBLIC_RESOLVER,
+              v1SetText(name, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectRefused(
+            request,
+            STRANGER,
+            name,
+            'avatar',
+            refused(STRANGER, name, 'avatar', getAddress(V1_PUBLIC_RESOLVER)),
+          )
+        })
+      })
+
+      test("wrapped name: the wrapped owner's resolver operator may upload, a NameWrapper operator may not", async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          await prepareWallets([V1_OWNER, SIGNER_A, SIGNER_B])
+          const name = await makeV1('aw-v1-wrapped', 'wrapped')
+          await write(V1_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
+            SIGNER_A.address,
+            true,
+          ])
+          await write(V1_OWNER, V1_NAME_WRAPPER, 'setApprovalForAll', [
+            SIGNER_B.address,
+            true,
+          ])
+          expect(
+            await canSetText(
+              SIGNER_A.address,
+              V1_PUBLIC_RESOLVER,
+              v1SetText(name, 'avatar'),
+            ),
+          ).toBe(true)
+          expect(
+            await canSetText(
+              SIGNER_B.address,
+              V1_PUBLIC_RESOLVER,
+              v1SetText(name, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectUploaded(request, SIGNER_A, name, 'avatar')
+          await expectRefused(
+            request,
+            SIGNER_B,
+            name,
+            'avatar',
+            refused(SIGNER_B, name, 'avatar', getAddress(V1_PUBLIC_RESOLVER)),
+          )
+        })
       })
     })
   })

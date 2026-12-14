@@ -58,12 +58,29 @@ HCA, can `setText` that key. An allowed upload must return 200 and a following
 | V2: an RPC error during the check refuses the upload instead of allowing it | Fail-closed. The container's fault proxy answers this signer's `setText` dry run with a non-revert RPC error. The wallet really holds the role on chain, yet gets 403 "could not be checked" and the stored image is unchanged. Another role holder uploads through the same proxy (control) | **FAIL** on the control upload (no check pre-fix) | pass |
 | V2: an expired signature is refused even from a wallet that may set the record | The new path doesn't bypass expiry: 403 `Signature expired`, nothing stored (`GET` 404). The same wallet with a live signature uploads (control) | **FAIL** on the text: `is not the owner` comes first pre-fix | pass |
 
+**Role coverage.** These cases go through the rest of both resolvers'
+permission models. The worker must agree with the chain in each:
+
+| Test | What it proves | Pre-fix | PR |
+|---|---|---|---|
+| V2: a root text role allows both images | `grantRootRoles(ROLE_SET_TEXT)` (any key) lets the wallet upload avatar and header | **FAIL**: 403 | pass |
+| V2: the admin bit alone is refused | `ROLE_SET_TEXT_ADMIN` without `ROLE_SET_TEXT`: the wallet can grant the role (simulated) but can't set it, so it is refused. The worker dry-runs the setter instead of reading role bits | **FAIL** on the text only (guard) | pass |
+| V2: a revoked role stops the next upload | Grant, upload 200, `revokeRoles`, refused. The worker reads live state; no cached permission | **FAIL**: 403 on the first upload | pass |
+| V2: a role counts on the resolver it was granted on, for any name using it | A key role on A's resolver doesn't help on B (own resolver). After B points at A's resolver, it does. Roles are per resolver, not per name | **FAIL** on the text, then 403 | pass |
+| V2: a role granted to the signer's HCA counts only once it's deployed | Role granted to the predicted, codeless HCA address: refused. After the factory deploys it: allowed | **FAIL** on the text, then 403 | pass |
+| V1: a delegate is approved for one name; a revoked operator is refused | `approve(node)` covers that name only, not a sibling on the same resolver and owner. `setApprovalForAll(false)` takes effect on the next upload | **FAIL**: 403 | pass |
+| V1: resolver approvals follow the owner | After `setOwner` to a new owner, the old owner's operator is refused; once the new owner approves it, it uploads again | **FAIL**: 403 | pass |
+| V1: a registry operator, not approved on the resolver, is refused | `ENSRegistry.setApprovalForAll` doesn't authorise `setText` on the PublicResolver, so no upload | **FAIL** on the text only (guard) | pass |
+| V1 wrapped: the wrapped owner's resolver operator may upload; a NameWrapper operator may not | The resolver checks approvals against the NameWrapper owner. An ERC-1155 operator on the wrapper can't set the record | **FAIL**: 403 | pass |
+
 ## 3. Results
 
 Run 2026-12-14 on the fork at block 12287880:
 
-- **PR build (`767a6b0`):** 8/8 pass (38 s, and 56 s on a clean container).
-- **Pre-fix build (`eb11861`):** 7 fail, 1 pass. The guard stays green.
+- **PR build (`767a6b0`):** 17/17 pass, twice (2.0 min each).
+- **Pre-fix build (`eb11861`):** 16 fail, 1 pass. The guard stays green.
+  The three refusal-only cases (no role, admin bit alone, registry operator)
+  fail only on the new refusal text, because the old worker also refused them.
   The RPC-fault case can only fail on its control there, because the pre-fix
   worker runs no check, so it was also run against a mutant: the PR build with
   its `catch` changed to allow the upload. It went red on the refusal (200
