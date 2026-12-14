@@ -142,6 +142,23 @@ pnpm e2e:infra:down  # Stop the stack
 MANAGER_APP_URL=https://staging.example.com pnpm e2e:manager
 ```
 
+### Avatar upload worker
+
+`projects/avatar-worker` runs [ens-avatar-worker](https://github.com/ensdomains/ens-avatar-worker)
+(the upload service behind euc.li) against the Sepolia fork and calls its HTTP
+API; no app or browser. The image is built from the commit pinned in
+`infra/Dockerfile.avatar-worker`.
+
+```bash
+# Export the pin first: compose recreates anvil at the Sepolia tip without it.
+export SEPOLIA_FORK_BLOCK=$(tr -d '[:space:]' < e2e/infra/fork-block)
+docker compose -f e2e/infra/docker-compose.yml --profile avatar-worker up -d --build anvil avatar-worker
+pnpm --filter @ens-apps/e2e test:avatar-worker
+
+# Another worker build, e.g. the parent of a fix, to see its tests go red:
+AVATAR_WORKER_COMMIT=<sha> docker compose -f e2e/infra/docker-compose.yml --profile avatar-worker up -d --build avatar-worker
+```
+
 ---
 
 ## Test Suite: Registration (Rhinestone)

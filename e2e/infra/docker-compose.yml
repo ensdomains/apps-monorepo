@@ -525,6 +525,42 @@ services:
       start_period: 45s
     restart: on-failure
 
+  # ENS avatar upload worker (github.com/ensdomains/ens-avatar-worker), run
+  # locally against the Sepolia fork for the "avatar-worker" e2e project.
+  # Opt-in (`--profile avatar-worker`). The repo is public, so CI builds the
+  # image in the job (`up --build`) rather than pulling a prebuilt one; the
+  # pin and how to override it are in Dockerfile.avatar-worker.
+  avatar-worker:
+    profiles: ["avatar-worker"]
+    build:
+      context: .
+      dockerfile: Dockerfile.avatar-worker
+      args:
+        # Unset: the Dockerfile's pinned default. Set it to build another commit.
+        - AVATAR_WORKER_COMMIT
+    networks:
+      e2e:
+        aliases:
+          - avatar-worker
+    ports:
+      - "8788:8788"
+    environment:
+      # Only the fork. Mainnet points nowhere so a stray mainnet request fails
+      # fast instead of reaching viem's default public RPC.
+      - WEB3_ENDPOINT_MAP={"sepolia":"http://anvil:8545","mainnet":"http://rpc.invalid"}
+    depends_on:
+      anvil:
+        condition: service_healthy
+    healthcheck:
+      # The worker has no health route; a CORS preflight is answered by its
+      # middleware without any chain read.
+      test: ["CMD", "curl", "-sf", "-X", "OPTIONS", "-H", "Origin: http://localhost", "-H", "Access-Control-Request-Method: PUT", "http://localhost:8788/sepolia/health.eth"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    restart: on-failure
+
   # Rhinestone mockestrator: local orchestrator for Rhinestone intent-based transactions.
   # Only needed when running the standalone-HCA e2e tests (VITE_FF_USE_EOA=false).
   mockestrator:
