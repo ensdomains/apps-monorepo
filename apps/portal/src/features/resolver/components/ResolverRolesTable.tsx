@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useMemo, useState } from 'react'
-import type { Address } from 'viem'
+import { type Address, zeroAddress } from 'viem'
 import { DataTable } from '@/components/DataTable'
 import { ResolverRolesSidebar } from '@/features/resolver/components/ResolverRolesSidebar'
+import { toSmartAccountStatus } from '@/features/resolver/helpers/smartAccountStatus'
 import type {
   ResolverNamedResource,
   ResolverRole,
@@ -16,6 +18,7 @@ import {
   rolesTableClassName,
   UserCell,
 } from '@/features/roles/components/roleTableColumns'
+import { getHcaOwnerQueryOptions } from '@/features/roles/hooks/useHcaOwner'
 import {
   type AccountRoleGroup,
   buildResourceLabels,
@@ -112,6 +115,12 @@ export const ResolverRolesTable = ({
 
   const editingGroup =
     data.find((group) => resolverRoleGroupId(group) === editingId) ?? null
+  const smartAccountRead = useQuery({
+    ...getHcaOwnerQueryOptions({
+      account: (editingGroup?.account ?? zeroAddress) as Address,
+    }),
+    enabled: Boolean(editingGroup) && !disableEdit,
+  })
   const removalPlan = editingGroup
     ? isComplete
       ? planAccountRemoval(roles, editingGroup.account, revealed)
@@ -182,6 +191,7 @@ export const ResolverRolesTable = ({
       setOpen={setOpen}
       resolverAddress={resolverAddress}
       canManageRoles={canManageRoles}
+      smartAccountStatus={toSmartAccountStatus(smartAccountRead)}
     >
       {table}
     </ResolverRolesSidebar>

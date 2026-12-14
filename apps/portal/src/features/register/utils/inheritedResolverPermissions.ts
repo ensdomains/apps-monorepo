@@ -89,7 +89,7 @@ const permissionTitle = (role: ResolverRole): string => {
 
 const toHolders = (
   overview: ResolverOverview,
-  wallet: Address,
+  wallet: Address | undefined,
 ): ResolverPermissionHolder[] => {
   const byAccount = new Map<string, ResolverPermissionGrant[]>()
   const labels = buildResourceLabels(overview.namedResources)
@@ -102,7 +102,7 @@ const toHolders = (
       { id: group.resource, scope: group.resourceLabel, permissions },
     ])
   }
-  const you = wallet.toLowerCase()
+  const you = wallet?.toLowerCase()
   return Array.from(byAccount, ([account, grants]) => ({
     account,
     isYou: account === you,
@@ -136,7 +136,8 @@ export const summarizeInheritedResolver = ({
   roles,
 }: {
   readonly resolver: Address
-  readonly wallet: Address
+  /** Undefined for a visitor with no wallet: nobody is marked as "you". */
+  readonly wallet: Address | undefined
   readonly code: InheritedResolverCodeRead
   readonly roles: InheritedResolverRolesRead
 }): InheritedResolverSummary => {

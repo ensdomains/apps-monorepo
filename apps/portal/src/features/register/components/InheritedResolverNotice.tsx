@@ -26,7 +26,7 @@ const ResolverRolesLink = ({ resolver }: { readonly resolver: Address }) => (
   </Link>
 )
 
-const HolderList = ({
+export const ResolverPermissionHolderList = ({
   holders,
 }: {
   readonly holders: readonly ResolverPermissionHolder[]
@@ -105,7 +105,9 @@ export const InheritedResolverNotice = ({
             {!isComplete && (
               <p>This list may be incomplete. Check the resolver's roles.</p>
             )}
-            {holders.length > 0 && <HolderList holders={holders} />}
+            {holders.length > 0 && (
+              <ResolverPermissionHolderList holders={holders} />
+            )}
           </AlertDescription>
         </Alert>
       )

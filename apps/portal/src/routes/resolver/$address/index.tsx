@@ -4,6 +4,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { GridIcon, UserRoundCog } from 'lucide-react'
 import { match } from 'ts-pattern'
 import type { Address } from 'viem'
+import { useConnection } from 'wagmi'
 import { HistoryIcon } from '@/assets/icons'
 import {
   ContractAddressValue,
@@ -23,6 +24,8 @@ import {
   formatRecentEventCount,
 } from '@/features/history/countRecentEvents'
 import { InfoRow } from '@/features/profile/components/InfoRow'
+import { summarizeInheritedResolver } from '@/features/register/utils/inheritedResolverPermissions'
+import { ResolverPermissionsSection } from '@/features/resolver/components/ResolverPermissionsSection'
 import { useIsPermissionedResolver } from '@/features/resolver/hooks/useIsPermissionedResolver'
 import {
   getResolverOverviewQueryOptions,
@@ -70,6 +73,7 @@ function RouteComponent() {
   const { data: isPermissionedResolver } = useIsPermissionedResolver({
     resolverAddress: address,
   })
+  const { address: wallet } = useConnection()
 
   if (isLoading) return <LoadingMessage />
 
@@ -141,6 +145,16 @@ function RouteComponent() {
           for are counted under the resolvers set for them there, not here.
         </p>
       )}
+
+      <ResolverPermissionsSection
+        summary={summarizeInheritedResolver({
+          resolver: address,
+          wallet,
+          // The page only renders for a resolver bigname could describe.
+          code: { status: 'success', isDeployed: true },
+          roles: { status: 'success', overview: resolver ?? null },
+        })}
+      />
 
       <ContractCounterCards>
         <ContractCounterCard to="/resolver/$address/nodes" params={{ address }}>

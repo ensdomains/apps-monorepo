@@ -90,8 +90,17 @@ vi.mock('@/features/resolver/hooks/useResolverRolesMutations', () => ({
   }),
 }))
 
+/** The HCA factory's owner read for the account being edited; undefined while unknown. */
+const hcaOwnerRead = vi.hoisted(() => ({
+  current: { isSuccess: false, data: undefined } as {
+    isSuccess: boolean
+    data: string | null | undefined
+  },
+}))
+
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+  useQuery: () => hcaOwnerRead.current,
   useQueries: ({
     combine,
   }: {
@@ -143,6 +152,7 @@ const userCheckbox = (roleKey: string) => {
 }
 
 beforeEach(() => {
+  hcaOwnerRead.current = { isSuccess: false, data: undefined }
   steps = []
   openModal.mockClear()
   closeModal.mockClear()
@@ -263,6 +273,43 @@ describe('ResolverRolesTable row identity', () => {
 // Immunefi #92605 / #92820: "Remove user" sent one scoped revoke under a
 // dialog that promised removal from every role.
 describe('ResolverRolesTable Remove user', () => {
+  it.each([
+    [
+      'an ENS App smart account',
+      { isSuccess: true, data: bob },
+      'This is an ENS App smart account. Once its roles are removed, the ENS App will no longer be able to manage the names on this resolver.',
+    ],
+    [
+      'an account the factory read has not settled',
+      { isSuccess: false, data: undefined },
+      /couldn't check whether this is an ENS App smart account/,
+    ],
+  ])(
+    'warns before removing %s that the ENS App loses its names',
+    async (_, read, warning) => {
+      hcaOwnerRead.current = read
+      renderTable([role(alice, SET_ADDRESS)])
+
+      await editRow(0)
+      await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
+
+      const dialog = screen.getByRole('dialog', { name: 'Remove user' })
+      expect(within(dialog).getByText(warning)).toBeInTheDocument()
+      expect(removeMutate).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not warn about the ENS App for an account that is not a smart account', async () => {
+    hcaOwnerRead.current = { isSuccess: true, data: null }
+    renderTable([role(alice, SET_ADDRESS)])
+
+    await editRow(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove user' })
+    expect(within(dialog).queryByText(/ENS App/)).toBeNull()
+  })
+
   it('lists and revokes every scope the account holds', async () => {
     renderTable([
       role(alice, SET_ADDRESS),

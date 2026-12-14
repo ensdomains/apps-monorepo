@@ -59,6 +59,24 @@ const summarize = (roles: Reads['roles'], code: Reads['code'] = deployed) =>
   summarizeInheritedResolver({ resolver: RESOLVER, wallet, code, roles })
 
 describe('summarizeInheritedResolver', () => {
+  it('marks nobody as you when no wallet is connected', () => {
+    const summary = summarizeInheritedResolver({
+      resolver: RESOLVER,
+      wallet: undefined,
+      code: deployed,
+      roles: {
+        status: 'success',
+        overview: overview([role(wallet, ['ROLE_SET_TEXT'])]),
+      },
+    })
+
+    expect(summary).toMatchObject({
+      kind: 'existing',
+      exposure: 'others',
+      holders: [{ isYou: false }],
+    })
+  })
+
   it.each([
     ['the code read is pending', { status: 'pending' }, 'loading'],
     ['the code read failed', { status: 'error' }, 'unavailable'],
