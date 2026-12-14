@@ -56,7 +56,7 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
 
   const {
     data: resolver,
-    isLoading,
+    status,
     error,
   } = useQuery(getResolverOverviewQueryOptions({ address }))
 
@@ -70,7 +70,8 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
     rootAdminRoles.has(resolverAdminRoleOf(permission.key)),
   )
 
-  if (isLoading) return <LoadingMessage />
+  // Pending, not isLoading: a first read paused offline has no data and must not read as empty.
+  if (status === 'pending') return <LoadingMessage />
   if (error)
     return (
       <ErrorMessage

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -94,6 +94,24 @@ describe('resolver roles page', () => {
     renderWith(emptyOverview)
 
     expect(screen.getByText('No role holders yet')).toBeInTheDocument()
+  })
+
+  it('shows loading, not an empty list, while the first read is paused offline', () => {
+    onlineManager.setOnline(false)
+    try {
+      render(
+        <QueryClientProvider client={createTestQueryClient()}>
+          <RolesPage />
+        </QueryClientProvider>,
+      )
+
+      expect(
+        screen.getByText('Surfacing everything you need.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('No role holders yet')).toBeNull()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('does not call a partial list with no rows empty', () => {
