@@ -464,4 +464,39 @@ describe('SearchModalContent', () => {
       .find((el) => el.textContent?.includes('foobar.eth'))
     expect(ownedOption).toHaveAttribute('data-value', 'owned:foobar.eth')
   })
+
+  it('lists an owned short name under Names you own and hides an unowned guess', async () => {
+    connectedAddressOverride = '0x7Bc153b2a4C8a2f3428bd0da77a901b81c6dD809'
+    ownedNamesOverride = [{ name: 'on.eth' }]
+    mockBuildSearchSuggestions.mockReturnValue([
+      {
+        id: 'name:o.eth',
+        label: 'o.eth',
+        description: 'View ENS name details',
+        inputValue: 'o.eth',
+        action: () => mockNavigateToName('o.eth'),
+      },
+    ])
+
+    render(
+      <SearchModalContent
+        searchValue="o"
+        onSelectSuggestion={mockOnSelectSuggestion}
+        onSelectOwnedName={mockOnSelectOwnedName}
+        navigateToName={mockNavigateToName}
+        navigateToAddress={mockNavigateToAddress}
+        navigateToResolver={mockNavigateToResolver}
+      />,
+      { wrapper: createWrapper() },
+    )
+
+    const owned = await screen.findByRole('group', { name: 'Names you own' })
+    expect(owned).toHaveTextContent('on.eth')
+    await vi.waitFor(() => {
+      expect(screen.queryByText('o.eth')).not.toBeInTheDocument()
+    })
+    expect(
+      screen.queryByText('Names are at least 3 characters'),
+    ).not.toBeInTheDocument()
+  })
 })

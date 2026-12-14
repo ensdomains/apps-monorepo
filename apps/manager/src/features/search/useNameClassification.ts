@@ -111,10 +111,11 @@ const getTld = (name: string) => name.slice(name.lastIndexOf('.') + 1)
 export const useNameClassification = (name: string): NameClassification => {
   const kind = getSearchNameKind(name)
   const isEth2ld = kind.type === 'eth-2ld'
+  const isShortEthName = kind.type === 'eth-short-2ld'
   const isProfileName =
-    kind.type === 'eth-subname' ||
-    kind.type === 'eth-short-2ld' ||
-    kind.type === 'dns-name'
+    kind.type === 'eth-subname' || isShortEthName || kind.type === 'dns-name'
+  // A short .eth name exists only on chain, so the index and records add nothing
+  const shouldCheckIndex = isProfileName && !isShortEthName
 
   const availabilityQuery = useQuery({
     ...getSearchNameQueryOptions(name),
@@ -127,8 +128,8 @@ export const useNameClassification = (name: string): NameClassification => {
   })
 
   const indexerQuery = useQuery({
-    ...getNameDetailQueryOptions(isProfileName ? name : undefined),
-    enabled: isProfileName,
+    ...getNameDetailQueryOptions(shouldCheckIndex ? name : undefined),
+    enabled: shouldCheckIndex,
   })
 
   const registryExistence = toExistenceSignal({
@@ -136,21 +137,26 @@ export const useNameClassification = (name: string): NameClassification => {
     ownerPending: ownerQuery.data === undefined && !ownerQuery.isError,
     ownerError: ownerQuery.isError,
     hasOwner: Boolean(ownerQuery.data?.owner),
-    indexerPending: indexerQuery.data === undefined && !indexerQuery.isError,
-    indexerError: indexerQuery.isError,
-    indexerHit: isHeldInIndex(indexerQuery.data),
+    indexerPending:
+      shouldCheckIndex &&
+      indexerQuery.data === undefined &&
+      !indexerQuery.isError,
+    indexerError: shouldCheckIndex && indexerQuery.isError,
+    indexerHit: shouldCheckIndex && isHeldInIndex(indexerQuery.data),
   })
 
   const recordsQuery = useQuery({
     ...profileRecordsQuery(name),
-    enabled: isProfileName && registryExistence.status === 'unowned',
+    enabled: shouldCheckIndex && registryExistence.status === 'unowned',
   })
 
-  const existence = withResolvedRecords(registryExistence, {
-    isPending: recordsQuery.isPending,
-    isError: recordsQuery.isError,
-    hasRecords: hasResolvedRecords(recordsQuery.data),
-  })
+  const existence = isShortEthName
+    ? registryExistence
+    : withResolvedRecords(registryExistence, {
+        isPending: recordsQuery.isPending,
+        isError: recordsQuery.isError,
+        hasRecords: hasResolvedRecords(recordsQuery.data),
+      })
 
   // TLD support only decides between not-imported and not-found, so skip the
   // DNSSEC lookup until a DNS 2LD is known to be unowned

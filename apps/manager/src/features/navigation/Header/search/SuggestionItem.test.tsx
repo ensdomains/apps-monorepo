@@ -5,6 +5,7 @@ import { render } from '@/utils/test-utils'
 import { NameSuggestionItem } from './SuggestionItem'
 
 const dnsSecLookups = vi.hoisted(() => [] as string[])
+const offchainLookups = vi.hoisted(() => [] as string[])
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
@@ -62,14 +63,20 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
 vi.mock('@/features/profile/service/profileRecords', () => ({
   profileRecordsQuery: (name: string) => ({
     queryKey: ['test-records', name],
-    queryFn: async () => ({ texts: [], coins: [] }),
+    queryFn: async () => {
+      offchainLookups.push(`records:${name}`)
+      return { texts: [], coins: [] }
+    },
   }),
 }))
 
 vi.mock('@/features/shared/service/nameDetail', () => ({
-  getNameDetailQueryOptions: () => ({
-    queryKey: ['test-name-detail'],
-    queryFn: async () => null,
+  getNameDetailQueryOptions: (name?: string) => ({
+    queryKey: ['test-name-detail', name ?? null],
+    queryFn: async () => {
+      offchainLookups.push(`index:${name}`)
+      return null
+    },
   }),
 }))
 
@@ -88,6 +95,7 @@ vi.mock('@/features/profile/service/dnsSecEnabled', () => ({
 describe('NameSuggestionItem', () => {
   beforeEach(() => {
     dnsSecLookups.length = 0
+    offchainLookups.length = 0
   })
 
   it('links an unimported DNS 2LD to Explorer instead of not found', async () => {
@@ -155,5 +163,12 @@ describe('NameSuggestionItem', () => {
     fireEvent.click(await screen.findByText('Not supported'))
 
     expect(onNavigate).not.toHaveBeenCalled()
+  })
+
+  it('checks a short name on chain only, skipping the index and records', async () => {
+    render(<NameSuggestionItem name="ab.eth" />)
+
+    expect(await screen.findByText('Not supported')).toBeInTheDocument()
+    expect(offchainLookups).toEqual([])
   })
 })
