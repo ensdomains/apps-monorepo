@@ -1,7 +1,16 @@
 import { computeResolverResource } from '@ensdomains/ensjs/utils/v2'
-import { render, screen, within } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Address } from 'viem'
+import { ok } from 'neverthrow'
+import type { ReactNode } from 'react'
+import {
+  type Address,
+  createClient,
+  custom,
+  encodeAbiParameters,
+  zeroAddress,
+} from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResolverRole } from '@/features/resolver/hooks/useResolverOverview'
 import type { Transaction } from '@/features/transaction-manager/types'
@@ -10,6 +19,9 @@ import {
   resolverAdminRoleOf,
   resolverPermissions,
 } from '@/lib/roles/resolverRoles'
+import { ensChain } from '@/lib/wagmi'
+import { safeGetClient } from '@/lib/wagmi/helpers'
+import { createTestQueryClient } from '@/test-utils'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import { ResolverRolesTable } from './ResolverRolesTable'
 
@@ -90,17 +102,24 @@ vi.mock('@/features/resolver/hooks/useResolverRolesMutations', () => ({
   }),
 }))
 
-/** The HCA factory's owner read for the account being edited; undefined while unknown. */
-const hcaOwnerRead = vi.hoisted(() => ({
-  current: { isSuccess: false, data: undefined } as {
-    isSuccess: boolean
-    data: string | null | undefined
-  },
-}))
+vi.mock('@/lib/wagmi/helpers', () => ({ safeGetClient: vi.fn() }))
+
+/** Test fixture, not app code: a client whose HCA factory read answers `owner`, or fails. */
+const factoryAnswering = (owner: Address | 'fails') =>
+  ok(
+    createClient({
+      chain: ensChain,
+      transport: custom({
+        request: async () => {
+          if (owner === 'fails') throw new Error('rpc down')
+          return encodeAbiParameters([{ type: 'address' }], [owner])
+        },
+      }),
+    }),
+  )
 
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
-  useQuery: () => hcaOwnerRead.current,
   useQueries: ({
     combine,
   }: {
@@ -129,6 +148,13 @@ const role = (
   name: null,
 })
 
+const withQueryClient = () => {
+  const client = createTestQueryClient()
+  return ({ children }: { readonly children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+}
+
 const renderTable = (roles: readonly ResolverRole[]) =>
   render(
     <ResolverRolesTable
@@ -136,6 +162,7 @@ const renderTable = (roles: readonly ResolverRole[]) =>
       resolverAddress={resolverAddress}
       canManageRoles
     />,
+    { wrapper: withQueryClient() },
   )
 
 const editRow = (index: number) =>
@@ -152,7 +179,7 @@ const userCheckbox = (roleKey: string) => {
 }
 
 beforeEach(() => {
-  hcaOwnerRead.current = { isSuccess: false, data: undefined }
+  vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('fails'))
   steps = []
   openModal.mockClear()
   closeModal.mockClear()
@@ -276,31 +303,31 @@ describe('ResolverRolesTable Remove user', () => {
   it.each([
     [
       'an ENS App smart account',
-      { isSuccess: true, data: bob },
+      bob,
       'This is an ENS App smart account. Once its roles are removed, the ENS App will no longer be able to manage the names on this resolver.',
     ],
     [
-      'an account the factory read has not settled',
-      { isSuccess: false, data: undefined },
+      'an account the factory read failed for',
+      'fails',
       /couldn't check whether this is an ENS App smart account/,
     ],
   ])(
     'warns before removing %s that the ENS App loses its names',
-    async (_, read, warning) => {
-      hcaOwnerRead.current = read
+    async (_, owner, warning) => {
+      vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(owner))
       renderTable([role(alice, SET_ADDRESS)])
 
       await editRow(0)
       await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
 
       const dialog = screen.getByRole('dialog', { name: 'Remove user' })
-      expect(within(dialog).getByText(warning)).toBeInTheDocument()
+      expect(await within(dialog).findByText(warning)).toBeInTheDocument()
       expect(removeMutate).not.toHaveBeenCalled()
     },
   )
 
   it('says only the revoked roles stop working when a smart account keeps others', async () => {
-    hcaOwnerRead.current = { isSuccess: true, data: bob }
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(bob))
     renderTable([role(alice, SET_ADDRESS | SET_TEXT)])
 
     await editRow(0)
@@ -309,7 +336,7 @@ describe('ResolverRolesTable Remove user', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Change global roles' })
     expect(
-      within(dialog).getByText(
+      await within(dialog).findByText(
         'This is an ENS App smart account. Once these roles are removed, the ENS App will no longer be able to do what these roles allow on the names on this resolver.',
       ),
     ).toBeInTheDocument()
@@ -319,14 +346,19 @@ describe('ResolverRolesTable Remove user', () => {
   })
 
   it('does not warn about the ENS App for an account that is not a smart account', async () => {
-    hcaOwnerRead.current = { isSuccess: true, data: null }
+    const factory = factoryAnswering(zeroAddress)
+    vi.mocked(safeGetClient).mockReturnValue(factory)
+    const request = vi.spyOn(factory.value, 'request')
     renderTable([role(alice, SET_ADDRESS)])
 
     await editRow(0)
     await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
 
     const dialog = screen.getByRole('dialog', { name: 'Remove user' })
-    expect(within(dialog).queryByText(/ENS App/)).toBeNull()
+    await waitFor(() => expect(request).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(within(dialog).queryByText(/ENS App/)).toBeNull(),
+    )
   })
 
   it('lists and revokes every scope the account holds', async () => {
@@ -436,6 +468,7 @@ describe('ResolverRolesTable unknown scopes', () => {
         canManageRoles
         isComplete={false}
       />,
+      { wrapper: withQueryClient() },
     )
     await editRow(0)
     expect(screen.getByRole('button', { name: 'Remove user' })).toBeDisabled()
