@@ -12,11 +12,13 @@ import { MessageCard } from '@/components/ui/message-card'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
 import { useInheritedResolverSummary } from '@/features/register/hooks/useInheritedResolverSummary'
 import { useRegistrationFlowView } from '@/features/register/hooks/useRegistrationFlowView'
+import { useRegistrationResolverChoice } from '@/features/register/hooks/useRegistrationResolverChoice'
 import { useRegistrationResume } from '@/features/register/hooks/useRegistrationResume'
 import { useRegistrationSuccessRedirect } from '@/features/register/hooks/useRegistrationSuccessRedirect'
 import { useRegistrationTransactions } from '@/features/register/hooks/useRegistrationTransactions'
 import { getDurationInSecondsFromYears } from '@/features/register/utils/registrationDuration'
 import { shouldShowNameTaken } from '@/features/register/utils/registrationPage'
+import { ResolverChoiceField } from '@/features/resolver/components/ResolverChoiceField'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import { useConnectModal } from '@/features/wallet/ConnectModalProvider'
@@ -44,6 +46,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
   const { isConnected, address } = useConnection()
   const { openConnectModal } = useConnectModal()
   const { openModal } = useTransactionModal()
+  const resolver = useRegistrationResolverChoice({ name })
 
   const {
     transactions,
@@ -58,7 +61,12 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     resumeFlow,
     walletResolverAddress,
     walletResolverCode,
-  } = useRegistrationTransactions({ name, duration, analyticsFlowId })
+  } = useRegistrationTransactions({
+    name,
+    duration,
+    analyticsFlowId,
+    resolverChoice: resolver.resolverChoice,
+  })
   const inheritedResolver = useInheritedResolverSummary({
     resolver: walletResolverAddress,
     wallet: address,
@@ -237,6 +245,23 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
             disabled={isRegistering}
           />
           <RegisterNameCheckoutSummary name={name} duration={duration} />
+          {resolver.defaultResolver && !hasActiveRun && (
+            <ResolverChoiceField
+              label={`Resolver for ${name}`}
+              draft={resolver.draft}
+              onDraftChange={resolver.setDraft}
+              defaultResolver={resolver.defaultResolver}
+              otherResolvers={resolver.otherResolvers}
+              otherResolversStatus={resolver.otherResolversStatus}
+              allowCreate
+              problem={
+                resolver.outcome?.kind === 'blocked'
+                  ? resolver.outcome.problem
+                  : null
+              }
+              disabled={isRegistering}
+            />
+          )}
           {inheritedResolver && (
             <InheritedResolverNotice name={name} summary={inheritedResolver} />
           )}
@@ -252,6 +277,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
             isConnected={isConnected}
             isRegistering={isRegistering}
             onViewProgress={hasActiveRun ? openModal : undefined}
+            isStartBlocked={!resolver.resolverChoice}
           />
           <TransactionModal transactions={transactions} />
         </>

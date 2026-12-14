@@ -31,7 +31,7 @@ describe('InheritedResolverNotice', () => {
     renderNotice({ kind: 'loading', resolver })
 
     expect(
-      screen.getByText('Checking who holds permissions on your resolver...'),
+      screen.getByText('Checking who holds permissions on this resolver...'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
   })

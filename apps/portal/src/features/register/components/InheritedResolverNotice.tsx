@@ -64,7 +64,7 @@ export const InheritedResolverNotice = ({
 
   return match(summary)
     .with({ kind: 'loading' }, () => (
-      <LoadingSpinner title="Checking who holds permissions on your resolver..." />
+      <LoadingSpinner title="Checking who holds permissions on this resolver..." />
     ))
     .with({ kind: 'unavailable' }, () => (
       <Alert variant="warning">
@@ -72,7 +72,7 @@ export const InheritedResolverNotice = ({
         <AlertTitle>Resolver permissions unavailable</AlertTitle>
         <AlertDescription className="min-w-0">
           <p className="wrap-anywhere">
-            {name} will use your resolver {resolverLink}, but we couldn't read
+            {name} will use the resolver {resolverLink}, but we couldn't read
             who holds permissions on it. Check its roles before you register.
           </p>
         </AlertDescription>
@@ -99,7 +99,7 @@ export const InheritedResolverNotice = ({
           <AlertTitle>{EXISTING_TITLES[exposure]}</AlertTitle>
           <AlertDescription className="min-w-0">
             <p className="wrap-anywhere">
-              {name} will use your resolver {resolverLink}. Every address with a
+              {name} will use the resolver {resolverLink}. Every address with a
               role on it gets the same permissions on {name}.
             </p>
             {!isComplete && (

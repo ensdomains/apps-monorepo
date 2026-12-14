@@ -1,6 +1,8 @@
-import type { RegistrationMachineActor } from '@ens-apps/transaction-manager'
+import type {
+  RegistrationMachineActor,
+  ResolverChoice,
+} from '@ens-apps/transaction-manager'
 import {
-  computeDedicatedResolverAddress,
   encodeCommitCall,
   encodeDeployDedicatedResolverCall,
   encodeRegisterCall,
@@ -32,6 +34,10 @@ import { waitFor } from 'xstate'
 import { toInheritedResolverCodeRead } from '@/features/register/utils/inheritedResolverPermissions'
 import { isRunAtEthAddressRetry } from '@/features/register/utils/registrationPage'
 import { formatPriceDisplay } from '@/features/register/utils/registrationPrice'
+import {
+  deploySaltFor,
+  registrationResolverAddress,
+} from '@/features/register/utils/registrationResolver'
 import { getTokenMetadataWithAddress } from '@/features/register/utils/tokenLookup'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import {
@@ -61,7 +67,11 @@ type UseRegistrationTransactionsParams = {
   readonly name: string
   readonly duration: number
   readonly analyticsFlowId?: string
+  /** The resolver the new name gets; absent, the wallet's own. */
+  readonly resolverChoice?: ResolverChoice
 }
+
+const WALLET_RESOLVER_CHOICE: ResolverChoice = { kind: 'wallet' }
 
 type SavedRegistrationParams = {
   readonly tokenSymbol: 'USDC' | 'DAI'
@@ -96,6 +106,7 @@ function buildSetupSteps({
   name,
   owner,
   deploy,
+  deploySalt,
   commit,
   resumed,
   onStart,
@@ -104,6 +115,8 @@ function buildSetupSteps({
   readonly name: string
   readonly owner: Address | undefined
   readonly deploy: boolean
+  /** A new resolver's own salt; undefined, the wallet's fixed one. */
+  readonly deploySalt: bigint | undefined
   readonly commit: boolean
   readonly resumed: boolean
   readonly onStart: () => void
@@ -127,6 +140,7 @@ function buildSetupSteps({
                 ...encodeDeployDedicatedResolverCall({
                   owner,
                   chain: ensChain,
+                  salt: deploySalt,
                 }),
                 chainId: ensChain.id,
               })
@@ -159,6 +173,7 @@ function buildSetupBundleStep({
   name,
   owner,
   deploy,
+  deploySalt,
   approval,
   resumed,
   onStart,
@@ -167,6 +182,8 @@ function buildSetupBundleStep({
   readonly name: string
   readonly owner: Address | undefined
   readonly deploy: boolean
+  /** A new resolver's own salt; undefined, the wallet's fixed one. */
+  readonly deploySalt: bigint | undefined
   readonly approval:
     | {
         readonly tokenSymbol: string
@@ -205,6 +222,7 @@ function buildSetupBundleStep({
                         ...encodeDeployDedicatedResolverCall({
                           owner,
                           chain: ensChain,
+                          salt: deploySalt,
                         }),
                         chainId: ensChain.id,
                       }),
@@ -286,6 +304,7 @@ export const useRegistrationTransactions = ({
   name,
   duration,
   analyticsFlowId,
+  resolverChoice = WALLET_RESOLVER_CHOICE,
 }: UseRegistrationTransactionsParams) => {
   const { referrer } = useSearch({ strict: false })
   const chainId = ensChain.id
@@ -434,12 +453,13 @@ export const useRegistrationTransactions = ({
   // The wallet's resolver lives at a fixed address. Code there means an earlier
   // registration deployed it, and this one reuses it.
   const walletResolverAddress = connection.address
-    ? computeDedicatedResolverAddress({
+    ? registrationResolverAddress({
+        choice: resolverChoice,
         chainId,
-        deployer: connection.address,
-        owner: connection.address,
+        wallet: connection.address,
       })
     : undefined
+  const deploySalt = deploySaltFor(resolverChoice)
   const walletResolverQuery = useBytecode({
     address: walletResolverAddress,
     chainId,
@@ -586,8 +606,10 @@ export const useRegistrationTransactions = ({
       publicClient,
       canBatchAtomically,
       shouldSetEthAddress: true,
+      resolverChoice,
     })
   }, [
+    resolverChoice,
     actor,
     name,
     duration,
@@ -715,6 +737,7 @@ export const useRegistrationTransactions = ({
           name,
           owner: connection.address as Address | undefined,
           deploy: !resumed && showResolverDeployStep,
+          deploySalt,
           approval: setupBundleApproval,
           resumed: Boolean(resumed),
           onStart: handleStart,
@@ -729,6 +752,7 @@ export const useRegistrationTransactions = ({
       name,
       owner: connection.address as Address | undefined,
       deploy: !resumed && showResolverDeployStep,
+      deploySalt,
       commit: isSetupAhead,
       resumed: Boolean(resumed),
       onStart: handleStart,
@@ -771,6 +795,7 @@ export const useRegistrationTransactions = ({
     resumed,
     shouldBundleSetup,
     showResolverDeployStep,
+    deploySalt,
     showApprovalStep,
     setupBundleApproval,
     registerStep,

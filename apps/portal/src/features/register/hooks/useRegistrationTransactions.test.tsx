@@ -343,6 +343,39 @@ describe('useRegistrationTransactions before a run', () => {
     }
   })
 
+  it.each([
+    [
+      'a chosen existing resolver',
+      {
+        kind: 'existing',
+        address: '0x5555555555555555555555555555555555555555',
+      },
+    ],
+    ['a new resolver with its own salt', { kind: 'new', salt: 9n }],
+  ] as const)(
+    'reads %s, not the wallet resolver, before starting',
+    (_, resolverChoice) => {
+      const { result } = renderHook(() =>
+        useRegistrationTransactions({
+          name: 'leon.eth',
+          duration: 31_536_000,
+          resolverChoice,
+        }),
+      )
+
+      const read = vi.mocked(useBytecode).mock.calls.at(-1)?.[0]
+      expect(read?.address).toBe(result.current.walletResolverAddress)
+      expect(result.current.walletResolverAddress).not.toBe(
+        renderHook(() =>
+          useRegistrationTransactions({
+            name: 'leon.eth',
+            duration: 31_536_000,
+          }),
+        ).result.current.walletResolverAddress,
+      )
+    },
+  )
+
   it('drops the deploy step once the wallet has a resolver', () => {
     vi.mocked(useBytecode).mockReturnValue({
       data: '0x6080',

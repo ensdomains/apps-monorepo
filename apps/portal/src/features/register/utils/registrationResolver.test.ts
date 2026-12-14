@@ -1,0 +1,73 @@
+import { computeDedicatedResolverAddress } from '@ens-apps/transaction-manager'
+import { getAddress } from 'viem'
+import { describe, expect, it } from 'vitest'
+import { TEST_ACCOUNTS } from '@/test-utils/wagmi.mock'
+import {
+  registrationResolverAddress,
+  toRegistrationResolverChoice,
+} from './registrationResolver'
+
+const CHAIN = 11155111
+const wallet = TEST_ACCOUNTS.alice
+const walletResolver = computeDedicatedResolverAddress({
+  chainId: CHAIN,
+  deployer: wallet,
+  owner: wallet,
+})
+const OTHER = getAddress('0x00000000000000000000000000000000000000bb')
+
+describe('toRegistrationResolverChoice', () => {
+  it("keeps the wallet's own resolver deployable on first use", () => {
+    expect(
+      toRegistrationResolverChoice({
+        selection: {
+          kind: 'resolver',
+          address: walletResolver.toLowerCase() as typeof walletResolver,
+        },
+        walletResolver,
+        newResolverSalt: 1n,
+      }),
+    ).toEqual({ kind: 'wallet' })
+  })
+
+  it('uses another resolver as an existing one the run must find deployed', () => {
+    expect(
+      toRegistrationResolverChoice({
+        selection: { kind: 'resolver', address: OTHER },
+        walletResolver,
+        newResolverSalt: 1n,
+      }),
+    ).toEqual({ kind: 'existing', address: OTHER })
+  })
+
+  it("deploys a new resolver with the page's salt", () => {
+    expect(
+      toRegistrationResolverChoice({
+        selection: { kind: 'create' },
+        walletResolver,
+        newResolverSalt: 9n,
+      }),
+    ).toEqual({ kind: 'new', salt: 9n })
+  })
+})
+
+describe('registrationResolverAddress', () => {
+  it.each([
+    ["the wallet's own resolver", { kind: 'wallet' }, walletResolver],
+    ['an existing resolver', { kind: 'existing', address: OTHER }, OTHER],
+    [
+      'a new resolver',
+      { kind: 'new', salt: 9n },
+      computeDedicatedResolverAddress({
+        chainId: CHAIN,
+        deployer: wallet,
+        owner: wallet,
+        salt: 9n,
+      }),
+    ],
+  ] as const)('finds %s', (_, choice, address) => {
+    expect(
+      registrationResolverAddress({ choice, chainId: CHAIN, wallet }),
+    ).toBe(address)
+  })
+})
