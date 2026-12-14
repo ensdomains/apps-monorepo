@@ -76,6 +76,11 @@ vi.mock('@/lib/smart-account/SmartAccountContext', () => ({
   }),
 }))
 vi.mock('@/features/bulk-renew', () => ({ BulkRenewDialog: () => null }))
+// A row is covered by its own tests; here only its name matters, and 25 full
+// rows a page made the Favorites tests slow enough to hit the 5s timeout.
+vi.mock('./NameRow', () => ({
+  NameRow: ({ label }: { readonly label: string }) => <div>{label}</div>,
+}))
 vi.mock('./MyNamesList', () => ({
   MyNamesList: ({ isSubnamesOnly }: { readonly isSubnamesOnly?: boolean }) => (
     <div data-testid="my-names">
