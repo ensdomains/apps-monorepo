@@ -11,6 +11,7 @@ import { useEligibleV1Names } from '@/features/migration/hooks/useEligibleV1Name
 import { isConnectedProfileOwner } from '@/features/profile/components/view/connectedAccounts.helpers'
 import { useCanEditRecords } from '@/features/profile/hooks/useCanEditRecords'
 import { useLatchedFlag } from '@/features/profile/hooks/useLatchedFlag'
+import { useProfileShownExpiry } from '@/features/profile/hooks/useProfileShownExpiry'
 import { useResolverCopySource } from '@/features/profile/hooks/useResolverCopySource'
 import { getProfileActionsPlacement } from '@/features/profile/service/profileActionsPlacement'
 import { profileDisplayQueryOptions } from '@/features/profile/service/profileDisplayQueryOptions'
@@ -24,12 +25,15 @@ import { profileOwnerQuery } from '@/features/profile/service/profileOwner'
 import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
 import { profileRegistrationQuery } from '@/features/profile/service/profileRegistration'
 import { profileReverseNameQuery } from '@/features/profile/service/profileReverseName'
+import { shownExpiryDate } from '@/features/profile/service/profileShownExpiry'
 import { getDefaultHeaderCover } from '@/features/profile/utils/defaultHeaderCover'
 import { getThemeVars } from '@/features/profile/utils/themeColor'
 import { transformProfileRecords } from '@/features/profile/utils/transformRecords'
 import { isAccountPending } from '@/features/register-v2/workflow/pricing/lib/checkoutAvailability'
 import { useMigrationNftEnabled } from '@/lib/posthog/useMigrationNftEnabled'
 import { useSmartAccountContext } from '@/lib/smart-account'
+import { cn } from '@/lib/utils'
+import { AddressLikeNameNotice } from './AddressLikeNameNotice'
 import { ProfileActions, ProfileDesktopActions } from './ProfileActions'
 import { ProfileBanner } from './ProfileBanner'
 import { ProfileCards } from './ProfileCards'
@@ -157,6 +161,12 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
   })
 
   const expiry = getProfileExpiryResultStatus(expiryData)
+  const { shownExpiry } = useProfileShownExpiry({
+    name,
+    protocol: ownerData?.protocol,
+    expiryDate: expiry.expiryDate,
+    isExpiryRead: expiryData !== undefined,
+  })
   const imageRecords = expiry.isInGrace ? {} : displayRecords.base
   const avatar = useQuery(imageRecordQuery(imageRecords.avatar?.trim()))
   const header = useQuery(imageRecordQuery(imageRecords.header?.trim()))
@@ -237,10 +247,11 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
     : themeVars['--theme-color']
 
   // Figma page background and bottom padding (sticky bar height plus safe area)
-  // have no matching tokens
+  // have no matching tokens; below xl the floating edit bar can wrap to two rows
   return (
     <div
-      className="relative -mt-13.5 min-h-screen bg-[#FCFBFB] pb-[calc(117px+env(safe-area-inset-bottom,0))] xl:-mt-20 xl:pb-28.5 xl:data-[owner=true]:pb-44"
+      className="relative -mt-13.5 min-h-screen bg-[#FCFBFB] pb-[calc(117px+env(safe-area-inset-bottom,0))] max-xl:data-[floating-bar=true]:pb-[calc(173px+env(safe-area-inset-bottom,0))] xl:-mt-20 xl:pb-28.5 xl:data-[owner=true]:pb-44"
+      data-floating-bar={hasFloatingBar}
       data-owner={resolvedIsOwner === true}
       style={expiry.isInGrace ? undefined : (themeVars as React.CSSProperties)}
     >
@@ -272,11 +283,12 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
               name={name}
               protocol={ownerData?.protocol}
             />
+            <AddressLikeNameNotice
+              className={cn('mx-5 mb-6 w-auto xl:hidden')}
+              name={name}
+            />
             <ProfileHeader
-              avatarLoading={avatar.isLoading}
-              avatarUrl={avatarUrl}
-              canEdit={canEditProfile}
-              desktopActions={
+              actions={
                 actionsPlacement === 'header' ? (
                   <ProfileDesktopActions
                     avatarUrl={avatarUrl}
@@ -287,13 +299,20 @@ export const ProfileView = ({ name }: ProfileViewProps) => {
                   />
                 ) : undefined
               }
-              expiryDate={expiry.expiryDate}
+              avatarLoading={avatar.isLoading}
+              avatarUrl={avatarUrl}
+              canEdit={canEditProfile}
+              expiryDate={shownExpiryDate(shownExpiry)}
               graceEndDate={expiry.graceEndDate}
               name={name}
               owner={owner}
               ownerReverseName={ownerReverseName.data}
               records={displayRecords}
               registrationDate={registration.data?.registrationDate}
+            />
+            <AddressLikeNameNotice
+              className={cn('mx-8 mt-6 hidden w-auto xl:flex')}
+              name={name}
             />
             {isExpiryError ? (
               <p className="px-4 pt-2 text-muted-foreground text-xs">

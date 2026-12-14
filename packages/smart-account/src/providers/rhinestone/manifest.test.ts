@@ -41,34 +41,41 @@ describe('remediated Sepolia destination manifest', () => {
     const contracts = getDestinationContracts(sepolia.id)
 
     expect(contracts).toEqual({
-      standaloneHcaFactory: '0x6Bad0176236e97b346B5Dd13BCc8325B931EE8ab',
-      standaloneHcaImplementation: '0xC940e5C5bF263C0e097054AECf73826769A72CEE',
-      hcaOwnerAndSessionValidator: '0x4bF641590ab18E31B9F8789A3417A2620f860466',
-      verifiableFactory: '0xDa70306C98E97eCe36F997a21368e53298572991',
-      verifiableFactoryProxyLogic: '0xC41576B4B809B99CF0fF2e5B41b4F147cd9b6BDd',
-      verifiableFactoryDeployBlock: 11_820_318n,
-      permissionedResolverImpl: '0x115eb53F0c60696633855F90b138178Fb40b2b2C',
-      ethRegistrar: '0xf633e7FC17e2bbE0D0965D18ec1821dcB754a3d3',
-      ethRegistry: '0xD4eBcbBdF463C9c45784603Db0dDD499BC44A8B4',
-      rootRegistry: '0xB458D6a3a77919449d03e7A6903C26827c1eC43f',
-      migrationHelper: '0xA8F86EE5cdD28703bd876F3a8c10B1DE70f36899',
-      unlockedMigrationController: '0x2a35B94DF22cc7354570be2284655E2CDC0e64A2',
-      lockedMigrationController: '0x6029a063d69b09D23c52a754a90E4FE43aDac3A8',
-      publicResolverSet: '0x5B2bd5208dac31905106d8e5a4973Ae1Cd7414F2',
-      userRegistryImpl: '0x9BD8a88719068D09ecee662f36C0E3856708366a',
-      wrapperRegistryImpl: '0xBe768b63E5fBBFBB0Ae97E9064E0002dF8001880',
-      publicResolverV2: '0xdC4a563d00F5c3012b699794eB9e13A561Be386F',
+      standaloneHcaFactory: '0x28Fff1372621B49A54f21b68BAa77991BA7AbF5a',
+      standaloneHcaImplementation: '0x33A32aecf5309Da11d03bf21478e6B7c41D9F75e',
+      hcaOwnerAndSessionValidator: '0xD7B6F9a5778354791184EBdaC88C68e8D737730a',
+      verifiableFactory: '0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e',
+      verifiableFactoryProxyLogic: '0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6',
+      verifiableFactoryDeployBlock: 12_287_099n,
+      permissionedResolverImpl: '0x2D686e0a740E7bAE291e2eBb342f0222a1cCFE9c',
+      ethRegistrar: '0xCb652D346b20CddECcae9083Bcf4B3A0a7999E4c',
+      ethRegistry: '0x8883AD83d864B980E4E59616064435a3E4e13Da0',
+      rootRegistry: '0x256E2630f8d137066320Be9c5cD8fa9766E428F0',
+      migrationHelper: '0x20abFAC81b953Bf291422E167BD30De978c9a0Af',
+      unlockedMigrationController: '0x2EF97622168416501795149d14Ca7c7ae9f5BD47',
+      lockedMigrationController: '0x9D922711A70A824c56aEeBF23CEe08b016779D7F',
+      publicResolverSet: '0xBEc5CDa9e4fA356680779Ef7a7A94b7743A0a56E',
+      userRegistryImpl: '0xFBF40D9Eb1938c88609144C0307343A0fF42D1F1',
+      userRegistryFactory: '0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e',
+      userRegistryFactoryProxyLogic:
+        '0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6',
+      wrapperRegistryImpl: '0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC',
+      publicResolverV2: '0x744dA9061F3Bfb2e4FBfBC76d312B590126b471C',
       defaultReverseRegistrarHcaAdapter:
-        '0x36f97328e843e37520cbF530e9402791c2754066',
-      reverseRegistrarHcaAdapter: '0x56Bce5E727FAa9D237341Bb5B9E8a03D5919779d',
+        '0x5ACBA9eC61155bB73399fd10db66Dd480419B9Fa',
+      reverseRegistrarHcaAdapter: '0xd882ee8e4FAE38eB6BA86dfb7C858c57a7548550',
       legacyRegistry: '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e',
-      usdc: '0x240b0316Df57887DBBE58b586508b19e633a14aa',
+      usdc: '0xF1ec463D35890E30A0cC58250DB3D10Da59966D6',
+      sessionAuthorizationDomain: {
+        name: 'ENS HCA Authorization',
+        version: '1',
+      },
     })
   })
 
   it('contains only checksummed addresses alongside the bigint deploy block', () => {
     const contracts = getDestinationContracts(sepolia.id)
-    expect(contracts.verifiableFactoryDeployBlock).toBe(11_820_318n)
+    expect(contracts.verifiableFactoryDeployBlock).toBe(12_287_099n)
 
     for (const [label, address] of addressEntriesOf(DESTINATION_CONTRACTS)) {
       expectChecksummed(label, address)
@@ -95,7 +102,10 @@ describe('mainnet destination manifest', () => {
       unlockedMigrationController: '0xaB821Ca676CF2e0790Fa273526a165CFa86aEB64',
       lockedMigrationController: '0x3ceA18620883a69ED349B23328A3B6302598e51A',
       publicResolverSet: '0xfFCedA021CBDF20f1a66ebbef32E49d208cAbf62',
-      userRegistryImpl: '0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d',
+      userRegistryImpl: '0x3269b830b61b3186Dc6d2f57Cab118E2FBC3E2df',
+      userRegistryFactory: '0x6B9BCAAd92b05ED24D3e01950048B73E8633053F',
+      userRegistryFactoryProxyLogic:
+        '0x573a82d5EB7C88d041056168678bF328fe3520c0',
       wrapperRegistryImpl: '0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888',
       publicResolverV2: '0x66f9F566fF2f26309C1Bd9134388478A801dA3e1',
       defaultReverseRegistrarHcaAdapter:

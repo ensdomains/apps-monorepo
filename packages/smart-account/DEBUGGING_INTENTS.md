@@ -92,7 +92,7 @@ recovered and it is the very first check,
 
 `HCAResolverPolicyLib.checkDeployment` decodes `deployProxy`'s arguments,
 checks them, then **re-encodes the call around its own constants and compares
-keccak hashes** (validator `0x4bf64159`, the 2026-10-01 Sepolia deployment):
+keccak hashes** (validator `0xD7B6F9a5`, the 2026-12-07 Sepolia deployment):
 
 ```solidity
 (address impl, uint256 salt, bytes memory initData) = abi.decode(args, ...);
@@ -251,7 +251,7 @@ the `relayFeeUsd`, token prices and gas prices it used.
 
 ## 7. Every session signature carries the owner's authorization
 
-The deployed validator (`0x4bf64159`, contracts-v2 #426) is **stateless**.
+The deployed validator (`0xD7B6F9a5` on Sepolia, contracts-v2 #426) is **stateless**.
 There is no `enableSessionWithRefund`, no `revokeSessions()`, and
 `isPermissionEnabled` always returns `false`. The only session envelopes it
 accepts carry the owner's multi-chain authorization inline:
@@ -274,6 +274,11 @@ Anything else — including the old `0x01`/`0x02` steady-state modes — reverts
   execution that targets the validator.
 - **No validator call in the batch.** `_checkRegistrationExecutions` has no
   branch for the validator itself, so such a call reverts `ActionNotAllowed`.
+- **The authorization's EIP-712 domain is per validator.** Sepolia's
+  (contracts-v2 #498) recovers the owner under `{ name: 'ENS HCA Authorization',
+  version: '1' }`; mainnet's still uses the SDK's `SmartSessionEmissary` domain.
+  `sessionAuthorizationDomain` in `manifest.ts` picks it; a mismatch recovers
+  the wrong signer, so the validator rejects the authorization.
 
 The SDK patch (`patches/@rhinestone%2Fsdk@1.8.0.patch`) must be the one
 contracts-v2 ships for this validator (`patches/` at the deployment commit).

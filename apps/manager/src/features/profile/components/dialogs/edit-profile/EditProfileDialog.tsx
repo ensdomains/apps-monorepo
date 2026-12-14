@@ -9,6 +9,8 @@ import { ResolverSetupConfirmDialog } from '@/features/profile/components/dialog
 import {
   actionLabelClassName,
   barEditActionSymbolClassName,
+  primaryActionClassName,
+  secondaryActionClassName,
 } from '@/features/profile/components/view/ProfileAction.styles'
 import type { ResolverCopySource } from '@/features/profile/service/resolverImport'
 import {
@@ -27,6 +29,7 @@ import { EditProfileFloatingBar } from './EditProfileFloatingBar'
 import { EditProfilePreviewActions } from './EditProfilePreviewActions'
 import { useEditProfileDialogSave } from './useEditProfileDialogSave'
 import { useEditProfilePreview } from './useEditProfilePreview'
+import { useProfileEditingView } from './useProfileEditingView'
 
 export const EditProfileDialog = ({
   name,
@@ -60,6 +63,7 @@ export const EditProfileDialog = ({
     input: { name, records },
   })
   const isActive = useSelector(dialogActor, (state) => !state.matches('closed'))
+  useProfileEditingView(dialogActor, isActive)
   const isPreviewing = useSelector(
     dialogActor,
     (state) => state.context.isPreviewing,
@@ -82,6 +86,13 @@ export const EditProfileDialog = ({
 
   const form = useAppForm({
     defaultValues: records,
+    listeners: {
+      onChange: ({ formApi }) =>
+        dialogActor.send({
+          type: 'RECORDS_CHANGED',
+          isChanged: !formApi.state.isDefaultValue,
+        }),
+    },
   })
 
   const {
@@ -201,7 +212,7 @@ export const EditProfileDialog = ({
             <div className="flex items-center gap-3">
               {canEditNormal && resolverCopySource ? (
                 <Button
-                  className={editButtonClassName}
+                  className={cn(editButtonClassName, secondaryActionClassName)}
                   disabled={importMutation.isPending}
                   onClick={() => void handleOpen(true)}
                   type="button"
@@ -215,7 +226,7 @@ export const EditProfileDialog = ({
                 </Button>
               ) : null}
               <Button
-                className={editButtonClassName}
+                className={cn(editButtonClassName, primaryActionClassName)}
                 disabled={importMutation.isPending}
                 onClick={() => void handleOpen(!canEditNormal)}
                 type="button"

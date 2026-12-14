@@ -31,6 +31,7 @@
   },
   "postinstall": "playwright install --with-deps chromium",
   "dependencies": {
+    "@ens-apps/migration": "workspace:*",
     "@ens-apps/v1-name-shapes": "workspace:*",
     "@ensdomains/ensjs": "catalog:",
     "@ensdomains/ensjs-abi": "catalog:",

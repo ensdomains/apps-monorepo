@@ -38,6 +38,7 @@ import {
   type RenewalProtocol,
 } from '@/features/renew/utils/renewalProtocol'
 import { cn } from '@/lib/utils'
+import type { HeldRolesState } from '../heldRoles'
 import {
   EligibleForUpgradePill,
   Ensv1Pill,
@@ -46,6 +47,7 @@ import {
 } from './DashboardPills'
 import { NamePill } from './NamePill'
 import { PrimaryBadge } from './PrimaryBadge'
+import { RolesPill } from './RolesPill'
 
 export type NameStatus = 'eligibleUpgrade' | 'ensv1' | 'ensv1Only'
 export type NameRowCta = 'renew' | 'remindMe' | 'manageExplorer'
@@ -59,6 +61,8 @@ interface NameRowProps {
   readonly primaryNameAction?: ReactNode
   readonly nameRole?: NameRole | null
   readonly nameRoles?: readonly NameRole[] | null
+  /** The count and list behind an ENSv2 Roles pill; without it the pill shows no count. */
+  readonly heldRoles?: HeldRolesState
   readonly status?: NameStatus | null
   readonly expiringInDays?: number | null
   readonly expiryLabel?: string | null
@@ -249,12 +253,13 @@ const FavoriteControl = ({
 const NameRowTop = ({
   status,
   nameRoles,
+  heldRoles = 'unavailable',
   isInGrace,
   verified,
   primaryNameAction,
 }: Pick<
   NameRowProps,
-  'status' | 'isInGrace' | 'verified' | 'primaryNameAction'
+  'status' | 'isInGrace' | 'verified' | 'primaryNameAction' | 'heldRoles'
 > & {
   readonly nameRoles: readonly NameRole[]
 }) => {
@@ -275,9 +280,13 @@ const NameRowTop = ({
         {(status === 'ensv1' || status === 'ensv1Only') && (
           <Ensv1Pill isOnly={status === 'ensv1Only'} />
         )}
-        {nameRoles.map((role) => (
-          <RolePill key={role} role={role} />
-        ))}
+        {nameRoles.map((role) =>
+          role === 'roles' ? (
+            <RolesPill heldRoles={heldRoles} key={role} />
+          ) : (
+            <RolePill key={role} role={role} />
+          ),
+        )}
       </div>
       {isInGrace ? <GracePeriodBadge /> : <span />}
     </div>
@@ -559,6 +568,7 @@ export const NameRow = ({
   primaryNameAction,
   nameRole = null,
   nameRoles = null,
+  heldRoles,
   status = null,
   expiringInDays = null,
   expiryLabel = null,
@@ -584,6 +594,7 @@ export const NameRow = ({
   return (
     <div className="flex w-full flex-col gap-4 md:gap-6">
       <NameRowTop
+        heldRoles={heldRoles}
         isInGrace={isInGrace}
         nameRoles={resolvedNameRoles}
         primaryNameAction={primaryNameAction}

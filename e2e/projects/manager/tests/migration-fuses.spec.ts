@@ -6,8 +6,8 @@
  * subregistry, and derives every V2 role from the V1 fuses:
  *
  *   token roles (owner)     ROLE_SET_RESOLVER unless CANNOT_SET_RESOLVER
- *                           ROLE_RENEW         if CAN_EXTEND_EXPIRY
- *                           each of those doubled into its _ADMIN unless CANNOT_BURN_FUSES
+ *                           (CAN_EXTEND_EXPIRY sets the maximum expiry; no role)
+ *                           ROLE_SET_RESOLVER doubled into its _ADMIN unless CANNOT_BURN_FUSES
  *                           ROLE_CAN_TRANSFER_ADMIN unless CANNOT_TRANSFER
  *   root roles (subregistry) RENEW | UPGRADE | CAN_NAME, plus REGISTRAR unless
  *                           CANNOT_CREATE_SUBDOMAIN, doubled into _ADMIN unless

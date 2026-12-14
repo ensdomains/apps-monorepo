@@ -24,7 +24,9 @@ export type HistoryToken = {
  * Every supported chain's address for one contract. Keyed by address alone, as
  * `ensContractNames` is: each contract sits at one address per chain.
  */
-const addressesOf = (contract: SupportedL1Contract): ReadonlySet<string> =>
+export const addressesOf = (
+  contract: SupportedL1Contract,
+): ReadonlySet<string> =>
   new Set(
     Object.values(supportedL1Chains)
       .map((chainId) => ensL1Contracts[chainId][contract].address.toLowerCase())

@@ -6,50 +6,6 @@ import { Label } from '@/components/ui/label'
 
 import { cn } from '@/lib/utils'
 
-function FieldSet({ className, ...props }: React.ComponentProps<'fieldset'>) {
-  return (
-    <fieldset
-      className={cn(
-        'flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3',
-        className,
-      )}
-      data-slot="field-set"
-      {...props}
-    />
-  )
-}
-
-function FieldLegend({
-  className,
-  variant = 'legend',
-  ...props
-}: React.ComponentProps<'legend'> & { variant?: 'legend' | 'label' }) {
-  return (
-    <legend
-      className={cn(
-        'mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base',
-        className,
-      )}
-      data-slot="field-legend"
-      data-variant={variant}
-      {...props}
-    />
-  )
-}
-
-function FieldGroup({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn(
-        'group/field-group @container/field-group flex w-full flex-col gap-5 data-[slot=checkbox-group]:gap-3 *:data-[slot=field-group]:gap-4',
-        className,
-      )}
-      data-slot="field-group"
-      {...props}
-    />
-  )
-}
-
 const fieldVariants = cva(
   'group/field flex w-full gap-2 data-[invalid=true]:text-destructive',
   {
@@ -85,19 +41,6 @@ function Field({
   )
 }
 
-function FieldContent({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn(
-        'group/field-content flex flex-1 flex-col gap-0.5 leading-snug',
-        className,
-      )}
-      data-slot="field-content"
-      {...props}
-    />
-  )
-}
-
 function FieldLabel({
   className,
   ...props
@@ -110,34 +53,6 @@ function FieldLabel({
         className,
       )}
       data-slot="field-label"
-      {...props}
-    />
-  )
-}
-
-function FieldTitle({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn(
-        'flex w-fit items-center gap-2 font-medium text-sm leading-snug group-data-[disabled=true]/field:opacity-50',
-        className,
-      )}
-      data-slot="field-label"
-      {...props}
-    />
-  )
-}
-
-function FieldDescription({ className, ...props }: React.ComponentProps<'p'>) {
-  return (
-    <p
-      className={cn(
-        'text-left font-normal text-muted-foreground text-sm leading-normal group-has-data-[orientation=horizontal]/field:text-balance [[data-variant=legend]+&]:-mt-1.5',
-        'nth-last-2:-mt-1 last:mt-0',
-        '[&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4',
-        className,
-      )}
-      data-slot="field-description"
       {...props}
     />
   )
@@ -229,13 +144,7 @@ function FieldError({
 
 export {
   Field,
-  FieldContent,
-  FieldDescription,
   FieldError,
-  FieldGroup,
   FieldLabel,
-  FieldLegend,
   // FieldSeparator,
-  FieldSet,
-  FieldTitle,
 }

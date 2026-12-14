@@ -9,11 +9,12 @@ import {
   decodeFunctionData,
   getAddress,
   type Hex,
+  maxUint64,
   namehash,
   parseAbi,
   zeroAddress,
 } from 'viem'
-import { sepolia } from 'viem/chains'
+import { mainnet, sepolia } from 'viem/chains'
 import { assert, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -62,6 +63,8 @@ const hcaOwnerExecutionAbi = parseAbi([
   'function executeByOwner((address target, uint256 value, bytes callData)[] executions) payable',
 ])
 
+const WRAPPED_CHILD_EXPIRY = '4102444800'
+
 const makeName = (
   name: string,
   overrides: Parameters<typeof makeClassified>[0] = {},
@@ -84,7 +87,7 @@ const makeName = (
               ? { expiryDate: '4094668800' }
               : null,
           wrappedDomain: {
-            expiryDate: '4102444800',
+            expiryDate: WRAPPED_CHILD_EXPIRY,
             fuses: Number(classified.fuses),
           },
         },
@@ -200,6 +203,102 @@ describe('direct reservation expiry snapshots', () => {
       ).toMatchObject({ expectedExpiry: expiry })
     },
   )
+
+  // contracts-v2 #475 gives such a child the maximum expiry instead of
+  // ROLE_RENEW; mainnet and Sepolia both run it.
+  it.each([
+    ['locked-child', FUSES.CANNOT_UNWRAP | FUSES.PARENT_CANNOT_CONTROL],
+    ['detached-child', FUSES.PARENT_CANNOT_CONTROL],
+  ] as const)(
+    'expects the maximum expiry for a %s that can extend its own expiry on both networks',
+    async (tokenType, fuses) => {
+      const parent = makeName('parent.eth', {
+        tokenType: 'locked-2ld',
+        parentName: 'eth',
+        fuses: FUSES.CANNOT_UNWRAP,
+      })
+      const child = makeName('sub.parent.eth', {
+        tokenType,
+        parentName: 'parent.eth',
+        fuses: fuses | FUSES.CAN_EXTEND_EXPIRY,
+      })
+      const expectationsOn = async (chainId: number) =>
+        (await buildPlan({ chainId, classified: [parent, child] })).batches
+          .flatMap((batch) => batch.verificationExpectations)
+          .filter((item) => item.name === 'sub.parent.eth')
+      const sepoliaExpectations = await expectationsOn(sepolia.id)
+      const mainnetExpectations = await expectationsOn(mainnet.id)
+
+      expect(
+        sepoliaExpectations.find((item) => item.type === 'name-expiry'),
+      ).toMatchObject({ expectedExpiry: maxUint64 })
+      expect(
+        mainnetExpectations.find((item) => item.type === 'name-expiry'),
+      ).toMatchObject({ expectedExpiry: maxUint64 })
+    },
+  )
+
+  it.each([
+    ['locked-child', FUSES.CANNOT_UNWRAP | FUSES.PARENT_CANNOT_CONTROL],
+    ['detached-child', FUSES.PARENT_CANNOT_CONTROL],
+  ] as const)(
+    'keeps the NameWrapper expiry on mainnet for a %s without CAN_EXTEND_EXPIRY',
+    async (tokenType, fuses) => {
+      const parent = makeName('parent.eth', {
+        tokenType: 'locked-2ld',
+        parentName: 'eth',
+        fuses: FUSES.CANNOT_UNWRAP,
+      })
+      const child = makeName('sub.parent.eth', {
+        tokenType,
+        parentName: 'parent.eth',
+        fuses,
+      })
+      const plan = await buildPlan({
+        chainId: mainnet.id,
+        classified: [parent, child],
+      })
+
+      expect(
+        plan.batches
+          .flatMap((batch) => batch.verificationExpectations)
+          .find(
+            (item) =>
+              item.name === 'sub.parent.eth' && item.type === 'name-expiry',
+          ),
+      ).toMatchObject({ expectedExpiry: BigInt(WRAPPED_CHILD_EXPIRY) })
+    },
+  )
+
+  it('grants no ROLE_RENEW to a locked child that can extend its own expiry', async () => {
+    const parent = makeName('parent.eth', {
+      tokenType: 'locked-2ld',
+      parentName: 'eth',
+      fuses: FUSES.CANNOT_UNWRAP,
+    })
+    const child = makeName('sub.parent.eth', {
+      tokenType: 'locked-child',
+      parentName: 'parent.eth',
+      fuses:
+        FUSES.CANNOT_UNWRAP |
+        FUSES.PARENT_CANNOT_CONTROL |
+        FUSES.CAN_EXTEND_EXPIRY,
+    })
+    const ownerRolesOn = async (chainId: number) => {
+      const plan = await buildPlan({ chainId, classified: [parent, child] })
+      const expectation = plan.batches
+        .flatMap((batch) => batch.verificationExpectations)
+        .find(
+          (item) =>
+            item.name === 'sub.parent.eth' && item.type === 'name-owner-roles',
+        )
+      assert(expectation?.type === 'name-owner-roles')
+      return expectation.roleBitmap
+    }
+
+    expect((await ownerRolesOn(sepolia.id)) & ROLE_RENEW).toBe(0n)
+    expect((await ownerRolesOn(mainnet.id)) & ROLE_RENEW).toBe(0n)
+  })
 })
 
 type OwnerExecution = {
@@ -1100,6 +1199,16 @@ describe('buildAtomicMigrationBatches', () => {
           FUSES.CAN_EXTEND_EXPIRY,
       ),
     ).toBe(ROLE_RENEW)
+    expect(
+      lockedNameOwnerRoleBitmap(
+        FUSES.CANNOT_UNWRAP |
+          FUSES.CANNOT_BURN_FUSES |
+          FUSES.CANNOT_SET_RESOLVER |
+          FUSES.CANNOT_TRANSFER |
+          FUSES.CAN_EXTEND_EXPIRY,
+        { canExtendExpiryGrant: 'max-expiry' },
+      ),
+    ).toBe(0n)
 
     const baseWrapperRoles =
       ROLE_REGISTRAR | ROLE_RENEW | ROLE_CAN_NAME | ROLE_UPGRADE
@@ -1574,5 +1683,35 @@ describe('buildAtomicMigrationBatches', () => {
     await expect(promise).rejects.toBeInstanceOf(
       AtomicMigrationNameGasLimitExceededError,
     )
+  })
+})
+
+describe('parents upgraded to a replacement registry', () => {
+  const UPGRADED: Address = '0x00000000000000000000000000000000000000c1'
+  const root = makeName('example.eth', {
+    action: 'migrate',
+    tokenType: 'unwrapped',
+    parentName: 'eth',
+    label: 'example',
+  })
+  const child = makeName('foo.example.eth', {
+    action: 'copy',
+    tokenType: 'registry-child',
+    parentName: 'example.eth',
+    label: 'foo',
+    sourceExpiry: (1n << 64n) - 1n,
+  })
+
+  it('registers the child of a completed parent in its registry', async () => {
+    const plan = await buildPlan({
+      classified: [child],
+      registryContext: [root, child],
+      currentParentRegistries: new Map([['example.eth', UPGRADED]]),
+    })
+    const registration = plan.batches[0]?.innerExecutions.find(
+      ({ phase }) => phase === 'copy-register',
+    )
+
+    expect(registration?.call.to).toBe(UPGRADED)
   })
 })

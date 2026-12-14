@@ -12,6 +12,7 @@ import {
   getSoleAdminRoles,
   isAdminRole,
   isRestrictedGrantBlocked,
+  isRootRoleHolder,
   isUpgradeRevokeBlocked,
   toAdminRole,
 } from './registryRoleAccess'
@@ -41,6 +42,21 @@ describe('toAdminRole', () => {
     expect(toAdminRole('ROLE_SET_RESOLVER_ADMIN' as Role)).toBe(
       'ROLE_SET_RESOLVER_ADMIN',
     )
+  })
+})
+
+describe('isRootRoleHolder', () => {
+  // A role ensjs doesn't list still makes its holder one of the listed accounts.
+  const holders: RootRoleHolder[] = [
+    { account: ALICE, roles: ['ROLE_CAN_NAME'] },
+  ]
+
+  it.each<{ who: string; account: Address | undefined; expected: boolean }>([
+    { who: 'a listed holder', account: ALICE, expected: true },
+    { who: 'an unlisted account', account: BOB, expected: false },
+    { who: 'no account', account: undefined, expected: false },
+  ])('answers $expected for $who', ({ account, expected }) => {
+    expect(isRootRoleHolder(holders, account)).toBe(expected)
   })
 })
 

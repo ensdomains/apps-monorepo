@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Mountain } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
@@ -11,13 +11,17 @@ import {
   type SortDir,
   type SortField,
   toMergedItems,
+  withShownExpiry,
 } from '@/features/dashboard/mergedNames'
+import { useRowShownExpiries } from '@/features/profile/hooks/useRowShownExpiries'
 import type { ProfileRecordsResult } from '@/features/profile/service/profileRecords'
 import { useV1Renewable } from '@/features/renew/data/queries/v1Renewable.query'
 import { canRenewV2Name } from '@/features/renew/utils/renewableName'
-import { tw } from '@/utils/tailwind'
+import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
+import { type HeldRolesState, heldRolesFor } from '../heldRoles'
+import { getDashboardRolesQueryOptions } from '../service/queries/getDashboardRoles'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
 import { DASHBOARD_PAGE_SIZE, useDashboardNames } from '../useDashboardNames'
 import { ChoosePrimaryNameDialog } from './ChoosePrimaryNameDialog'
@@ -83,6 +87,7 @@ const AnimatedNameRow = ({
   isV1Renewable,
   isEligibilityPending,
   primaryNameAction,
+  heldRoles,
 }: {
   readonly metadata: MergedNameRowMetadata
   readonly item: MergedItem
@@ -99,6 +104,7 @@ const AnimatedNameRow = ({
   readonly isV1Renewable: boolean
   readonly isEligibilityPending: boolean
   readonly primaryNameAction?: ReactNode
+  readonly heldRoles: HeldRolesState
 }) => {
   const {
     label,
@@ -177,6 +183,7 @@ const AnimatedNameRow = ({
         expiringInDays={!isInGrace && expiringSoon ? daysUntilExpiry : null}
         expiryLabel={formattedExpiryDate}
         graceEndLabel={formattedGraceEndDate}
+        heldRoles={heldRoles}
         isAuthenticated={isAuthenticated}
         isFavorite={favoriteLabels.has(label.toLowerCase())}
         isInGrace={isInGrace}
@@ -265,11 +272,24 @@ export const MyNamesList = ({
   const hasNames = total > 0
   const hasPartialError =
     ((isNamesError || isGraceError) && hasNames) || isEligibilityError
-  const pageRows = pageItems.map((item) => ({
+  const ownRows = pageItems.map((item) => ({
     item,
     metadata: mergedRowMetadata(item, primaryLabel),
     name: item.sortName,
   }))
+  const shownExpiries = useRowShownExpiries(
+    ownRows.map(({ item, metadata }) => ({
+      name: item.sortName,
+      protocol: item.kind,
+      expiryDate: metadata.expiryDate,
+    })),
+  )
+  const pageRows = ownRows.map((row, index) => {
+    const shown = shownExpiries[index]
+    return shown
+      ? { ...row, metadata: withShownExpiry(row.metadata, shown) }
+      : row
+  })
   const pageProfileRecords = useQueries({
     queries: pageRows.map(({ item, metadata, name }) => ({
       ...nameRowRecordsQuery(name),
@@ -281,6 +301,7 @@ export const MyNamesList = ({
         isLoading: result.isLoading,
       })),
   })
+  const nameRoles = useQuery(getDashboardRolesQueryOptions(addresses))
   const { isRenewable: isV1Renewable } = useV1Renewable(
     pageRows.filter(({ item }) => item.kind === 'v1').map(({ name }) => name),
   )
@@ -320,7 +341,7 @@ export const MyNamesList = ({
         </div>
       ) : null}
 
-      <div className={tw`flex w-full flex-col`}>
+      <div className={cn('flex w-full flex-col')}>
         {match({ isPending, pageItems })
           .with({ isPending: true }, () => (
             <>
@@ -353,6 +374,7 @@ export const MyNamesList = ({
               return (
                 <AnimatedNameRow
                   favoriteLabels={favoriteLabels}
+                  heldRoles={heldRolesFor(nameRoles, row.name)}
                   index={index}
                   isAuthenticated={isAuthenticated}
                   isEligibilityPending={isEligibilityPending}

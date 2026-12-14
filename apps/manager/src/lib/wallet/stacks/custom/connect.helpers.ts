@@ -4,9 +4,9 @@ import type { Connector, ConnectorEventMap } from 'wagmi'
 // Connector ids for the two non-injected connectors configured in
 // `@/lib/wagmi`. Injected wallets (MetaMask, Rabby, …) arrive via EIP-6963 with
 // their rdns as the connector id.
-export const COINBASE_ID = 'coinbaseWalletSDK'
+const COINBASE_ID = 'coinbaseWalletSDK'
 export const WALLETCONNECT_ID = 'walletConnect'
-export const METAMASK_RDNS = 'io.metamask'
+const METAMASK_RDNS = 'io.metamask'
 export const METAMASK_DOWNLOAD_URL = 'https://metamask.io/download/'
 const METAMASK_APP_URL = 'metamask://'
 

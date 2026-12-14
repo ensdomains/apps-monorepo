@@ -7,9 +7,7 @@ import { skipToken } from '@tanstack/react-query'
 import type { Address } from 'viem'
 import { bigname } from '@/lib/bigname'
 
-export class GetOwnedNamesCountError extends TaggedError(
-  'GetOwnedNamesCountError',
-)<{
+class GetOwnedNamesCountError extends TaggedError('GetOwnedNamesCountError')<{
   cause: BignameError
 }> {}
 

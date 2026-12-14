@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toDashboardName } from './dashboardNames'
 import {
   type DashboardName,
+  formatShownExpiry,
   type MergedItem,
   mergedRowMetadata,
   toMergedItems,
+  withShownExpiry,
 } from './mergedNames'
 import { formatDashboardDate } from './utils'
 
@@ -180,6 +182,7 @@ describe('mergedRowMetadata', () => {
       relations: ['owner'],
       isPrimary: false,
       isMigrated: false,
+      isWrapped: false,
       registrationStatus: 'expired',
       expiresAt,
       servedExpiry: null,
@@ -211,5 +214,76 @@ describe('mergedRowMetadata', () => {
     expect(meta.graceEndDate).toBeNull()
     expect(meta.expiryCta).toBeNull()
     expect(meta.formattedGraceEndDate).toBeNull()
+  })
+})
+
+describe('withShownExpiry', () => {
+  const secondsAt = (iso: string) =>
+    BigInt(Math.floor(new Date(iso).getTime() / 1000))
+  // A subname whose own expiry is years away.
+  const subname = () =>
+    mergedRowMetadata(
+      makeMergedV2({
+        sortName: 'sub.alice.eth',
+        sortExpiry: secondsAt('2030-12-02T12:00:00Z'),
+        name: makeName({ name: 'sub.alice.eth' }),
+      }),
+      null,
+    )
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2024-01-01T00:00:00Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('dates a subname by the name above that expires first, and warns as it nears', () => {
+    const parentExpiry = new Date('2024-01-11T00:00:00Z')
+
+    const meta = withShownExpiry(subname(), {
+      status: 'read',
+      date: parentExpiry,
+    })
+
+    expect(meta.formattedExpiryDate).toBe(formatDashboardDate(parentExpiry))
+    expect(meta.daysUntilExpiry).toBe(10)
+    expect(meta.expiringSoon).toBe(true)
+  })
+
+  it('keeps grace and the renew prompt on its own expiry, which renewing it moves', () => {
+    const own = subname()
+
+    const meta = withShownExpiry(own, {
+      status: 'read',
+      date: new Date('2024-01-03T00:00:00Z'),
+    })
+
+    expect(meta.expiryDate).toEqual(own.expiryDate)
+    expect(meta.expiryCta).toBe(own.expiryCta)
+    expect(meta.isInGrace).toBe(own.isInGrace)
+  })
+
+  it('shows no date while a name above is unread, rather than its own', () => {
+    const meta = withShownExpiry(subname(), { status: 'unread' })
+
+    expect(meta.formattedExpiryDate).toBe('')
+    expect(meta.daysUntilExpiry).toBeNull()
+    expect(meta.expiringSoon).toBe(false)
+  })
+})
+
+describe('formatShownExpiry', () => {
+  it.each([
+    [
+      'the date',
+      { status: 'read', date: new Date('2027-11-26T12:00:00Z') },
+      formatDashboardDate(new Date('2027-11-26T12:00:00Z')),
+    ],
+    ['never expiring', { status: 'read', date: null }, 'Does not expire'],
+    ['nothing while unread', { status: 'unread' }, null],
+  ] as const)('labels %s', (_, shown, expected) => {
+    expect(formatShownExpiry(shown)).toBe(expected)
   })
 })

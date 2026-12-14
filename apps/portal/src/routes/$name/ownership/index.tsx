@@ -14,8 +14,8 @@ import {
   OWNERSHIP_HISTORY_TYPES,
   OWNERSHIP_TYPE_LABELS,
 } from '@/features/history/eventTypes'
+import { ManagerActions } from '@/features/ownership/components/ManagerActions'
 import { NameOwnerRow } from '@/features/ownership/components/NameOwnerRow'
-import { ReclaimManagerButton } from '@/features/ownership/components/ReclaimManagerButton'
 import { V1NameManagerRecord } from '@/features/ownership/components/V1NameManagerRecord'
 import { V2NameManagersRow } from '@/features/ownership/components/V2NameManagersRow'
 import { ExpiryWithRegistrationData } from '@/features/profile/components/ExpiryWithRegistrationData'
@@ -24,6 +24,7 @@ import { ParentName } from '@/features/profile/components/ParentName'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
+import { EditSubnameExpiry } from '@/features/registry/components/EditSubnameExpiry'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
 import { TransferPrivilegeWarning } from '@/features/roles/components/PrivilegeWarnings'
 import { useCanTransfer } from '@/features/transfer/hooks/useCanTransfer'
@@ -106,7 +107,7 @@ function RouteComponent() {
       <div className="flex flex-row items-center justify-between">
         <PageHeading parent={{ type: 'name', name }}>Ownership</PageHeading>
         <div className="flex flex-row items-center gap-2">
-          <ReclaimManagerButton
+          <ManagerActions
             name={name}
             protocolVersion={data.protocolVersion}
             account={address}
@@ -125,6 +126,14 @@ function RouteComponent() {
         <ExpiryWithRegistrationData
           name={name}
           protocolVersion={data.protocolVersion}
+          expiryAction={
+            data.protocolVersion === 'ENSv2' && (
+              <EditSubnameExpiry
+                name={name}
+                registryAddress={data.registryAddress}
+              />
+            )
+          }
         />
         <NameOwnerRow
           name={name}

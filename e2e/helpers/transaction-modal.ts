@@ -196,3 +196,39 @@ export async function driveTransactionsToSuccess(
     'The completed flow must close after Done, even when transaction IDs are discovered dynamically',
   ).not.toBeVisible({ timeout: 5000 })
 }
+
+/** Like {@link driveTransactionsToSuccess}, for a flow with an unknown number of steps: runs until `isDone` holds and the modal has closed. */
+export async function driveTransactionsUntil(
+  page: Page,
+  wallet: Web3ProviderBackend,
+  isDone: () => Promise<boolean>,
+  timeoutMs = 600_000,
+): Promise<void> {
+  const transactionDialog = page.locator('[data-slot="dialog-content"]')
+  await expect(transactionDialog).toBeVisible({ timeout: 30_000 })
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (wallet.getPendingRequestCount(Web3RequestKind.SendTransaction) > 0) {
+      await wallet.authorize(Web3RequestKind.SendTransaction)
+      continue
+    }
+    const button = transactionDialog.getByRole('button', {
+      name: /^(Start|Next|Done|Open wallet)$/i,
+    })
+    if (
+      (await button.isVisible().catch(() => false)) &&
+      (await button.isEnabled({ timeout: CLICK_TIMEOUT_MS }).catch(() => false))
+    ) {
+      await button.click({ timeout: CLICK_TIMEOUT_MS }).catch(() => {})
+      await page.waitForTimeout(500)
+      continue
+    }
+    if (
+      (await isDone()) &&
+      !(await transactionDialog.isVisible().catch(() => false))
+    )
+      return
+    await page.waitForTimeout(1_000)
+  }
+  throw new Error('driveTransactionsUntil: the flow did not finish in time')
+}
