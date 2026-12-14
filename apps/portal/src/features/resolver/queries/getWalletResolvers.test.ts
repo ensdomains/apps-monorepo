@@ -1,7 +1,22 @@
-import type { PermissionRow } from '@ens-apps/indexer/bigname'
+import { BignameError, type PermissionRow } from '@ens-apps/indexer/bigname'
+import { getChainContractAddress } from '@ensdomains/ensjs/chain'
+import { errAsync, ok } from 'neverthrow'
 import { type Address, getAddress } from 'viem'
-import { describe, expect, it } from 'vitest'
-import { resolversFromPermissions } from './getWalletResolvers'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ensChain } from '@/lib/wagmi'
+import {
+  getWalletResolvers,
+  resolversFromPermissions,
+} from './getWalletResolvers'
+
+const getLogs = vi.hoisted(() => vi.fn())
+const bigname = vi.hoisted(() => ({ permissions: vi.fn() }))
+
+vi.mock('viem/actions', () => ({ getLogs }))
+vi.mock('@/lib/bigname', () => ({ bigname }))
+vi.mock('@/lib/wagmi/helpers', () => ({
+  safeGetClient: () => ok({}),
+}))
 
 const WALLET = '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266'
 const A: Address = '0x00000000000000000000000000000000000000aa'
@@ -34,5 +49,31 @@ describe('resolversFromPermissions', () => {
       getAddress(A),
       getAddress(B),
     ])
+  })
+})
+
+describe('getWalletResolvers', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('does not list factory deploys when the role index is down', async () => {
+    bigname.permissions.mockReturnValue(
+      errAsync(new BignameError({ code: 'overloaded', message: 'down' })),
+    )
+    getLogs.mockResolvedValue([
+      {
+        args: {
+          implementation: getChainContractAddress({
+            chain: ensChain,
+            contract: 'ensPermissionedResolverImpl',
+          }),
+          proxyAddress: A,
+        },
+      },
+    ])
+
+    const result = await getWalletResolvers({ wallet: getAddress(WALLET) })
+
+    expect(getLogs).not.toHaveBeenCalled()
+    expect(result.isErr() && result.error._tag).toBe('WalletResolversError')
   })
 })

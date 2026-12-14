@@ -248,7 +248,11 @@ const ConfirmSaveDialog = ({
             type="button"
             variant={isRoot ? 'danger' : 'default'}
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={
+              isPending ||
+              (Boolean(save?.rolesToRevoke.length) &&
+                smartAccountStatus === 'checking')
+            }
           >
             Confirm
           </Button>
@@ -319,7 +323,11 @@ const RemoveUserDialog = ({
           type="button"
           variant="danger"
           onClick={onConfirm}
-          disabled={isPending || revocations.length === 0}
+          disabled={
+            isPending ||
+            revocations.length === 0 ||
+            smartAccountStatus === 'checking'
+          }
         >
           {isPending ? 'Removing...' : 'Remove'}
         </Button>

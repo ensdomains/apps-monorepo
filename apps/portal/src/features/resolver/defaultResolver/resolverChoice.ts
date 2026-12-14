@@ -8,12 +8,18 @@ export type ResolverChoiceDraft =
   | { readonly kind: 'create' }
   | { readonly kind: 'paste'; readonly input: string }
 
-/** Whether the connected wallet can write records on a pasted resolver for a new name. */
-export type PastedResolverCheck =
+/** Whether the connected wallet can make registration's `setAddress` call on a resolver. */
+export type ResolverWriteCheck =
   | 'pending'
   | 'writable'
   | 'not-writable'
   | 'unavailable'
+
+/** A code read for the address under check. */
+export type ResolverCodeRead = 'pending' | 'failed' | 'present' | 'absent'
+
+/** The `setAddress` dry-run for the address under check. Empty code makes this lie. */
+export type ResolverWriteRead = 'pending' | 'failed' | 'yes' | 'no'
 
 /** A choice ready to use: a resolver that exists, or a new one to deploy. */
 export type ResolverSelection =
@@ -36,53 +42,63 @@ export const pastedResolverAddress = (input: string): Address | null => {
   return isAddress(trimmed, { strict: false }) ? getAddress(trimmed) : null
 }
 
-/**
- * Turns the field's draft into a usable choice. A pasted address must be one
- * the wallet can write records on; until that is known the choice is blocked,
- * never assumed.
- */
+/** The address this draft would use. Create names none; a paste names one only once it parses. */
+export const resolverUnderCheck = (
+  draft: ResolverChoiceDraft,
+  defaultResolver: Address | null,
+): Address | null =>
+  match(draft)
+    .returnType<Address | null>()
+    .with({ kind: 'create' }, () => null)
+    .with({ kind: 'existing' }, ({ address }) => address)
+    .with({ kind: 'paste' }, ({ input }) => pastedResolverAddress(input))
+    .with({ kind: 'default' }, () => defaultResolver)
+    .exhaustive()
+
+const readyResolver = (address: Address): ResolverChoiceOutcome => ({
+  kind: 'ready',
+  selection: { kind: 'resolver', address },
+})
+
+/** An address is usable only once `writeCheck` says the wallet can write there. */
+const fromWriteCheck = (
+  address: Address,
+  writeCheck: ResolverWriteCheck,
+): ResolverChoiceOutcome =>
+  match(writeCheck)
+    .returnType<ResolverChoiceOutcome>()
+    .with('writable', () => readyResolver(address))
+    .with('pending', () => ({ kind: 'blocked', problem: 'checking' }))
+    .with('not-writable', () => ({ kind: 'blocked', problem: 'not-writable' }))
+    .with('unavailable', () => ({ kind: 'blocked', problem: 'check-failed' }))
+    .exhaustive()
+
+/** The default, a listed resolver and a paste all wait on the write check. Create does not: registration deploys it. */
 export const resolveResolverChoice = ({
   draft,
   defaultResolver,
-  pastedCheck,
+  writeCheck,
 }: {
   readonly draft: ResolverChoiceDraft
   readonly defaultResolver: Address
-  readonly pastedCheck: PastedResolverCheck
+  readonly writeCheck: ResolverWriteCheck
 }): ResolverChoiceOutcome =>
   match(draft)
     .returnType<ResolverChoiceOutcome>()
-    .with({ kind: 'default' }, () => ({
-      kind: 'ready',
-      selection: { kind: 'resolver', address: defaultResolver },
-    }))
-    .with({ kind: 'existing' }, ({ address }) => ({
-      kind: 'ready',
-      selection: { kind: 'resolver', address },
-    }))
     .with({ kind: 'create' }, () => ({
       kind: 'ready',
       selection: { kind: 'create' },
     }))
+    .with({ kind: 'default' }, () =>
+      fromWriteCheck(defaultResolver, writeCheck),
+    )
+    .with({ kind: 'existing' }, ({ address }) =>
+      fromWriteCheck(address, writeCheck),
+    )
     .with({ kind: 'paste' }, ({ input }) => {
       const address = pastedResolverAddress(input)
       if (!address) return { kind: 'blocked', problem: 'invalid-address' }
-      return match(pastedCheck)
-        .returnType<ResolverChoiceOutcome>()
-        .with('writable', () => ({
-          kind: 'ready',
-          selection: { kind: 'resolver', address },
-        }))
-        .with('pending', () => ({ kind: 'blocked', problem: 'checking' }))
-        .with('not-writable', () => ({
-          kind: 'blocked',
-          problem: 'not-writable',
-        }))
-        .with('unavailable', () => ({
-          kind: 'blocked',
-          problem: 'check-failed',
-        }))
-        .exhaustive()
+      return fromWriteCheck(address, writeCheck)
     })
     .exhaustive()
 
@@ -104,13 +120,58 @@ export const otherResolverOptions = (
  */
 export const DEFAULT_RESOLVER_PROBE_NAME = 'default-resolver-check.eth'
 
-/** The write check's query state as a pasted-resolver check. */
-export const toPastedResolverCheck = (query: {
+type FlagQuery = {
   readonly isSuccess: boolean
   readonly isError: boolean
   readonly data: boolean | undefined
-}): PastedResolverCheck => {
-  if (query.isSuccess && query.data !== undefined)
-    return query.data ? 'writable' : 'not-writable'
-  return query.isError ? 'unavailable' : 'pending'
 }
+
+const flagRead = <TTrue extends string, TFalse extends string>(
+  query: FlagQuery,
+  whenTrue: TTrue,
+  whenFalse: TFalse,
+): TTrue | TFalse | 'pending' | 'failed' => {
+  if (query.isSuccess && typeof query.data === 'boolean')
+    return query.data ? whenTrue : whenFalse
+  return query.isError ? 'failed' : 'pending'
+}
+
+/** The code query as a code read. Success with no boolean is still pending. */
+export const codeReadFromQuery = (query: FlagQuery): ResolverCodeRead =>
+  flagRead(query, 'present', 'absent')
+
+/** The write dry-run as a write read. Success with no boolean is still pending. */
+export const writeReadFromQuery = (query: FlagQuery): ResolverWriteRead =>
+  flagRead(query, 'yes', 'no')
+
+/** No contract is not writable: a dry run succeeds on empty code. The wallet's own resolver is deployed on first use, so it is. */
+export const checkResolverAddress = ({
+  address,
+  walletResolver,
+  code,
+  write,
+}: {
+  readonly address: Address
+  readonly walletResolver: Address | null
+  readonly code: ResolverCodeRead
+  readonly write: ResolverWriteRead
+}): ResolverWriteCheck =>
+  match(code)
+    .returnType<ResolverWriteCheck>()
+    .with('pending', () => 'pending')
+    .with('failed', () => 'unavailable')
+    .with('absent', () =>
+      walletResolver !== null && isAddressEqual(address, walletResolver)
+        ? 'writable'
+        : 'not-writable',
+    )
+    .with('present', () =>
+      match(write)
+        .returnType<ResolverWriteCheck>()
+        .with('pending', () => 'pending')
+        .with('failed', () => 'unavailable')
+        .with('yes', () => 'writable')
+        .with('no', () => 'not-writable')
+        .exhaustive(),
+    )
+    .exhaustive()

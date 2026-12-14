@@ -22,7 +22,7 @@ import { sepolia } from 'viem/chains'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VERIFIABLE_FACTORY_ABI } from '../../contracts/abis/VerifiableFactory.abi'
 import type { EOASigner } from '../../types/signer.types'
-import type { EoaTransactionRequest } from '../../types/transaction.types'
+import type { EOATransactionRequest } from '../../types/transaction.types'
 import {
   checkResolverDeploymentActor,
   computeDedicatedResolverAddress,
@@ -35,7 +35,7 @@ import {
 const mocks = vi.hoisted(() => ({
   startTransaction: vi.fn(
     (
-      _intent: { readonly request: EoaTransactionRequest },
+      _intent: { readonly request: EOATransactionRequest },
       _signer: unknown,
       _options: { readonly id?: string },
     ) => 'tx-1',
@@ -156,7 +156,9 @@ describe('checkResolverDeploymentActor', () => {
       publicClient,
     })
 
-    expect(result._unsafeUnwrapErr().message).toMatch(/rpc down/)
+    const error = result._unsafeUnwrapErr()
+    expect(error._tag).toBe('ResolverDeploymentCheckError')
+    expect(error.message).toMatch(/rpc down/)
   })
 })
 
@@ -190,9 +192,9 @@ describe('checkResolverDeploymentActor with a chosen resolver', () => {
       choice: { kind: 'existing', address: CHOSEN },
     })
 
-    expect(result.isErr() && result.error.message).toMatch(
-      /no contract deployed/,
-    )
+    const error = result._unsafeUnwrapErr()
+    expect(error._tag).toBe('ChosenResolverNotDeployedError')
+    expect(error.message).toMatch(/no contract deployed/)
   })
 
   it("puts a new resolver at its own salt's address, not the wallet's", async () => {
@@ -261,7 +263,7 @@ describe('submitResolverDeploymentActor', () => {
     expect(result._unsafeUnwrap()).toEqual({ txId: 'tx-1', salt })
 
     const [intent] = mocks.startTransaction.mock.calls.at(-1) as unknown as [
-      { request: EoaTransactionRequest },
+      { request: EOATransactionRequest },
     ]
     expect(intent.request.to).toBe(CONTRACTS.ensVerifiableFactory.address)
     const { functionName, args } = decodeFunctionData({

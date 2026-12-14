@@ -11,6 +11,7 @@ import {
   findDeployedProxyAddress,
   getDestinationContracts,
 } from '@ens-apps/smart-account'
+import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { publicResolverMultiAddrSnippet } from '@ensdomains/ensjs-abi/v1/publicResolver'
 import {
@@ -432,6 +433,22 @@ export function hasDeployedCode(code: Hex | null | undefined): boolean {
   return Boolean(code && code !== '0x')
 }
 
+/** Reading the resolver's code failed, so whether it must be deployed is unknown. */
+export class ResolverDeploymentCheckError extends TaggedError(
+  'ResolverDeploymentCheckError',
+)<{
+  readonly message: string
+  readonly cause: unknown
+}> {}
+
+/** A chosen existing resolver has no contract: the run cannot deploy someone else's resolver. */
+export class ChosenResolverNotDeployedError extends TaggedError(
+  'ChosenResolverNotDeployedError',
+)<{
+  readonly message: string
+  readonly cause: unknown
+}> {}
+
 /**
  * Find the resolver the run uses and whether it still has to be deployed. A
  * chosen existing resolver must already be deployed: the run cannot deploy it.
@@ -441,7 +458,10 @@ export function checkResolverDeploymentActor(input: {
   readonly signer: Signer
   readonly publicClient: PublicClient
   readonly choice?: ResolverChoice
-}): ResultAsync<{ resolverAddress: Address; deployed: boolean }, Error> {
+}): ResultAsync<
+  { resolverAddress: Address; deployed: boolean },
+  ResolverDeploymentCheckError | ChosenResolverNotDeployedError
+> {
   const plan = planResolver(input.choice)
   return fromPromise(
     (async () => {
@@ -459,13 +479,18 @@ export function checkResolverDeploymentActor(input: {
       })
       return { resolverAddress, deployed: hasDeployedCode(code) }
     })(),
-    (error) => new Error(`Failed to check resolver deployment: ${error}`),
+    (cause) =>
+      new ResolverDeploymentCheckError({
+        message: `Failed to check resolver deployment: ${cause}`,
+        cause,
+      }),
   ).andThen((found) =>
     plan.kind === 'given' && !found.deployed
       ? errAsync(
-          new Error(
-            `The chosen resolver ${found.resolverAddress} has no contract deployed`,
-          ),
+          new ChosenResolverNotDeployedError({
+            message: `The chosen resolver ${found.resolverAddress} has no contract deployed`,
+            cause: found.resolverAddress,
+          }),
         )
       : okAsync(found),
   )

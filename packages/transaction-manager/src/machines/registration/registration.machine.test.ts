@@ -21,6 +21,7 @@ import {
   registrationMachine,
   type UnsettledL2Bridge,
 } from './registration.machine'
+import type { ResolverChoice } from './registration.resolverChoice'
 
 const HCA = '0xaaaa000000000000000000000000000000000001' as Address
 const WALLET = '0x1111111111111111111111111111111111111111' as Address

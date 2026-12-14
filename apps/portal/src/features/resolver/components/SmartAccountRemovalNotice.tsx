@@ -13,8 +13,17 @@ export const SmartAccountRemovalNotice = ({
   readonly status: SmartAccountStatus
   readonly extent: RemovalExtent
 }) => {
-  // While the read is in flight nothing is known, so no warning is shown yet.
-  if (status === 'not-smart-account' || status === 'checking') return null
+  if (status === 'not-smart-account') return null
+  // Confirm waits for the read, so this says why instead of hiding the risk.
+  if (status === 'checking')
+    return (
+      <Alert>
+        <AlertDescription>
+          Checking whether this is an ENS App smart account before you can
+          confirm.
+        </AlertDescription>
+      </Alert>
+    )
   const loss =
     extent === 'all-roles'
       ? 'the ENS App will no longer be able to manage the names on this resolver'

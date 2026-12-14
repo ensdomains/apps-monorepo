@@ -352,7 +352,7 @@ describe('ResolverRolesTable Remove user', () => {
     ).toBeNull()
   })
 
-  it('shows no warning while the smart-account read is still in flight', async () => {
+  it('holds the removal while the smart-account read is still in flight', async () => {
     vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('never'))
     renderTable([role(alice, SET_ADDRESS)])
 
@@ -360,7 +360,28 @@ describe('ResolverRolesTable Remove user', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
 
     const dialog = screen.getByRole('dialog', { name: 'Remove user' })
-    expect(within(dialog).queryByText(/ENS App/)).toBeNull()
+    expect(
+      within(dialog).getByText(
+        /Checking whether this is an ENS App smart account/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Remove' }),
+    ).toBeDisabled()
+  })
+
+  it('holds a role revoke while the smart-account read is still in flight', async () => {
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('never'))
+    renderTable([role(alice, SET_ADDRESS | SET_TEXT)])
+
+    await editRow(0)
+    await userEvent.click(userCheckbox('ROLE_SET_TEXT'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Change global roles' })
+    expect(
+      within(dialog).getByRole('button', { name: 'Confirm' }),
+    ).toBeDisabled()
   })
 
   it('does not warn about the ENS App for an account that is not a smart account', async () => {
@@ -401,9 +422,10 @@ describe('ResolverRolesTable Remove user', () => {
     expect(within(dialog).getByText('All names')).toBeInTheDocument()
     expect(within(dialog).getByText('text "avatar"')).toBeInTheDocument()
 
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Remove' }),
-    )
+    // Remove waits for the smart-account read to settle (here: it fails).
+    const remove = within(dialog).getByRole('button', { name: 'Remove' })
+    await waitFor(() => expect(remove).toBeEnabled())
+    await userEvent.click(remove)
 
     expect(openModal).toHaveBeenCalledOnce()
     expect(steps).toHaveLength(2)

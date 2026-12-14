@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type Address, zeroAddress } from 'viem'
-import { getCanWriteRecordsOnResolverQueryOptions } from '@/features/resolver/queries/getCanWriteRecordsOnResolver'
+import { getCanSetEthAddressOnResolverQueryOptions } from '@/features/resolver/queries/getCanSetEthAddressOnResolver'
+import { getResolverHasCodeQueryOptions } from '@/features/resolver/queries/getResolverHasCode'
 import { getWalletResolversQueryOptions } from '@/features/resolver/queries/getWalletResolvers'
 import type { DefaultResolver } from './defaultResolver'
 import {
+  checkResolverAddress,
+  codeReadFromQuery,
   otherResolverOptions,
-  pastedResolverAddress,
   type ResolverChoiceDraft,
   resolveResolverChoice,
-  toPastedResolverCheck,
+  resolverUnderCheck,
+  writeReadFromQuery,
 } from './resolverChoice'
 
 /** The state behind a resolver choice field, for the connected wallet. */
@@ -22,7 +25,7 @@ export const useResolverChoice = ({
   readonly wallet: Address | undefined
   readonly walletResolver: Address | null
   readonly defaultResolver: DefaultResolver | null
-  /** The name a pasted resolver must let the wallet write records for. */
+  /** The name the chosen resolver must let the wallet set an address for. */
   readonly probeName: string
 }) => {
   const [draft, setDraft] = useState<ResolverChoiceDraft>({ kind: 'default' })
@@ -32,22 +35,39 @@ export const useResolverChoice = ({
     enabled: Boolean(wallet),
   })
 
-  const pasted =
-    draft.kind === 'paste' ? pastedResolverAddress(draft.input) : null
-  const pastedWrite = useQuery({
-    ...getCanWriteRecordsOnResolverQueryOptions({
-      resolverAddress: pasted ?? zeroAddress,
+  const candidate = resolverUnderCheck(draft, defaultResolver?.address ?? null)
+  const codeQuery = useQuery({
+    ...getResolverHasCodeQueryOptions({
+      resolverAddress: candidate ?? zeroAddress,
+    }),
+    enabled: candidate !== null,
+  })
+  // Empty code answers the write dry-run with success, so it waits until code is present.
+  const canProbeWrite =
+    candidate !== null && wallet !== undefined && codeQuery.data === true
+  const writeQuery = useQuery({
+    ...getCanSetEthAddressOnResolverQueryOptions({
+      resolverAddress: candidate ?? zeroAddress,
       name: probeName,
       account: wallet ?? zeroAddress,
     }),
-    enabled: Boolean(pasted && wallet),
+    enabled: canProbeWrite,
   })
+  const writeCheck =
+    candidate === null
+      ? 'pending'
+      : checkResolverAddress({
+          address: candidate,
+          walletResolver,
+          code: codeReadFromQuery(codeQuery),
+          write: writeReadFromQuery(writeQuery),
+        })
 
   const outcome = defaultResolver
     ? resolveResolverChoice({
         draft,
         defaultResolver: defaultResolver.address,
-        pastedCheck: toPastedResolverCheck(pastedWrite),
+        writeCheck,
       })
     : null
 

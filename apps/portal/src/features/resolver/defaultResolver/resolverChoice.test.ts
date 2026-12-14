@@ -1,10 +1,13 @@
 import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
+  checkResolverAddress,
+  codeReadFromQuery,
   otherResolverOptions,
   pastedResolverAddress,
   resolveResolverChoice,
-  toPastedResolverCheck,
+  resolverUnderCheck,
+  writeReadFromQuery,
 } from './resolverChoice'
 
 const DEFAULT = getAddress('0x00000000000000000000000000000000000000aa')
@@ -12,25 +15,43 @@ const OTHER = getAddress('0x00000000000000000000000000000000000000bb')
 
 const resolve = (
   draft: Parameters<typeof resolveResolverChoice>[0]['draft'],
-  pastedCheck: Parameters<
+  writeCheck: Parameters<
     typeof resolveResolverChoice
-  >[0]['pastedCheck'] = 'pending',
-) => resolveResolverChoice({ draft, defaultResolver: DEFAULT, pastedCheck })
+  >[0]['writeCheck'] = 'pending',
+) => resolveResolverChoice({ draft, defaultResolver: DEFAULT, writeCheck })
 
 describe('resolveResolverChoice', () => {
-  it('uses the default unless another resolver is picked', () => {
-    expect(resolve({ kind: 'default' })).toEqual({
+  it('uses the default once the wallet can write records on it', () => {
+    expect(resolve({ kind: 'default' }, 'writable')).toEqual({
       kind: 'ready',
       selection: { kind: 'resolver', address: DEFAULT },
     })
   })
 
-  it('uses a picked resolver of the wallet', () => {
-    expect(resolve({ kind: 'existing', address: OTHER })).toEqual({
+  it('uses a listed resolver once the wallet can write records on it', () => {
+    expect(resolve({ kind: 'existing', address: OTHER }, 'writable')).toEqual({
       kind: 'ready',
       selection: { kind: 'resolver', address: OTHER },
     })
   })
+
+  it.each([
+    ['default', 'pending', 'checking'],
+    ['default', 'not-writable', 'not-writable'],
+    ['default', 'unavailable', 'check-failed'],
+    ['listed', 'pending', 'checking'],
+    ['listed', 'not-writable', 'not-writable'],
+    ['listed', 'unavailable', 'check-failed'],
+  ] as const)(
+    'blocks a %s resolver while its write check is %s',
+    (which, check, problem) => {
+      const draft =
+        which === 'default'
+          ? ({ kind: 'default' } as const)
+          : ({ kind: 'existing', address: OTHER } as const)
+      expect(resolve(draft, check)).toEqual({ kind: 'blocked', problem })
+    },
+  )
 
   it('asks for a new resolver when creation is chosen', () => {
     expect(resolve({ kind: 'create' })).toEqual({
@@ -95,13 +116,123 @@ describe('otherResolverOptions', () => {
   })
 })
 
-describe('toPastedResolverCheck', () => {
+describe('resolverUnderCheck', () => {
   it.each([
-    [{ isSuccess: true, isError: false, data: true }, 'writable'],
-    [{ isSuccess: true, isError: false, data: false }, 'not-writable'],
-    [{ isSuccess: false, isError: true, data: undefined }, 'unavailable'],
+    [{ kind: 'default' }, DEFAULT],
+    [{ kind: 'existing', address: OTHER }, OTHER],
+    [{ kind: 'create' }, null],
+    [{ kind: 'paste', input: OTHER }, OTHER],
+    [{ kind: 'paste', input: 'nope' }, null],
+  ] as const)('reads %o as %s', (draft, address) => {
+    expect(resolverUnderCheck(draft, DEFAULT)).toBe(address)
+  })
+
+  it('has nothing to check for the default before one exists', () => {
+    expect(resolverUnderCheck({ kind: 'default' }, null)).toBeNull()
+  })
+})
+
+const WALLET_RESOLVER = getAddress('0x00000000000000000000000000000000000000cc')
+
+describe('checkResolverAddress', () => {
+  it.each([
+    [
+      'another address with no contract',
+      OTHER,
+      null,
+      'absent',
+      'yes',
+      'not-writable',
+    ],
+    [
+      'the wallet resolver before it is deployed',
+      WALLET_RESOLVER,
+      WALLET_RESOLVER,
+      'absent',
+      'pending',
+      'writable',
+    ],
+    [
+      'the wallet resolver after its roles are gone',
+      WALLET_RESOLVER,
+      WALLET_RESOLVER,
+      'present',
+      'no',
+      'not-writable',
+    ],
+    [
+      'a contract the wallet can write',
+      OTHER,
+      WALLET_RESOLVER,
+      'present',
+      'yes',
+      'writable',
+    ],
+    [
+      'a contract the wallet cannot write',
+      OTHER,
+      WALLET_RESOLVER,
+      'present',
+      'no',
+      'not-writable',
+    ],
+    [
+      'a contract still being checked',
+      OTHER,
+      WALLET_RESOLVER,
+      'present',
+      'pending',
+      'pending',
+    ],
+    [
+      'a contract whose write read failed',
+      OTHER,
+      WALLET_RESOLVER,
+      'present',
+      'failed',
+      'unavailable',
+    ],
+    [
+      'an address whose code read is pending',
+      OTHER,
+      WALLET_RESOLVER,
+      'pending',
+      'yes',
+      'pending',
+    ],
+    [
+      'an address whose code read failed',
+      OTHER,
+      WALLET_RESOLVER,
+      'failed',
+      'yes',
+      'unavailable',
+    ],
+  ] as const)('%s', (_, address, walletResolver, code, write, expected) => {
+    expect(checkResolverAddress({ address, walletResolver, code, write })).toBe(
+      expected,
+    )
+  })
+})
+
+describe('codeReadFromQuery', () => {
+  it.each([
+    [{ isSuccess: true, isError: false, data: true }, 'present'],
+    [{ isSuccess: true, isError: false, data: false }, 'absent'],
+    [{ isSuccess: false, isError: true, data: undefined }, 'failed'],
     [{ isSuccess: false, isError: false, data: undefined }, 'pending'],
-  ] as const)('reads %o as %s', (query, check) => {
-    expect(toPastedResolverCheck(query)).toBe(check)
+  ] as const)('reads %o as %s', (query, read) => {
+    expect(codeReadFromQuery(query)).toBe(read)
+  })
+})
+
+describe('writeReadFromQuery', () => {
+  it.each([
+    [{ isSuccess: true, isError: false, data: true }, 'yes'],
+    [{ isSuccess: true, isError: false, data: false }, 'no'],
+    [{ isSuccess: false, isError: true, data: undefined }, 'failed'],
+    [{ isSuccess: false, isError: false, data: undefined }, 'pending'],
+  ] as const)('reads %o as %s', (query, read) => {
+    expect(writeReadFromQuery(query)).toBe(read)
   })
 })

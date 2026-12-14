@@ -4,6 +4,9 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type Address, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_RESOLVER_PROBE_NAME } from '@/features/resolver/defaultResolver/resolverChoice'
+import { getCanSetEthAddressOnResolverQueryOptions } from '@/features/resolver/queries/getCanSetEthAddressOnResolver'
+import { getResolverHasCodeQueryOptions } from '@/features/resolver/queries/getResolverHasCode'
 import { walletResolversQueryKey } from '@/features/resolver/queries/getWalletResolvers'
 import { ensChain } from '@/lib/wagmi'
 import { createTestQueryClient, TEST_ACCOUNTS } from '@/test-utils'
@@ -23,12 +26,38 @@ vi.mock('wagmi', async (importOriginal) => ({
   useConnection: () => ({ address: wallet }),
 }))
 
-const openDialog = () => {
+const openDialog = ({ secondCanWrite = true } = {}) => {
   const client = createTestQueryClient()
+  // Seeded reads are the check. A refetch would replace them with a transport error.
+  client.setDefaultOptions({
+    queries: {
+      retry: false,
+      gcTime: Number.POSITIVE_INFINITY,
+      staleTime: Number.POSITIVE_INFINITY,
+    },
+  })
   client.setQueryData(walletResolversQueryKey({ wallet }), [
     walletResolver,
     SECOND,
   ])
+  // The wallet's own resolver has no contract yet, so registration deploys it.
+  client.setQueryData(
+    getResolverHasCodeQueryOptions({ resolverAddress: walletResolver })
+      .queryKey,
+    false,
+  )
+  client.setQueryData(
+    getResolverHasCodeQueryOptions({ resolverAddress: SECOND }).queryKey,
+    true,
+  )
+  client.setQueryData(
+    getCanSetEthAddressOnResolverQueryOptions({
+      resolverAddress: SECOND,
+      name: DEFAULT_RESOLVER_PROBE_NAME,
+      account: wallet,
+    }).queryKey,
+    secondCanWrite,
+  )
   const onOpenChange = vi.fn()
   const view = render(
     <QueryClientProvider client={client}>
@@ -68,6 +97,21 @@ describe('DefaultResolverDialog', () => {
 
     openDialog()
     expect(currentDefault()).toHaveTextContent(truncateAddress(SECOND))
+  })
+
+  it('refuses to save a listed resolver the wallet cannot write', async () => {
+    const user = userEvent.setup()
+    openDialog({ secondCanWrite: false })
+
+    await user.selectOptions(
+      screen.getByLabelText('Resolver for new names'),
+      `Your resolver ${truncateAddress(SECOND)}`,
+    )
+
+    expect(screen.getByRole('button', { name: 'Save default' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Your wallet can't edit records on this resolver",
+    )
   })
 
   it('keeps the previous default when the browser refuses the save', async () => {
