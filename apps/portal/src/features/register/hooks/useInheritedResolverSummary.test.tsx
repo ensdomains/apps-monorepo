@@ -149,6 +149,58 @@ describe('useInheritedResolverSummary', () => {
     )
   })
 
+  it('reads the roles again after the first registration deployed the resolver', async () => {
+    // Before the deploy the indexer did not know the resolver, and that answer was cached.
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: 60 * 60 * 1000, retry: false } },
+    })
+    client.setQueryData(
+      getResolverOverviewQueryOptions({ address: RESOLVER }).queryKey,
+      null,
+    )
+    bigname.resolver.mockReturnValue(
+      envelope({
+        chain_id: 11155111,
+        address: RESOLVER,
+        bound_names: { data: [], page },
+      }),
+    )
+    bigname.resolverLinks.mockReturnValue(envelope([]))
+    bigname.resolverRoles.mockReturnValue(
+      envelope([
+        {
+          address: TEST_ACCOUNTS.alice,
+          registration_id: '1',
+          powers: ['set_text'],
+          eac_resource: '0',
+        },
+      ]),
+    )
+    bigname.events.mockReturnValue(envelope([]))
+
+    const { result } = renderHook(
+      () =>
+        useInheritedResolverSummary({
+          resolver: RESOLVER,
+          wallet: TEST_ACCOUNTS.alice,
+          code: deployed,
+          isRunActive: false,
+        }),
+      {
+        wrapper: ({ children }: { readonly children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    )
+
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        kind: 'existing',
+        exposure: 'only-you',
+      }),
+    )
+  })
+
   it.each([
     ['no wallet is connected', { wallet: undefined, isRunActive: false }],
     [
