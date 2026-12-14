@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/table'
 import { NameAvatar } from '@/features/profile/components/NameAvatar'
 import { NodeDetailSheet } from '@/features/resolver/components/NodeDetailSheet'
+import { namesUsingResolver } from '@/features/resolver/helpers/namesUsingResolver'
 import { toNodeRolesStatus } from '@/features/resolver/helpers/nodeRolesStatus'
 import { rolesForNode } from '@/features/resolver/helpers/rolesForNode'
 import {
@@ -126,10 +127,15 @@ function RouteComponent() {
 
   const {
     query: nodesQuery,
-    loadedNodes,
-    nodes,
+    loadedNodes: boundNodes,
+    nodes: allNodes,
     loader,
   } = useResolverNodesList(address)
+  const loadedNodes = namesUsingResolver(boundNodes, address)
+  const nodes = useMemo(
+    () => namesUsingResolver(allNodes, address),
+    [allNodes, address],
+  )
   // Only the role rows the detail sheet shows come from the overview.
   const overview = useQuery(getResolverOverviewQueryOptions({ address }))
 
