@@ -1,8 +1,9 @@
 import { useAnalyticsConsent } from '@ens-apps/utils/posthog/analyticsConsent'
-import { MessageSquareTextIcon, ServerIcon } from 'lucide-react'
+import { FileCogIcon, MessageSquareTextIcon, ServerIcon } from 'lucide-react'
 import posthog from 'posthog-js/dist/module.full.no-external'
 import { type ComponentProps, useState } from 'react'
 import { ProfileSettingsIcon } from '@/assets/icons'
+import { DefaultResolverDialog } from '@/features/resolver/components/DefaultResolverDialog'
 import { getCustomRpcUrl } from '@/lib/customRpc'
 import { setAnalyticsConsent } from '@/lib/posthog/config'
 import { cn } from '@/lib/utils'
@@ -74,6 +75,7 @@ export const SettingsMenu = ({
   readonly className?: string
 }) => {
   const [isRpcOpen, setIsRpcOpen] = useState(false)
+  const [isDefaultResolverOpen, setIsDefaultResolverOpen] = useState(false)
   const customRpc = getCustomRpcUrl()
 
   return (
@@ -98,6 +100,10 @@ export const SettingsMenu = ({
             <ServerIcon className="size-4" />
             RPC: {customRpc ? new URL(customRpc).host : 'Default'}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setIsDefaultResolverOpen(true)}>
+            <FileCogIcon className="size-4" />
+            Default resolver for new names
+          </DropdownMenuItem>
           <AnalyticsMenuItem />
           <FeedbackMenuItem />
           {/* <DropdownMenuItem asChild>
@@ -109,6 +115,10 @@ export const SettingsMenu = ({
         </DropdownMenuContent>
       </DropdownMenu>
       <RpcSettingsDialog isOpen={isRpcOpen} onOpenChange={setIsRpcOpen} />
+      {/* Mounted on open, so it reads the wallet then and starts from the saved default. */}
+      {isDefaultResolverOpen && (
+        <DefaultResolverDialog isOpen onOpenChange={setIsDefaultResolverOpen} />
+      )}
     </>
   )
 }
