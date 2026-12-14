@@ -109,13 +109,16 @@ const factoryAnswering = (owner: Address | 'fails' | 'never') =>
   ok(
     createClient({
       chain: ensChain,
-      transport: custom({
-        request: async () => {
-          if (owner === 'never') return new Promise<never>(() => {})
-          if (owner === 'fails') throw new Error('rpc down')
-          return encodeAbiParameters([{ type: 'address' }], [owner])
+      transport: custom(
+        {
+          request: async () => {
+            if (owner === 'never') return new Promise<never>(() => {})
+            if (owner === 'fails') throw new Error('rpc down')
+            return encodeAbiParameters([{ type: 'address' }], [owner])
+          },
         },
-      }),
+        { retryCount: 0 },
+      ),
     }),
   )
 
