@@ -10,8 +10,6 @@ import {
 } from '@/lib/roles/resolverRoles'
 import { TEST_ACCOUNTS } from '@/test-utils/wagmi.mock'
 import {
-  type InheritedResolverCodeRead,
-  type InheritedResolverRolesRead,
   summarizeInheritedResolver,
   toInheritedResolverCodeRead,
   toInheritedResolverRolesRead,
@@ -55,10 +53,10 @@ const overview = (
 
 const deployed = { status: 'success', isDeployed: true } as const
 
-const summarize = (
-  roles: InheritedResolverRolesRead,
-  code: InheritedResolverCodeRead = deployed,
-) => summarizeInheritedResolver({ resolver: RESOLVER, wallet, code, roles })
+type Reads = Parameters<typeof summarizeInheritedResolver>[0]
+
+const summarize = (roles: Reads['roles'], code: Reads['code'] = deployed) =>
+  summarizeInheritedResolver({ resolver: RESOLVER, wallet, code, roles })
 
 describe('summarizeInheritedResolver', () => {
   it.each([
@@ -198,22 +196,19 @@ describe('summarizeInheritedResolver', () => {
 describe('toInheritedResolverCodeRead', () => {
   it.each([
     [
-      { isSuccess: true, isError: false, data: '0x6080' },
+      { status: 'success', data: '0x6080' },
       { status: 'success', isDeployed: true },
     ],
     [
-      { isSuccess: true, isError: false, data: '0x' },
+      { status: 'success', data: '0x' },
       { status: 'success', isDeployed: false },
     ],
     [
-      { isSuccess: true, isError: false, data: null },
+      { status: 'success', data: null },
       { status: 'success', isDeployed: false },
     ],
-    [{ isSuccess: false, isError: true, data: undefined }, { status: 'error' }],
-    [
-      { isSuccess: false, isError: false, data: undefined },
-      { status: 'pending' },
-    ],
+    [{ status: 'error', data: undefined }, { status: 'error' }],
+    [{ status: 'pending', data: undefined }, { status: 'pending' }],
   ] as const)('reads %o as %o', (query, read) => {
     expect(toInheritedResolverCodeRead(query)).toEqual(read)
   })
@@ -222,14 +217,11 @@ describe('toInheritedResolverCodeRead', () => {
 describe('toInheritedResolverRolesRead', () => {
   it.each([
     [
-      { isSuccess: true, isError: false, data: null },
+      { status: 'success', data: null },
       { status: 'success', overview: null },
     ],
-    [{ isSuccess: false, isError: true, data: undefined }, { status: 'error' }],
-    [
-      { isSuccess: false, isError: false, data: undefined },
-      { status: 'pending' },
-    ],
+    [{ status: 'error', data: undefined }, { status: 'error' }],
+    [{ status: 'pending', data: undefined }, { status: 'pending' }],
   ] as const)('reads %o as %o', (query, read) => {
     expect(toInheritedResolverRolesRead(query)).toEqual(read)
   })

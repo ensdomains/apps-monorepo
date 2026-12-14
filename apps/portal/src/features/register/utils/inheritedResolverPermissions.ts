@@ -1,5 +1,4 @@
 import { hasDeployedCode } from '@ens-apps/transaction-manager'
-import { match } from 'ts-pattern'
 import type { Address, Hex } from 'viem'
 import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
@@ -19,8 +18,7 @@ type QueryRead<T> =
   | ({ readonly status: 'success' } & T)
 
 type QueryState<D> = {
-  readonly isSuccess: boolean
-  readonly isError: boolean
+  readonly status: 'pending' | 'error' | 'success'
   readonly data: D | undefined
 }
 
@@ -28,13 +26,9 @@ const toQueryRead = <D, T>(
   query: QueryState<D>,
   onSuccess: (data: D | undefined) => T,
 ): QueryRead<T> =>
-  match(query)
-    .with({ isSuccess: true }, ({ data }) => ({
-      status: 'success' as const,
-      ...onSuccess(data),
-    }))
-    .with({ isError: true }, () => ({ status: 'error' as const }))
-    .otherwise(() => ({ status: 'pending' as const }))
+  query.status === 'success'
+    ? { status: 'success', ...onSuccess(query.data) }
+    : { status: query.status }
 
 /** The bytecode read of the resolver a new name will get. */
 export type InheritedResolverCodeRead = QueryRead<{
@@ -47,7 +41,7 @@ export const toInheritedResolverCodeRead = (
   toQueryRead(query, (code) => ({ isDeployed: hasDeployedCode(code) }))
 
 /** The indexer read of that resolver's roles; null overview when it is unknown there. */
-export type InheritedResolverRolesRead = QueryRead<{
+type InheritedResolverRolesRead = QueryRead<{
   readonly overview: ResolverOverview | null
 }>
 

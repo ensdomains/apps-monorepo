@@ -55,6 +55,8 @@ describe('InheritedResolverNotice', () => {
     expect(
       screen.getByText('A new resolver will be set up'),
     ).toBeInTheDocument()
+    // Nothing is deployed there yet, so the roles page would refuse the address.
+    expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
   })
 

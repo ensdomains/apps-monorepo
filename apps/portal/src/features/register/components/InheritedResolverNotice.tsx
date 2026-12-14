@@ -84,8 +84,9 @@ export const InheritedResolverNotice = ({
         <AlertTitle>A new resolver will be set up</AlertTitle>
         <AlertDescription className="min-w-0">
           <p className="wrap-anywhere">
-            {name} will get a new resolver at {resolverLink}. Only you will hold
-            permissions on it.
+            {name} will get a new resolver at{' '}
+            {truncateAddress(summary.resolver)}. Only you will hold permissions
+            on it.
           </p>
         </AlertDescription>
       </Alert>
