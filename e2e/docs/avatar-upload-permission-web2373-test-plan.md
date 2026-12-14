@@ -68,6 +68,8 @@ permission models. The worker must agree with the chain in each:
 | V2: a revoked role stops the next upload | Grant, upload 200, `revokeRoles`, refused. The worker reads live state; no cached permission | **FAIL**: 403 on the first upload | pass |
 | V2: a role counts on the resolver it was granted on, for any name using it | A key role on A's resolver doesn't help on B (own resolver). After B points at A's resolver, it does. Roles are per resolver, not per name | **FAIL** on the text, then 403 | pass |
 | V2: a role granted to the signer's HCA counts only once it's deployed | Role granted to the predicted, codeless HCA address: refused. After the factory deploys it: allowed | **FAIL** on the text, then 403 | pass |
+| V2: registry roles allow no upload until the resolver is repointed | A wallet holding `ROLE_SET_RESOLVER` and `ROLE_SET_SUBREGISTRY` on the name can't `setText`, so it is refused. After it points the name at a resolver where it holds the text role, it uploads. The worker judges the resolver the name uses now | **FAIL** on the text, then 403 | pass |
+| V2: after a transfer the old owner keeps uploading until the new owner repoints the resolver | `safeTransferFrom` to a new owner. The new owner uploads through the owner check (it can't `setText` on the old resolver). The old owner and its key-role holder still can, so they still upload. After the new owner points the name at its own resolver, both are refused | **FAIL**: 403 on the old owner's upload | pass |
 | V1: a delegate is approved for one name; a revoked operator is refused | `approve(node)` covers that name only, not a sibling on the same resolver and owner. `setApprovalForAll(false)` takes effect on the next upload | **FAIL**: 403 | pass |
 | V1: resolver approvals follow the owner | After `setOwner` to a new owner, the old owner's operator is refused; once the new owner approves it, it uploads again | **FAIL**: 403 | pass |
 | V1: a registry operator, not approved on the resolver, is refused | `ENSRegistry.setApprovalForAll` doesn't authorise `setText` on the PublicResolver, so no upload | **FAIL** on the text only (guard) | pass |
@@ -77,9 +79,9 @@ permission models. The worker must agree with the chain in each:
 
 Run 2026-12-14 on the fork at block 12287880:
 
-- **PR build (`767a6b0`):** 17/17 pass, twice (2.0 min each).
-- **Pre-fix build (`eb11861`):** 16 fail, 1 pass. The guard stays green.
-  The three refusal-only cases (no role, admin bit alone, registry operator)
+- **PR build (`767a6b0`):** 19/19 pass (2.2 min).
+- **Pre-fix build (`eb11861`):** 18 fail, 1 pass. The guard stays green.
+  The refusal-only cases (no role, admin bit alone, V1 registry operator)
   fail only on the new refusal text, because the old worker also refused them.
   The RPC-fault case can only fail on its control there, because the pre-fix
   worker runs no check, so it was also run against a mutant: the PR build with
@@ -144,6 +146,16 @@ Notes:
   `PublicResolverV2` and `PublicResolverSet` (Sepolia `0x744d…`, `0xBEc5…`).
   They aren't VerifiableFactory proxies, so names on them keep the owner-only
   refusal. That is safe, but delegated upload doesn't work there.
+- **After a V2 transfer the previous owner can still upload (product note,
+  not a worker defect):** the name keeps pointing at the old owner's resolver,
+  where the old owner is still admin. So the old owner, and anyone it gave a
+  text role, can still set the avatar and header on chain, and the worker
+  allows their uploads. It stops when the new owner points the name at its own
+  resolver. If the Manager's transfer flow doesn't prompt for that, the old
+  owner keeps control of the profile images.
+- **ROLE_RENEW isn't grantable per name by the owner:** a fixture name's owner
+  lacks `ROLE_RENEW_ADMIN` (`EACCannotGrantRoles`), so the registry-roles case
+  grants set-resolver and set-subregistry only.
 - **Not covered:** a V1 PublicResolver found on an ancestor (`offset > 0`, must
   be untrusted). The worker's unit tests cover the rule; on the fork the
   worker always reads a V1 name's own resolver, so this case can't be reached

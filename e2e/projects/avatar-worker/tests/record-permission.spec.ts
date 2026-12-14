@@ -50,6 +50,7 @@ import {
   type Hex,
   http,
   type LocalAccount,
+  labelhash,
   namehash,
   parseAbi,
   toHex,
@@ -64,7 +65,10 @@ import {
   V1_NAME_WRAPPER,
   V1_PUBLIC_RESOLVER,
 } from '../../../fixtures/makeV1Name.js'
-import { createMakeV2Name } from '../../../fixtures/makeV2Name.js'
+import {
+  createMakeV2Name,
+  deployResolverProxy,
+} from '../../../fixtures/makeV2Name.js'
 import {
   publicClient,
   testClient,
@@ -76,7 +80,10 @@ import {
   makeJpeg,
   uploadImage,
 } from '../../../helpers/avatarWorker.js'
-import { ETH_REGISTRY } from '../../../helpers/role-assertions.js'
+import {
+  ETH_REGISTRY,
+  grantNameRoles,
+} from '../../../helpers/role-assertions.js'
 
 const sepolia = ensL1Contracts[supportedL1Chains.sepolia]
 
@@ -101,8 +108,8 @@ const HCA_SIGNER = wallet(9)
  * runs with a non-revert error (`RPC_FAULT_FROM` in infra/docker-compose.yml).
  */
 const RPC_FAULT_SIGNER = wallet(4)
-/** Takes over a V1 name in the "approvals follow the owner" case. */
-const V1_NEW_OWNER = wallet(2)
+/** Receives a transferred name in the "follow the owner" cases. */
+const NEW_OWNER = wallet(2)
 
 const RESOLVER_ABI = parseAbi([
   'function findResolver(bytes name) view returns (address resolver, bytes32 node, uint256 offset)',
@@ -142,6 +149,35 @@ const V2_SET_TEXT = parseAbi([
 const V1_SET_TEXT = parseAbi([
   'function setText(bytes32 node, string key, string value)',
 ])
+const ETH_REGISTRY_ABI = parseAbi([
+  'struct State { uint8 status; uint64 expiry; address latestOwner; uint256 tokenId; uint256 resource; }',
+  'function getState(uint256 anyId) view returns (State state)',
+  'function safeTransferFrom(address from, address to, uint256 id, uint256 value, bytes data)',
+])
+/** The 2LD's registry state: current token id and holder. */
+const v2State = (name: string) =>
+  publicClient.readContract({
+    address: ETH_REGISTRY,
+    abi: ETH_REGISTRY_ABI,
+    functionName: 'getState',
+    args: [BigInt(labelhash(labelOf(name)))],
+  })
+
+/** Move a V2 2LD's token from `from` to `to`. */
+async function transferV2(name: string, from: LocalAccount, to: Address) {
+  const { tokenId } = await v2State(name)
+  await send(
+    from,
+    ETH_REGISTRY,
+    encodeFunctionData({
+      abi: ETH_REGISTRY_ABI,
+      functionName: 'safeTransferFrom',
+      args: [from.address, to, tokenId, 1n, '0x'],
+    }),
+  )
+  expect((await v2State(name)).latestOwner).toBe(getAddress(to))
+}
+
 const HCA_FACTORY_ABI = parseAbi([
   'function deploy(address owner, address hcaImplementation, uint256 userSalt) returns (address)',
 ])
@@ -227,10 +263,16 @@ async function deployHca(owner: Address) {
   return hca
 }
 
-/** Point a V2 2LD at another resolver, as its owner. */
-async function pointV2At(name: string, resolverAddress: Address) {
+const labelOf = (name: string) => name.replace(/\.eth$/, '')
+
+/** Point a V2 2LD at another resolver, as `account` (its owner by default). */
+async function pointV2At(
+  name: string,
+  resolverAddress: Address,
+  account: LocalAccount = V2_OWNER,
+) {
   const client = createWalletClient({
-    account: V2_OWNER,
+    account,
     chain: publicClient.chain,
     transport: http(process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'),
   })
@@ -238,7 +280,7 @@ async function pointV2At(name: string, resolverAddress: Address) {
     client as never,
     {
       registryAddress: ETH_REGISTRY,
-      label: name.replace(/\.eth$/, ''),
+      label: labelOf(name),
       resolverAddress,
     } as never,
   )
@@ -767,6 +809,112 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
       })
     })
 
+    test.describe('V2 registry roles and transfers', () => {
+      test('registry roles on the name allow no upload until the resolver is repointed', async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          const { name, resolver } = await makeV2('aw-registry-roles')
+          const target = await makeV2('aw-registry-target')
+          await prepareWallets([SIGNER_A])
+          await grantNameRoles(
+            { label: labelOf(name) },
+            SIGNER_A.address,
+            // The registry roles an owner can hand out per name (ROLE_RENEW stays
+            // with the registrar: the owner lacks its admin bit).
+            ['ROLE_SET_RESOLVER', 'ROLE_SET_SUBREGISTRY'],
+            V2_OWNER,
+          )
+          // Registry roles say nothing about the resolver's records.
+          expect(
+            await canSetText(
+              SIGNER_A.address,
+              resolver,
+              v2SetText(name, 'avatar'),
+            ),
+          ).toBe(false)
+          await expectRefused(
+            request,
+            SIGNER_A,
+            name,
+            'avatar',
+            refused(SIGNER_A, name, 'avatar', resolver),
+          )
+
+          // ROLE_SET_RESOLVER is a route to the record, but only once used:
+          // the worker judges the resolver the name points at now.
+          await grantTextKey(
+            target.resolver,
+            target.name,
+            'avatar',
+            SIGNER_A.address,
+          )
+          await pointV2At(name, target.resolver, SIGNER_A)
+          expect(await findResolver(name)).toBe(target.resolver)
+          await expectUploaded(request, SIGNER_A, name, 'avatar')
+        })
+      })
+
+      test('after a transfer the old owner keeps uploading until the new owner repoints the resolver', async ({
+        request,
+      }) => {
+        await withChainSnapshot(async () => {
+          const { name, resolver } = await makeV2('aw-v2-transferred')
+          await prepareWallets([NEW_OWNER, SIGNER_A])
+          await grantTextKey(resolver, name, 'avatar', SIGNER_A.address)
+          await transferV2(name, V2_OWNER, NEW_OWNER.address)
+
+          // The new owner uploads through the owner check, even though the
+          // resolver the name still uses is the old owner's.
+          expect(
+            await canSetText(
+              NEW_OWNER.address,
+              resolver,
+              v2SetText(name, 'header'),
+            ),
+          ).toBe(false)
+          await expectUploaded(request, NEW_OWNER, name, 'header')
+
+          // The old owner, and the wallet it gave a role, can still set the
+          // record on that resolver, so they may still upload.
+          expect(
+            await canSetText(
+              V2_OWNER.address,
+              resolver,
+              v2SetText(name, 'avatar'),
+            ),
+          ).toBe(true)
+          await expectUploaded(request, V2_OWNER, name, 'avatar')
+          await expectUploaded(request, SIGNER_A, name, 'avatar')
+
+          // Once the new owner points the name at a resolver of its own, they can't.
+          const own = getAddress(
+            await deployResolverProxy(
+              `aw-new-owner-${Date.now()}`,
+              NEW_OWNER.address,
+            ),
+          )
+          await pointV2At(name, own, NEW_OWNER)
+          expect(await findResolver(name)).toBe(own)
+          await expectRefused(
+            request,
+            V2_OWNER,
+            name,
+            'avatar',
+            refused(V2_OWNER, name, 'avatar', own),
+          )
+          await expectRefused(
+            request,
+            SIGNER_A,
+            name,
+            'avatar',
+            refused(SIGNER_A, name, 'avatar', own),
+          )
+          await expectUploaded(request, NEW_OWNER, name, 'avatar')
+        })
+      })
+    })
+
     test.describe('V1 PublicResolver', () => {
       const makeV1 = (label: string, type?: 'wrapped') =>
         createMakeV1Name({ userAccount: V1_OWNER })({
@@ -835,7 +983,7 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
 
       test('resolver approvals follow the owner', async ({ request }) => {
         await withChainSnapshot(async () => {
-          await prepareWallets([V1_OWNER, V1_NEW_OWNER, SIGNER_A])
+          await prepareWallets([V1_OWNER, NEW_OWNER, SIGNER_A])
           const name = await makeV1('aw-v1-transferred')
           await write(V1_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
             SIGNER_A.address,
@@ -846,7 +994,7 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
           // The old owner's operator loses the name with the owner.
           await write(V1_OWNER, V1_ENS_REGISTRY, 'setOwner', [
             namehash(name),
-            V1_NEW_OWNER.address,
+            NEW_OWNER.address,
           ])
           expect(
             await canSetText(
@@ -864,7 +1012,7 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
           )
 
           // And regains it when the new owner approves it.
-          await write(V1_NEW_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
+          await write(NEW_OWNER, V1_PUBLIC_RESOLVER, 'setApprovalForAll', [
             SIGNER_A.address,
             true,
           ])
