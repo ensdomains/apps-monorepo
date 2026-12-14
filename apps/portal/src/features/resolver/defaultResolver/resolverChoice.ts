@@ -1,3 +1,4 @@
+import { match } from 'ts-pattern'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 
 /** What the user has selected in a resolver choice field. */
@@ -48,37 +49,42 @@ export const resolveResolverChoice = ({
   readonly draft: ResolverChoiceDraft
   readonly defaultResolver: Address
   readonly pastedCheck: PastedResolverCheck
-}): ResolverChoiceOutcome => {
-  switch (draft.kind) {
-    case 'default':
-      return {
-        kind: 'ready',
-        selection: { kind: 'resolver', address: defaultResolver },
-      }
-    case 'existing':
-      return {
-        kind: 'ready',
-        selection: { kind: 'resolver', address: draft.address },
-      }
-    case 'create':
-      return { kind: 'ready', selection: { kind: 'create' } }
-    case 'paste': {
-      const address = pastedResolverAddress(draft.input)
+}): ResolverChoiceOutcome =>
+  match(draft)
+    .returnType<ResolverChoiceOutcome>()
+    .with({ kind: 'default' }, () => ({
+      kind: 'ready',
+      selection: { kind: 'resolver', address: defaultResolver },
+    }))
+    .with({ kind: 'existing' }, ({ address }) => ({
+      kind: 'ready',
+      selection: { kind: 'resolver', address },
+    }))
+    .with({ kind: 'create' }, () => ({
+      kind: 'ready',
+      selection: { kind: 'create' },
+    }))
+    .with({ kind: 'paste' }, ({ input }) => {
+      const address = pastedResolverAddress(input)
       if (!address) return { kind: 'blocked', problem: 'invalid-address' }
-      if (pastedCheck === 'writable')
-        return { kind: 'ready', selection: { kind: 'resolver', address } }
-      return {
-        kind: 'blocked',
-        problem:
-          pastedCheck === 'pending'
-            ? 'checking'
-            : pastedCheck === 'not-writable'
-              ? 'not-writable'
-              : 'check-failed',
-      }
-    }
-  }
-}
+      return match(pastedCheck)
+        .returnType<ResolverChoiceOutcome>()
+        .with('writable', () => ({
+          kind: 'ready',
+          selection: { kind: 'resolver', address },
+        }))
+        .with('pending', () => ({ kind: 'blocked', problem: 'checking' }))
+        .with('not-writable', () => ({
+          kind: 'blocked',
+          problem: 'not-writable',
+        }))
+        .with('unavailable', () => ({
+          kind: 'blocked',
+          problem: 'check-failed',
+        }))
+        .exhaustive()
+    })
+    .exhaustive()
 
 /** The resolvers to list besides the default: the wallet's own first, then the rest, each once. */
 export const otherResolverOptions = (

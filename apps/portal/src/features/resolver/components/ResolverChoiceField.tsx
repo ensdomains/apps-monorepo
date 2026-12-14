@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import { useId } from 'react'
+import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { Input } from '@/components/ui/input'
 import type { DefaultResolver } from '@/features/resolver/defaultResolver/defaultResolver'
@@ -24,18 +25,13 @@ const DEFAULT = 'default'
 const PASTE = 'paste'
 const EXISTING_PREFIX = 'existing:'
 
-const draftToValue = (draft: ResolverChoiceDraft): string => {
-  switch (draft.kind) {
-    case 'default':
-      return DEFAULT
-    case 'create':
-      return CREATE
-    case 'paste':
-      return PASTE
-    case 'existing':
-      return `${EXISTING_PREFIX}${draft.address}`
-  }
-}
+const draftToValue = (draft: ResolverChoiceDraft): string =>
+  match(draft)
+    .with({ kind: 'default' }, () => DEFAULT)
+    .with({ kind: 'create' }, () => CREATE)
+    .with({ kind: 'paste' }, () => PASTE)
+    .with({ kind: 'existing' }, ({ address }) => `${EXISTING_PREFIX}${address}`)
+    .exhaustive()
 
 const valueToDraft = (
   value: string,
@@ -85,6 +81,7 @@ export const ResolverChoiceField = ({
         {label}
       </label>
       <div className="relative">
+        {/* ring-[3px] is the focus ring of the shared Input and Button, so the select matches them. */}
         <select
           id={selectId}
           value={draftToValue(draft)}
