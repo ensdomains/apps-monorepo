@@ -10,11 +10,11 @@ import { fromPromise } from 'neverthrow'
 import { publicClient } from '@/lib/wagmi'
 import { getLabelLength } from '../../utils/name-parser'
 
-export class GetBaseRatesError extends TaggedError('GetBaseRatesError')<{
+class GetBaseRatesError extends TaggedError('GetBaseRatesError')<{
   readonly cause: GetBaseRatesErrorType
 }> {}
 
-export const getBaseRates = () =>
+const getBaseRates = () =>
   fromPromise(
     ensGetBaseRates(publicClient),
     (e) => new GetBaseRatesError({ cause: e as GetBaseRatesErrorType }),

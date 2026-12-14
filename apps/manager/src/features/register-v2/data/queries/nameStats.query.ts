@@ -11,7 +11,7 @@ export type NameStats = {
   readonly unique_searches_last_30d: number | null
 }
 
-export class GetNameStatsError extends TaggedError('GetNameStatsError')<{
+class GetNameStatsError extends TaggedError('GetNameStatsError')<{
   cause: unknown
 }> {}
 

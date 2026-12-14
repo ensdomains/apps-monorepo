@@ -72,7 +72,7 @@ const parseLinksJson = (rawValue: string): LinkItem[] => {
 const isEmptyLink = (link: LinkItem) =>
   link.name.trim() === '' && link.url.trim() === ''
 
-export const normalizeProfileLinks = (links: readonly LinkItem[]): LinkItem[] =>
+const normalizeProfileLinks = (links: readonly LinkItem[]): LinkItem[] =>
   links
     .map((link) => ({ ...link, url: normalizeUrlInput(link.url) }))
     .filter((link) => !isEmptyLink(link) && isSafeHttpUrl(link.url))
@@ -240,51 +240,4 @@ export const toConfirmedProfileRecordsResult = (
     abi: confirmed.abi,
     resolverAddress: records.resolverAddress,
   }
-}
-
-/**
- * Debug utility to log the structure of service records
- * Useful for troubleshooting data transformation issues
- */
-export const debugServiceRecords = (
-  records: ProfileRecordsResult | undefined,
-) => {
-  console.group('Service Records Debug')
-  console.log('Raw records:', records)
-
-  if (records) {
-    console.log('Texts count:', records.texts?.length || 0)
-    console.log('Coins count:', records.coins?.length || 0)
-
-    if (records.texts) {
-      console.log('Text records:', records.texts)
-    }
-
-    if (records.coins) {
-      console.log('Coin records:', records.coins)
-    }
-  }
-
-  console.groupEnd()
-}
-
-/**
- * Debug utility to log the transformed ProfileRecords structure
- */
-export const debugProfileRecords = (
-  records: ProfileRecords | undefined,
-): void => {
-  if (!records) {
-    return
-  }
-
-  console.group('Profile Records Debug')
-  console.log('Base records:', records.base)
-  for (const section of allSections) {
-    console.log(`${section} records:`, records[section])
-  }
-  console.log('Address records:', records.addresses)
-  console.log('Links records:', records.links)
-  console.log('Unknown records:', records.unknown)
-  console.groupEnd()
 }
