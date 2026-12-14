@@ -105,12 +105,13 @@ vi.mock('@/features/resolver/hooks/useResolverRolesMutations', () => ({
 vi.mock('@/lib/wagmi/helpers', () => ({ safeGetClient: vi.fn() }))
 
 /** Test fixture, not app code: a client whose HCA factory read answers `owner`, or fails. */
-const factoryAnswering = (owner: Address | 'fails') =>
+const factoryAnswering = (owner: Address | 'fails' | 'never') =>
   ok(
     createClient({
       chain: ensChain,
       transport: custom({
         request: async () => {
+          if (owner === 'never') return new Promise<never>(() => {})
           if (owner === 'fails') throw new Error('rpc down')
           return encodeAbiParameters([{ type: 'address' }], [owner])
         },
@@ -311,7 +312,7 @@ describe('ResolverRolesTable Remove user', () => {
       'fails',
       /couldn't check whether this is an ENS App smart account/,
     ],
-  ])(
+  ] as const)(
     'warns before removing %s that the ENS App loses its names',
     async (_, owner, warning) => {
       vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(owner))
@@ -343,6 +344,17 @@ describe('ResolverRolesTable Remove user', () => {
     expect(
       within(dialog).queryByText(/no longer be able to manage the names/),
     ).toBeNull()
+  })
+
+  it('shows no warning while the smart-account read is still in flight', async () => {
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('never'))
+    renderTable([role(alice, SET_ADDRESS)])
+
+    await editRow(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove user' })
+    expect(within(dialog).queryByText(/ENS App/)).toBeNull()
   })
 
   it('does not warn about the ENS App for an account that is not a smart account', async () => {

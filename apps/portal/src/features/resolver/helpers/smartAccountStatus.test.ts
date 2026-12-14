@@ -5,10 +5,10 @@ const OWNER = '0x1111111111111111111111111111111111111111'
 
 describe('toSmartAccountStatus', () => {
   it.each([
-    [{ isSuccess: true, data: OWNER }, 'smart-account'],
-    [{ isSuccess: true, data: null }, 'not-smart-account'],
-    [{ isSuccess: false, data: undefined }, 'unknown'],
-    [{ isSuccess: true, data: undefined }, 'unknown'],
+    [{ isSuccess: true, isError: false, data: OWNER }, 'smart-account'],
+    [{ isSuccess: true, isError: false, data: null }, 'not-smart-account'],
+    [{ isSuccess: false, isError: false, data: undefined }, 'checking'],
+    [{ isSuccess: false, isError: true, data: undefined }, 'unknown'],
   ] as const)('reads %o as %s', (read, status) => {
     expect(toSmartAccountStatus(read)).toBe(status)
   })
