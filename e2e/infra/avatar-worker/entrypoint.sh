@@ -8,6 +8,12 @@
 # start empty on every container start.
 set -eu
 
+# The worker reaches the chain through rpc-fault-proxy.mjs, which passes every
+# request to ${UPSTREAM_RPC} except the `eth_call`s it is told to fail (see
+# that file). WEB3_ENDPOINT_MAP should point its networks at the proxy.
+UPSTREAM="${UPSTREAM_RPC}" FAULT_FROM="${RPC_FAULT_FROM:-}" PORT=8546 \
+  node /app/e2e-rpc-fault-proxy.mjs &
+
 cat > .dev.vars <<EOF
 WEB3_ENDPOINT_MAP=${WEB3_ENDPOINT_MAP}
 EOF

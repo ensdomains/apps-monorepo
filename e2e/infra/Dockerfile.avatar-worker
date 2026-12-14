@@ -27,6 +27,7 @@ RUN git clone "${AVATAR_WORKER_REPO}" . \
     && pnpm install --frozen-lockfile
 
 COPY avatar-worker/entrypoint.sh /app/e2e-entrypoint.sh
+COPY avatar-worker/rpc-fault-proxy.mjs /app/e2e-rpc-fault-proxy.mjs
 RUN chmod +x /app/e2e-entrypoint.sh
 
 EXPOSE 8788

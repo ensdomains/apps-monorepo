@@ -54,14 +54,20 @@ HCA, can `setText` that key. An allowed upload must return 200 and a following
 | V2: owner still uploads; a wallet without the role is refused | Owner path unchanged (positive control). A stranger gets the new "cannot set its avatar record on resolver 0x…" text | **FAIL** on the refusal text only (owner upload passes on both) | pass |
 | V1: operator and delegate may upload; stranger refused | Through the real V1 forwarder: `setApprovalForAll` operator uploads the avatar, per-name delegate uploads the header, stranger refused naming the PublicResolver | **FAIL**: 403 `is not the owner` on the operator upload | pass |
 | V1: a name without its own resolver keeps the owner-only refusal | Guard. With nothing to ask, the refusal text is unchanged | pass | pass |
+| V2: a subname without its own resolver follows the parent resolver's roles | `findResolver` returns the parent's PermissionedResolver at `offset > 0` (asserted). A key-role holder uploads for the subname; a stranger is refused naming the parent's resolver | **FAIL**: 403 `is not the owner` | pass |
+| V2: an RPC error during the check refuses the upload instead of allowing it | Fail-closed. The container's fault proxy answers this signer's `setText` dry run with a non-revert RPC error. The wallet really holds the role on chain, yet gets 403 "could not be checked" and the stored image is unchanged. Another role holder uploads through the same proxy (control) | **FAIL** on the control upload (no check pre-fix) | pass |
+| V2: an expired signature is refused even from a wallet that may set the record | The new path doesn't bypass expiry: 403 `Signature expired`, nothing stored (`GET` 404). The same wallet with a live signature uploads (control) | **FAIL** on the text: `is not the owner` comes first pre-fix | pass |
 
 ## 3. Results
 
 Run 2026-12-14 on the fork at block 12287880:
 
-- **PR build (`767a6b0`):** 5/5 pass, twice in a row (29 s and 45 s).
-- **Pre-fix build (`eb11861`):** 4 fail, 1 pass. Each regression test fails on
-  the assertion that encodes the bug. The guard stays green.
+- **PR build (`767a6b0`):** 8/8 pass (38 s, and 56 s on a clean container).
+- **Pre-fix build (`eb11861`):** 7 fail, 1 pass. The guard stays green.
+  The RPC-fault case can only fail on its control there, because the pre-fix
+  worker runs no check, so it was also run against a mutant: the PR build with
+  its `catch` changed to allow the upload. It went red on the refusal (200
+  `uploaded` where 403 was expected), so the test catches a fail-open worker.
 - `pnpm typecheck`, Biome on the new files and `check:addresses` pass.
 
 The fixture log confirms that the fork's V1 compatibility resolver is the
@@ -106,13 +112,25 @@ No defects in the worker change.
 
 Notes:
 
-- **Not covered here:**
-  - a V2 name whose resolver is inherited from a parent (`offset > 0`);
-  - the "could not be checked" RPC-failure path;
-  - mainnet. The PR notes that mainnet forwarder behaviour was inferred from
-    Sepolia, not observed.
-- **Still open from the PR:** the expired-signature replay question (expiry is
-  checked after the permission reads) is unchanged and untested.
+- **Mainnet, checked once by hand (2026-12-14), not automated:** e2e has no
+  mainnet fork. Read against a mainnet RPC: every address the worker trusts on
+  mainnet has code; the UniversalResolver, PermissionedResolver implementation,
+  VerifiableFactory and current PublicResolver match ensjs; an unmigrated name
+  (`vitalik.eth`) resolves through the worker's forwarder `0x394D…` to a listed
+  V1 PublicResolver; and a migrated name's resolver (`nick.eth`) verifies as
+  the worker's PermissionedResolver implementation.
+- **Expired signatures:** an expired signature is refused (covered above).
+  Expiry is still checked after the permission reads, so a replayed expired
+  signature still costs those RPC calls. That is the PR's open question about
+  cost, not a bypass.
+- **Resolvers the worker doesn't trust (low):** ensjs also lists
+  `PublicResolverV2` and `PublicResolverSet` (Sepolia `0x744d…`, `0xBEc5…`).
+  They aren't VerifiableFactory proxies, so names on them keep the owner-only
+  refusal. That is safe, but delegated upload doesn't work there.
+- **Not covered:** a V1 PublicResolver found on an ancestor (`offset > 0`, must
+  be untrusted). The worker's unit tests cover the rule; on the fork the
+  worker always reads a V1 name's own resolver, so this case can't be reached
+  without a V2 name pointing at a V1 resolver.
 - **Manager e2e:** `.env.ci` points Manager e2e at the staging worker
   (`VITE_AVATAR_UPLOAD_URL`), which reads public Sepolia and can't see fork
   names. Pointing it at this service is a separate change.

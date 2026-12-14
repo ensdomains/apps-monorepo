@@ -51,9 +51,17 @@ export async function uploadImage(
     name,
     kind,
     bytes,
-  }: { account: LocalAccount; name: string; kind: ImageKind; bytes: Buffer },
+    expiresInMs = 10 * 60_000,
+  }: {
+    account: LocalAccount
+    name: string
+    kind: ImageKind
+    bytes: Buffer
+    /** Signature lifetime from now; negative signs an already-expired upload. */
+    expiresInMs?: number
+  },
 ): Promise<APIResponse> {
-  const expiry = String(Date.now() + 10 * 60_000)
+  const expiry = String(Date.now() + expiresInMs)
   const hash = sha256(bytes).slice(2)
   const sig = await account.signTypedData({
     domain: { name: 'Ethereum Name Service', version: '1' },

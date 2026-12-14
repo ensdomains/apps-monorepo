@@ -159,6 +159,12 @@ pnpm --filter @ens-apps/e2e test:avatar-worker
 AVATAR_WORKER_COMMIT=<sha> docker compose -f e2e/infra/docker-compose.yml --profile avatar-worker up -d --build avatar-worker
 ```
 
+The worker reaches anvil through a small proxy in its container
+(`infra/avatar-worker/rpc-fault-proxy.mjs`). The proxy passes everything through
+except `setText` dry runs signed by `RPC_FAULT_FROM` (Anvil account 4), which it
+fails, so the spec can check that an RPC error refuses an upload. Don't use that
+account for anything else in this project.
+
 ---
 
 ## Test Suite: Registration (Rhinestone)

@@ -20,6 +20,12 @@
  * Each case also asserts its precondition on chain (can this wallet really
  * `setText`?), so the worker is compared with the resolver, not with the
  * fixture's intent.
+ *
+ * Beyond the PR's own cases: a subname that inherits its parent's resolver,
+ * an RPC failure during the check (the worker must refuse, not allow), and an
+ * expired signature from a wallet that may set the record. The RPC failure is
+ * injected by the container's fault proxy (infra/avatar-worker/
+ * rpc-fault-proxy.mjs) for RPC_FAULT_SIGNER only.
  */
 
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
@@ -37,6 +43,7 @@ import {
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts'
 import { packetToBytes } from 'viem/ens'
 import { withChainSnapshot } from '../../../fixtures/chain-snapshot.js'
+import { createMakeSubname } from '../../../fixtures/makeSubname.js'
 import {
   createMakeV1Name,
   V1_PUBLIC_RESOLVER,
@@ -72,6 +79,11 @@ const SIGNER_A = wallet(6)
 const SIGNER_B = wallet(7)
 const STRANGER = wallet(8)
 const HCA_SIGNER = wallet(9)
+/**
+ * Anvil account 4: the worker's RPC proxy fails this wallet's `setText` dry
+ * runs with a non-revert error (`RPC_FAULT_FROM` in infra/docker-compose.yml).
+ */
+const RPC_FAULT_SIGNER = wallet(4)
 
 const RESOLVER_ABI = parseAbi([
   'function findResolver(bytes name) view returns (address resolver, bytes32 node, uint256 offset)',
@@ -129,15 +141,19 @@ const v1SetText = (name: string, key: ImageKind) =>
     args: [namehash(name), key, ''],
   })
 
-async function findResolver(name: string) {
-  const [resolver] = await publicClient.readContract({
+/** The UniversalResolver's answer: the resolver, and how many labels up it sits. */
+async function findResolverAt(name: string) {
+  const [resolver, , offset] = await publicClient.readContract({
     address: sepolia.ensUniversalResolver.address,
     abi: RESOLVER_ABI,
     functionName: 'findResolver',
     args: [dnsEncode(name)],
   })
-  return getAddress(resolver)
+  return { resolver: getAddress(resolver), offset }
 }
+
+const findResolver = async (name: string) =>
+  (await findResolverAt(name)).resolver
 
 /** Register a V2 name owned by V2_OWNER, whose HCA holds nothing on it. */
 async function makeV2(label: string) {
@@ -173,6 +189,8 @@ const refused = (
   resolver: Address,
 ) =>
   `${notOwner(signer, name)} and cannot set its ${key} record on resolver ${resolver}`
+const unavailable = (signer: LocalAccount, name: string, key: ImageKind) =>
+  `${notOwner(signer, name)}, and its ${key} record permission could not be checked`
 
 type Request = Parameters<typeof uploadImage>[0]
 
@@ -192,6 +210,7 @@ async function expectUploaded(
   const stored = await request.get(imageUrl(name, kind))
   expect(stored.status()).toBe(200)
   expect(await stored.body()).toEqual(bytes)
+  return bytes
 }
 
 async function expectRefused(
@@ -324,6 +343,114 @@ test.describe('WEB-2373: wallets that can set the image record may upload it', (
           'avatar',
           refused(STRANGER, name, 'avatar', resolver),
         )
+      })
+    })
+  })
+
+  test.describe('V2 edge cases', () => {
+    test("a subname without its own resolver follows the parent resolver's roles", async ({
+      request,
+    }) => {
+      await withChainSnapshot(async () => {
+        const { name: parent, resolver } = await makeV2('aw-inherited')
+        await prepareWallets([SIGNER_A, STRANGER])
+        const { name } = await createMakeSubname({ account: V2_OWNER })({
+          parent,
+          levels: [{ label: 'sub' }],
+        })
+
+        // The worker reaches the parent's resolver, one label up, not one of its own.
+        const found = await findResolverAt(name)
+        expect(found.resolver).toBe(resolver)
+        expect(found.offset).toBeGreaterThan(0n)
+
+        await grantTextKey(resolver, name, 'avatar', SIGNER_A.address)
+        expect(
+          await canSetText(
+            SIGNER_A.address,
+            resolver,
+            v2SetText(name, 'avatar'),
+          ),
+        ).toBe(true)
+        expect(
+          await canSetText(
+            STRANGER.address,
+            resolver,
+            v2SetText(name, 'avatar'),
+          ),
+        ).toBe(false)
+
+        await expectUploaded(request, SIGNER_A, name, 'avatar')
+        await expectRefused(
+          request,
+          STRANGER,
+          name,
+          'avatar',
+          refused(STRANGER, name, 'avatar', resolver),
+        )
+      })
+    })
+
+    test('an RPC error during the check refuses the upload instead of allowing it', async ({
+      request,
+    }) => {
+      await withChainSnapshot(async () => {
+        const { name, resolver } = await makeV2('aw-rpc-fault')
+        await prepareWallets([RPC_FAULT_SIGNER, SIGNER_A])
+        await grantTextKey(resolver, name, 'avatar', RPC_FAULT_SIGNER.address)
+        await grantTextKey(resolver, name, 'avatar', SIGNER_A.address)
+        // On the chain itself the faulted wallet may set the record, so only
+        // the failed check can explain a refusal.
+        expect(
+          await canSetText(
+            RPC_FAULT_SIGNER.address,
+            resolver,
+            v2SetText(name, 'avatar'),
+          ),
+        ).toBe(true)
+
+        // Control: the same check through the same proxy works for another wallet.
+        const stored = await expectUploaded(request, SIGNER_A, name, 'avatar')
+        await expectRefused(
+          request,
+          RPC_FAULT_SIGNER,
+          name,
+          'avatar',
+          unavailable(RPC_FAULT_SIGNER, name, 'avatar'),
+        )
+        const after = await request.get(imageUrl(name, 'avatar'))
+        expect(await after.body()).toEqual(stored)
+      })
+    })
+
+    test('an expired signature is refused even from a wallet that may set the record', async ({
+      request,
+    }) => {
+      await withChainSnapshot(async () => {
+        const { name, resolver } = await makeV2('aw-expired')
+        await prepareWallets([SIGNER_A])
+        await grantTextKey(resolver, name, 'avatar', SIGNER_A.address)
+        expect(
+          await canSetText(
+            SIGNER_A.address,
+            resolver,
+            v2SetText(name, 'avatar'),
+          ),
+        ).toBe(true)
+
+        const res = await uploadImage(request, {
+          account: SIGNER_A,
+          name,
+          kind: 'avatar',
+          bytes: makeJpeg('expired'),
+          expiresInMs: -60_000,
+        })
+        expect(res.status(), await res.text()).toBe(403)
+        expect(await res.text()).toBe('Signature expired')
+        expect((await request.get(imageUrl(name, 'avatar'))).status()).toBe(404)
+
+        // Control: the same wallet with a live signature.
+        await expectUploaded(request, SIGNER_A, name, 'avatar')
       })
     })
   })

@@ -545,9 +545,16 @@ services:
     ports:
       - "8788:8788"
     environment:
-      # Only the fork. Mainnet points nowhere so a stray mainnet request fails
-      # fast instead of reaching viem's default public RPC.
-      - WEB3_ENDPOINT_MAP={"sepolia":"http://anvil:8545","mainnet":"http://rpc.invalid"}
+      # Only the fork, through the in-container fault proxy on :8546. Mainnet
+      # points nowhere so a stray mainnet request fails fast instead of reaching
+      # viem's default public RPC.
+      - WEB3_ENDPOINT_MAP={"sepolia":"http://127.0.0.1:8546","mainnet":"http://rpc.invalid"}
+      - UPSTREAM_RPC=http://anvil:8545
+      # The proxy fails `setText` dry runs signed by this wallet (Anvil account
+      # 4) with a non-revert RPC error, for the spec's "could not be checked"
+      # case. Every other request passes through. Keep in step with
+      # RPC_FAULT_SIGNER in projects/avatar-worker/tests/record-permission.spec.ts.
+      - RPC_FAULT_FROM=0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
     depends_on:
       anvil:
         condition: service_healthy
