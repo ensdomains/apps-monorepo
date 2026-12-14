@@ -1,9 +1,8 @@
 import { useAnalyticsConsent } from '@ens-apps/utils/posthog/analyticsConsent'
 import { FileCogIcon, MessageSquareTextIcon, ServerIcon } from 'lucide-react'
 import posthog from 'posthog-js/dist/module.full.no-external'
-import { type ComponentProps, useState } from 'react'
+import { type ComponentProps, lazy, Suspense, useState } from 'react'
 import { ProfileSettingsIcon } from '@/assets/icons'
-import { DefaultResolverDialog } from '@/features/resolver/components/DefaultResolverDialog'
 import { getCustomRpcUrl } from '@/lib/customRpc'
 import { setAnalyticsConsent } from '@/lib/posthog/config'
 import { cn } from '@/lib/utils'
@@ -17,6 +16,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
+
+// Loaded on open: the dialog brings the wallet and registration code, which the menu itself does not need.
+const DefaultResolverDialog = lazy(() =>
+  import('@/features/resolver/components/DefaultResolverDialog').then(
+    (module) => ({ default: module.DefaultResolverDialog }),
+  ),
+)
 
 // PostHog feedback survey opened from the menu instead of the floating tab,
 // which competed with primary CTAs and covered the search input on mobile.
@@ -117,7 +123,12 @@ export const SettingsMenu = ({
       <RpcSettingsDialog isOpen={isRpcOpen} onOpenChange={setIsRpcOpen} />
       {/* Mounted on open, so it reads the wallet then and starts from the saved default. */}
       {isDefaultResolverOpen && (
-        <DefaultResolverDialog isOpen onOpenChange={setIsDefaultResolverOpen} />
+        <Suspense fallback={null}>
+          <DefaultResolverDialog
+            isOpen
+            onOpenChange={setIsDefaultResolverOpen}
+          />
+        </Suspense>
       )}
     </>
   )
