@@ -18,6 +18,8 @@ const io = vi.hoisted(() => ({
   isRealHook: { current: false },
   isGraceDown: { current: false },
   hasGraceName: { current: true },
+  // The owner's current names, empty until bigname indexes them.
+  ownerHasNames: { current: false },
   account: '0x0000000000000000000000000000000000000abc',
   smartAccount: '0x0000000000000000000000000000000000000def',
   // The smart account's address, null until it initialises.
@@ -32,6 +34,7 @@ beforeEach(() => {
   io.isRealHook.current = false
   io.isGraceDown.current = false
   io.hasGraceName.current = true
+  io.ownerHasNames.current = false
   io.smartAccountAddress.current = io.account
 })
 
@@ -138,7 +141,7 @@ vi.mock('@/lib/bigname', () => ({
                 },
               ]
             : []
-          : isSmartAccount
+          : isSmartAccount || io.ownerHasNames.current
             ? [held]
             : []
       return okAsync({
@@ -428,5 +431,37 @@ describe('NamesTable filters', () => {
     expect(
       await screen.findByRole('button', { name: 'Owned 1' }),
     ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows Owned again once its names load after reading none at first', async () => {
+    io.isRealHook.current = true
+    io.hasGraceName.current = false
+    const client: { current: QueryClient | null } = { current: null }
+    const GrabClient = () => {
+      client.current = useQueryClient()
+      return null
+    }
+    render(
+      <>
+        <NamesTable />
+        <GrabClient />
+      </>,
+    )
+
+    // Owned reads none yet, so the table shows Favorites without saving it.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Favorites 7' }),
+      ).toHaveAttribute('aria-pressed', 'true'),
+    )
+
+    io.ownerHasNames.current = true
+    await act(async () => {
+      if (client.current) await invalidateDashboardNames(client.current)
+    })
+    expect(
+      await screen.findByRole('button', { name: 'Owned 1' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('my-names')).toBeInTheDocument()
   })
 })
