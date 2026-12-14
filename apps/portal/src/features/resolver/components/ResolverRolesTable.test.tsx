@@ -13,6 +13,7 @@ import {
 } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResolverRole } from '@/features/resolver/hooks/useResolverOverview'
+import { getHcaOwnerQueryOptions } from '@/features/roles/hooks/useHcaOwner'
 import type { Transaction } from '@/features/transaction-manager/types'
 import {
   ROOT_RESOURCE,
@@ -152,21 +153,23 @@ const role = (
   name: null,
 })
 
-const withQueryClient = () => {
-  const client = createTestQueryClient()
+const withQueryClient = (client = createTestQueryClient()) => {
   return ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
 }
 
-const renderTable = (roles: readonly ResolverRole[]) =>
+const renderTable = (
+  roles: readonly ResolverRole[],
+  client?: ReturnType<typeof createTestQueryClient>,
+) =>
   render(
     <ResolverRolesTable
       roles={roles}
       resolverAddress={resolverAddress}
       canManageRoles
     />,
-    { wrapper: withQueryClient() },
+    { wrapper: withQueryClient(client) },
   )
 
 const editRow = (index: number) =>
@@ -361,19 +364,23 @@ describe('ResolverRolesTable Remove user', () => {
   })
 
   it('does not warn about the ENS App for an account that is not a smart account', async () => {
-    const factory = factoryAnswering(zeroAddress)
-    vi.mocked(safeGetClient).mockReturnValue(factory)
-    const request = vi.spyOn(factory.value, 'request')
-    renderTable([role(alice, SET_ADDRESS)])
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(zeroAddress))
+    const client = createTestQueryClient()
+    renderTable([role(alice, SET_ADDRESS)], client)
 
     await editRow(0)
     await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
 
     const dialog = screen.getByRole('dialog', { name: 'Remove user' })
-    await waitFor(() => expect(request).toHaveBeenCalled())
+    // Settled as "no owner", so the missing warning is an answer and not the loading state.
     await waitFor(() =>
-      expect(within(dialog).queryByText(/ENS App/)).toBeNull(),
+      expect(
+        client.getQueryData(
+          getHcaOwnerQueryOptions({ account: alice }).queryKey,
+        ),
+      ).toBeNull(),
     )
+    expect(within(dialog).queryByText(/ENS App/)).toBeNull()
   })
 
   it('lists and revokes every scope the account holds', async () => {
