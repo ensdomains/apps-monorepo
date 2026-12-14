@@ -61,6 +61,10 @@ import {
   type PersistedRegistrationContext,
 } from './registration.persistence'
 import {
+  deploySaltOf,
+  type ResolverChoice,
+} from './registration.resolverChoice'
+import {
   getRegistrationVerification,
   type RegistrationVerification,
 } from './registration.verification'
@@ -410,6 +414,8 @@ export type RegistrationContext = {
   primaryName?: string
 
   // Flow state
+  /** The resolver the new name gets; absent, the wallet's own. Persisted. */
+  resolverChoice?: ResolverChoice
   /** Bundled setup: whether the wallet's resolver already has code. */
   isResolverDeployed?: boolean
   resolverTxId?: string
@@ -493,6 +499,8 @@ export type RegistrationContext = {
 export type RegistrationEvent =
   | {
       type: 'START_REGISTRATION'
+      /** See `RegistrationContext.resolverChoice`. */
+      readonly resolverChoice?: ResolverChoice
       approveBeforeCommit?: boolean
       /** See `RegistrationContext.canBatchAtomically`. */
       canBatchAtomically?: boolean
@@ -775,6 +783,7 @@ export const registrationMachine = setup({
         owner: Address
         signer: Signer
         publicClient: PublicClient
+        readonly choice?: ResolverChoice
       }) => {
         return checkResolverDeploymentActor(input)
       },
@@ -786,6 +795,7 @@ export const registrationMachine = setup({
         signer: Signer
         publicClient: PublicClient
         id?: string
+        readonly salt?: bigint
       }) => {
         return submitResolverDeploymentActor(input)
       },
@@ -1271,6 +1281,7 @@ export const registrationMachine = setup({
               approveBeforeCommit: ({ event }) => event.approveBeforeCommit,
               canBatchAtomically: ({ event }) => event.canBatchAtomically,
               shouldSetEthAddress: ({ event }) => event.shouldSetEthAddress,
+              resolverChoice: ({ event }) => event.resolverChoice,
               isResolverDeployed: () => undefined,
               accountAddress: ({ event }) => event.accountAddress,
               registrationStartedAt: ({ event }) =>
@@ -1871,6 +1882,7 @@ export const registrationMachine = setup({
       invoke: {
         src: 'checkResolverDeployment',
         input: ({ context }) => ({
+          choice: context.resolverChoice,
           owner:
             context.resolverOwnerAddress ??
             context.ownerAddress ??
@@ -1943,6 +1955,7 @@ export const registrationMachine = setup({
           // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
           publicClient: context.publicClient!,
           id: REGISTRATION_TX_IDS.deployResolver,
+          salt: deploySaltOf(context.resolverChoice),
         }),
         onDone: {
           target: 'waitingForResolverDeployment',
@@ -2134,6 +2147,7 @@ export const registrationMachine = setup({
             // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
             context.accountAddress!,
           shouldDeployResolver: context.isResolverDeployed === false,
+          resolverSalt: deploySaltOf(context.resolverChoice),
           // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
           owner: context.ownerAddress ?? context.accountAddress!,
           duration: context.duration,

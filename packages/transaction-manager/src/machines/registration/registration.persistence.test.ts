@@ -247,6 +247,34 @@ describe('registration record serialization', () => {
     )
   })
 
+  it.each([
+    ['a new resolver with its salt', { kind: 'new', salt: 2n ** 200n }],
+    [
+      'an existing resolver',
+      {
+        kind: 'existing',
+        address: '0x5555555555555555555555555555555555555555',
+      },
+    ],
+    ["the wallet's own resolver", { kind: 'wallet' }],
+  ] as const)(
+    'round-trips the choice of %s, so a resume uses the same resolver',
+    (_, resolverChoice) => {
+      const record = buildRegistrationRecord(
+        'checkingResolver',
+        baseContext({ resolverChoice }),
+        42,
+      )
+      const result = parseRegistrationRecord(
+        serializeRegistrationRecord(record),
+      )
+
+      expect(result.isOk() && result.value.context.resolverChoice).toEqual(
+        resolverChoice,
+      )
+    },
+  )
+
   it('round-trips bigints under an app-wide BigInt toJSON shim', () => {
     // The portal installs exactly this in main.tsx. `JSON.stringify` runs it
     // before any replacer, so a record written through it lost its envelopes,
