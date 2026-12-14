@@ -4,11 +4,8 @@ import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import type {
-  InheritedResolverSummary,
-  ResolverPermissionHolder,
-} from '@/features/register/utils/inheritedResolverPermissions'
-import { RoleAccountBadge } from '@/features/roles/components/RoleAccountBadge'
+import type { InheritedResolverSummary } from '@/features/register/utils/inheritedResolverPermissions'
+import { ResolverPermissionHolderList } from '@/features/resolver/components/ResolverPermissionHolderList'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 
 type InheritedResolverNoticeProps = {
@@ -24,28 +21,6 @@ const ResolverRolesLink = ({ resolver }: { readonly resolver: Address }) => (
   >
     {truncateAddress(resolver)}
   </Link>
-)
-
-export const ResolverPermissionHolderList = ({
-  holders,
-}: {
-  readonly holders: readonly ResolverPermissionHolder[]
-}) => (
-  <ul className="flex flex-col gap-3 mt-2" aria-label="Permission holders">
-    {holders.map((holder) => (
-      <li key={holder.account} className="flex flex-col gap-1 min-w-0">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <RoleAccountBadge account={holder.account as Address} />
-          {holder.isYou && <span className="text-sm font-medium">You</span>}
-        </div>
-        {holder.grants.map((grant) => (
-          <p key={grant.id} className="text-sm wrap-anywhere">
-            {grant.scope}: {grant.permissions.join(', ')}
-          </p>
-        ))}
-      </li>
-    ))}
-  </ul>
 )
 
 const EXISTING_TITLES = {

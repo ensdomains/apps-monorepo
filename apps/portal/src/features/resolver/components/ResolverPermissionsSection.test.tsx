@@ -9,15 +9,12 @@ vi.mock('@/features/roles/components/RoleAccountBadge', () => ({
   ),
 }))
 
-const resolver = '0x00000000000000000000000000000000000000aa'
-
 describe('ResolverPermissionsSection', () => {
   it('lists each holder with the permissions every name on the resolver hands it', () => {
     render(
       <ResolverPermissionsSection
         summary={{
-          kind: 'existing',
-          resolver,
+          kind: 'listed',
           exposure: 'others',
           isComplete: true,
           holders: [
@@ -50,11 +47,7 @@ describe('ResolverPermissionsSection', () => {
   })
 
   it('says the permissions are unavailable instead of listing none', () => {
-    render(
-      <ResolverPermissionsSection
-        summary={{ kind: 'unavailable', resolver }}
-      />,
-    )
+    render(<ResolverPermissionsSection summary={{ kind: 'unavailable' }} />)
 
     expect(
       screen.getByText('Resolver permissions unavailable'),

@@ -23,10 +23,10 @@ import {
   formatRecentEventCount,
 } from '@/features/history/countRecentEvents'
 import { InfoRow } from '@/features/profile/components/InfoRow'
-import { summarizeInheritedResolver } from '@/features/register/utils/inheritedResolverPermissions'
 import { ResolverPermissionsSection } from '@/features/resolver/components/ResolverPermissionsSection'
 import { isDefaultResolver } from '@/features/resolver/defaultResolver/defaultResolver'
 import { useDefaultResolver } from '@/features/resolver/defaultResolver/useDefaultResolver'
+import { summarizeResolverHolders } from '@/features/resolver/helpers/resolverPermissionHolders'
 import { useIsPermissionedResolver } from '@/features/resolver/hooks/useIsPermissionedResolver'
 import {
   getResolverOverviewQueryOptions,
@@ -155,13 +155,7 @@ function RouteComponent() {
       )}
 
       <ResolverPermissionsSection
-        summary={summarizeInheritedResolver({
-          resolver: address,
-          wallet,
-          // The page only renders for a resolver bigname could describe.
-          code: { status: 'success', isDeployed: true },
-          roles: { status: 'success', overview: resolver ?? null },
-        })}
+        summary={summarizeResolverHolders(resolver ?? null, wallet)}
       />
 
       <ContractCounterCards>

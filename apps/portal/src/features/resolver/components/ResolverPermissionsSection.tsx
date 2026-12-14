@@ -1,8 +1,8 @@
 import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import { match } from 'ts-pattern'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { ResolverPermissionHolderList } from '@/features/register/components/InheritedResolverNotice'
-import type { InheritedResolverSummary } from '@/features/register/utils/inheritedResolverPermissions'
+import { ResolverPermissionHolderList } from '@/features/resolver/components/ResolverPermissionHolderList'
+import type { ResolverHoldersSummary } from '@/features/resolver/helpers/resolverPermissionHolders'
 
 const TITLES = {
   others: 'These addresses can edit the records of every name on this resolver',
@@ -15,10 +15,10 @@ const TITLES = {
 export const ResolverPermissionsSection = ({
   summary,
 }: {
-  readonly summary: InheritedResolverSummary
+  readonly summary: ResolverHoldersSummary
 }) =>
   match(summary)
-    .with({ kind: 'existing' }, ({ exposure, isComplete, holders }) => {
+    .with({ kind: 'listed' }, ({ exposure, isComplete, holders }) => {
       const isSafe = exposure === 'only-you' || exposure === 'nobody'
       return (
         <Alert variant={isSafe ? 'default' : 'warning'}>
@@ -40,7 +40,7 @@ export const ResolverPermissionsSection = ({
         </Alert>
       )
     })
-    .otherwise(() => (
+    .with({ kind: 'unavailable' }, () => (
       <Alert variant="warning">
         <ShieldAlert />
         <AlertTitle>Resolver permissions unavailable</AlertTitle>
@@ -52,3 +52,4 @@ export const ResolverPermissionsSection = ({
         </AlertDescription>
       </Alert>
     ))
+    .exhaustive()

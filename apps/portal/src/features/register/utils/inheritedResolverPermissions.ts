@@ -1,16 +1,12 @@
 import { hasDeployedCode } from '@ens-apps/transaction-manager'
 import { match } from 'ts-pattern'
 import type { Address, Hex } from 'viem'
-import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
-import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
-import { isAdminRole } from '@/lib/roles/permissions'
 import {
-  buildResourceLabels,
-  groupRolesByAccount,
-  type ResolverRole,
-  resolverAdminRoleOf,
-  resolverPermissions,
-} from '@/lib/roles/resolverRoles'
+  type ResolverHoldersExposure,
+  type ResolverPermissionHolder,
+  summarizeResolverHolders,
+} from '@/features/resolver/helpers/resolverPermissionHolders'
+import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
 
 /** A query's outcome; a pending or failed read says nothing either way. */
 type QueryRead<T> =
@@ -51,20 +47,6 @@ export const toInheritedResolverRolesRead = (
 ): InheritedResolverRolesRead =>
   toQueryRead(query, (overview) => ({ overview: overview ?? null }))
 
-type ResolverPermissionGrant = {
-  /** The granted resource; two scopes can share a label, never an id. */
-  readonly id: string
-  /** "All names" for a resolver-wide grant, else the narrower scope. */
-  readonly scope: string
-  readonly permissions: readonly string[]
-}
-
-export type ResolverPermissionHolder = {
-  readonly account: string
-  readonly isYou: boolean
-  readonly grants: readonly ResolverPermissionGrant[]
-}
-
 export type InheritedResolverSummary =
   | { readonly kind: 'loading'; readonly resolver: Address }
   | { readonly kind: 'unavailable'; readonly resolver: Address }
@@ -75,56 +57,9 @@ export type InheritedResolverSummary =
       /** Other accounts first, since they are the ones the user may not expect. */
       readonly holders: readonly ResolverPermissionHolder[]
       /** Who besides the wallet can edit the new name, as far as the list shows. */
-      readonly exposure: 'others' | 'unconfirmed' | 'only-you' | 'nobody'
+      readonly exposure: ResolverHoldersExposure
       readonly isComplete: boolean
     }
-
-/** The resolver roles page's title for the permission, marked when it is the admin role. */
-const permissionTitle = (role: ResolverRole): string => {
-  const title =
-    resolverPermissions.find(
-      ({ key }) => resolverAdminRoleOf(key) === resolverAdminRoleOf(role),
-    )?.title ?? formatRoleLabel(role)
-  return isAdminRole(role) ? `${title} (admin)` : title
-}
-
-const toHolders = (
-  overview: ResolverOverview,
-  wallet: Address | undefined,
-): ResolverPermissionHolder[] => {
-  const byAccount = new Map<string, ResolverPermissionGrant[]>()
-  const labels = buildResourceLabels(overview.namedResources)
-  for (const group of groupRolesByAccount(overview.roles, labels)) {
-    const permissions = [...new Set(group.decodedRoles.map(permissionTitle))]
-    if (permissions.length === 0) continue
-    const grants = byAccount.get(group.account) ?? []
-    byAccount.set(group.account, [
-      ...grants,
-      { id: group.resource, scope: group.resourceLabel, permissions },
-    ])
-  }
-  const you = wallet?.toLowerCase()
-  return Array.from(byAccount, ([account, grants]) => ({
-    account,
-    isYou: account === you,
-    grants,
-  })).toSorted((a, b) => Number(a.isYou) - Number(b.isYou))
-}
-
-type Exposure = Extract<
-  InheritedResolverSummary,
-  { kind: 'existing' }
->['exposure']
-
-const exposureOf = (
-  holders: readonly ResolverPermissionHolder[],
-  isComplete: boolean,
-): Exposure => {
-  if (holders.some(({ isYou }) => !isYou)) return 'others'
-  // A partial list cannot prove that nobody else holds a role.
-  if (!isComplete) return 'unconfirmed'
-  return holders.length === 0 ? 'nobody' : 'only-you'
-}
 
 /**
  * What a new name inherits from the resolver it will get: who holds which
@@ -150,15 +85,19 @@ export const summarizeInheritedResolver = ({
       .returnType<InheritedResolverSummary>()
       .with({ status: 'pending' }, () => loading)
       .with({ status: 'error' }, () => unavailable)
-      .with({ status: 'success' }, ({ overview }) => {
-        // A deployed resolver the indexer has not seen still has holders we cannot list.
-        if (!overview || overview.rolesStatus === 'unsupported')
-          return unavailable
-        const holders = toHolders(overview, wallet)
-        const isComplete = overview.rolesStatus === 'full'
-        const exposure = exposureOf(holders, isComplete)
-        return { kind: 'existing', resolver, holders, exposure, isComplete }
-      })
+      .with({ status: 'success' }, ({ overview }) =>
+        match(summarizeResolverHolders(overview, wallet))
+          .returnType<InheritedResolverSummary>()
+          .with({ kind: 'unavailable' }, () => unavailable)
+          .with({ kind: 'listed' }, ({ holders, exposure, isComplete }) => ({
+            kind: 'existing',
+            resolver,
+            holders,
+            exposure,
+            isComplete,
+          }))
+          .exhaustive(),
+      )
       .exhaustive()
 
   return match(code)
