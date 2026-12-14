@@ -42,8 +42,8 @@ const currentDefault = () =>
   within(screen.getByRole('dialog')).getByText(/Current default:/)
 
 afterEach(() => {
-  localStorage.clear()
   vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 describe('DefaultResolverDialog', () => {
@@ -91,6 +91,26 @@ describe('DefaultResolverDialog', () => {
 
     openDialog()
     expect(currentDefault()).toHaveTextContent(truncateAddress(walletResolver))
+  })
+
+  it('still opens, and refuses to save, when the browser blocks storage', async () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError')
+    })
+    const user = userEvent.setup()
+    const { onOpenChange } = openDialog()
+
+    expect(currentDefault()).toHaveTextContent(truncateAddress(walletResolver))
+    await user.selectOptions(
+      screen.getByLabelText('Resolver for new names'),
+      `Your resolver ${truncateAddress(SECOND)}`,
+    )
+    await user.click(screen.getByRole('button', { name: 'Save default' }))
+
+    expect(
+      screen.getByText(/couldn't be saved in this browser/),
+    ).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
   })
 
   it('can be operated with the keyboard alone', async () => {
