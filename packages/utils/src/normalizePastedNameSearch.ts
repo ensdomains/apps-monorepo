@@ -1,4 +1,4 @@
-import { tokenise } from '@ensdomains/ensjs/utils'
+import { tokenize } from '@ensdomains/ensjs/utils'
 import type { ClipboardEvent } from 'react'
 
 /** Whitespace and copy/paste artifacts that should not appear in an ENS search. */
@@ -11,7 +11,7 @@ const ZERO_WIDTH_JOINER = 0x200d
  * The ENS tokenizer reports each joiner, in order, as inside an emoji token or as disallowed.
  */
 const stripStrayZeroWidthJoiners = (text: string): string => {
-  const keep = tokenise(text).flatMap((token) => {
+  const keep = tokenize(text).flatMap((token) => {
     if (token.type === 'emoji')
       return token.input
         .filter((cp) => cp === ZERO_WIDTH_JOINER)
