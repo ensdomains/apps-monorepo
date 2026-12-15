@@ -8,6 +8,7 @@ import type {
 } from '../reads/history.types'
 import { diffPowers, type RoleContract } from '../shared/powers'
 import { secondsToDate, toAccount, toHash } from '../shared/values'
+import { isChildOf } from './filters'
 import type { ZigensEvent } from './zigens.types'
 
 // zigens sends uint256 as bare JSON numbers; strings match whole first, so their digits stay untouched.
@@ -68,7 +69,10 @@ export type EventContext = Readonly<{
   chainId: number
   /** Which role table decodes `EACRolesChanged`; registries unless read for a resolver. */
   roleContract: RoleContract
-  childNames?: ReadonlyMap<string, string | null>
+  children?: Readonly<{
+    parent: string
+    names?: ReadonlyMap<string, string | null>
+  }>
 }>
 
 type Input = Readonly<{
@@ -432,12 +436,20 @@ export const toHistoryEvent = (
   const mapper = MAPPERS[event.type]
   if (!mapper) return null
   const input: Input = { event, data: parseEventData(event.data), context }
-  const child = context.childNames?.get(event.namehash ?? '')
+  const child = context.children?.names?.get(event.namehash ?? '')
+  const linkedName = event.domain?.name ?? event.name
+  const isChild =
+    context.children !== undefined &&
+    mapper.type === 'registration' &&
+    (child !== undefined ||
+      (linkedName !== null && isChildOf(linkedName, context.children.parent)))
   // `type` and `data` come from one mapper, which TypeScript cannot correlate.
   return {
     id: event.id,
-    name: child ?? event.name ?? event.domain?.name ?? null,
-    ...(child !== undefined && { subject: 'child' }),
+    name: isChild
+      ? (child ?? linkedName)
+      : (event.name ?? event.domain?.name ?? null),
+    ...(isChild && { subject: 'child' }),
     registrationId: null,
     blockNumber: event.blockNumber,
     timestamp: secondsToDate(event.timestamp),

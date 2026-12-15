@@ -265,6 +265,19 @@ const withWhere = (
   subject: Readonly<Record<string, unknown>>,
 ) => where && { ...subject, ...where }
 
+const largeParentRegistrations = (domain: V1Domain | V2Domain) => {
+  if ('subregistry' in domain) {
+    return domain.subregistry
+      ? {
+          contractAddress: domain.subregistry.address,
+          type_in: toZigensTypes(['registration']),
+        }
+      : null
+  }
+  // The ENSv1 registrar emits NameRegistered only for second-level .eth names.
+  return domain.name === 'eth' ? { type: 'NameRegistered' } : null
+}
+
 const EMPTY_HISTORY: Page<HistoryEvent> = {
   items: [],
   nextCursor: null,
@@ -499,15 +512,11 @@ export const createZigensIndexer = ({
   ) => {
     const request = protocol === 'v1' ? zigensV1 : zigens
     type Child = Pick<V2Domain, 'id' | 'name'>
-    return readAllSkipped<Child>(
-      (skip, first, pageSignal) =>
-        request<{ domain: { subdomains: readonly Child[] } | null }>(
-          V2.HISTORY_CHILDREN,
-          { id, skip, first },
-          pageSignal,
-        ).map(({ domain }) => domain?.subdomains ?? []),
+    return request<{ domain: { subdomains: readonly Child[] } | null }>(
+      V2.HISTORY_CHILDREN,
+      { id, first: MAX_PAGE_SIZE },
       signal,
-    )
+    ).map(({ domain }) => domain?.subdomains ?? [])
   }
 
   const readNameEvents = (
@@ -542,6 +551,16 @@ export const createZigensIndexer = ({
     ) {
       return read(parent, eventContext)
     }
+    // Large parents need a single emitter filter rather than an unbounded list of hashes.
+    if (domain.subdomainCount > MAX_PAGE_SIZE) {
+      const childScope = largeParentRegistrations(domain)
+      return childScope === null
+        ? read(parent, eventContext)
+        : read(
+            { or: [parent, childScope] },
+            { ...eventContext, children: { parent: query.name } },
+          )
+    }
     // Keep parent and child rows on one server cursor per protocol.
     return readHistoryChildren(protocol, domain.id, signal).andThen(
       (children) =>
@@ -557,7 +576,10 @@ export const createZigensIndexer = ({
           },
           {
             ...eventContext,
-            childNames: new Map(children.map(({ id, name }) => [id, name])),
+            children: {
+              parent: query.name,
+              names: new Map(children.map(({ id, name }) => [id, name])),
+            },
           },
         ),
     )
