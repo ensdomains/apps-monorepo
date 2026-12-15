@@ -36,6 +36,12 @@ const contractDisplayNames: Record<SupportedL1Contract, string> = {
   ensLockedMigrationController: 'LockedMigrationController',
   ensMigrationHelper: 'MigrationHelper',
   ensUnlockedMigrationController: 'UnlockedMigrationController',
+  ensRootRegistry: 'RootRegistry',
+  ensPublicResolverSet: 'PublicResolverSet',
+  ensPublicResolverV2: 'PublicResolverV2',
+  ensWrapperRegistryImpl: 'WrapperRegistry',
+  ensHcaImplementation: 'StandaloneHCA',
+  ensHcaOwnerAndSessionValidator: 'HCAOwnerAndSessionValidator',
   usdc: 'USDC',
   dai: 'DAI',
 }

@@ -4,7 +4,7 @@ export interface GlobalBackButtonConfig {
   readonly isVisible: boolean
 }
 
-export const DEFAULT_GLOBAL_BACK_BUTTON_CONFIG = {
+const DEFAULT_GLOBAL_BACK_BUTTON_CONFIG = {
   fallbackPath: '/',
   isVisible: true,
 } satisfies GlobalBackButtonConfig

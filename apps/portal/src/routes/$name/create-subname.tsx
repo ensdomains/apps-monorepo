@@ -1,4 +1,8 @@
-import { scopeTransactionId } from '@ens-apps/transaction-manager'
+import {
+  scopeTransactionId,
+  useAtomicBatchSupport,
+  useHasDeclinedAtomicUpgrade,
+} from '@ens-apps/transaction-manager'
 import { useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -41,10 +45,11 @@ import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/que
 import {
   type CreateSubnameTarget,
   type CreateSubnameWrite,
+  getCreateSubnameTransactions,
   getMissingRegistrarRole,
   getRegistrarAccess,
   getV1SubnameCreateGate,
-  prepareCreateSubnameTransaction,
+  prepareCreateSubnameTransactions,
   type RegistrarAccess,
 } from '@/features/registry/utils/create-subname.helpers'
 import {
@@ -60,10 +65,15 @@ import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNa
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import type {
+  IntentContext,
+  Transaction,
+} from '@/features/transaction-manager/types'
 import { getV1NameStateQueryOptions } from '@/features/transfer/v1/getV1NameState'
 import { ConnectWalletAlert } from '@/features/wallet/ConnectWalletAlert'
 import { useDebouncedValue } from '@/hooks/useDebounce'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
+import { ensChain } from '@/lib/wagmi'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { getLabelRegistrationError } from '@/utils/token/isNormalized'
 
@@ -124,6 +134,77 @@ interface CreateSubnameFormProps {
 const CREATE_SUBNAME_TRANSACTION_ID = 'tx-create-ens-subname'
 const LABEL_LOOKUP_DEBOUNCE_MS = 300
 
+/** A V1 create sent as separate transactions can stop after the first, leaving the subname with no resolver. */
+const UnfinishedCreateHint = ({ subname }: { readonly subname: string }) => (
+  <p className="text-p text-muted-foreground">
+    If you started creating it and it did not finish, you hold it without a
+    resolver.{' '}
+    <Link to="/$name" params={{ name: subname }} className="underline">
+      Open {subname}
+    </Link>{' '}
+    to check it.
+  </p>
+)
+
+type CreateSubnameSubmission = {
+  readonly write: CreateSubnameWrite
+  readonly expires: bigint
+  readonly owner: Address
+  readonly canBatchAtomically: boolean
+}
+
+interface ToCreateTransactionsParams {
+  readonly submission: CreateSubnameSubmission | null
+  readonly isBundled: boolean
+  readonly parentName: string
+  readonly label: string
+  readonly stepTxId: (index: number) => string
+  readonly startStep: (index: number) => void
+  readonly finish: () => void
+}
+
+/** The modal's transactions for a create; each starts the next, the last finishes. */
+const toCreateTransactions = ({
+  submission,
+  isBundled,
+  parentName,
+  label,
+  stepTxId,
+  startStep,
+  finish,
+}: ToCreateTransactionsParams): Transaction[] => {
+  const described = getCreateSubnameTransactions(submission?.write, {
+    isBundled,
+    subname: `${label}.${parentName}`,
+    owner: submission?.owner ?? zeroAddress,
+  })
+  // Only the first is estimated ahead: a later one reverts until the one before
+  // it has landed.
+  const prepareFirst = submission
+    ? ({ walletClient, chainId }: IntentContext) =>
+        prepareCreateSubnameTransactions({
+          write: submission.write,
+          parentName,
+          label,
+          owner: submission.owner,
+          walletClient,
+          chainId,
+          expires: submission.expires,
+          canBatchAtomically: isBundled,
+        })[0]
+    : undefined
+  return described.map(
+    (transaction, index): Transaction => ({
+      id: stepTxId(index),
+      ...transaction,
+      ...(index === 0 && { intent: { prepare: prepareFirst } }),
+      onStart: () => startStep(index),
+      onDone:
+        index + 1 < described.length ? () => startStep(index + 1) : finish,
+    }),
+  )
+}
+
 const CreateSubnameForm = ({
   name,
   target,
@@ -137,11 +218,11 @@ const CreateSubnameForm = ({
   const [prepareError, setPrepareError] = useState<string | null>(null)
   const [expiry, setExpiry] = useState<SubnameExpiry>(DEFAULT_SUBNAME_EXPIRY)
   // Settled at submit: V1 after the label recheck, V2 with the parent's resolver.
-  // The expiry is frozen with it, so the estimate and the send match.
-  const [submission, setSubmission] = useState<{
-    readonly write: CreateSubnameWrite
-    readonly expires: bigint
-  } | null>(null)
+  // The expiry, owner and bundling are frozen with it, so the estimate, the
+  // transactions and the send match.
+  const [submission, setSubmission] = useState<CreateSubnameSubmission | null>(
+    null,
+  )
   const hasUserEditedOwner = useRef(false)
 
   const ownerResolution = useAddressResolution(ownerInput)
@@ -197,7 +278,7 @@ const CreateSubnameForm = ({
   })
   const labelStatus = isLookupCurrent ? labelStatusQuery.data : undefined
   const isLabelTaken = labelStatus === 'registered'
-  const isLabelTakenError = isLabelTaken && !isSuccess
+  const isLabelTakenError = isLabelTaken && !isSuccess && !isSubmitting
   const hasLookupFailed = isLookupCurrent && labelStatusQuery.isError
   // V1 `setSubnodeRecord` overwrites an existing subname, and V2 `register`
   // checks a different role for a reserved label, so both wait for the answer.
@@ -207,18 +288,32 @@ const CreateSubnameForm = ({
       ? getMissingRegistrarRole(registrarAccess, labelStatus)
       : null
 
-  const handleStartTransaction = () => {
-    if (!ownerAddress || !submission || labelError) {
+  // A declined account upgrade sent nothing from the bundle, so the create
+  // continues as separate transactions.
+  const canBatchAtomically = useAtomicBatchSupport(ensChain.id)
+  const hasDeclinedUpgrade = useHasDeclinedAtomicUpgrade(ensChain.id)
+  const isBundled = Boolean(
+    submission?.canBatchAtomically && !hasDeclinedUpgrade,
+  )
+
+  // The first transaction keeps the plain id; a V1 create's later ones number theirs.
+  const stepTxId = (index: number) =>
+    index === 0 ? createSubnameTxId : `${createSubnameTxId}-${index}`
+
+  const handleStartStep = (stepIndex: number) => {
+    if (!submission || labelError) {
       return
     }
 
     createSubname({
       write: submission.write,
       label: label.trim(),
-      owner: ownerAddress,
+      owner: submission.owner,
       parentName: name,
-      id: createSubnameTxId,
+      id: stepTxId(stepIndex),
+      stepIndex,
       expires: submission.expires,
+      canBatchAtomically: isBundled,
     })
   }
 
@@ -229,7 +324,7 @@ const CreateSubnameForm = ({
       return
     }
 
-    if (!ownerAddress) {
+    if (!ownerAddress || !connectedAddress) {
       return
     }
 
@@ -248,9 +343,27 @@ const CreateSubnameForm = ({
     setSubmission({
       write: writeResult.value,
       expires: getSubnameExpirySeconds(expiry, getStartOfToday()),
+      owner: ownerAddress,
+      canBatchAtomically,
     })
-    if (connectedAddress) attempt.start(connectedAddress)
+    attempt.start(connectedAddress)
   }
+
+  const subname = `${trimmedLabel}.${name}`
+  const transactions = toCreateTransactions({
+    submission,
+    isBundled,
+    parentName: name,
+    label: trimmedLabel,
+    stepTxId,
+    startStep: handleStartStep,
+    finish: () => {
+      closeTransactionModal()
+      clearTransaction()
+      attempt.end()
+      navigate({ to: '/$name', params: { name: subname } })
+    },
+  })
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-160 mx-auto">
@@ -273,9 +386,14 @@ const CreateSubnameForm = ({
             <span className="min-w-0 text-base wrap-anywhere">.{name}</span>
           </div>
           {isLabelTakenError && (
-            <p className="text-p text-danger">
-              {trimmedLabel}.{name} is already registered.
-            </p>
+            <>
+              <p className="text-p text-danger">
+                {trimmedLabel}.{name} is already registered.
+              </p>
+              {target.protocol === 'ENSv1' && (
+                <UnfinishedCreateHint subname={`${trimmedLabel}.${name}`} />
+              )}
+            </>
           )}
           {labelError && <p className="text-p text-danger">{labelError}</p>}
           {match(missingRole)
@@ -367,43 +485,7 @@ const CreateSubnameForm = ({
         </Button>
       </form>
 
-      <TransactionModal
-        transactions={[
-          {
-            id: createSubnameTxId,
-            title: 'Create subname',
-            transactionName: `Create ${label.trim()}.${name}`,
-            // The prepared createSubname transaction for the pre-start gas
-            // estimate. Undefined until the form is ready (write settled,
-            // owner set) — the modal shows "Estimating…" until then.
-            intent: {
-              prepare:
-                ownerAddress && submission
-                  ? ({ walletClient, chainId }) =>
-                      prepareCreateSubnameTransaction({
-                        write: submission.write,
-                        parentName: name,
-                        label: label.trim(),
-                        owner: ownerAddress,
-                        walletClient,
-                        chainId,
-                        expires: submission.expires,
-                      })
-                  : undefined,
-            },
-            onStart: handleStartTransaction,
-            onDone: () => {
-              closeTransactionModal()
-              clearTransaction()
-              attempt.end()
-              navigate({
-                to: '/$name',
-                params: { name: `${trimmedLabel}.${name}` },
-              })
-            },
-          },
-        ]}
-      />
+      <TransactionModal transactions={transactions} />
     </div>
   )
 }

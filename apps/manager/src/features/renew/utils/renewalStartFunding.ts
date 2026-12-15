@@ -4,7 +4,7 @@ import type { HcaRenewalL2Funding } from '../service/hcaRenewal'
 import type { HcaRenewalEthFunding } from '../service/renewalEthSwap'
 
 /** What a started renewal is checked against, and what pays it. */
-export type RenewalStartFundingFields = Readonly<{
+type RenewalStartFundingFields = Readonly<{
   displayedDebit?: HcaDisplayedDebit
   l2Funding?: HcaRenewalL2Funding
   ethFunding?: HcaRenewalEthFunding
