@@ -43,6 +43,12 @@ export const getSearchNotice = (value: string): string | null => {
   return length > 0 && length < 3 ? SHORT_LABEL_NOTICE : null
 }
 
+// Search offers a label under 3 characters only as a .eth name
+const getShortEthNames = (label: string, tldPart: string): string[] => {
+  const name = `${label}.eth`
+  return 'eth'.startsWith(tldPart) && isValidEnsName(name) ? [name] : []
+}
+
 /**
  * Pure function to build search suggestions from user input
  * Handles both Ethereum addresses and ENS names
@@ -122,7 +128,11 @@ export const buildSearchSuggestions = ({
     dotCount >= 2 ||
     (dotCount === 1 && afterFirstDot !== '' && !isTldPrefix(afterFirstDot))
 
-  if (!isSubname && [...labelBeforeFirstDot].length < 3) return []
+  if (!isSubname && [...labelBeforeFirstDot].length < 3) {
+    return getShortEthNames(labelBeforeFirstDot, afterFirstDot).map(
+      createNameSuggestion,
+    )
+  }
 
   if (isSubname) {
     const lastDotIndex = lowercaseValue.lastIndexOf('.')
