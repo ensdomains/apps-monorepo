@@ -3,7 +3,7 @@ import { namehash } from 'viem'
 import type { IndexerClient } from '../reads/client.types'
 import type { Page } from '../reads/common.types'
 import { IndexerReadError } from '../reads/errors'
-import type { HistoryEvent } from '../reads/history.types'
+import type { HistoryEvent, NameHistoryQuery } from '../reads/history.types'
 import type { Subname, SubnamesQuery } from '../reads/names.types'
 import type {
   NameSummary,
@@ -44,7 +44,7 @@ import {
   toV2Variables,
   ZIGENS_NAME_LIMIT,
 } from './filters'
-import { type EventContext, toHistoryEvent } from './history'
+import { type EventContext, toHistoryEvent, toZigensTypes } from './history'
 import {
   type HistoryFilter,
   isWithinHistoryFilter,
@@ -492,6 +492,77 @@ export const createZigensIndexer = ({
     )
   }
 
+  const readHistoryChildren = (
+    protocol: 'v1' | 'v2',
+    id: string,
+    signal?: AbortSignal,
+  ) => {
+    const request = protocol === 'v1' ? zigensV1 : zigens
+    type Child = Pick<V2Domain, 'id' | 'name'>
+    return readAllSkipped<Child>(
+      (skip, first, pageSignal) =>
+        request<{ domain: { subdomains: readonly Child[] } | null }>(
+          V2.HISTORY_CHILDREN,
+          { id, skip, first },
+          pageSignal,
+        ).map(({ domain }) => domain?.subdomains ?? []),
+      signal,
+    )
+  }
+
+  const readNameEvents = (
+    query: NameHistoryQuery,
+    protocol: 'v1' | 'v2',
+    domain: V1Domain | V2Domain | undefined,
+    after: string | undefined,
+    signal?: AbortSignal,
+  ) => {
+    const base = toEventWhere(query)
+    if (domain === undefined || base === null)
+      return okAsync<SourcePage<HistoryEvent>, IndexerReadError>(EMPTY_PAGE)
+    const parent = { namehash: domain.id }
+    const read = (
+      subject: Readonly<Record<string, unknown>>,
+      context: EventContext,
+    ) =>
+      readEvents(
+        protocol,
+        { ...base, ...subject },
+        query.order,
+        after,
+        toPageSize(query.pageSize),
+        context,
+        signal,
+      )
+    const registrations = toZigensTypes(['registration'])
+    if (
+      query.includeChildRegistrations !== true ||
+      domain.subdomainCount === 0 ||
+      base.type_in?.every((type) => registrations.includes(type) === false)
+    ) {
+      return read(parent, eventContext)
+    }
+    // Keep parent and child rows on one server cursor per protocol.
+    return readHistoryChildren(protocol, domain.id, signal).andThen(
+      (children) =>
+        read(
+          {
+            or: [
+              parent,
+              ...children.map(({ id }) => ({
+                namehash: id,
+                type_in: registrations,
+              })),
+            ],
+          },
+          {
+            ...eventContext,
+            childNames: new Map(children.map(({ id, name }) => [id, name])),
+          },
+        ),
+    )
+  }
+
   const readV2Subnames = (
     subregistry: string,
     { includeExpired, includeCounts, pageSize, cursor }: SubnamesQuery,
@@ -576,11 +647,12 @@ export const createZigensIndexer = ({
           )
       if (
         query.resolvesTo &&
-        ![undefined, 60, 'evm'].includes(query.coinType)
+        query.coinType !== undefined &&
+        query.coinType !== 60
       ) {
         return errAsync(
           new IndexerReadError({
-            kind: 'rejected',
+            kind: query.coinType === 'evm' ? 'unsupported' : 'rejected',
             message: 'Only ETH address records can be matched',
             cause: query.coinType,
           }),
@@ -807,28 +879,33 @@ export const createZigensIndexer = ({
           secondsToDate(
             protocol === 'v2'
               ? v2?.registrationDate
-              : v1?.registration?.registrationDate,
+              : (v1?.registration?.registrationDate ?? v1?.registrationDate),
           ),
         )
-        const where = withWhere(toEventWhere({ ...query, from }), {
-          namehash: namehash(query.name),
-        })
+        const filter = { ...query, from }
+        const currentOnly = query.scope === 'registration'
         return readMerged({
           cursor: query.cursor,
           pageSize,
           readFirst: (after) =>
-            readEvents(
-              protocol,
-              where,
-              query.order,
+            readNameEvents(
+              filter,
+              'v2',
+              currentOnly && protocol === 'v1' ? undefined : v2,
               after,
-              pageSize,
-              eventContext,
+              signal,
+            ),
+          readSecond: (after) =>
+            readNameEvents(
+              filter,
+              'v1',
+              currentOnly && protocol === 'v2' ? undefined : v1,
+              after,
               signal,
             ),
           compare: byBlock(query.order),
           keyOf: (event) => event.id,
-        }).map((page) => filterHistory(page, { ...query, from }))
+        }).map((page) => filterHistory(page, filter))
       })
     },
 

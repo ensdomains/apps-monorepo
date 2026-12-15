@@ -99,7 +99,9 @@ export const isWithinHistoryFilter =
       (event.kind !== null &&
         filter.kinds.some((kind) => kind === event.kind))) &&
     (filter.recordKey === undefined ||
-      (event.type === 'record' && event.data.key === filter.recordKey)) &&
+      (event.type === 'record' &&
+        (event.kind === 'RecordVersionChanged' ||
+          event.data.key === filter.recordKey))) &&
     (!(filter.from || filter.to) ||
       (event.timestamp !== null &&
         (!filter.from || event.timestamp >= filter.from) &&

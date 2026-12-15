@@ -68,6 +68,7 @@ export type EventContext = Readonly<{
   chainId: number
   /** Which role table decodes `EACRolesChanged`; registries unless read for a resolver. */
   roleContract: RoleContract
+  childNames?: ReadonlyMap<string, string | null>
 }>
 
 type Input = Readonly<{
@@ -380,7 +381,13 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
         address: account(input.data.account),
         grant_scope: isRoot(input)
           ? { kind: 'root', detail: {} }
-          : { kind: 'registration', detail: {} },
+          : {
+              kind:
+                input.context.roleContract === 'registry'
+                  ? 'registry'
+                  : 'registration',
+              detail: {},
+            },
         powers,
         added_powers: addedPowers,
         removed_powers: removedPowers,
@@ -425,10 +432,12 @@ export const toHistoryEvent = (
   const mapper = MAPPERS[event.type]
   if (!mapper) return null
   const input: Input = { event, data: parseEventData(event.data), context }
+  const child = context.childNames?.get(event.namehash ?? '')
   // `type` and `data` come from one mapper, which TypeScript cannot correlate.
   return {
     id: event.id,
-    name: event.name ?? event.domain?.name ?? null,
+    name: child ?? event.name ?? event.domain?.name ?? null,
+    ...(child !== undefined && { subject: 'child' }),
     registrationId: null,
     blockNumber: event.blockNumber,
     timestamp: secondsToDate(event.timestamp),
