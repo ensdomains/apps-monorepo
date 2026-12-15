@@ -191,11 +191,9 @@ export const DOMAIN_BY_TOKEN = /* GraphQL */ `
 `
 
 export const HISTORY_CHILDREN = /* GraphQL */ `
-  query HistoryChildren($id: String!, $first: Int!, $skip: Int!) {
+  query HistoryChildren($id: String!, $first: Int!) {
     domain(id: $id) {
-      subdomains(first: $first, skip: $skip, orderBy: name, orderDirection: asc,
-        where: { includeUnreachable: true, includeUnnormalized: true }
-      ) { id name }
+      subdomains(first: $first) { id name }
     }
   }
 `

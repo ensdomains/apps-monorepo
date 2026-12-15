@@ -117,7 +117,11 @@ const event = (
   contractAddress: ADDRESS,
   data: JSON.stringify(data),
 })
-const events = (nodes: readonly ReturnType<typeof event>[]) => ({
+const events = (
+  nodes: readonly (ReturnType<typeof event> & {
+    readonly domain?: { readonly name: string }
+  })[],
+) => ({
   eventConnection: {
     pageInfo: { hasNextPage: false, endCursor: null },
     totalCount: null,
@@ -552,6 +556,87 @@ describe('createZigensIndexer', () => {
       })
     },
   )
+
+  it('reads just the parent by default even when it has children', async () => {
+    const name = 'test.eth'
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainsByNames`]: () => ({
+        domains: [{ ...v2(name), subdomainCount: 1 }],
+      }),
+      [`${ZIGENS_V1} DomainsByNames`]: () => ({ domains: [] }),
+      [`${ZIGENS} EventConnection`]: ({ where }) => {
+        expect(where).toEqual({ namehash: namehash(name), protocol: 'v2' })
+        return events([event('LabelRegistered', 3970144)])
+      },
+    })
+    expect(await indexer.getNameHistory({ name })).toMatchObject({
+      value: { items: [{ kind: 'LabelRegistered' }] },
+    })
+  })
+
+  it('keeps addr.reverse history available without enumerating its reverse nodes', async () => {
+    const name = 'addr.reverse'
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+      [`${ZIGENS_V1} DomainsByNames`]: () => ({
+        domains: [{ ...v1(name), subdomainCount: 481988 }],
+      }),
+      [`${ZIGENS_V1} EventConnection`]: ({ where }) => {
+        expect(where).toEqual({ namehash: namehash(name), protocol: 'v1' })
+        return events([
+          { ...event('ResolverUpdate', 3970144), namehash: namehash(name) },
+        ])
+      },
+    })
+    expect(
+      await indexer.getNameHistory({ name, includeChildRegistrations: true }),
+    ).toMatchObject({
+      value: { items: [{ kind: 'ResolverChanged' }] },
+    })
+  })
+
+  it('reads large ENSv2 parents and their subregistry registrations on one cursor', async () => {
+    const name = 'test.eth'
+    const child = 'sub.test.eth'
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainsByNames`]: () => ({
+        domains: [
+          {
+            ...v2(name),
+            subdomainCount: 50001,
+            subregistry: { address: ADDRESS },
+          },
+        ],
+      }),
+      [`${ZIGENS_V1} DomainsByNames`]: () => ({ domains: [] }),
+      [`${ZIGENS} EventConnection`]: ({ where }) => {
+        expect(where).toMatchObject({
+          or: [
+            { namehash: namehash(name) },
+            {
+              contractAddress: ADDRESS,
+              type_in: ['LabelRegistered', 'NameRegistered'],
+            },
+          ],
+        })
+        return events([
+          {
+            ...event('LabelRegistered', 3970145),
+            namehash: namehash(child),
+            domain: { name: child },
+          },
+          event('LabelRegistered', 3970144),
+        ])
+      },
+    })
+    expect(
+      await indexer.getNameHistory({ name, includeChildRegistrations: true }),
+    ).toMatchObject({
+      value: {
+        items: [{ subject: 'child', name: child }, { kind: 'LabelRegistered' }],
+      },
+    })
+  })
 
   it('dates ENSv1 events directly and leaves missing dates unknown', async () => {
     const { indexer } = indexerWith({
