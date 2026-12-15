@@ -304,15 +304,24 @@ test.describe('WEB-2072: bulk renew from a later dashboard page', () => {
 
     await main.getByRole('button', { name: 'Renew', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    // Let the duration step price the names before moving on.
+    await expect(dialog.getByText(/\$[1-9][\d,]*\.\d\d/).first()).toBeVisible({
+      timeout: 60_000,
+    })
     await dialog.getByRole('button', { name: 'Next', exact: true }).click()
-    await dialog.getByRole('button', { name: /USDC/ }).first().click()
+    // With a funded smart account the dialog pays from it and shows no
+    // token picker; otherwise pick USDC.
+    const pay = dialog.getByRole('button', {
+      name: /^(Sign approval|Renew names)$/,
+    })
+    await expect(pay).toBeVisible({ timeout: 60_000 })
+    const usdc = dialog.getByRole('button', { name: /USDC/ }).first()
+    if (await usdc.isVisible()) await usdc.click()
     let isDone = false
     const authorizing = authorizeTransactionsWhile(page, wallet, () => isDone)
     // The intent route reads "Sign approval" (BulkRenewPaymentStep); the
     // wallet route "Renew names".
-    await dialog
-      .getByRole('button', { name: /^(Sign approval|Renew names)$/ })
-      .click()
+    await pay.click()
     await approveFundingUntil(page, page.getByText('Renewal Complete'))
     isDone = true
     await authorizing
