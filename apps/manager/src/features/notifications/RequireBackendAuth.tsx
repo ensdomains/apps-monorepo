@@ -2,11 +2,12 @@ import { Trans } from '@lingui/react/macro'
 import { useMutation } from '@tanstack/react-query'
 import { useAtom, useSelector } from '@xstate/store-react'
 import type { ReactNode } from 'react'
-import { useConnection } from 'wagmi'
+import { useConfig, useConnection } from 'wagmi'
 import { Button } from '@/components/ui/button'
 import { signInBackendMutation } from '@/features/notifications/data/queries/auth'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { useConnectModal } from '@/lib/wallet'
+import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
 import { backendAuthStore, isBackendAuthed } from '@/utils/backend-client'
 
 interface RequireBackendAuthProps {
@@ -15,6 +16,7 @@ interface RequireBackendAuthProps {
 
 export const RequireBackendAuth = ({ children }: RequireBackendAuthProps) => {
   const signIn = useMutation(signInBackendMutation)
+  const config = useConfig()
   const isAuthed = useAtom(isBackendAuthed)
   const authAddress = useSelector(
     backendAuthStore,
@@ -112,7 +114,10 @@ export const RequireBackendAuth = ({ children }: RequireBackendAuthProps) => {
         throw new Error('No wallet client found')
       }
 
-      await signIn.mutateAsync({ walletClient })
+      await signIn.mutateAsync({
+        walletClient,
+        ensureChain: (chainId) => ensureWalletChain(config, chainId),
+      })
     } catch (error) {
       console.error('Failed to sign in:', error)
     }
