@@ -118,7 +118,7 @@ const CALL_COPY = {
   },
 } as const satisfies Record<PrimaryNameCall, { title: string; action: string }>
 
-/** Sets `name` as the connected account's primary name from the name page. */
+/** Sets `name` as the connected account's primary name. */
 export const useSetPrimaryNameFlow = ({
   name,
   isExpired,
@@ -301,6 +301,9 @@ export const useSetPrimaryNameFlow = ({
     }
   }, [scope, isOpen, isInFlight, endAttempt])
 
+  // A wallet switch can unmount the selection toolbar before its account effect runs.
+  useEffect(() => (scope ? closeModal : undefined), [scope, closeModal])
+
   // Another wallet needs its own plan, so a wallet switch closes this attempt.
   useEffect(() => {
     if (scope && !isPlannedSigner(scope, account)) closeModal()
@@ -335,7 +338,7 @@ export const useSetPrimaryNameFlow = ({
   }
 
   return {
-    isOffered: plan.kind === 'ready',
+    isOffered: plan.kind === 'ready' && (!isInFlight || !!attempt.scope),
     start,
     // Empty while idle: the page's other flows share the one modal.
     transactions: match({ isActive: !!attempt.scope, shouldBundle })

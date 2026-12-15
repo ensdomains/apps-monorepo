@@ -56,6 +56,11 @@ describe('getPrimaryNamePlan', () => {
   it.each<[string, Partial<PrimaryNamePlanInput>, readonly string[]]>([
     ['the name already resolves to the account', {}, ['default-reverse']],
     [
+      'replacing a different primary name',
+      { primaryName: 'previous.eth' },
+      ['default-reverse'],
+    ],
+    [
       'an owner without address authority whose name resolves to them',
       { canSetAddress: false, reach: 'unreachable' },
       ['default-reverse'],
