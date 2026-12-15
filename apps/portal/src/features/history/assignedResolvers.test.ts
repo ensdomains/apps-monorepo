@@ -49,10 +49,7 @@ const pointedAt = (
   },
 })
 
-const fromState = (
-  resolver: Address | null,
-  block: number,
-): HistoryEvent => ({
+const fromState = (resolver: Address | null, block: number): HistoryEvent => ({
   ...pointedAt(resolver, block),
   logIndex: null,
   contractAddress: null,
@@ -98,10 +95,8 @@ const reachableAgain = (block: number): HistoryEvent => ({
   data: { token_id: '1', action_role: 'reachable' },
 })
 
-const isKept = (
-  record: HistoryEvent,
-  assignments: readonly HistoryEvent[],
-) => isAssignedRecord(record, toResolverTimeline(assignments))
+const isKept = (record: HistoryEvent, assignments: readonly HistoryEvent[]) =>
+  isAssignedRecord(record, toResolverTimeline(assignments))
 
 describe('isAssignedRecord', () => {
   const assigned = [pointedAt(PUBLIC_RESOLVER, 10)]

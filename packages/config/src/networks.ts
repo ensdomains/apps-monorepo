@@ -1,4 +1,5 @@
 import {
+  ensL1Subgraphs,
   type SupportedL1ChainId,
   supportedL1Chains,
 } from '@ensdomains/ensjs/chain'
@@ -35,8 +36,8 @@ export type IndexerEndpoints = {
   readonly goldskyApi: string | null
   /** zigens GraphQL, read for ENSv2 names. */
   readonly zigensGraphql: string | null
-  /** ENSNode's subgraph-compatible GraphQL, read for ENSv1 names. */
-  readonly ensNodeSubgraph: string | null
+  /** zigens GraphQL, read for ENSv1 names. */
+  readonly zigensV1Graphql: string | null
 }
 
 export type NetworkProfile = {
@@ -80,8 +81,7 @@ export const NETWORKS = {
       endpoints: {
         goldskyApi: 'https://ens-api.goldsky.com',
         zigensGraphql: 'https://mainnet-graphql.ens.dev',
-        ensNodeSubgraph:
-          'https://ensnode-api-production.up.railway.app/subgraph',
+        zigensV1Graphql: ensL1Subgraphs[supportedL1Chains.mainnet].ens.url,
       },
     },
   },
@@ -103,8 +103,8 @@ export const NETWORKS = {
       endpoints: {
         // Goldsky indexes mainnet and Base only.
         goldskyApi: null,
-        zigensGraphql: 'https://graphql.ens.dev',
-        ensNodeSubgraph: 'https://ensnode-api-sepolia.up.railway.app/subgraph',
+        zigensGraphql: 'https://sepolia-graphql.ens.dev',
+        zigensV1Graphql: ensL1Subgraphs[supportedL1Chains.sepolia].ens.url,
       },
     },
   },
