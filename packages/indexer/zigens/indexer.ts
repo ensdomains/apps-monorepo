@@ -558,7 +558,10 @@ export const createZigensIndexer = ({
         ? read(parent, eventContext)
         : read(
             { or: [parent, childScope] },
-            { ...eventContext, children: { parent: query.name } },
+            {
+              ...eventContext,
+              children: { parent: query.name, parentHash: domain.id },
+            },
           )
     }
     // Keep parent and child rows on one server cursor per protocol.
@@ -578,6 +581,7 @@ export const createZigensIndexer = ({
             ...eventContext,
             children: {
               parent: query.name,
+              parentHash: domain.id,
               names: new Map(children.map(({ id, name }) => [id, name])),
             },
           },
