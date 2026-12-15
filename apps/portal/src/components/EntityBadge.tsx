@@ -485,6 +485,7 @@ export const EntityBadge = ({
   )
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Not a control: the hover and focus handlers only report to the address highlight; a touch on the pill toggles its chips, which the keyboard reaches by focus
     <div
       {...chipsTap.badgeProps}
       data-entity-badge
