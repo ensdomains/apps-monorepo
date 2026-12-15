@@ -10,7 +10,6 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { getSupportsInterfacesQueryOptions } from '@/hooks/useSupportsInterfaces'
 import { RESOLVER_INTERFACE_IDS } from '@/lib/constants/resolverInterfaceIds'
 import { ensureEthSuffix } from '@/utils/ens/ensureEthSuffix'
-import { isRegistrable } from '@/utils/ens/tldHelpers'
 import type { AddressNameItem } from '@/utils/names/addressNames'
 import type { ProtocolVersion } from '@/utils/types'
 import type { Suggestion } from '../utils/buildSearchSuggestions'
@@ -22,6 +21,8 @@ import { filterAndSortOwnedNames } from '../utils/ownedNamesUtils'
 import {
   buildSearchResultItems,
   isSubname,
+  isVisibleSuggestion,
+  needsAvailabilityCheck,
   type SearchResultItem,
   sortExactMatchFirst,
 } from '../utils/searchResultsUtils'
@@ -189,6 +190,15 @@ export const useSearchResults = ({
     ),
   })
 
+  const visibleSuggestions = useMemo(() => {
+    const hiddenIds = new Set(
+      nameSuggestions
+        .filter((s, i) => !isVisibleSuggestion(s.inputValue, ownerQueries[i]))
+        .map((s) => s.id),
+    )
+    return suggestionsFiltered.filter((s) => !hiddenIds.has(s.id))
+  }, [suggestionsFiltered, nameSuggestions, ownerQueries])
+
   // An offchain (CCIP-Read) subname has no registry owner but still resolves.
   const ownerlessSubnames = useMemo(
     () =>
@@ -255,7 +265,7 @@ export const useSearchResults = ({
   // Owner isn't a proxy for registered: an expired name keeps a registry entry
   // pointing at the NameWrapper, so it has an owner and is still available.
   const namesToCheckAvailability = useMemo(
-    () => nameSuggestions.filter((s) => isRegistrable(s.inputValue)),
+    () => nameSuggestions.filter((s) => needsAvailabilityCheck(s.inputValue)),
     [nameSuggestions],
   )
 
@@ -283,22 +293,26 @@ export const useSearchResults = ({
     return set
   }, [namesToCheckAvailability, availabilityQueries])
 
-  const hasSuggestions = suggestionsFiltered.length > 0
+  const hasSuggestions = visibleSuggestions.length > 0
   const hasOwned = ownedNamesFiltered.length > 0
   const hasAnySection = hasSuggestions || hasOwned
-  const searchNotice = hasAnySection ? null : getSearchNotice(searchValue)
+  // Hold the length notice until a short name's owner lookup settles
+  const searchNotice =
+    hasAnySection || ownerQueries.some((q) => q.isPending)
+      ? null
+      : getSearchNotice(searchValue)
 
   const allItems = useMemo(
     () =>
       buildSearchResultItems({
-        suggestions: suggestionsFiltered,
+        suggestions: visibleSuggestions,
         ownedNamesFiltered,
       }),
-    [suggestionsFiltered, ownedNamesFiltered],
+    [visibleSuggestions, ownedNamesFiltered],
   )
 
   return {
-    suggestions: suggestionsFiltered,
+    suggestions: visibleSuggestions,
     ownerBySuggestionId,
     offchainNameIds,
     availableNames,
