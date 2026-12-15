@@ -59,7 +59,7 @@ const buttonVariants = cva(
   },
 )
 
-export interface ButtonProps
+interface ButtonProps
   extends ButtonPrimitive.Props,
     VariantProps<typeof buttonVariants> {
   /** Purely a stylistic variable, icon should be added manually */

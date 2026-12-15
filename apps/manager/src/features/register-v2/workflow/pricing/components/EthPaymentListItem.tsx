@@ -62,7 +62,7 @@ export const getEthSwapGasUsdcRaw = (row: EthPaymentRow | undefined) =>
         row.ethUsdRaw,
       )
 
-export const getEthSwapGasUsd = (row: EthPaymentRow | undefined) =>
+const getEthSwapGasUsd = (row: EthPaymentRow | undefined) =>
   Number(formatUnits(getEthSwapGasUsdcRaw(row), USDC_DECIMALS))
 
 export const getEthSelectionMessage = (row: EthPaymentRow) =>

@@ -5,8 +5,8 @@ import {
   isNormalizedName,
 } from '@/features/register-v2/utils/name-parser'
 
-export type ProfileAddressNameProtocol = 'v1' | 'v2'
-export type ProfileAddressNameRoleCategory = 'owned' | 'managed'
+type ProfileAddressNameProtocol = 'v1' | 'v2'
+type ProfileAddressNameRoleCategory = 'owned' | 'managed'
 
 export type ProfileAddressName = {
   readonly key: string

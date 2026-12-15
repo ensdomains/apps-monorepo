@@ -60,16 +60,12 @@ export type HcaBudgetQuote = HcaBudgetBreakdown & {
 }
 
 /** The estimator refused to quote — "no budget", never "the budget is cheap". */
-export class EstimateHcaBudgetError extends TaggedError(
-  'EstimateHcaBudgetError',
-)<{
+class EstimateHcaBudgetError extends TaggedError('EstimateHcaBudgetError')<{
   readonly cause: unknown
 }> {}
 
 /** The session-enable payload could not be resolved, so the commit leg is unquotable. */
-export class HcaSessionEnableError extends TaggedError(
-  'HcaSessionEnableError',
-)<{
+class HcaSessionEnableError extends TaggedError('HcaSessionEnableError')<{
   readonly cause: unknown
 }> {}
 
