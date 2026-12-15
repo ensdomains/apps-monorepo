@@ -451,8 +451,6 @@ export const useRegistrationTransactions = ({
   const { refetch: refetchAllowance } = allowanceQuery
   const showApprovalStep = approvalPlanned ?? needsApproval
 
-  // The wallet's resolver lives at a fixed address. Code there means an earlier
-  // registration deployed it, and this one reuses it.
   const runResolverChoice = useSelector(
     actor,
     (state) => state.context.resolverChoice,
@@ -463,6 +461,8 @@ export const useRegistrationTransactions = ({
     runChoice: runResolverChoice,
     pageChoice: resolverChoice,
   })
+  // The wallet's resolver lives at a fixed address. Code there means an earlier
+  // registration deployed it, and this one reuses it.
   const walletResolverAddress = connection.address
     ? registrationResolverAddress({
         choice: activeChoice,
