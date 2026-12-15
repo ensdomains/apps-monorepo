@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
-import { encodeResolverRoleBitmap } from '@/lib/roles/resolverRoles'
+import {
+  encodeResolverRoleBitmap,
+  type ResolverRole,
+  resolverAdminRoleOf,
+  resolverPermissions,
+} from '@/lib/roles/resolverRoles'
 import { TEST_ACCOUNTS } from '@/test-utils/wagmi.mock'
-import { summarizeResolverHolders } from './resolverPermissionHolders'
+import {
+  grantAccessOf,
+  summarizeResolverHolders,
+} from './resolverPermissionHolders'
 
 const overview = (
   rolesStatus: ResolverOverview['rolesStatus'],
@@ -49,5 +57,43 @@ describe('summarizeResolverHolders', () => {
     expect(summarizeResolverHolders(overview('full'), undefined)).toMatchObject(
       { exposure: 'others', holders: [{ isYou: false }] },
     )
+  })
+})
+
+describe('grantAccessOf', () => {
+  const userRoles: readonly ResolverRole[] = resolverPermissions.map(
+    ({ key }) => key,
+  )
+  const adminRoles: readonly ResolverRole[] = userRoles.map(resolverAdminRoleOf)
+
+  it.each([
+    [
+      'every user and admin role',
+      [...userRoles, ...adminRoles],
+      { type: 'full' },
+    ],
+    ['every user role and no admin role', userRoles, { type: 'all-records' }],
+    [
+      'every role but one',
+      [...userRoles.filter((role) => role !== 'ROLE_UPGRADE'), ...adminRoles],
+      { type: 'listed' },
+    ],
+    ['admin roles only', adminRoles, { type: 'listed' }],
+    ['no role', [], { type: 'listed', permissions: [] }],
+  ] as const)('reads %s', (_, roles, access) => {
+    expect(grantAccessOf(roles)).toMatchObject(access)
+  })
+
+  it('lists each role once, admin roles marked, when the grant is not complete', () => {
+    expect(
+      grantAccessOf([
+        'ROLE_SET_TEXT',
+        'ROLE_SET_TEXT',
+        'ROLE_SET_ADDRESS_ADMIN',
+      ]),
+    ).toEqual({
+      type: 'listed',
+      permissions: ['Set Text', 'Set Address (admin)'],
+    })
   })
 })

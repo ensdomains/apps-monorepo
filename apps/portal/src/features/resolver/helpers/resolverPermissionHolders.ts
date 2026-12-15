@@ -11,12 +11,20 @@ import {
   resolverPermissions,
 } from '@/lib/roles/resolverRoles'
 
+/** What one grant lets its holder do: everything, every record, or the listed permissions. */
+export type ResolverGrantAccess =
+  | { readonly type: 'full' }
+  | { readonly type: 'all-records' }
+  | { readonly type: 'listed'; readonly permissions: readonly string[] }
+
 type ResolverPermissionGrant = {
   /** The granted resource; two scopes can share a label, never an id. */
   readonly id: string
-  /** "All names" for a resolver-wide grant, else the narrower scope. */
+  /** Covers every name on the resolver. */
+  readonly isRoot: boolean
+  /** The narrower scope's label; unused for a resolver-wide grant. */
   readonly scope: string
-  readonly permissions: readonly string[]
+  readonly access: ResolverGrantAccess
 }
 
 export type ResolverPermissionHolder = {
@@ -51,6 +59,33 @@ const permissionTitle = (role: ResolverRole): string => {
   return isAdminRole(role) ? `${title} (admin)` : title
 }
 
+const USER_ROLES: readonly ResolverRole[] = resolverPermissions.map(
+  ({ key }) => key,
+)
+const ADMIN_ROLES: readonly ResolverRole[] = USER_ROLES.map(resolverAdminRoleOf)
+
+/** Collapses a grant holding every role into one word, so a full holder is not twenty terms. */
+export const grantAccessOf = (
+  roles: readonly ResolverRole[],
+): ResolverGrantAccess => {
+  const held = new Set(roles)
+  return match({
+    allUser: USER_ROLES.every((role) => held.has(role)),
+    allAdmin: ADMIN_ROLES.every((role) => held.has(role)),
+    anyAdmin: ADMIN_ROLES.some((role) => held.has(role)),
+  })
+    .returnType<ResolverGrantAccess>()
+    .with({ allUser: true, allAdmin: true }, () => ({ type: 'full' }))
+    .with({ allUser: true, anyAdmin: false }, () => ({ type: 'all-records' }))
+    .otherwise(() => ({
+      type: 'listed',
+      permissions: [...new Set(roles.map(permissionTitle))],
+    }))
+}
+
+const isEmptyGrant = (access: ResolverGrantAccess): boolean =>
+  access.type === 'listed' && access.permissions.length === 0
+
 const toHolders = (
   overview: ResolverOverview,
   wallet: Address | undefined,
@@ -58,12 +93,17 @@ const toHolders = (
   const byAccount = new Map<string, ResolverPermissionGrant[]>()
   const labels = buildResourceLabels(overview.namedResources)
   for (const group of groupRolesByAccount(overview.roles, labels)) {
-    const permissions = [...new Set(group.decodedRoles.map(permissionTitle))]
-    if (permissions.length === 0) continue
+    const access = grantAccessOf(group.decodedRoles)
+    if (isEmptyGrant(access)) continue
     const grants = byAccount.get(group.account) ?? []
     byAccount.set(group.account, [
       ...grants,
-      { id: group.resource, scope: group.resourceLabel, permissions },
+      {
+        id: group.resource,
+        isRoot: group.isRoot,
+        scope: group.resourceLabel,
+        access,
+      },
     ])
   }
   const you = wallet?.toLowerCase()

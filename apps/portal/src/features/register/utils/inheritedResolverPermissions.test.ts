@@ -134,15 +134,26 @@ describe('summarizeInheritedResolver', () => {
           grants: [
             {
               id: '0',
+              isRoot: true,
               scope: 'All names',
-              permissions: ['Set Address', 'Set Text'],
+              access: {
+                type: 'listed',
+                permissions: ['Set Address', 'Set Text'],
+              },
             },
           ],
         },
         {
           account: TEST_ACCOUNTS.charlie.toLowerCase(),
           isYou: false,
-          grants: [{ id: '0', scope: 'All names', permissions: ['Upgrade'] }],
+          grants: [
+            {
+              id: '0',
+              isRoot: true,
+              scope: 'All names',
+              access: { type: 'listed', permissions: ['Upgrade'] },
+            },
+          ],
         },
         {
           account: wallet.toLowerCase(),
@@ -150,8 +161,12 @@ describe('summarizeInheritedResolver', () => {
           grants: [
             {
               id: '0',
+              isRoot: true,
               scope: 'All names',
-              permissions: ['Set Text', 'Set Text (admin)'],
+              access: {
+                type: 'listed',
+                permissions: ['Set Text', 'Set Text (admin)'],
+              },
             },
           ],
         },
@@ -170,11 +185,17 @@ describe('summarizeInheritedResolver', () => {
     })
 
     expect(summary.kind === 'existing' && summary.holders[0]?.grants).toEqual([
-      { id: '0', scope: 'All names', permissions: ['Set Address'] },
+      {
+        id: '0',
+        isRoot: true,
+        scope: 'All names',
+        access: { type: 'listed', permissions: ['Set Address'] },
+      },
       {
         id: avatar.toString(),
+        isRoot: false,
         scope: 'text "avatar"',
-        permissions: ['Set Text'],
+        access: { type: 'listed', permissions: ['Set Text'] },
       },
     ])
   })

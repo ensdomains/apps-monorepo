@@ -89,8 +89,12 @@ describe('InheritedResolverNotice', () => {
           grants: [
             {
               id: '0',
+              isRoot: true,
               scope: 'All names',
-              permissions: ['Set Address', 'Set Text'],
+              access: {
+                type: 'listed',
+                permissions: ['Set Address', 'Set Text'],
+              },
             },
           ],
         },
@@ -98,7 +102,12 @@ describe('InheritedResolverNotice', () => {
           account: TEST_ACCOUNTS.alice.toLowerCase(),
           isYou: true,
           grants: [
-            { id: '1', scope: 'text "avatar"', permissions: ['Set Text'] },
+            {
+              id: '1',
+              isRoot: false,
+              scope: 'text "avatar"',
+              access: { type: 'listed', permissions: ['Set Text'] },
+            },
           ],
         },
       ],
@@ -113,10 +122,10 @@ describe('InheritedResolverNotice', () => {
     const [bob, you] = within(
       screen.getByRole('list', { name: 'Permission holders' }),
     ).getAllByRole('listitem')
-    expect(bob).toHaveTextContent('All names: Set Address, Set Text')
+    expect(bob).toHaveTextContent('On every name: Set Address, Set Text')
     expect(bob).not.toHaveTextContent('You')
     expect(you).toHaveTextContent('You')
-    expect(you).toHaveTextContent('text "avatar": Set Text')
+    expect(you).toHaveTextContent('On text "avatar": Set Text')
   })
 
   it('does not warn when only the wallet holds permissions', () => {
@@ -129,7 +138,14 @@ describe('InheritedResolverNotice', () => {
         {
           account: TEST_ACCOUNTS.alice.toLowerCase(),
           isYou: true,
-          grants: [{ id: '0', scope: 'All names', permissions: ['Set Text'] }],
+          grants: [
+            {
+              id: '0',
+              isRoot: true,
+              scope: 'All names',
+              access: { type: 'listed', permissions: ['Set Text'] },
+            },
+          ],
         },
       ],
     })
