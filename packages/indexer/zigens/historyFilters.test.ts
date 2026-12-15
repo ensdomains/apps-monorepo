@@ -97,6 +97,20 @@ describe('isWithinHistoryFilter', () => {
       data: {},
     }) satisfies HistoryEvent
 
+  it('keeps resets and matching writes but excludes other keys', () => {
+    const record = { ...registration(null), type: 'record' } as const
+    const matches = isWithinHistoryFilter({ recordKey: 'avatar' })
+    expect(
+      [
+        { ...record, kind: 'RecordVersionChanged' },
+        { ...record, kind: 'RecordChanged', data: { key: 'avatar' } },
+        { ...record, kind: 'RecordChanged', data: { key: 'url' } },
+      ]
+        .filter(matches)
+        .map(({ kind }) => kind),
+    ).toEqual(['RecordVersionChanged', 'RecordChanged'])
+  })
+
   it.each([
     {
       case: 'a type it excludes',
