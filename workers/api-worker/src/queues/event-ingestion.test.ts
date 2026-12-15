@@ -193,6 +193,29 @@ it('retries every source in a failing lifecycle group while ACKing an unrelated 
   ])
 })
 
+it('retries only the source event whose processing throws and ACKs its sibling', async () => {
+  const db = controlledDb()
+  db.query.favorites.findMany.mockImplementationOnce(() => {
+    throw new Error('unexpected failure')
+  })
+  vi.mocked(getDatabase).mockReturnValue(db as never)
+  const result = await runQueue(
+    'app-api-worker-event-ingestion',
+    [
+      {
+        ...event,
+        expiryDate: event.expiryDate - 1,
+        owner: undefined,
+        includeFavorites: true,
+      },
+      event,
+    ],
+    makeMockEnv(),
+  )
+  expect(result.explicitAcks).toEqual(['message-1'])
+  expect(result.retryMessages).toEqual([{ msgId: 'message-0' }])
+})
+
 it('ACKs malformed and unsupported messages without delivery work', async () => {
   const db = controlledDb()
   vi.mocked(getDatabase).mockReturnValue(db as never)

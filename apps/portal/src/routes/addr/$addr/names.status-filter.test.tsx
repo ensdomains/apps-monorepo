@@ -1,10 +1,10 @@
+import type { RegistryRole } from '@ens-apps/indexer/bigname'
 import { TransactionManagerProvider } from '@ens-apps/transaction-manager'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { usePublicClient } from 'wagmi'
-import type { RegistryRole } from '@/lib/roles/registryPowerRoles'
 import { createTestWrapper, renderWithCommitCounter } from '@/test-utils'
 import type { AddressNameItem } from '@/utils/names/addressNames'
 

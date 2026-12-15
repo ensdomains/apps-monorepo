@@ -25,7 +25,7 @@ import {
 import type { PushErrorCode } from '@/features/notifications/types/push'
 import { backendClient } from '@/utils/backend-client'
 
-export type BrowserPushState = {
+type BrowserPushState = {
   isSupported: boolean
   permission: NotificationPermission
   endpointHash: string | null
@@ -44,7 +44,7 @@ export class PushPermissionDeniedError extends TaggedError(
   readonly permission: NotificationPermission
 }> {}
 
-export class ChannelNotFoundForEndpointError extends TaggedError(
+class ChannelNotFoundForEndpointError extends TaggedError(
   'ChannelNotFoundForEndpointError',
 )<{
   endpointHash: string
@@ -255,12 +255,6 @@ const disableBrowserPushResult = ResultFn(async function* (
 export const browserPushStateQueryOptions = resultQueryOptions({
   queryKey: qk('channels', 'push', { key: 'browser-state' }),
   queryFn: () => browserPushStateQuery(),
-})
-
-export const vapidPublicKeyQueryOptions = resultQueryOptions({
-  queryKey: qk('channels', 'push', { key: 'vapid-public-key' }),
-  queryFn: () => getVapidPublicKeyResult(),
-  staleTime: Number.POSITIVE_INFINITY,
 })
 
 export const enableBrowserPushMutationOptions = resultMutationOptions({

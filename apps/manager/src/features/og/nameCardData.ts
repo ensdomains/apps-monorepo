@@ -1,7 +1,9 @@
+import { ogAvatarMediaType } from '@ens-apps/og/avatar'
 import { getRecords } from '@ensdomains/ensjs/public'
 import { concatBytes } from 'viem/utils'
 import { buildNameAvatarUrl } from '@/features/profile/service/profileAvatar'
 import { publicClient } from '@/lib/wagmi'
+import { decodableRasterType } from './avatarImage'
 import type { NameOgCard } from './card'
 
 /**
@@ -69,6 +71,9 @@ async function readCapped(response: Response): Promise<Uint8Array | null> {
 /**
  * Fetch a name's avatar as a `data:` URI.
  *
+ * The avatar is embedded only if its header fits the decode budgets in
+ * `avatarImage.ts`; otherwise the card gets no avatar.
+ *
  * Dereferencing the raw `avatar` record would mean following `ipfs://` and
  * `eip155:` URIs out to whatever host they name; the metadata service already
  * does that resolution for the app's own avatars, so the card asks it instead
@@ -79,8 +84,8 @@ async function fetchAvatarDataUri(name: string): Promise<string | null> {
     const response = await fetch(buildNameAvatarUrl(name))
     if (!response.ok) return null
 
-    const contentType = response.headers.get('content-type') ?? ''
-    if (!contentType.startsWith('image/')) return null
+    const contentType = ogAvatarMediaType(response.headers.get('content-type'))
+    if (!contentType) return null
 
     // Cheap fast path: an honest oversized response is rejected without opening
     // the stream. A missing or lying header just falls through to readCapped.
@@ -90,7 +95,10 @@ async function fetchAvatarDataUri(name: string): Promise<string | null> {
     const bytes = await readCapped(response)
     if (!bytes) return null
 
-    return `data:${contentType};base64,${bytesToBase64(bytes)}`
+    const rasterType = decodableRasterType(bytes)
+    if (!rasterType) return null
+
+    return `data:${rasterType};base64,${bytesToBase64(bytes)}`
   } catch {
     return null
   }

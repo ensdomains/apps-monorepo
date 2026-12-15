@@ -1101,4 +1101,40 @@ describe('assertCopyMigrationReadiness — direct name V1 source', () => {
       await expectReason(run(planned(name), liveClient(live)), reason)
     },
   )
+
+  it('checks a child that can extend its own expiry against its ENSv1 expiry', async () => {
+    const fuses = FUSES.PARENT_CANNOT_CONTROL | FUSES.CAN_EXTEND_EXPIRY
+    const child = makeClassified({
+      action: 'migrate',
+      tokenType: 'detached-child',
+      id: '0x04',
+      name: 'sub.example.eth',
+      label: 'sub',
+      parentName: 'example.eth',
+      tokenHolder: WALLET,
+      fuses,
+    })
+    const name: DirectClassifiedName = {
+      ...child,
+      domain: {
+        ...child.domain,
+        wrappedDomain: {
+          expiryDate: WRAPPED_EXPIRY.toString(),
+          fuses: Number(fuses),
+        },
+      },
+    }
+    const client = makeClient({
+      read: ({ functionName }) => {
+        if (functionName === 'getData') return [WALLET, fuses, WRAPPED_EXPIRY]
+        if (functionName === 'owner') return WALLET
+        if (functionName === 'resolver') return zeroAddress
+        throw new Error(`Unexpected read: ${functionName}`)
+      },
+    })
+
+    const expiries = await run(name, client)
+
+    expect(expiries.get(name.domain.name)).toBe(WRAPPED_EXPIRY)
+  })
 })

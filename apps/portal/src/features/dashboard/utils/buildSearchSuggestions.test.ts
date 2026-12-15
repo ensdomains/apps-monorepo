@@ -38,16 +38,50 @@ describe('buildSearchSuggestions', () => {
       expect(result).toEqual([])
     })
 
-    it('should return empty array for names shorter than 3 characters', () => {
+    it('suggests only the .eth name for labels shorter than 3 characters', () => {
       const withTlds = { ...defaultOptions, validTlds: ['eth'] }
-      expect(buildSearchSuggestions({ ...withTlds, value: 'a' })).toEqual([])
-      expect(buildSearchSuggestions({ ...withTlds, value: 'ab' })).toEqual([])
-      // ab.eth — label is 2 chars, should be hidden
-      expect(buildSearchSuggestions({ ...withTlds, value: 'ab.eth' })).toEqual(
-        [],
-      )
-      // ab. — trailing dot, label still 2 chars
-      expect(buildSearchSuggestions({ ...withTlds, value: 'ab.' })).toEqual([])
+      const names = (value: string) =>
+        buildSearchSuggestions({ ...withTlds, value }).map((s) => s.inputValue)
+      // Search hides these unless the owner lookup finds an owner
+      expect(names('a')).toEqual(['a.eth'])
+      expect(names('ab')).toEqual(['ab.eth'])
+      expect(names('ab.eth')).toEqual(['ab.eth'])
+      expect(names('ab.')).toEqual(['ab.eth'])
+    })
+
+    it('skips a short label that is not a valid name', () => {
+      expect(
+        buildSearchSuggestions({
+          ...defaultOptions,
+          validTlds: ['eth'],
+          value: 'a_',
+        }),
+      ).toEqual([])
+    })
+
+    it.each(['on', 'on.', 'on.e', 'on.eth', 'ON.ETH'])(
+      'suggests only on.eth for %s, even when other TLDs match',
+      (value) => {
+        const result = buildSearchSuggestions({
+          ...defaultOptions,
+          validTlds: ['eth', 'com'],
+          value,
+        })
+
+        expect(result.map((s) => s.inputValue)).toEqual(['on.eth'])
+        result[0]?.action()
+        expect(mockNavigateToName).toHaveBeenCalledWith('on.eth')
+      },
+    )
+
+    it('suggests nothing for a short label under another TLD', () => {
+      expect(
+        buildSearchSuggestions({
+          ...defaultOptions,
+          validTlds: ['eth', 'com'],
+          value: 'on.com',
+        }),
+      ).toEqual([])
     })
 
     it('should trim leading and trailing whitespace', () => {

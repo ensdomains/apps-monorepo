@@ -4,16 +4,19 @@ import userEvent from '@testing-library/user-event'
 import { ok } from 'neverthrow'
 import { type Address, zeroAddress } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RegistryRootRoles } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { createTestQueryClient } from '@/test-utils/providers'
 
 const CONNECTED: Address = '0x0000000000000000000000000000000000000011'
 const PARENT_REGISTRY: Address = '0x00000000000000000000000000000000000000aa'
 const PREVIOUS_REGISTRY: Address = '0x00000000000000000000000000000000000000bb'
 const LIVE_REGISTRY: Address = '0x00000000000000000000000000000000000000cc'
+const OTHER_ACCOUNT: Address = '0x0000000000000000000000000000000000000022'
 
+let connectedAccount: Address | undefined = CONNECTED
 vi.mock('wagmi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('wagmi')>()
-  return { ...actual, useConnection: () => ({ address: CONNECTED }) }
+  return { ...actual, useConnection: () => ({ address: connectedAccount }) }
 })
 
 const discoverRegistries = vi.fn()
@@ -34,6 +37,44 @@ vi.mock('@/features/registry/hooks/useHasRoles', () => ({
     queryKey: ['hasRoles'] as const,
     queryFn: () => true,
   }),
+}))
+
+const readIsPendingUpgrade = vi.fn()
+vi.mock('@/features/registry/queries/getIsRegistryPendingUpgrade', () => ({
+  getIsRegistryPendingUpgradeQueryOptions: ({
+    registryAddress,
+  }: {
+    registryAddress: Address
+  }) => ({
+    queryKey: ['isPendingUpgrade', registryAddress] as const,
+    queryFn: () => readIsPendingUpgrade(registryAddress),
+  }),
+}))
+
+const readIsUntrusted = vi.fn()
+vi.mock('@/features/registry/hooks/useIsUntrustedRegistry', () => ({
+  getIsUntrustedRegistryQueryOptions: ({ address }: { address: Address }) => ({
+    queryKey: ['isUntrusted', address] as const,
+    queryFn: () => readIsUntrusted(address),
+  }),
+}))
+
+const readRootRoles = vi.fn()
+vi.mock('@/features/roles/hooks/useRegistryRootRoleHolders', () => ({
+  getRegistryRootRolesQueryOptions: ({
+    registryAddress,
+  }: {
+    registryAddress: Address
+  }) => ({
+    queryKey: ['rootRoles', registryAddress] as const,
+    queryFn: () => readRootRoles(registryAddress),
+  }),
+}))
+
+vi.mock('@/features/roles/components/RoleAccountBadge', () => ({
+  RoleAccountBadge: ({ account }: { account: Address }) => (
+    <span>{account}</span>
+  ),
 }))
 
 const readSubregistry = vi.fn()
@@ -92,30 +133,40 @@ const { RestorePreviousRegistry } = await import('./RestorePreviousRegistry')
 
 const run = () => {
   const user = userEvent.setup()
+  const queryClient = createTestQueryClient()
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RestorePreviousRegistry
         name="foo.eth"
         previousRegistry={PREVIOUS_REGISTRY}
       />
     </QueryClientProvider>,
   )
+  const restoreButton = () =>
+    screen.getByRole('button', { name: /restore previous registry/i })
   return {
-    restore: async () =>
-      user.click(
-        await screen.findByRole('button', {
-          name: /restore previous registry/i,
-        }),
-      ),
+    // A disabled button with the same name shows while the checks load.
+    restore: async () => {
+      await waitFor(() => expect(restoreButton()).toBeEnabled())
+      await user.click(restoreButton())
+    },
     startWrite: async () =>
       user.click(screen.getByRole('button', { name: /^start:/ })),
+    queryClient,
   }
 }
 
 beforeEach(() => {
+  connectedAccount = CONNECTED
   discoverRegistries
     .mockReset()
     .mockResolvedValue([zeroAddress, PARENT_REGISTRY, PARENT_REGISTRY])
+  readIsPendingUpgrade.mockReset().mockResolvedValue(false)
+  readIsUntrusted.mockReset().mockResolvedValue(false)
+  readRootRoles.mockReset().mockResolvedValue({
+    holders: [{ account: CONNECTED, roles: ['ROLE_REGISTRAR'] }],
+    areOperatorRolesUnlisted: false,
+  } satisfies RegistryRootRoles)
   toastWarning.mockReset()
   readSubregistry.mockReset()
   setSubregistry.mockReset()
@@ -192,6 +243,151 @@ describe('RestorePreviousRegistry', () => {
     await startWrite()
 
     await waitFor(() => expect(toastWarning).toHaveBeenCalledOnce())
+    expect(setSubregistry).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { holder: OTHER_ACCOUNT, isTold: true },
+    { holder: CONNECTED, isTold: false },
+  ])(
+    'lists the previous registry root role holders and still offers the restore (says the connected account is not one: $isTold)',
+    async ({ holder, isTold }) => {
+      readRootRoles.mockResolvedValue({
+        holders: [{ account: holder, roles: ['ROLE_REGISTRAR'] }],
+        areOperatorRolesUnlisted: false,
+      } satisfies RegistryRootRoles)
+      readSubregistry.mockResolvedValue(ok(zeroAddress))
+      const { restore } = run()
+
+      expect(await screen.findByText(holder)).toBeInTheDocument()
+      expect(readRootRoles).toHaveBeenCalledWith(PREVIOUS_REGISTRY)
+      expect(screen.queryByText(/not one of them/i) !== null).toBe(isTold)
+
+      await restore()
+      await waitFor(() => expect(openModal).toHaveBeenCalledOnce())
+    },
+  )
+
+  it.each<{
+    case: string
+    connected: Address | undefined
+    roots: RegistryRootRoles
+    shown: string | RegExp
+  }>([
+    {
+      case: 'that no account holds root roles',
+      connected: CONNECTED,
+      roots: { holders: [], areOperatorRolesUnlisted: false },
+      shown: /no account holds root roles/i,
+    },
+    {
+      case: 'that the list may be partial',
+      connected: CONNECTED,
+      roots: {
+        holders: [{ account: CONNECTED, roles: ['ROLE_REGISTRAR'] }],
+        areOperatorRolesUnlisted: true,
+      },
+      shown: /may not be listed/i,
+    },
+    {
+      case: 'the holders to a visitor with no wallet',
+      connected: undefined,
+      roots: {
+        holders: [{ account: OTHER_ACCOUNT, roles: ['ROLE_REGISTRAR'] }],
+        areOperatorRolesUnlisted: false,
+      },
+      shown: OTHER_ACCOUNT,
+    },
+  ])(
+    'shows $case without singling out the connected account',
+    async ({ connected, roots, shown }) => {
+      connectedAccount = connected
+      readRootRoles.mockResolvedValue(roots)
+      run()
+
+      expect(await screen.findByText(shown)).toBeInTheDocument()
+      expect(screen.queryByText(/not one of them/i)).not.toBeInTheDocument()
+    },
+  )
+
+  it('blocks the restore while the previous registry has to be upgraded', async () => {
+    readIsPendingUpgrade.mockResolvedValue(true)
+    run()
+
+    expect(
+      await screen.findByText(/has to be upgraded before a name can use it/i),
+    ).toBeInTheDocument()
+    expect(readIsPendingUpgrade).toHaveBeenCalledWith(PREVIOUS_REGISTRY)
+    expect(
+      screen.getByRole('button', { name: /restore previous registry/i }),
+    ).toBeDisabled()
+  })
+
+  it('warns when the previous registry runs an untrusted implementation', async () => {
+    readIsUntrusted.mockResolvedValue(true)
+    run()
+
+    expect(await screen.findByText('Untrusted registry')).toBeInTheDocument()
+    expect(readIsUntrusted).toHaveBeenCalledWith(PREVIOUS_REGISTRY)
+  })
+
+  it.each([
+    { pending: 'upgrade check', read: readIsPendingUpgrade },
+    { pending: 'root role holders', read: readRootRoles },
+  ])('waits for the $pending before offering the restore', async ({ read }) => {
+    read.mockReturnValue(new Promise(() => {}))
+    run()
+
+    expect(
+      await screen.findByText('Checking the previous registry...'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /restore previous registry/i }),
+    ).toBeDisabled()
+  })
+
+  it('pauses the restore when the upgrade check fails', async () => {
+    readIsPendingUpgrade.mockRejectedValue(new Error('read failed'))
+    run()
+
+    expect(
+      await screen.findByText(
+        /couldn't check whether the previous registry has to be upgraded/i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /restore previous registry/i }),
+    ).toBeDisabled()
+  })
+
+  it('still offers the restore when the root role holders cannot be read', async () => {
+    readRootRoles.mockRejectedValue(new Error('read failed'))
+    readSubregistry.mockResolvedValue(ok(zeroAddress))
+    const { restore } = run()
+
+    expect(
+      await screen.findByText(
+        /couldn't check who controls the previous registry/i,
+      ),
+    ).toBeInTheDocument()
+    await restore()
+    await waitFor(() => expect(openModal).toHaveBeenCalledOnce())
+  })
+
+  it('stops an open restore when the upgrade check fails before it is sent', async () => {
+    readSubregistry.mockResolvedValue(ok(zeroAddress))
+    const { restore, startWrite, queryClient } = run()
+    await restore()
+    await waitFor(() => expect(openModal).toHaveBeenCalledOnce())
+
+    readIsPendingUpgrade.mockRejectedValue(new Error('read failed'))
+    await queryClient.refetchQueries({ queryKey: ['isPendingUpgrade'] })
+    await screen.findByText(
+      /couldn't check whether the previous registry has to be upgraded/i,
+    )
+    await startWrite()
+
+    await waitFor(() => expect(closeModal).toHaveBeenCalledOnce())
     expect(setSubregistry).not.toHaveBeenCalled()
   })
 })

@@ -20,7 +20,7 @@ export const WEAVE_REGISTRATION_STEP_LABEL_HEIGHT_PX = 87
 
 export const WEAVE_REGISTRATION_STEP_LABEL_HEIGHT_MOBILE_PX = 28
 
-export function stepIndexForProgress(
+function stepIndexForProgress(
   progress: number,
   steps: WeaveStep[] = WEAVE_STEPS,
 ): number {

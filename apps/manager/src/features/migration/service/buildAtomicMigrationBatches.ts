@@ -48,7 +48,11 @@ import {
 } from './encodeMigration'
 import type { Profile } from './fetchV1Profiles'
 import { profileMapKey } from './fetchV1Profiles'
-import { directMigrationExpiry } from './migrationExpiry'
+import {
+  type CanExtendExpiryGrant,
+  canExtendExpiryGrantFor,
+  directMigrationExpiry,
+} from './migrationExpiry'
 import type { MigrationResolverWriter } from './migrationInvariants'
 import {
   computeRetainedManagerResolverAddress,
@@ -594,9 +598,15 @@ const parentRegistryFor = (params: {
 }
 
 /** Mirrors LockedWrapperReceiver._tokenRoleBitmapFromFuses(). */
-export const lockedNameOwnerRoleBitmap = (fuses: bigint): bigint => {
+export const lockedNameOwnerRoleBitmap = (
+  fuses: bigint,
+  options: { readonly canExtendExpiryGrant?: CanExtendExpiryGrant } = {},
+): bigint => {
   let roleBitmap = 0n
-  if (hasFuse(fuses, FUSES.CAN_EXTEND_EXPIRY)) {
+  if (
+    options.canExtendExpiryGrant !== 'max-expiry' &&
+    hasFuse(fuses, FUSES.CAN_EXTEND_EXPIRY)
+  ) {
     roleBitmap |= ROLE_RENEW
   }
   if (!hasFuse(fuses, FUSES.CANNOT_SET_RESOLVER)) {
@@ -1015,6 +1025,9 @@ const buildNameStateExpectations = (params: {
             : directMigrationExpiry(
                 classified,
                 params.directMigrationExpiries?.get(name),
+                {
+                  canExtendExpiryGrant: canExtendExpiryGrantFor(params.chainId),
+                },
               ),
         ...(classified.action === 'migrate' &&
         ['unwrapped', 'unlocked', 'locked-2ld'].includes(
@@ -1068,7 +1081,9 @@ const buildNameStateExpectations = (params: {
         registryPath,
         resource,
         account: wallet,
-        roleBitmap: lockedNameOwnerRoleBitmap(classified.fuses),
+        roleBitmap: lockedNameOwnerRoleBitmap(classified.fuses, {
+          canExtendExpiryGrant: canExtendExpiryGrantFor(params.chainId),
+        }),
       },
       {
         id: expectationId(name, 'wrapper-subregistry'),
