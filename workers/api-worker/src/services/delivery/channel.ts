@@ -43,21 +43,15 @@ export const isTerminalDeliveryStatus = (status: DeliveryStatus): boolean =>
 
 /** Whether a push subscription expiry, if any, is still ahead of `now`. */
 export const isPushExpirationAhead = (
-  expirationTime: number | null,
+  expirationTime: number | null | undefined,
   now: number,
-): boolean => expirationTime === null || expirationTime > now
+): boolean => expirationTime == null || expirationTime > now
 
 /** `isPushExpirationAhead` for a `user_channels.data` push row, in SQL. */
 export const pushExpirationAheadSql = (now: number): SQL => sql`(
   ${TABLE.userChannels.data}->>'expirationTime' is null
   or (${TABLE.userChannels.data}->>'expirationTime')::double precision > ${now}
 )`
-
-/** Fanout and send-time both treat a lapsed push subscription as unusable. */
-export const isPushSubscriptionActive = (
-  data: ChannelData['push'] | null,
-  now: number,
-): boolean => isPushExpirationAhead(data?.expirationTime ?? null, now)
 
 type QueuedDeliveryInput = {
   readonly notificationId: string
@@ -149,7 +143,8 @@ const getSourceChannelUnavailableReason = (
   if (channelType === 'push') {
     const data = sourceChannel.data as ChannelData['push'] | null
     if (!data?.auth || !data.p256dh) return 'SOURCE_CHANNEL_MISSING_KEYS'
-    if (!isPushSubscriptionActive(data, now)) return 'SOURCE_CHANNEL_EXPIRED'
+    if (!isPushExpirationAhead(data.expirationTime, now))
+      return 'SOURCE_CHANNEL_EXPIRED'
   }
   return null
 }

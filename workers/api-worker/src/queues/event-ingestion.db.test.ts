@@ -22,7 +22,6 @@ import type { ExpiryEvent } from '#types/events/index.js'
 import {
   buildIdempotencyKey,
   DATABASE_WRITE_BATCH_SIZE,
-  deliverableChannelsQuery,
   MAX_CHANNEL_FIELD_BYTES,
   processRecipientPage,
   QUEUE_BATCH_SIZE,
@@ -521,7 +520,7 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
       expect((await register()).status).toBe(409)
     })
 
-    it('reads only unexpired channels of bounded size for a recipient page', async () => {
+    it('delivers only to unexpired channels of bounded size', async () => {
       await seedRecipients(2)
       const [watcher, other] = users
       if (!watcher || !other) throw new Error('Missing fixtures')
@@ -540,13 +539,25 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
         }),
         push('A'.repeat(MAX_CHANNEL_FIELD_BYTES), {}),
       ])
+      await db
+        .insert(TABLE.favorites)
+        .values({ user_id: other.id, name: event.name })
 
-      const channels = await deliverableChannelsQuery(
-        db,
-        [watcher.id, other.id],
-        Date.now(),
+      await runQueue(
+        'app-api-worker-event-ingestion',
+        [{ ...event, includeFavorites: true }],
+        bindings,
       )
 
+      const { deliveries } = await state()
+      const channels = await db.query.userChannels.findMany({
+        where: inArray(
+          TABLE.userChannels.id,
+          deliveries.flatMap((delivery) =>
+            delivery.channel_id ? [delivery.channel_id] : [],
+          ),
+        ),
+      })
       expect(channels.map((channel) => channel.target).sort()).toEqual(
         [
           `${watcher.id}@example.com`,

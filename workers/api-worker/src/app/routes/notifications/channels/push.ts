@@ -75,7 +75,7 @@ export default createApp()
           v.optional(v.nullable(v.number())),
           v.check(
             (expirationTime) =>
-              isPushExpirationAhead(expirationTime ?? null, Date.now()),
+              isPushExpirationAhead(expirationTime, Date.now()),
             'Push subscription has already expired',
           ),
         ),
@@ -121,10 +121,9 @@ export default createApp()
       const isExistingChannelActive =
         existingChannel?.status === 'verified' &&
         (existingExpirationTime === null || existingExpirationTime > now)
+      // The schema rejects an expired subscription, so this one is active.
       const isExistingChannelReactivated =
-        existingChannel?.status === 'verified' &&
-        !isExistingChannelActive &&
-        (pushData.expirationTime === null || pushData.expirationTime > now)
+        existingChannel?.status === 'verified' && !isExistingChannelActive
       // these keys passed the check, so a channel disabled for bad keys comes back
       const isExistingChannelRestored =
         existingChannel?.status === 'disabled' &&
