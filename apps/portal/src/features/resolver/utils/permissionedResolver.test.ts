@@ -1,4 +1,5 @@
 import type { PermissionRow } from '@ens-apps/indexer/bigname'
+import { err, ok } from 'neverthrow'
 import { match } from 'ts-pattern'
 import {
   type Address,
@@ -21,7 +22,7 @@ import {
   isVerifiedPermissionedResolver,
   type PermissionedResolverChain,
   selectContractsHoldingRoles,
-  toRootResolverGrants,
+  selectIndexedRootResolvers,
 } from './permissionedResolver'
 
 describe('decodeImplementationAddress', () => {
@@ -94,52 +95,98 @@ describe('selectContractsHoldingRoles', () => {
   })
 })
 
-describe('toRootResolverGrants', () => {
+describe('selectIndexedRootResolvers', () => {
   const CHAIN = 1
-  const RESOLVER = getAddress('0xa111111111111111111111111111111111111111')
-  const row = (overrides: Partial<PermissionRow> = {}): PermissionRow => ({
+  const REQUIRED = 1n << 128n
+  const A = getAddress('0xa111111111111111111111111111111111111111')
+  const B = getAddress('0xb222222222222222222222222222222222222222')
+  const SCOPED = '18446744073709551617'
+  const row = (
+    resolver: Address,
+    overrides: Partial<PermissionRow> = {},
+  ): PermissionRow => ({
     address: '0x173e184a4cabe64778f7662d756d042ea6767fd6',
     grant_scope: {
       kind: 'resolver',
-      detail: { resolver: { chain_id: CHAIN, address: RESOLVER } },
+      detail: { resolver: { chain_id: CHAIN, address: resolver } },
     },
     powers: ['set_addr', 'admin_set_addr'],
+    eac_resource: '0',
     ...overrides,
   })
-
-  it('turns a root resolver grant into its role bitmap', () => {
-    expect(toRootResolverGrants([row()], CHAIN)).toEqual([
-      { address: RESOLVER, args: { newRoleBitmap: 1n | (1n << 128n) } },
-    ])
-  })
+  const select = (rows: readonly PermissionRow[]) =>
+    selectIndexedRootResolvers(rows, CHAIN, REQUIRED)
 
   it.each([
+    ['a resolver whose root grant holds the required roles', [row(A)], [A]],
     [
-      'an argument-scoped grant',
-      row({
-        record_resource: { kind: 'text', hash: '0x01', key: 'avatar' },
-      }),
+      'not a resolver whose root grant lacks them',
+      [row(A, { powers: ['set_addr'] })],
+      [],
+    ],
+    // bigname omits `record_resource` on an admin-only scoped grant, so only the resource tells it from root.
+    [
+      'not a resolver holding them on a setter argument only',
+      [row(A, { eac_resource: SCOPED })],
+      [],
     ],
     [
-      'a grant on another chain',
-      row({
-        grant_scope: {
-          kind: 'resolver',
-          detail: { resolver: { chain_id: 10, address: RESOLVER } },
-        },
-      }),
+      'a resolver with a root grant, whatever its scoped grants hold, in either row order',
+      [
+        row(A, { eac_resource: SCOPED, powers: ['set_text'] }),
+        row(A),
+        row(B),
+        row(B, { eac_resource: SCOPED, powers: ['set_text'] }),
+      ],
+      [A, B],
     ],
     [
-      'a registry grant',
-      row({
-        grant_scope: {
-          kind: 'root',
-          detail: { registry: { chain_id: CHAIN, address: RESOLVER } },
-        },
-      }),
+      'not a resolver whose root grant lacks them though a scoped grant holds them',
+      [row(A, { powers: ['set_addr'] }), row(A, { eac_resource: SCOPED })],
+      [],
     ],
-  ])('leaves out %s', (_, grant) => {
-    expect(toRootResolverGrants([grant], CHAIN)).toEqual([])
+    ['resolvers by address, not by row order', [row(B), row(A)], [A, B]],
+    [
+      'not a resolver on another chain',
+      [
+        row(A, {
+          grant_scope: {
+            kind: 'resolver',
+            detail: { resolver: { chain_id: 10, address: A } },
+          },
+        }),
+      ],
+      [],
+    ],
+    [
+      'not a registry',
+      [
+        row(A, {
+          grant_scope: {
+            kind: 'root',
+            detail: { registry: { chain_id: CHAIN, address: A } },
+          },
+        }),
+      ],
+      [],
+    ],
+    // An ENSv1 resolver's control power has no EAC resource and none of these roles.
+    [
+      'past a row with none of the resolver roles and no resource',
+      [
+        row(A),
+        row(B, { powers: ['resolver_control'], eac_resource: undefined }),
+      ],
+      [A],
+    ],
+  ])('lists %s', (_, rows, expected) => {
+    expect(select(rows)).toEqual(ok(expected))
+  })
+
+  it('refuses to answer when a grant of these roles states no resource', () => {
+    expect(select([row(A), row(B, { eac_resource: undefined })])).toEqual(
+      err({ resolver: B }),
+    )
   })
 })
 

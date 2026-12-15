@@ -17,7 +17,8 @@ import { getAction } from 'viem/utils'
 import {
   isVerifiedPermissionedResolver,
   selectContractsHoldingRoles,
-  toRootResolverGrants,
+  selectIndexedRootResolvers,
+  type UnknownGrantResource,
 } from '@/features/resolver/utils/permissionedResolver'
 import { bigname } from '@/lib/bigname'
 import {
@@ -40,8 +41,8 @@ const INDEXED_PERMISSIONS_MAX_ROWS = 1000
 const INDEXED_PERMISSIONS_TIMEOUT_MS = 8_000
 
 class IndexedRootGrantsError extends TaggedError('IndexedRootGrantsError')<{
-  reason: 'failed' | 'truncated'
-  cause: BignameError | undefined
+  reason: 'failed' | 'truncated' | 'unknown-resource'
+  cause: BignameError | UnknownGrantResource | undefined
 }> {}
 
 class GetUserRoleLogsError extends TaggedError('GetUserRoleLogsError')<{
@@ -58,8 +59,8 @@ interface GetUserPermissionedResolversParams {
   readonly account: Address
 }
 
-/** The account's root resolver grants from bigname, or why the node has to answer instead. */
-const readIndexedRootGrants = (account: Address, chainId: number) =>
+/** The resolvers bigname says the account holds every admin role on, or why the node has to answer instead. */
+const readIndexedCandidates = (account: Address, chainId: number) =>
   readAllCollectionPages<PermissionRow>(
     (cursor, signal) =>
       bigname.permissions(
@@ -84,11 +85,18 @@ const readIndexedRootGrants = (account: Address, chainId: number) =>
               cause: undefined,
             }),
           )
-        : ok(toRootResolverGrants(rows, chainId)),
+        : selectIndexedRootResolvers(
+            rows,
+            chainId,
+            RESOLVER_ADMIN_ROLES_BITMAP,
+          ).mapErr(
+            (cause) =>
+              new IndexedRootGrantsError({ reason: 'unknown-resource', cause }),
+          ),
     )
 
-/** The account's root role changes on every contract, read straight from the node. */
-const readNodeRootGrants = (client: Client, account: Address) =>
+/** The same answer from the account's root role changes on every contract, read straight from the node. */
+const readNodeCandidates = (client: Client, account: Address) =>
   fromPromise(
     getAction(
       client,
@@ -102,6 +110,8 @@ const readNodeRootGrants = (client: Client, account: Address) =>
       strict: true,
     }),
     (e) => new GetUserRoleLogsError({ cause: e as GetLogsErrorType }),
+  ).map((logs) =>
+    selectContractsHoldingRoles(logs, RESOLVER_ADMIN_ROLES_BITMAP),
   )
 
 // Read from bigname first; the node's address-less log scan is the fallback. Either way, any contract can claim a grant, so each candidate must pass the factory's verification.
@@ -110,20 +120,16 @@ export const getUserPermissionedResolvers = ResultFn(async function* ({
 }: GetUserPermissionedResolversParams) {
   const client = yield* safeGetClient()
 
-  const grants = yield* readIndexedRootGrants(account, client.chain.id).orElse(
-    (error) => {
-      logger.warn('Permissioned resolver read fell back to the node', {
-        reason: error.reason,
-        cause: error.cause,
-      })
-      return readNodeRootGrants(client, account)
-    },
-  )
-
-  const candidates = selectContractsHoldingRoles(
-    grants,
-    RESOLVER_ADMIN_ROLES_BITMAP,
-  )
+  const candidates = yield* readIndexedCandidates(
+    account,
+    client.chain.id,
+  ).orElse((error) => {
+    logger.warn('Permissioned resolver read fell back to the node', {
+      reason: error.reason,
+      cause: error.cause,
+    })
+    return readNodeCandidates(client, account)
+  })
 
   const verified = yield* fromPromise(
     Promise.all(

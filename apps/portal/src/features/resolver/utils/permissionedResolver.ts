@@ -2,6 +2,7 @@ import type { PermissionRow } from '@ens-apps/indexer/bigname'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { permissionedResolverInitializeSnippet } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
 import { verifiableFactoryVerifyContractSnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
+import { err, ok, type Result } from 'neverthrow'
 import {
   type Address,
   bytesToHex,
@@ -69,23 +70,41 @@ export interface RootRolesChangedLog {
   readonly args: { readonly newRoleBitmap: bigint }
 }
 
-// Root grants carry no `record_resource`; argument-scoped ones are not enough to use the resolver.
-export const toRootResolverGrants = (
+// bigname serves the resource as a canonical decimal string.
+const ROOT_EAC_RESOURCE = '0'
+
+/** A resolver row whose EAC resource bigname did not state, so root cannot be told from a scoped grant. */
+export type UnknownGrantResource = { readonly resolver: Address }
+
+/** Resolvers on `chainId` whose root grant holds all of `requiredBitmap`, by address; rows are current state, not history. */
+export const selectIndexedRootResolvers = (
   rows: readonly PermissionRow[],
   chainId: number,
-): RootRolesChangedLog[] =>
-  rows.flatMap((row) =>
-    row.grant_scope.kind === 'resolver' &&
-    row.grant_scope.detail.resolver.chain_id === chainId &&
-    row.record_resource === undefined
-      ? [
-          {
-            address: row.grant_scope.detail.resolver.address,
-            args: { newRoleBitmap: powersToResolverRoleBitmap(row.powers) },
-          },
-        ]
-      : [],
-  )
+  requiredBitmap: bigint,
+): Result<Address[], UnknownGrantResource> => {
+  const grants = rows.flatMap((row) => {
+    if (row.grant_scope.kind !== 'resolver') return []
+    const { resolver } = row.grant_scope.detail
+    const roleBitmap = powersToResolverRoleBitmap(row.powers)
+    // A row with none of this resolver's roles (an ENSv1 control power) decides nothing.
+    return resolver.chain_id === chainId && roleBitmap !== 0n
+      ? [{ resolver: resolver.address, roleBitmap, resource: row.eac_resource }]
+      : []
+  })
+
+  const unknown = grants.find(({ resource }) => resource === undefined)
+  if (unknown) return err({ resolver: unknown.resolver })
+
+  const holding = grants
+    .filter(
+      ({ resource, roleBitmap }) =>
+        resource === ROOT_EAC_RESOURCE &&
+        (roleBitmap & requiredBitmap) === requiredBitmap,
+    )
+    .map(({ resolver }) => getAddress(resolver))
+
+  return ok([...new Set(holding)].sort((a, b) => a.localeCompare(b)))
+}
 
 /** Contracts whose latest bitmap holds all of `requiredBitmap`, newest first; `logs` must be in chain order. */
 export const selectContractsHoldingRoles = (

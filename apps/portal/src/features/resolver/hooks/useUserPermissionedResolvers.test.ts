@@ -119,6 +119,7 @@ const grantRow = (
     detail: { resolver: { chain_id: ensChain.id, address: resolver } },
   },
   powers: ADMIN_POWERS,
+  eac_resource: '0',
   ...overrides,
 })
 
@@ -193,6 +194,10 @@ describe('getUserPermissionedResolvers', () => {
     [
       'returns more rows than the indexed read takes',
       () => indexed(Array(1001).fill(grantRow(IMPOSTOR))),
+    ],
+    [
+      'cannot tell which resource a grant is on',
+      () => indexed([grantRow(RESOLVER, { eac_resource: undefined })]),
     ],
   ])('falls back to the node when bigname %s', async (_, response) => {
     permissionsResponse = response
