@@ -78,8 +78,9 @@ export function createAnvilAccounts() {
     const { getHdKey } = mnemonicToAccount(DEFAULT_MNEMONIC, {
       addressIndex: index,
     })
-    // biome-ignore lint/style/noNonNullAssertion: hd key always has a private key
-    const pk = bytesToHex(getHdKey().privateKey!) as Hash
+    const { privateKey } = getHdKey()
+    if (!privateKey) throw new Error(`No private key at index ${index}`)
+    const pk = bytesToHex(privateKey) as Hash
     addresses.push(privateKeyToAccount(pk).address)
     privateKeys.push(pk)
   })

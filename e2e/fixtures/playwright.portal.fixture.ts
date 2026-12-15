@@ -286,8 +286,7 @@ export const test = base.extend<PortalFixtures>({
     await use(wallet)
   },
 
-  // biome-ignore lint/correctness/noUnusedFunctionParameters: Playwright fixture dependency; requesting `wallet` injects the headless provider before the page loads.
-  portalPage: async ({ page, wallet }, use) => {
+  portalPage: async ({ page, wallet: _wallet }, use) => {
     const baseURL = process.env.PORTAL_APP_URL ?? 'http://localhost:3001'
     await page.goto(baseURL)
     // Brief wait for app initialisation

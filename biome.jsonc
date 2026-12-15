@@ -117,14 +117,17 @@
       }
     },
     {
-      // DQA review tools: dev-only, not shipped; formatted but not linted.
+      // Tools for our design reviews: an overlay for preview builds and its
+      // server, deployed only for those reviews. Neither reaches users, so
+      // they are formatted but not linted.
       "includes": ["packages/dqa-server/**", "packages/dev-dqa-overlay/**"],
       "linter": {
         "enabled": false
       }
     },
     {
-      // The styleguide exempts tests, mocks and stories from complexity limits.
+      // The styleguide exempts tests, mocks and stories from complexity limits;
+      // e2e/** holds the end-to-end tests with their fixtures and helpers.
       "includes": [
         "**/*.test.*",
         "**/*.spec.*",
