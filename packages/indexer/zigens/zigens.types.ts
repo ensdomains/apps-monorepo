@@ -70,7 +70,7 @@ export type ZigensEvent = Readonly<{
   contractAddress: string
   name: string | null
   namehash: string | null
-  domain?: Pick<V2Domain, 'name' | 'tokenId' | 'registrationDate'> | null
+  domain?: Pick<V2Domain, 'id' | 'name' | 'tokenId' | 'registrationDate'> | null
   data: string | null
 }>
 

@@ -643,6 +643,52 @@ describe('createZigensIndexer', () => {
     })
   })
 
+  it('advances past an unrelated registry page without counting its rows', async () => {
+    const name = 'test.eth'
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainsByNames`]: () => ({
+        domains: [
+          {
+            ...v2(name),
+            subdomainCount: 101,
+            subregistry: { address: ADDRESS },
+          },
+        ],
+      }),
+      [`${ZIGENS_V1} DomainsByNames`]: () => ({ domains: [] }),
+      [`${ZIGENS} EventConnection`]: ({ after }) => {
+        const child = after === 'next' ? 'sub.test.eth' : 'sub.other.eth'
+        const page = events([
+          {
+            ...event('LabelRegistered', 3970145),
+            namehash: namehash(child),
+            domain: { name: child },
+          },
+        ])
+        return {
+          eventConnection: {
+            ...page.eventConnection,
+            totalCount: 2,
+            pageInfo: { hasNextPage: after === undefined, endCursor: 'next' },
+          },
+        }
+      },
+    })
+    const query = { name, includeChildRegistrations: true }
+    const first = await indexer.getNameHistory(query)
+    expect(first).toMatchObject({ value: { items: [], totalCount: null } })
+    const cursor = first.isOk() ? first.value?.nextCursor : null
+    expect(
+      await indexer.getNameHistory({ ...query, cursor: cursor ?? undefined }),
+    ).toMatchObject({
+      value: {
+        items: [{ name: 'sub.test.eth' }],
+        nextCursor: null,
+        totalCount: null,
+      },
+    })
+  })
+
   it('dates ENSv1 events directly and leaves missing dates unknown', async () => {
     const { indexer } = indexerWith({
       [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),

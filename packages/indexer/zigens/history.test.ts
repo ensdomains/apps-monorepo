@@ -3,6 +3,8 @@ import { parseEventData, toHistoryEvent } from './history'
 import type { ZigensEvent } from './zigens.types'
 
 const TX = '0xa4435ccd6a6f28124906fb1022f6fc9f154e10b7a90790a41a56acde019a0785'
+const NODE =
+  '0xccf9e52d2de9c7f2c2792c4767522318d95cf7b7e79a3dea4db175b8545c8e1f'
 const TOKEN_ID =
   '105286035894157384190491929522901316734601555943154660220749822853699736698880'
 const CONTEXT = { chainId: 11155111, roleContract: 'registry' } as const
@@ -16,8 +18,7 @@ const event = (type: string, data: string): ZigensEvent => ({
   timestamp: 1794911784,
   contractAddress: '0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4',
   name: 'afasf.eth',
-  namehash:
-    '0xccf9e52d2de9c7f2c2792c4767522318d95cf7b7e79a3dea4db175b8545c8e1f',
+  namehash: NODE,
   data,
 })
 
@@ -43,18 +44,70 @@ describe('parseEventData', () => {
 
 describe('toHistoryEvent', () => {
   it('pairs each registration only with its own payment in a batch', () => {
-    const actionId = (type: string, token: string) => {
-      const row = toHistoryEvent(event(type, `{"tokenId":${token}}`), CONTEXT)
+    const actionId = (
+      type: string,
+      token: string,
+      namehash: string | null = '0x01',
+    ) => {
+      const row = toHistoryEvent(
+        { ...event(type, `{"tokenId":${token}}`), namehash },
+        CONTEXT,
+      )
       return row?.type === 'registration' ? row.data?.action_id : undefined
     }
     const registered = actionId('LabelRegistered', TOKEN_ID)
     expect(registered).toBe(actionId('NameRegistered', TOKEN_ID))
-    expect(registered).not.toBe(actionId('NameRegistered', '42'))
+    expect(registered).not.toBe(actionId('NameRegistered', '42', '0x02'))
+    expect(registered).not.toBe(actionId('NameRegistered', TOKEN_ID, '0x03'))
+    expect(actionId('LabelRegistered', TOKEN_ID, null)).toBeUndefined()
+    expect(registered).toBe(
+      actionId('NameRegistered', String(BigInt(TOKEN_ID) + 1n)),
+    )
+  })
+
+  it('matches a twin whose namehash is only available on the linked domain', () => {
+    const row = {
+      ...event('NameRegistered', '{"tokenId":1}'),
+      namehash: null,
+      domain: {
+        id: NODE,
+        name: 'afasf.eth',
+        tokenId: '0x02',
+        registrationDate: 1794911784,
+      },
+    }
+    expect(toHistoryEvent(row, CONTEXT)).toMatchObject({
+      data: { action_id: `${TX}:${NODE}` },
+    })
+  })
+
+  it('keeps a registration-block link and its later clear in the same registration', () => {
+    const domain = {
+      id: NODE,
+      name: 'afasf.eth',
+      tokenId: '0x02',
+      registrationDate: 1794911784,
+    }
+    const link = event(
+      'SubregistryUpdated',
+      '{"subregistry":"0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4"}',
+    )
+    const clear = event(
+      'SubregistryUpdated',
+      '{"subregistry":"0x0000000000000000000000000000000000000000"}',
+    )
+    expect(
+      [link, { ...clear, timestamp: link.timestamp + 12 }].map(
+        (write) =>
+          toHistoryEvent({ ...write, domain }, { ...CONTEXT, protocol: 'v2' })
+            ?.registrationId,
+      ),
+    ).toEqual(['0x02', '0x02'])
   })
 
   it.each([
     ['v2', 1794911783, '0x02'],
-    ['v2', 1794911784, '0x02'],
+    ['v2', 1794911784, null],
     ['v2', 1794911785, null],
     ['v2', null, null],
     ['v1', 1794911783, null],
@@ -63,7 +116,12 @@ describe('toHistoryEvent', () => {
     (protocol, registrationDate, expected) => {
       const row = {
         ...event('SubregistryUpdated', '{"canonicalId":1}'),
-        domain: { name: 'afasf.eth', tokenId: '0x02', registrationDate },
+        domain: {
+          id: NODE,
+          name: 'afasf.eth',
+          tokenId: '0x02',
+          registrationDate,
+        },
       }
       expect(
         toHistoryEvent(row, { ...CONTEXT, protocol })?.registrationId,
@@ -103,7 +161,7 @@ describe('toHistoryEvent', () => {
         owner: '0xda53c38ffacb571f904587e46a8ebf3f5f45e945',
         token_id: TOKEN_ID,
         expires_at: '1826469384',
-        action_id: `${TX}:${TOKEN_ID}`,
+        action_id: `${TX}:${NODE}`,
         action_role: 'registered',
       },
     },
@@ -126,7 +184,7 @@ describe('toHistoryEvent', () => {
         base_cost: '0',
         premium: '5',
         cost: '5',
-        action_id: `${TX}:${TOKEN_ID}`,
+        action_id: `${TX}:${NODE}`,
         action_role: 'linked',
       },
     },

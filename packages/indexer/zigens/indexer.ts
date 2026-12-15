@@ -562,6 +562,8 @@ export const createZigensIndexer = ({
               ...eventContext,
               children: { parent: query.name, parentHash: domain.id },
             },
+          ).map((page) =>
+            protocol === 'v2' ? { ...page, totalCount: null } : page,
           )
     }
     // Keep parent and child rows on one server cursor per protocol.
