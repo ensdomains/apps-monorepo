@@ -7,8 +7,9 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Hex } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import {
   type SetReverseResolutionParameters,
   setReverseResolution,
@@ -26,7 +27,7 @@ export const useSetReverseResolution = ({
   id,
 }: UseSetReverseResolutionParams) => {
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const mutation = useMutation({

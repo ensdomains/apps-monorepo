@@ -6,6 +6,8 @@ Specs:
 - `e2e/projects/portal/tests/transfer.spec.ts` (`Portal name transfer — wallet on an undeclared chain (WEB-281)`)
 - `e2e/projects/portal/tests/registration.spec.ts` (`Portal Extend — wallet on an undeclared chain (WEB-281)`)
 
+> **Update (WEB-2363, PR #1908):** the portal no longer refuses a wallet on another chain. Its wallet client is pinned to Sepolia and asks the wallet to switch back before it sends, so the specs now check that switch request: no `eth_sendTransaction` until the wallet is on Sepolia, a declined switch fails the step as a rejection with Try again and nothing sent, and an accepted one finishes the transfer or Extend on Sepolia. `ChainIdMismatchError` stays as the transport's guard behind it. The tables below record the #1108 run.
+
 ---
 
 ## 1. Change surface

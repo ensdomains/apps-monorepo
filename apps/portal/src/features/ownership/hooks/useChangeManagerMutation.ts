@@ -5,7 +5,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { Address } from 'viem'
 import { normalize } from 'viem/ens'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import type { IntentContext } from '@/features/transaction-manager/types'
@@ -15,6 +15,7 @@ import {
   prepareSetV1RegistryOwnerTransaction,
   prepareTransferV1NameTransaction,
 } from '@/features/transfer/v1/writes'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { getV1NameManagerQueryOptions } from '../queries/getV1NameManager'
@@ -67,7 +68,7 @@ export const useChangeManagerMutation = ({
   readonly description: string
 }) => {
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   return useMutation({
