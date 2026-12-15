@@ -3,11 +3,13 @@ import { Link } from '@tanstack/react-router'
 import { CircleHelp } from 'lucide-react'
 import {
   type MouseEvent,
+  type ReactElement,
   type ReactNode,
   useEffect,
   useRef,
   useState,
 } from 'react'
+import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { zeroAddress } from 'viem'
 import {
@@ -190,6 +192,25 @@ const getEntityDisplay = ({
   return { text: displayText, title: fullText }
 }
 
+// Side-by-side uses margin; wrap stacks on mobile and uses gap there.
+const labelSpacingClass = (stacksLabel: boolean) =>
+  stacksLabel ? 'max-sm:mr-0 sm:mr-1' : 'mr-1'
+
+const getContractName = (variant: EntityVariant, address?: Address) =>
+  variant === 'contract' && address ? getEnsContractName(address) : undefined
+
+const resolveCopyValue = (
+  copyValue: string | undefined,
+  variant: EntityVariant,
+  name: string | undefined,
+  address: Address | undefined,
+) => copyValue ?? (variant === 'name' ? name : address) ?? ''
+
+const primaryPaddingClass = (compact: boolean, hasAvatar: boolean) => {
+  if (compact) return 'py-0'
+  return hasAvatar ? 'py-2' : 'py-2.5'
+}
+
 // Touch stands in for hover: a tap on the pill opens the chips, a tap on a chip or elsewhere closes them.
 const useEntityChipsTap = () => {
   const [isOpen, setIsOpen] = useState(false)
@@ -272,8 +293,7 @@ export const EntityBadge = ({
     <span
       className={cn(
         'bg-background text-center text-entity-label leading-none px-1 py-0.5 rounded-[2px]',
-        // Side-by-side uses margin; wrap stacks on mobile and uses gap there.
-        stacksLabel ? 'max-sm:mr-0 sm:mr-1' : 'mr-1',
+        labelSpacingClass(stacksLabel),
       )}
     >
       {label}
@@ -287,15 +307,13 @@ export const EntityBadge = ({
     }),
     enabled: variant === 'contract' && !!address,
   })
-  const isResolver = resolverInterfaces?.some(Boolean) ?? false
-  const contractName =
-    variant === 'contract' && address ? getEnsContractName(address) : undefined
+  const isResolver = resolverInterfaces?.some(Boolean) === true
+  const contractName = getContractName(variant, address)
 
   const highlight = useAddressHighlight(address)
   const chipsTap = useEntityChipsTap()
 
-  const derivedCopyValue =
-    copyValue ?? (variant === 'name' ? name : address) ?? ''
+  const derivedCopyValue = resolveCopyValue(copyValue, variant, name, address)
 
   const resolvedAvatar =
     showAvatar && variant === 'name' && name ? (
@@ -325,14 +343,11 @@ export const EntityBadge = ({
     format,
     shortenLabelhashes,
   })
-  const content =
-    format === 'truncate' ? (
-      <span className="truncate">{displayText}</span>
-    ) : format === 'wrap' ? (
-      <span className="break-all">{displayText}</span>
-    ) : (
-      displayText
-    )
+  const content = match(format)
+    .with('truncate', () => <span className="truncate">{displayText}</span>)
+    .with('wrap', () => <span className="break-all">{displayText}</span>)
+    .with('inline', () => displayText)
+    .exhaustive()
 
   if (!hasChips) {
     return (
@@ -364,10 +379,9 @@ export const EntityBadge = ({
     stacksLabel && 'w-fit max-w-full',
     // `py-2.5` reserves room for the hover chips (which sit above the pill). `compact`
     // drops it for dense rows — the chips still overflow, they just aren't reserved for.
-    compact ? 'py-0' : 'py-2.5',
     // avatar pills are h-6 (24px), so tighten the hover bridge to keep the
     // whole badge at exactly 40px like text-only pills (20px + 2*10px)
-    resolvedAvatar && !compact && 'py-2',
+    primaryPaddingClass(compact, resolvedAvatar !== null),
   )
 
   const renderPrimary = () => {
@@ -456,61 +470,18 @@ export const EntityBadge = ({
    * makes it smooth without any layout shift.
    */
   const pillNode = (
-    <span
-      className={cn(
-        'relative inline-flex items-center',
-        formatConstraintClass[format],
-        stacksLabel && 'w-fit max-w-full',
-      )}
-    >
-      <span
-        className={cn(
-          'absolute rounded transition-[inset,opacity] duration-150',
-          // Content entities keep the fill hidden until hover/focus reveals
-          // the chips, so resting rows read as plain text.
-          type === 'content' &&
-            !highlight.isHighlighted &&
-            'opacity-0 group-hover/entity:opacity-100 group-has-[:focus-visible]/entity:opacity-100 group-data-[chips-open]/entity:opacity-100',
-          // Horizontal px-1 on the pill adds 4px of internal colored area on
-          // each side; vertical centering in h-5 adds only 3px. Use -1px x-inset
-          // vs -2px y-inset so the visible rim is equal (~5px) on all sides.
-          // When a label is present its bg-background sub-chip acts as a visual
-          // reference that makes the left strip read one pixel too wide, so
-          // flush the x-inset to 0 in that case.
-          'inset-y-[-2px]',
-          // No label: bg extends 1px beyond pill edge → ~5px colored strip to text (matches top)
-          // With label: label sub-chip (~18px) in a 20px pill leaves only 1px above it, so
-          //   push x inset 1px *inside* the pill edge → 3px strip to sub-chip (matches top)
-          label
-            ? 'inset-x-px'
-            : resolvedAvatar
-              ? 'inset-x-[-2px]'
-              : 'inset-x-[-1px]',
-          'group-hover/entity:inset-[-12px] group-data-[chips-open]/entity:inset-[-12px]',
-          variantBgClass[variant],
-          highlight.isHighlighted && highlightClass[variant],
-        )}
-        aria-hidden="true"
-      />
-      <span
-        className={cn(
-          pillBase,
-          pillType(variant),
-          formatPillClass[format],
-          'relative z-10',
-          variantTextClass[variant],
-          // Keep px-1 around the avatar so the fill visibly wraps it
-          // and add gap-1 so avatar doesn't touch the text
-          resolvedAvatar && 'h-6 gap-1.5',
-          stacksLabel && labeledWrapPillClass,
-          className,
-        )}
-      >
-        {labelContent}
-        {resolvedAvatar && <span className="shrink-0">{resolvedAvatar}</span>}
-        {content}
-      </span>
-    </span>
+    <ChipEnhancedPill
+      format={format}
+      stacksLabel={stacksLabel}
+      type={type}
+      highlight={highlight}
+      label={label}
+      resolvedAvatar={resolvedAvatar}
+      variant={variant}
+      className={className}
+      labelContent={labelContent}
+      content={content}
+    />
   )
 
   return (
@@ -526,7 +497,7 @@ export const EntityBadge = ({
       title={fullText}
       className={cn(
         'relative group/entity inline-flex',
-        (format === 'truncate' || format === 'wrap') && 'max-w-full min-w-0',
+        formatConstraintClass[format],
         stacksLabel && 'w-fit',
         containerClassName,
       )}
@@ -681,5 +652,87 @@ export const EntityBadge = ({
 
       {renderPrimary()}
     </div>
+  )
+}
+
+interface ChipEnhancedPillProps
+  extends Pick<EntityBadgeProps, 'variant' | 'className' | 'label'> {
+  readonly format: NonNullable<EntityBadgeProps['format']>
+  readonly stacksLabel: boolean
+  readonly type: NonNullable<EntityBadgeProps['type']>
+  readonly highlight: { readonly isHighlighted: boolean }
+  readonly resolvedAvatar: ReactElement | null
+  readonly labelContent: ReactNode
+  readonly content: ReactNode
+}
+
+const ChipEnhancedPill = ({
+  format,
+  stacksLabel,
+  type,
+  highlight,
+  label,
+  resolvedAvatar,
+  variant,
+  className,
+  labelContent,
+  content,
+}: ChipEnhancedPillProps) => {
+  return (
+    <span
+      className={cn(
+        'relative inline-flex items-center',
+        formatConstraintClass[format],
+        stacksLabel && 'w-fit max-w-full',
+      )}
+    >
+      <span
+        className={cn(
+          'absolute rounded transition-[inset,opacity] duration-150',
+          // Content entities keep the fill hidden until hover/focus reveals
+          // the chips, so resting rows read as plain text.
+          type === 'content' &&
+            !highlight.isHighlighted &&
+            'opacity-0 group-hover/entity:opacity-100 group-has-[:focus-visible]/entity:opacity-100 group-data-[chips-open]/entity:opacity-100',
+          // Horizontal px-1 on the pill adds 4px of internal colored area on
+          // each side; vertical centering in h-5 adds only 3px. Use -1px x-inset
+          // vs -2px y-inset so the visible rim is equal (~5px) on all sides.
+          // When a label is present its bg-background sub-chip acts as a visual
+          // reference that makes the left strip read one pixel too wide, so
+          // flush the x-inset to 0 in that case.
+          'inset-y-[-2px]',
+          // No label: bg extends 1px beyond pill edge → ~5px colored strip to text (matches top)
+          // With label: label sub-chip (~18px) in a 20px pill leaves only 1px above it, so
+          //   push x inset 1px *inside* the pill edge → 3px strip to sub-chip (matches top)
+          label
+            ? 'inset-x-px'
+            : resolvedAvatar
+              ? 'inset-x-[-2px]'
+              : 'inset-x-[-1px]',
+          'group-hover/entity:inset-[-12px] group-data-[chips-open]/entity:inset-[-12px]',
+          variantBgClass[variant],
+          highlight.isHighlighted && highlightClass[variant],
+        )}
+        aria-hidden="true"
+      />
+      <span
+        className={cn(
+          pillBase,
+          pillType(variant),
+          formatPillClass[format],
+          'relative z-10',
+          variantTextClass[variant],
+          // Keep px-1 around the avatar so the fill visibly wraps it
+          // and add gap-1 so avatar doesn't touch the text
+          resolvedAvatar && 'h-6 gap-1.5',
+          stacksLabel && labeledWrapPillClass,
+          className,
+        )}
+      >
+        {labelContent}
+        {resolvedAvatar && <span className="shrink-0">{resolvedAvatar}</span>}
+        {content}
+      </span>
+    </span>
   )
 }
