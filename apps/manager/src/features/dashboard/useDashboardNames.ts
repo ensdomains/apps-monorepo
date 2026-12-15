@@ -21,6 +21,7 @@ import {
   type SortField,
   toDashboardPage,
 } from './dashboardNames'
+import { toNamesReadStatus } from './namesReadStatus'
 import {
   DASHBOARD_PAGE_SIZE,
   getDashboardGraceNamesQueryOptions,
@@ -183,11 +184,16 @@ export const useDashboardNames = ({
     hasAddresses,
     pageNames,
     total: merged.total,
-    // Grace names and the smart account's names add to the total, so it isn't final until both are read.
-    isComplete: merged.isComplete && grace.isSuccess && !isResolvingAddresses,
+    ...toNamesReadStatus({
+      isScanComplete: merged.isComplete,
+      isResolvingAddresses,
+      isGraceSuccess: grace.isSuccess,
+      isGraceError: grace.isError,
+      isSubnamesOnly,
+    }),
+    isResolvingAddresses,
     isPending: hasAddresses && query.isPending,
     isPagePending: needsMore,
     isError: query.isError,
-    isGraceError: grace.isError,
   }
 }

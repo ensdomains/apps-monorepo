@@ -20,6 +20,7 @@ import { firstOpenChip, resolveSelectedChip } from '../filterChipSelection'
 import { useAccountSelection } from '../hooks/useAccountSelection'
 import { useChipChoice } from '../hooks/useChipChoice'
 import type { NameVersion, SortDir, SortField } from '../mergedNames'
+import { toChipCount } from '../namesReadStatus'
 import { addFavoriteMutationOptions } from '../service/mutations/addFavorite'
 import { removeFavoriteMutationOptions } from '../service/mutations/removeFavorite'
 import { getRenewableDashboardNamesQueryOptions } from '../service/queries/getDashboardNames'
@@ -126,19 +127,7 @@ export const NamesTable = ({ primaryLabel }: NamesTableProps) => {
   const favoritesCount = isFavoritesLoaded ? favorites.length : undefined
   // V1 does not filter registry-only names, so keep its bigname total while
   // paging. V2 and mixed totals require all permission checks to finish.
-  const countOf = (
-    names: {
-      readonly total: number
-      readonly isPending: boolean
-      readonly isError: boolean
-      readonly isComplete: boolean
-    },
-    requiresComplete = true,
-  ) =>
-    names.isPending || names.isError || (requiresComplete && !names.isComplete)
-      ? undefined
-      : names.total
-  const ownedCount = countOf(ownedNames)
+  const ownedCount = toChipCount(ownedNames)
 
   const favoriteLabels = useMemo(
     () => new Set(favorites.map((entry) => entry.name.toLowerCase())),
@@ -250,9 +239,9 @@ export const NamesTable = ({ primaryLabel }: NamesTableProps) => {
     activeFilter === 'owned',
     { subnames: t`Subnames`, v1: t`V1`, v2: t`V2` },
     {
-      subnames: countOf(subnames),
-      v1: countOf(v1Names, false),
-      v2: countOf(v2Names),
+      subnames: toChipCount(subnames),
+      v1: toChipCount(v1Names, false),
+      v2: toChipCount(v2Names),
     },
   )
   const scope = resolveSelectedChip(scopeChips, scopeChoice.current, null)

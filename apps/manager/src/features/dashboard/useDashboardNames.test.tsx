@@ -70,7 +70,7 @@ beforeEach(() => {
   readGrace.mockResolvedValue([])
 })
 
-const setup = (page: number) => {
+const setup = (page: number, isSubnamesOnly = false) => {
   reads.mockClear()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -78,7 +78,7 @@ const setup = (page: number) => {
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  return renderHook(({ page }) => useDashboardNames({ page }), {
+  return renderHook(({ page }) => useDashboardNames({ page, isSubnamesOnly }), {
     wrapper,
     initialProps: { page },
   })
@@ -121,4 +121,12 @@ it('is not complete while the grace read is still pending', async () => {
 
   resolveGrace([])
   await waitFor(() => expect(result.current.isComplete).toBe(true))
+})
+
+it('ignores a failed grace read under the subnames filter, which grace names never match', async () => {
+  readGrace.mockRejectedValue(new Error('bigname unavailable'))
+  const { result } = setup(6, true)
+
+  await waitFor(() => expect(result.current.isComplete).toBe(true))
+  expect(result.current.isGraceError).toBe(false)
 })

@@ -20,6 +20,8 @@ const io = vi.hoisted(() => ({
   hasGraceName: { current: true },
   // The owner's current names, empty until bigname indexes them.
   ownerHasNames: { current: false },
+  // The protocol bigname serves `held.eth` under.
+  heldAuthority: { current: 'ens_v2' },
   account: '0x0000000000000000000000000000000000000abc',
   smartAccount: '0x0000000000000000000000000000000000000def',
   // The smart account's address, null until it initialises.
@@ -35,6 +37,7 @@ beforeEach(() => {
   io.isGraceDown.current = false
   io.hasGraceName.current = true
   io.ownerHasNames.current = false
+  io.heldAuthority.current = 'ens_v2'
   io.smartAccountAddress.current = io.account
 })
 
@@ -107,7 +110,13 @@ vi.mock('@/lib/bigname', () => ({
   bigname: {
     // The owner holds nothing now; its only name is an ENSv2 name in grace.
     // The smart account owns `held.eth`.
-    addressNames: (address: string, query: { readonly relation?: unknown }) => {
+    addressNames: (
+      address: string,
+      query: {
+        readonly relation?: unknown
+        readonly authority?: readonly string[]
+      },
+    ) => {
       if (query.relation === 'former_owner' && io.isGraceDown.current)
         return errAsync(new Error('bigname unavailable'))
       const now = Math.floor(Date.now() / 1000)
@@ -119,7 +128,7 @@ vi.mock('@/lib/bigname', () => ({
         namespace: 'ens',
         namehash: '0x0a',
         status: 'active',
-        authority: 'ens_v2',
+        authority: io.heldAuthority.current,
         expires_at: String(now + 300 * 86_400),
         relations: ['owner'],
         is_primary: false,
@@ -146,7 +155,8 @@ vi.mock('@/lib/bigname', () => ({
                 },
               ]
             : []
-          : isSmartAccount || io.ownerHasNames.current
+          : (isSmartAccount || io.ownerHasNames.current) &&
+              (query.authority?.includes(held.authority) ?? true)
             ? [held]
             : []
       return okAsync({
@@ -469,5 +479,45 @@ describe('NamesTable filters', () => {
       await screen.findByRole('button', { name: 'Owned 1' }),
     ).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('my-names')).toBeInTheDocument()
+  })
+
+  it('keeps V1 and a selected V1 scope while the smart account, which holds the only V1 name, resolves', async () => {
+    io.isRealHook.current = true
+    io.hasGraceName.current = false
+    io.heldAuthority.current = 'ens_v1'
+    io.smartAccountAddress.current = null
+    const view = render(<NamesTable />)
+
+    await screen.findByRole('button', { name: 'Favorites 7' })
+    fireEvent.click(await screen.findByRole('button', { name: /^V1/ }))
+    // Give the owner's own V1 read, which answers with none, time to land.
+    await screen.findByRole('button', { name: 'Favorites 7' })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(screen.getByRole('button', { name: /^V1/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    io.smartAccountAddress.current = io.smartAccount
+    view.rerender(<NamesTable />)
+    expect(await screen.findByRole('button', { name: 'V1 1' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('hides an empty Subnames chip even when the grace read fails', async () => {
+    io.isRealHook.current = true
+    io.isGraceDown.current = true
+    render(<NamesTable />)
+
+    await screen.findByRole('button', { name: 'Favorites 7' })
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Subnames/ })).toBeNull(),
+    )
+    // Grace can add second-level names, so Owned stays unknown and shown.
+    expect(screen.getByRole('button', { name: /^Owned/ })).toBeVisible()
   })
 })
