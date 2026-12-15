@@ -23,6 +23,7 @@ import {
   type PermissionedResolverChain,
   selectContractsHoldingRoles,
   selectIndexedRootResolvers,
+  UnknownGrantResourceError,
 } from './permissionedResolver'
 
 describe('decodeImplementationAddress', () => {
@@ -185,7 +186,7 @@ describe('selectIndexedRootResolvers', () => {
 
   it('refuses to answer when a grant of these roles states no resource', () => {
     expect(select([row(A), row(B, { eac_resource: undefined })])).toEqual(
-      err({ resolver: B }),
+      err(new UnknownGrantResourceError({ resolver: B })),
     )
   })
 })

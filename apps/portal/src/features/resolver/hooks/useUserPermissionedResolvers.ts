@@ -18,7 +18,7 @@ import {
   isVerifiedPermissionedResolver,
   selectContractsHoldingRoles,
   selectIndexedRootResolvers,
-  type UnknownGrantResource,
+  type UnknownGrantResourceError,
 } from '@/features/resolver/utils/permissionedResolver'
 import { bigname } from '@/lib/bigname'
 import {
@@ -42,7 +42,7 @@ const INDEXED_PERMISSIONS_TIMEOUT_MS = 8_000
 
 class IndexedRootGrantsError extends TaggedError('IndexedRootGrantsError')<{
   reason: 'failed' | 'truncated' | 'unknown-resource'
-  cause: BignameError | UnknownGrantResource | undefined
+  cause: BignameError | UnknownGrantResourceError | undefined
 }> {}
 
 class GetUserRoleLogsError extends TaggedError('GetUserRoleLogsError')<{

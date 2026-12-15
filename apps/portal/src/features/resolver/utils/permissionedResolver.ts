@@ -1,4 +1,5 @@
 import type { PermissionRow } from '@ens-apps/indexer/bigname'
+import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { permissionedResolverInitializeSnippet } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
 import { verifiableFactoryVerifyContractSnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
@@ -16,7 +17,10 @@ import {
   type Transport,
 } from 'viem'
 import { getStorageAt, readContract } from 'viem/actions'
-import { powersToResolverRoleBitmap } from '@/lib/roles/resolverRoles'
+import {
+  powersToResolverRoleBitmap,
+  ROOT_RESOURCE,
+} from '@/lib/roles/resolverRoles'
 import { isContractRevert } from '@/utils/errors/isContractRevert'
 
 const permissionedResolverRoleBitmap = BigInt(
@@ -71,17 +75,21 @@ export interface RootRolesChangedLog {
 }
 
 // bigname serves the resource as a canonical decimal string.
-const ROOT_EAC_RESOURCE = '0'
+const ROOT_EAC_RESOURCE = ROOT_RESOURCE.toString()
 
 /** A resolver row whose EAC resource bigname did not state, so root cannot be told from a scoped grant. */
-export type UnknownGrantResource = { readonly resolver: Address }
+export class UnknownGrantResourceError extends TaggedError(
+  'UnknownGrantResourceError',
+)<{
+  readonly resolver: Address
+}> {}
 
 /** Resolvers on `chainId` whose root grant holds all of `requiredBitmap`, by address; rows are current state, not history. */
 export const selectIndexedRootResolvers = (
   rows: readonly PermissionRow[],
   chainId: number,
   requiredBitmap: bigint,
-): Result<Address[], UnknownGrantResource> => {
+): Result<Address[], UnknownGrantResourceError> => {
   const grants = rows.flatMap((row) => {
     if (row.grant_scope.kind !== 'resolver') return []
     const { resolver } = row.grant_scope.detail
@@ -93,7 +101,9 @@ export const selectIndexedRootResolvers = (
   })
 
   const unknown = grants.find(({ resource }) => resource === undefined)
-  if (unknown) return err({ resolver: unknown.resolver })
+  if (unknown) {
+    return err(new UnknownGrantResourceError({ resolver: unknown.resolver }))
+  }
 
   const holding = grants
     .filter(
@@ -103,7 +113,7 @@ export const selectIndexedRootResolvers = (
     )
     .map(({ resolver }) => getAddress(resolver))
 
-  return ok([...new Set(holding)].sort((a, b) => a.localeCompare(b)))
+  return ok([...new Set(holding)].toSorted((a, b) => a.localeCompare(b)))
 }
 
 /** Contracts whose latest bitmap holds all of `requiredBitmap`, newest first; `logs` must be in chain order. */
