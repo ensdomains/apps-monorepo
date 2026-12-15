@@ -37,6 +37,7 @@ vi.mock('@/features/shared/service/checkNameAvailabilityService', () => ({
 }))
 
 const UNRESOLVED_NAMES: ReadonlySet<string> = new Set([
+  'ab.eth',
   'missing.alice.eth',
   'vitalik.xyz',
   'vitalik.ethh',
@@ -87,7 +88,7 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
   profileOwnerQuery: (name: string) => ({
     queryKey: ['test-owner', name],
     queryFn: async () =>
-      name === '1.1.sugh004.eth'
+      name === '1.1.sugh004.eth' || name === 'on.eth'
         ? {
             owner: '0x0000000000000000000000000000000000000001',
             protocol: 'v2',
@@ -190,6 +191,25 @@ describe('CheckAvailability', () => {
       expect(screen.getByText('1.1.sugh004.eth')).toBeInTheDocument()
     })
     expect(screen.queryByText('Not supported')).not.toBeInTheDocument()
+  })
+
+  it('shows on.eth as registered even though its label is short', async () => {
+    render(<CheckAvailability />)
+
+    searchFor('on')
+
+    expect(await screen.findByText('Registered')).toBeInTheDocument()
+    expect(screen.getByText('on.eth')).toBeInTheDocument()
+    expect(screen.queryByText('Not supported')).not.toBeInTheDocument()
+  })
+
+  it('still marks a short name nobody owns as not supported', async () => {
+    render(<CheckAvailability />)
+
+    searchFor('ab')
+
+    expect(await screen.findByText('Not supported')).toBeInTheDocument()
+    expect(screen.queryByText('Registered')).not.toBeInTheDocument()
   })
 
   it('shows a not-found state for an unowned subname', async () => {

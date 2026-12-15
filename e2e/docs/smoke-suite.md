@@ -110,6 +110,7 @@ They are cheap: most need one seeded name and no indexer.
 | attaches the resolver the factory deployed, not one another contract announced first | `resolver.spec.ts` | #1832 (WEB-2200): a relayed deploy pointed the name at an address another contract announced, see [the test plan](./deployed-proxy-address-web2200-test-plan.md) |
 | blocks detaching a registry with third-party subnames until the exact blast radius is acknowledged… | `transfer.spec.ts` | #1170: the registry-detach consent gate |
 | shows "Registry detached" instead of "Configure registry" after a detach transfer | `transfer.spec.ts` | #1170: a detached slot let the new holder re-mint the old subnames |
+| keeps the restore disabled while the previous registry has to be upgraded | `transfer.spec.ts` | #1886 (WEB-2199): a detached name could be pointed back at a registry on an outdated implementation (about 5s after the name is made), see [the test plan](./restore-previous-registry-web2199-test-plan.md) |
 | does not ask a wallet on another network to send, and says why | `transfer.spec.ts` | #1108 (WEB-281), see [the test plan](./chain-mismatch-web281-test-plan.md) |
 | lets the user opt out of the ETH repoint when the resolver detach is not on offer | `transfer.spec.ts` | #1217 (WEB-1508), see [the test plan](./transfer-eth-addr-strand-web1508-test-plan.md) |
 | offers the handover on by default for an unwrapped 2LD, warning when it is switched off | `transfer.spec.ts` | #1559, see [the test plan](./transfer-manager-handover-1559-test-plan.md) |
