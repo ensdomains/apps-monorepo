@@ -61,7 +61,7 @@ export type RoleAssignment = Readonly<{
   name: string | null
 }>
 
-export type V2Event = Readonly<{
+export type ZigensEvent = Readonly<{
   id: string
   type: string
   blockNumber: number
@@ -70,6 +70,7 @@ export type V2Event = Readonly<{
   contractAddress: string
   name: string | null
   namehash: string | null
+  domain?: Readonly<{ name: string | null }> | null
   data: string | null
 }>
 

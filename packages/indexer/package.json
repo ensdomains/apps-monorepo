@@ -2,7 +2,7 @@
   "name": "@ens-apps/indexer",
   "version": "1.0.0",
   "license": "MIT",
-  "description": "Backend-neutral indexer reads for ENS apps: bigname, Goldsky, and zigens with ENSNode",
+  "description": "Backend-neutral indexer reads for ENS apps: bigname, Goldsky, and zigens",
   "type": "module",
   "private": true,
   "exports": {

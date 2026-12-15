@@ -1,21 +1,5 @@
 import { errAsync, okAsync, ResultAsync } from 'neverthrow'
-import { type Client, namehash } from 'viem'
-import type { V1Domain, V1Event } from '../ensnode/ensnode.types'
-import { toV1HistoryEvent } from '../ensnode/history'
-import {
-  toV1BoundName,
-  toV1NameSummary,
-  toV1Relations,
-  toV1Subname,
-} from '../ensnode/names'
-import * as V1 from '../ensnode/queries'
-import {
-  type RegisteredRow,
-  toEventTimes,
-  toMissingBlocks,
-  toRegistrationIds,
-  toRegistrationTimes,
-} from '../ensnode/timestamps'
+import { namehash } from 'viem'
 import type { IndexerClient } from '../reads/client.types'
 import type { Page } from '../reads/common.types'
 import { IndexerReadError } from '../reads/errors'
@@ -26,7 +10,6 @@ import type {
   NamesForAddressQuery,
 } from '../reads/namesForAddress.types'
 import type { ResolverOverview } from '../reads/registry.types'
-import { readBlockTimestamps } from '../shared/blockTimestamps'
 import { createGraphqlTransport, type GraphqlRequest } from '../shared/graphql'
 import {
   type CursorRow,
@@ -49,7 +32,6 @@ import {
 import {
   isChildOf,
   isLapsedInWindow,
-  MAX_NAMES,
   type Sorted,
   toBatches,
   toOffsetPage,
@@ -62,14 +44,8 @@ import {
   toV2Variables,
   ZIGENS_NAME_LIMIT,
 } from './filters'
+import { type EventContext, toHistoryEvent } from './history'
 import {
-  type EventContext,
-  toHistoryEvent,
-  toNamelessNodes,
-  withEventName,
-} from './history'
-import {
-  canMatchType,
   type HistoryFilter,
   isWithinHistoryFilter,
   type RegistrationAnchor,
@@ -97,6 +73,14 @@ import {
   toRootRoleGrant,
   toV2BoundName,
 } from './registry'
+import {
+  toV1BoundName,
+  toV1NameSummary,
+  toV1Relations,
+  toV1Subname,
+} from './v1/names'
+import * as V1 from './v1/queries'
+import type { V1Domain } from './v1/types'
 import type {
   Connection,
   RegistryRow,
@@ -104,19 +88,17 @@ import type {
   ResolverBinding,
   RoleAssignment,
   V2Domain,
-  V2Event,
+  ZigensEvent,
 } from './zigens.types'
 
 export type ZigensIndexerOptions = Readonly<{
   /** zigens GraphQL, read for ENSv2. */
   zigensGraphql: string
-  /** ENSNode's subgraph-compatible GraphQL, read for ENSv1. */
-  ensNodeSubgraph: string
+  /** zigens GraphQL, read for ENSv1. */
+  zigensV1Graphql: string
   chainId: number
   /** The chain's NameWrapper, which tells a wrapped ENSv1 name from a stale wrapper token. */
   nameWrapper: string
-  /** Reads the ENSv1 block timestamps the subgraph lacks, which time filters and registration scope need; give it a batching transport. */
-  rpcClient: Client
   fetch?: typeof fetch
   timeoutMs?: number
   /** The clock registration status is decided against. */
@@ -214,7 +196,7 @@ const toStopError = (reason: PagingStop) =>
     cause: reason,
   })
 
-// zigens and ENSNode never answer stale.
+// zigens never answers stale.
 const isNeverStale = () => false
 
 /** Every page of a zigens connection. */
@@ -238,7 +220,7 @@ const readAllEdges = <Node>(
     signal,
   })
 
-/** Every page of an ENSNode list, which pages by `skip`. */
+/** Every page of a zigens v1 list, which pages by `skip`. */
 const readAllSkipped = <Row>(
   readPage: (
     skip: number,
@@ -250,10 +232,10 @@ const readAllSkipped = <Row>(
   readAllPages({
     readPage: (cursor, pageSignal) => {
       const skip = toSkip(cursor)
-      return readPage(skip, MAX_NAMES, pageSignal).map((rows) => ({
+      return readPage(skip, MAX_PAGE_SIZE, pageSignal).map((rows) => ({
         rows,
         nextCursor:
-          rows.length === MAX_NAMES ? String(skip + rows.length) : null,
+          rows.length === MAX_PAGE_SIZE ? String(skip + rows.length) : null,
       }))
     },
     isStaleError: isNeverStale,
@@ -289,13 +271,12 @@ const EMPTY_HISTORY: Page<HistoryEvent> = {
   totalCount: 0,
 }
 
-/** `IndexerClient` over zigens (ENSv2) and ENSNode (ENSv1); a merged read fails if either source fails. */
+/** `IndexerClient` over both zigens deployments; a merged read fails if either source fails. */
 export const createZigensIndexer = ({
   zigensGraphql,
-  ensNodeSubgraph,
+  zigensV1Graphql,
   chainId,
   nameWrapper,
-  rpcClient,
   fetch,
   timeoutMs,
   now = () => new Date(),
@@ -305,32 +286,37 @@ export const createZigensIndexer = ({
     fetch,
     timeoutMs,
   })
-  const ensNode: GraphqlRequest = createGraphqlTransport({
-    url: ensNodeSubgraph,
+  const zigensV1: GraphqlRequest = createGraphqlTransport({
+    url: zigensV1Graphql,
     fetch,
     timeoutMs,
   })
   const eventContext: EventContext = { chainId, roleContract: 'registry' }
 
-  const readV2Domains = (names: readonly string[], signal?: AbortSignal) =>
+  // Full domain selections cost up to 28 units per row against a 10,000-unit budget.
+  const readDomains = <Domain>(
+    request: GraphqlRequest,
+    document: string,
+    names: readonly string[],
+    signal?: AbortSignal,
+  ) =>
     ResultAsync.combine(
-      toBatches(names, ZIGENS_NAME_LIMIT).map((batch) =>
-        zigens<{ domains: readonly V2Domain[] }>(
-          V2.DOMAINS_BY_NAMES,
-          { names: batch },
+      toBatches(names, 300).map((batch) =>
+        request<{ domains: readonly Domain[] }>(
+          document,
+          { names: batch, first: batch.length },
           signal,
         ).map(({ domains }) => domains),
       ),
-    ).map((batches) =>
-      batches.flat().filter((domain) => domain.protocol === 'v2'),
+    ).map((batches) => batches.flat())
+
+  const readV2Domains = (names: readonly string[], signal?: AbortSignal) =>
+    readDomains<V2Domain>(zigens, V2.DOMAINS_BY_NAMES, names, signal).map(
+      (domains) => domains.filter((domain) => domain.protocol === 'v2'),
     )
 
   const readV1Domains = (names: readonly string[], signal?: AbortSignal) =>
-    ensNode<{ domains: readonly V1Domain[] }>(
-      V1.DOMAINS_BY_NAMES,
-      { names },
-      signal,
-    ).map(({ domains }) => domains)
+    readDomains<V1Domain>(zigensV1, V1.DOMAINS_BY_NAMES, names, signal)
 
   /** ENSv2 rows of these names, reservations of ENSv1 names included, by name. */
   const readReservations = (names: readonly string[], signal?: AbortSignal) =>
@@ -359,7 +345,7 @@ export const createZigensIndexer = ({
       (after, pageSignal) =>
         zigens<{ roleConnection: Connection<RoleAssignment> }>(
           V2.ROLE_CONNECTION,
-          { first: MAX_NAMES, after, account: account.toLowerCase() },
+          { first: MAX_PAGE_SIZE, after, account: account.toLowerCase() },
           pageSignal,
         ).map(({ roleConnection }) => roleConnection),
       signal,
@@ -445,21 +431,21 @@ export const createZigensIndexer = ({
       )
     }
     const relations = toRelations(query)
-    return ensNode<{ domains: readonly V1Domain[] }>(
+    const matches = (domain: V1Domain) =>
+      (query.parent === undefined ||
+        isChildOf(domain.name ?? '', query.parent)) &&
+      (query.resolvesTo ||
+        toV1Relations(domain, query.address, nameWrapper).some((relation) =>
+          relations.includes(relation),
+        ))
+    return zigensV1<{ domains: readonly V1Domain[] }>(
       V1.DOMAINS,
       variables,
       signal,
     ).andThen(({ domains }) =>
       readReservations(namesOf(domains), signal).map((reservations) =>
         fromSkipPage(domains, skip, pageSize, (domain) => {
-          if (
-            !query.resolvesTo &&
-            !toV1Relations(domain, query.address, nameWrapper).some(
-              (relation) => relations.includes(relation),
-            )
-          ) {
-            return null
-          }
+          if (matches(domain) === false) return null
           const item = withReservation(
             toV1NameSummary(domain, {
               address: query.address,
@@ -479,68 +465,31 @@ export const createZigensIndexer = ({
     )
   }
 
-  /** ENSNode names for namehashes, which zigens leaves unnamed on ENSv1 resolver events. */
-  const readNodeNames = (ids: readonly string[], signal?: AbortSignal) =>
-    ids.length === 0
-      ? okAsync<ReadonlyMap<string, string>, IndexerReadError>(new Map())
-      : ensNode<{ domains: readonly { id: string; name: string | null }[] }>(
-          V1.DOMAIN_NAMES_BY_IDS,
-          { ids },
-          signal,
-        ).map(
-          ({ domains }) =>
-            new Map(
-              domains.flatMap(({ id, name }) =>
-                name ? [[id.toLowerCase(), name] as const] : [],
-              ),
-            ),
-        )
-
-  // A null filter cannot match any zigens type, so the source is empty.
-  const readV2Events = (
+  const readEvents = (
+    protocol: 'v1' | 'v2',
     where: Readonly<Record<string, unknown>> | null,
     order: 'asc' | 'desc' | undefined,
     after: string | undefined,
     pageSize: number,
     context: EventContext,
     signal?: AbortSignal,
-  ): ResultAsync<SourcePage<HistoryEvent>, IndexerReadError> =>
-    where === null
-      ? okAsync(EMPTY_PAGE)
-      : zigens<{ eventConnection: Connection<V2Event> }>(
-          V2.EVENT_CONNECTION,
-          { where, first: pageSize, after, orderDirection: order ?? 'desc' },
-          signal,
-        ).andThen(({ eventConnection }) =>
-          readNodeNames(
-            toNamelessNodes(eventConnection.edges.map(({ node }) => node)),
-            signal,
-          ).map((names) =>
-            fromConnection(eventConnection, (event) =>
-              toHistoryEvent(withEventName(event, names), context),
-            ),
-          ),
-        )
-
-  /** ENSv1 event times: the registration date for each latest registration, then block timestamps over RPC. */
-  const readEventTimes = (events: readonly V1Event[], signal?: AbortSignal) => {
-    const ids = toRegistrationIds(events)
-    const registrationTimes =
-      ids.length === 0
-        ? okAsync<ReadonlyMap<string, bigint>, IndexerReadError>(new Map())
-        : ensNode<{ nameRegistereds: readonly RegisteredRow[] }>(
-            V1.LATEST_REGISTRATIONS,
-            { ids },
-            signal,
-          ).map(({ nameRegistereds }) => toRegistrationTimes(nameRegistereds))
-    return registrationTimes.andThen((byEvent) => {
-      const missing = toMissingBlocks(events, byEvent)
-      const blockTimes =
-        missing.length > 0
-          ? readBlockTimestamps(rpcClient, missing)
-          : okAsync<ReadonlyMap<number, bigint>, IndexerReadError>(new Map())
-      return blockTimes.map((byBlock) => toEventTimes(events, byEvent, byBlock))
-    })
+  ): ResultAsync<SourcePage<HistoryEvent>, IndexerReadError> => {
+    if (where === null) return okAsync(EMPTY_PAGE)
+    const request = protocol === 'v1' ? zigensV1 : zigens
+    return request<{ eventConnection: Connection<ZigensEvent> }>(
+      V2.EVENT_CONNECTION,
+      {
+        where: { ...where, protocol },
+        first: pageSize,
+        after,
+        orderDirection: order ?? 'desc',
+      },
+      signal,
+    ).map(({ eventConnection }) =>
+      fromConnection(eventConnection, (event) =>
+        toHistoryEvent(event, { ...context, protocol }),
+      ),
+    )
   }
 
   const readV2Subnames = (
@@ -582,37 +531,24 @@ export const createZigensIndexer = ({
     const size = toPageSize(pageSize)
     const skip = toSkip(cursor)
     const at = now()
-    return ensNode<{ domains: readonly V1Domain[] }>(
-      V1.DOMAINS,
-      {
-        where: {
-          parent: parent.id,
-          ...(!includeExpired && {
-            or: [
-              { expiryDate: null },
-              { expiryDate_gt: toUnixSeconds(at).toString() },
-            ],
-          }),
-        },
-        first: size,
-        skip,
-        orderBy: 'name',
-        orderDirection: 'asc',
-      },
+    return zigensV1<{ domain: { subdomains: readonly V1Domain[] } | null }>(
+      V1.SUBDOMAINS,
+      { id: parent.id, first: size, skip },
       signal,
-    ).map(
-      ({ domains }): Page<Subname> => ({
-        items: domains.map((domain) =>
-          toV1Subname(domain, { now: at, nameWrapper, includeCounts }),
-        ),
-        nextCursor: domains.length === size ? String(skip + size) : null,
-        // The subgraph's count includes expired children.
+    ).map(({ domain }): Page<Subname> => {
+      const children = domain?.subdomains ?? []
+      return {
+        items: children
+          .map((child) =>
+            toV1Subname(child, { now: at, nameWrapper, includeCounts }),
+          )
+          .filter((child) => includeExpired || isUnexpired(child, at)),
+        nextCursor: children.length === size ? String(skip + size) : null,
         totalCount: includeExpired ? parent.subdomainCount : null,
-      }),
-    )
+      }
+    })
   }
 
-  // zigens filters on the server too; ENSNode cannot, so every page passes through here.
   const filterHistory = (
     page: Page<HistoryEvent>,
     filter: HistoryFilter,
@@ -745,18 +681,15 @@ export const createZigensIndexer = ({
       // A `.eth` 2LD's subgraph expiry is its lease plus the grace.
       const v1 = readAllSkipped(
         (skip, first, pageSignal) =>
-          ensNode<{ domains: readonly V1Domain[] }>(
+          zigensV1<{ domains: readonly V1Domain[] }>(
             V1.DOMAINS,
             {
               where: {
-                parent: namehash('eth'),
+                name_ends_with: '.eth',
                 or: [{ registrant: account }, { wrappedOwner: account }],
-                expiryDate_gt: (
-                  toUnixSeconds(since) + V1_GRACE_SECONDS
-                ).toString(),
-                expiryDate_lte: (
-                  toUnixSeconds(at) + V1_GRACE_SECONDS
-                ).toString(),
+                expiryDate_gt: Number(toUnixSeconds(since) + V1_GRACE_SECONDS),
+                expiryDate_lte: Number(toUnixSeconds(at) + V1_GRACE_SECONDS),
+                includeUnreachable: true,
               },
               first,
               skip,
@@ -810,12 +743,12 @@ export const createZigensIndexer = ({
         return ResultAsync.combine([
           zigens<{ resolvers: readonly ResolverRecords[] }>(
             V2.RESOLVER_AT,
-            variables,
+            { ...variables, protocol: 'v2' },
             signal,
           ),
-          ensNode<{ resolvers: readonly ResolverRecords[] }>(
-            V1.RESOLVER_AT,
-            variables,
+          zigensV1<{ resolvers: readonly ResolverRecords[] }>(
+            V2.RESOLVER_AT,
+            { ...variables, protocol: 'v1' },
             signal,
           ),
         ]).map(
@@ -840,9 +773,9 @@ export const createZigensIndexer = ({
             resolver: ResolverRecords | null
           }>[]
         }>(V2.RESOLVER_OF_NAME, { names: [name] }, signal),
-        ensNode<{
+        zigensV1<{
           domains: readonly Readonly<{ resolver: ResolverRecords | null }>[]
-        }>(V1.RESOLVER_OF_NAME, { name }, signal),
+        }>(V2.RESOLVER_OF_NAME, { names: [name] }, signal),
       ]).map(
         ([
           { domains: v2Rows },
@@ -867,145 +800,67 @@ export const createZigensIndexer = ({
         if (!v2 && !v1) {
           return okAsync<Page<HistoryEvent> | null, IndexerReadError>(null)
         }
-        if (v2 && isRegisteredV2(v2)) {
-          const from = toHistoryStart(query, secondsToDate(v2.registrationDate))
-          return readMerged({
-            cursor: query.cursor,
-            pageSize,
-            readFirst: (after) =>
-              readV2Events(
-                withWhere(toEventWhere({ ...query, from }), {
-                  namehash: v2.id,
-                }),
-                query.order,
-                after,
-                pageSize,
-                eventContext,
-                signal,
-              ),
-            compare: byBlock(query.order),
-            keyOf: (event) => event.id,
-          }).map((page) => filterHistory(page, { ...query, from }))
-        }
-        // The current registration began at its latest NameRegistered.
-        const v1From = toHistoryStart(
+        const protocol =
+          v1 && (v2 === undefined || isRegisteredV2(v2) === false) ? 'v1' : 'v2'
+        const from = toHistoryStart(
           query,
-          secondsToDate(v1?.registration?.registrationDate),
+          secondsToDate(
+            protocol === 'v2'
+              ? v2?.registrationDate
+              : v1?.registration?.registrationDate,
+          ),
         )
-        const id = namehash(query.name)
-        const order = query.order ?? 'desc'
-        const read = (domainSkip: number, registrationSkip: number) =>
-          ensNode<{
-            domain: Readonly<{
-              name: string | null
-              events: readonly V1Event[]
-              registration: Readonly<{ events: readonly V1Event[] }> | null
-            }> | null
-          }>(
-            V1.NAME_EVENTS,
-            {
-              id,
-              first: pageSize,
-              domainSkip,
-              registrationSkip,
-              orderDirection: order,
-            },
-            signal,
-          )
-        const toPage = (
-          events: readonly V1Event[],
-          name: string | null,
-          skip: number,
-        ) =>
-          readEventTimes(events, signal).map((times) =>
-            fromSkipPage(events, skip, pageSize, (event) =>
-              toV1HistoryEvent(event, {
-                chainId,
-                name,
-                timestamp: secondsToDate(times.get(event.id)),
-              }),
-            ),
-          )
+        const where = withWhere(toEventWhere({ ...query, from }), {
+          namehash: namehash(query.name),
+        })
         return readMerged({
           cursor: query.cursor,
           pageSize,
-          readFirst: (cursor) =>
-            read(toSkip(cursor), 0).andThen(({ domain }) =>
-              toPage(
-                domain?.events ?? [],
-                domain?.name ?? null,
-                toSkip(cursor),
-              ),
+          readFirst: (after) =>
+            readEvents(
+              protocol,
+              where,
+              query.order,
+              after,
+              pageSize,
+              eventContext,
+              signal,
             ),
-          readSecond: (cursor) =>
-            read(0, toSkip(cursor)).andThen(({ domain }) =>
-              toPage(
-                domain?.registration?.events ?? [],
-                domain?.name ?? null,
-                toSkip(cursor),
-              ),
-            ),
-          compare: byBlock(order),
+          compare: byBlock(query.order),
           keyOf: (event) => event.id,
-        }).map((page) => filterHistory(page, { ...query, from: v1From }))
+        }).map((page) => filterHistory(page, { ...query, from }))
       })
     },
 
     getAddressHistory: (query, options) => {
-      const signal = options?.signal
       const pageSize = toPageSize(query.pageSize)
-      const order = query.order ?? 'desc'
-      // ENSNode lists only an address's registrations, so other types leave it out.
-      const hasV1Rows = canMatchType(query, 'registration')
+      const where = withWhere(toEventWhere(query), {
+        involved: query.address.toLowerCase(),
+      })
       return readMerged({
         cursor: query.cursor,
         pageSize,
         readFirst: (after) =>
-          readV2Events(
-            withWhere(toEventWhere(query), {
-              involved: query.address.toLowerCase(),
-              protocol: 'v2',
-            }),
-            order,
+          readEvents(
+            'v2',
+            where,
+            query.order,
             after,
             pageSize,
             eventContext,
-            signal,
+            options?.signal,
           ),
-        readSecond: (cursor) => {
-          if (!hasV1Rows) {
-            return okAsync<SourcePage<HistoryEvent>, IndexerReadError>(
-              EMPTY_PAGE,
-            )
-          }
-          const skip = toSkip(cursor)
-          return ensNode<{
-            nameRegistereds: readonly (V1Event &
-              Readonly<{
-                registration: { domain: { name: string | null } } | null
-              }>)[]
-          }>(
-            V1.REGISTRANT_EVENTS,
-            {
-              registrant: query.address.toLowerCase(),
-              first: pageSize,
-              skip,
-              orderDirection: order,
-            },
-            signal,
-          ).andThen(({ nameRegistereds }) =>
-            readEventTimes(nameRegistereds, signal).map((times) =>
-              fromSkipPage(nameRegistereds, skip, pageSize, (event) =>
-                toV1HistoryEvent(event, {
-                  chainId,
-                  name: event.registration?.domain.name ?? null,
-                  timestamp: secondsToDate(times.get(event.id)),
-                }),
-              ),
-            ),
-          )
-        },
-        compare: byBlock(order),
+        readSecond: (after) =>
+          readEvents(
+            'v1',
+            where,
+            query.order,
+            after,
+            pageSize,
+            eventContext,
+            options?.signal,
+          ),
+        compare: byBlock(query.order),
         keyOf: (event) => event.id,
       }).map((page) => filterHistory(page, query))
     },
@@ -1046,7 +901,27 @@ export const createZigensIndexer = ({
           cursor: query.cursor,
           pageSize,
           readFirst: (after) =>
-            readV2Events(where, query.order, after, pageSize, context, signal),
+            readEvents(
+              'v2',
+              where,
+              query.order,
+              after,
+              pageSize,
+              context,
+              signal,
+            ),
+          readSecond: anchor
+            ? undefined
+            : (after) =>
+                readEvents(
+                  'v1',
+                  where,
+                  query.order,
+                  after,
+                  pageSize,
+                  context,
+                  signal,
+                ),
           compare: byBlock(query.order),
           keyOf: (event) => event.id,
         }).map((page) => filterHistory(page, query))
@@ -1109,7 +984,7 @@ export const createZigensIndexer = ({
           { address: address.toLowerCase() },
           signal,
         ),
-        ensNode<{ resolvers: readonly unknown[] }>(
+        zigensV1<{ resolvers: readonly unknown[] }>(
           V1.RESOLVER_EXISTS,
           { address: address.toLowerCase() },
           signal,
@@ -1127,7 +1002,7 @@ export const createZigensIndexer = ({
             fromSkipPage(resolvers, toSkip(after), size, toV2BoundName),
           ),
         readSecond: (after) =>
-          ensNode<{
+          zigensV1<{
             resolvers: readonly {
               domain: Parameters<typeof toV1BoundName>[0] | null
             }[]
@@ -1222,8 +1097,8 @@ export const createZigensIndexer = ({
           {},
           options?.signal,
         ),
-        ensNode<{ _meta: { block: { number: number } } }>(
-          V1.META,
+        zigensV1<{ _meta: { block: { number: number } } }>(
+          V2.META,
           {},
           options?.signal,
         ),

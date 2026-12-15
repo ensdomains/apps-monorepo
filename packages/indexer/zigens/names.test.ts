@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { V1Domain } from '../ensnode/ensnode.types'
 import type { NameSummary } from '../reads/namesForAddress.types'
 import { isStillHeld, pickNameDetail, withReservation } from './names'
+import type { V1Domain } from './v1/types'
 import type { V2Domain } from './zigens.types'
 
 const NAME_WRAPPER = '0x0635513f179d50a207757e05759cbd106d7dfce8'
@@ -9,7 +9,7 @@ const HOLDER = '0x179a862703a4adfb29896552df9e307980d19285'
 const NOW = new Date('2026-11-17T12:00:00Z')
 const CONTEXT = { now: NOW, nameWrapper: NAME_WRAPPER }
 
-// Rows recorded from Sepolia: afasf.eth from zigens, test.eth from ENSNode.
+// Rows recorded from Sepolia: afasf.eth from zigens, test.eth from zigens v1.
 const v2 = (overrides: Partial<V2Domain> = {}): V2Domain => ({
   id: '0xccf9e52d2de9c7f2c2792c4767522318d95cf7b7e79a3dea4db175b8545c8e1f',
   name: 'afasf.eth',
@@ -36,6 +36,8 @@ const v2 = (overrides: Partial<V2Domain> = {}): V2Domain => ({
 })
 
 const v1 = (overrides: Partial<V1Domain> = {}): V1Domain => ({
+  isLegacy: false,
+  registrationDate: 1690405056,
   id: '0xeb4f647bea6caa36333c816d7b46fdcb05f9466ecacc140ea8c66faf15b3d9f1',
   name: 'test.eth',
   labelName: 'test',
@@ -80,7 +82,7 @@ describe('pickNameDetail', () => {
     })
   })
 
-  it('reads a wrapped ENSv1 name from ENSNode, owned and managed by the wrapper token holder', () => {
+  it('reads a wrapped ENSv1 name from zigens v1, owned and managed by the wrapper token holder', () => {
     expect(pickNameDetail(undefined, v1(), CONTEXT)).toMatchObject({
       protocol: 'v1',
       owner: HOLDER,

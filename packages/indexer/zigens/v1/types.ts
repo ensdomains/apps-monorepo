@@ -1,10 +1,9 @@
-// ENSNode `/subgraph` rows: ids are lower-cased hex, times unix seconds as decimal strings.
-
-export type AccountRef = Readonly<{ id: string }>
+import type { AccountRef } from '../zigens.types'
 
 export type V1Domain = Readonly<{
   id: string
   name: string | null
+  isLegacy: boolean
   labelName: string | null
   labelhash: string | null
   /** The ENSv1 registry owner: the manager, or the NameWrapper when wrapped. */
@@ -16,30 +15,15 @@ export type V1Domain = Readonly<{
   resolver: Readonly<{ address: string }> | null
   resolvedAddress: AccountRef | null
   /** For a `.eth` 2LD, the lease plus the 90-day grace (subgraph semantics). */
-  expiryDate: string | null
+  expiryDate: number | string | null
   createdAt: string
+  registrationDate: number | null
   subdomainCount: number
   parent: Readonly<{ id: string; name: string | null }> | null
   registration: Readonly<{
-    registrationDate: string
+    registrationDate: number | string
     /** The bare lease, without grace. */
-    expiryDate: string
+    expiryDate: number | string
   }> | null
-  wrappedDomain: Readonly<{ expiryDate: string; fuses: number }> | null
-}>
-
-export type V1Resolver = Readonly<{
-  address: string
-  texts: readonly string[] | null
-  coinTypes: readonly string[] | null
-  contentHash: string | null
-}>
-
-export type V1Event = Readonly<{
-  __typename: string
-  id: string
-  blockNumber: number
-  transactionID: string
-  /** Fields of the concrete event type, by name. */
-  [field: string]: unknown
+  wrappedDomain: Readonly<{ expiryDate: number | string; fuses: number }> | null
 }>

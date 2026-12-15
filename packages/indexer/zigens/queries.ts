@@ -37,9 +37,9 @@ const PAGE_FIELDS = /* GraphQL */ `
 `
 
 export const DOMAINS_BY_NAMES = /* GraphQL */ `
-  query DomainsByNames($names: [String!]!) {
+  query DomainsByNames($names: [String!]!, $first: Int!) {
     domains(
-      first: 1000
+      first: $first
       where: { name_in: $names, includeUnreachable: true, includeUnnormalized: true }
     ) { ${DOMAIN_FIELDS} }
   }
@@ -159,8 +159,8 @@ export const RESOLVER_OF_NAME = /* GraphQL */ `
 
 /** One name's records at one resolver contract. */
 export const RESOLVER_AT = /* GraphQL */ `
-  query ResolverAt($address: String!, $node: String!) {
-    resolvers(first: 1, where: { address: $address, namehash: $node, protocol: "v2" }) {
+  query ResolverAt($address: String!, $node: String!, $protocol: String!) {
+    resolvers(first: 1, where: { address: $address, namehash: $node, protocol: $protocol }) {
       ${RESOLVER_RECORD_FIELDS}
     }
   }
@@ -199,6 +199,7 @@ const EVENT_FIELDS = /* GraphQL */ `
   contractAddress
   name
   namehash
+  domain { name }
   data
 `
 

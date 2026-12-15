@@ -1,13 +1,12 @@
 import type { RecordKeys } from '../reads/records.types'
 import { toAccount } from '../shared/values'
 
-/** A resolver's record fields, as zigens and ENSNode both serve them. */
+/** A resolver's record fields, as both zigens deployments serve them. */
 export type ResolverRecords = Readonly<{
   address: string
   texts: readonly string[] | null
   coinTypes: readonly string[] | null
   contentHash: string | null
-  /** zigens only; ENSNode cannot list ABIs. */
   abis?: readonly number[] | null
 }>
 

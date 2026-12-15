@@ -274,9 +274,7 @@ describe('getAddressNames', () => {
       ],
     ])
     vi.mocked(indexer.getNames).mockReturnValue(
-      okAsync([
-        detail('ops.team.parent.eth', new Date(NOW_MS + DAY_MS * 60)),
-      ]),
+      okAsync([detail('ops.team.parent.eth', new Date(NOW_MS + DAY_MS * 60))]),
     )
 
     const names = (

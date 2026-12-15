@@ -16,7 +16,7 @@ export type IndexerSelection =
   | Readonly<{
       backend: 'zigens'
       zigensGraphql: string
-      ensNodeSubgraph: string
+      zigensV1Graphql: string
     }>
 
 export type ResolveIndexerInput = Readonly<{
@@ -69,7 +69,7 @@ export const resolveIndexer = ({
       return {
         backend,
         zigensGraphql: endpoint('zigensGraphql'),
-        ensNodeSubgraph: endpoint('ensNodeSubgraph'),
+        zigensV1Graphql: endpoint('zigensV1Graphql'),
       }
   }
 }

@@ -1,6 +1,3 @@
-import { namehash } from 'viem'
-import type { V1Domain } from '../ensnode/ensnode.types'
-import type { V1Context } from '../ensnode/names'
 import type { NameRelation } from '../reads/common.types'
 import type {
   NameSummary,
@@ -8,10 +5,9 @@ import type {
 } from '../reads/namesForAddress.types'
 import type { SourcePage } from '../shared/merge'
 import { isEth2ld, toUnixSeconds } from '../shared/values'
+import type { V1Context } from './v1/names'
+import type { V1Domain } from './v1/types'
 import type { V2Domain } from './zigens.types'
-
-// ENSNode lists 1000 rows a page and takes 1000 names in `name_in`.
-export const MAX_NAMES = 1000
 
 // zigens takes at most 1000 list values (`name_in` and the like) in one query, summed across `and`/`or`.
 export const ZIGENS_NAME_LIMIT = 1000
@@ -30,18 +26,10 @@ export const isChildOf = (name: string, parent: string) =>
   name.endsWith(`.${parent}`) &&
   name.split('.').length === parent.split('.').length + 1
 
-const V2_SORT = {
+const SORT_FIELDS = {
   name: 'name',
   expiry: 'expiryDate',
   registered: 'registrationDate',
-  created: 'createdAt',
-} as const
-
-// The subgraph schema has no registration date on a domain; creation is closest.
-const V1_SORT = {
-  name: 'name',
-  expiry: 'expiryDate',
-  registered: 'createdAt',
   created: 'createdAt',
 } as const
 
@@ -109,12 +97,12 @@ export const toV2Variables = (
     },
     first: pageSize,
     after,
-    orderBy: V2_SORT[sort],
+    orderBy: SORT_FIELDS[sort],
     orderDirection: order,
   }
 }
 
-/** ENSNode filter for one page of ENSv1 names; null when no ENSv1 name can match. */
+/** zigens v1 filter for one page of ENSv1 names; null when no ENSv1 name can match. */
 export const toV1Variables = (
   query: NamesForAddressQuery,
   skip: number,
@@ -143,13 +131,13 @@ export const toV1Variables = (
       ]
   if (anyOf.length === 0) return null
   const { sort, order } = toOrder(query)
-  // Held names only, as bigname lists them: the subgraph expiry of a `.eth` 2LD adds its grace, an unwrapped subname has none.
+  // Held names only, as bigname lists them: the expiry of a `.eth` 2LD adds its grace, an unwrapped subname has none.
   const held = query.resolvesTo
     ? []
     : [
         {
           or: [
-            { expiryDate_gt: toUnixSeconds(now).toString() },
+            { expiryDate_gt: Number(toUnixSeconds(now)) },
             { expiryDate: null },
           ],
         },
@@ -158,11 +146,11 @@ export const toV1Variables = (
     where: {
       and: [{ or: anyOf }, ...held],
       ...toTextFilter(query),
-      ...(query.parent && { parent: namehash(query.parent) }),
+      ...(query.parent && { name_ends_with: `.${query.parent}` }),
     },
     first: pageSize,
     skip,
-    orderBy: V1_SORT[sort],
+    orderBy: SORT_FIELDS[sort],
     orderDirection: order,
   }
 }
@@ -182,17 +170,20 @@ export const toV2SortKey = (
   >,
   query: NamesForAddressQuery,
 ): SortKey => {
-  const field = V2_SORT[toOrder(query).sort]
+  const field = SORT_FIELDS[toOrder(query).sort]
   return field === 'name' ? domain.name : domain[field]
 }
 
 export const toV1SortKey = (
-  domain: Pick<V1Domain, 'name' | 'expiryDate' | 'createdAt' | 'registration'>,
+  domain: Pick<
+    V1Domain,
+    'name' | 'expiryDate' | 'createdAt' | 'registration' | 'registrationDate'
+  >,
   query: NamesForAddressQuery,
 ): SortKey => {
-  const field = V1_SORT[toOrder(query).sort]
+  const field = SORT_FIELDS[toOrder(query).sort]
   if (field === 'name') return domain.name
-  // ENSNode cannot order by `registration__expiryDate`, so the server sorts a 2LD by its expiry plus grace; the key drops the grace to compare with ENSv2's bare lease.
+  // zigens v1 cannot order by `registration__expiryDate`, so the server sorts a 2LD by its expiry plus grace; the key drops the grace to compare with ENSv2's bare lease.
   if (field === 'expiryDate') {
     return toNumber(domain.registration?.expiryDate ?? domain.expiryDate)
   }
