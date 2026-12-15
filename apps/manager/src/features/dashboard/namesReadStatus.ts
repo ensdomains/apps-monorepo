@@ -22,11 +22,7 @@ export const toNamesReadStatus = ({
   isGraceError: !isSubnamesOnly && isGraceError,
 })
 
-/**
- * A filter chip's count, or `undefined` while it is unknown. With
- * `requiresComplete` off, the indexer's total is used before the scan ends,
- * but never before every address is known.
- */
+/** A chip's count, or `undefined` while unknown; `requiresComplete` off takes the indexer's total mid-scan. */
 export const toChipCount = (
   names: {
     readonly total: number

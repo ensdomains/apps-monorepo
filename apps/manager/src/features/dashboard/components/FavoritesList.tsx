@@ -41,9 +41,6 @@ interface FavoritesListProps {
   readonly isAuthenticated: boolean
 }
 
-// Favorites page like the rest of My Names.
-const PAGE_SIZE = DASHBOARD_PAGE_SIZE
-
 const NameRowSkeleton = () => (
   <div className="flex items-center gap-4">
     <div className="size-6.5 shrink-0 animate-pulse rounded bg-gray-200" />
@@ -171,12 +168,12 @@ export const FavoritesList = ({
   )
 
   const totalCount = sortedFiltered.length
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(totalCount / DASHBOARD_PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const paginatedData = paginateFavorites(
     sortedFiltered,
     currentPage,
-    PAGE_SIZE,
+    DASHBOARD_PAGE_SIZE,
   )
   const paginatedFavorites = paginatedData.favorites
   const pageProfileRecords = useQueries({

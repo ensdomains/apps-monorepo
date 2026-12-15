@@ -45,8 +45,7 @@ vi.mock(import('@xstate/store-react'), async (importOriginal) => ({
   ...(await importOriginal()),
   useAtom: () => io.isAuthed.current,
 }))
-// A test can switch to the real hook to drive it through bigname's reads;
-// the choice is fixed before render, so the hook order never changes.
+// `isRealHook` is set before render, so the hook order never changes.
 vi.mock('../useDashboardNames', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../useDashboardNames')>()
   type Options = Parameters<typeof actual.useDashboardNames>[0]
@@ -79,8 +78,7 @@ vi.mock('@/lib/smart-account/SmartAccountContext', () => ({
   }),
 }))
 vi.mock('@/features/bulk-renew', () => ({ BulkRenewDialog: () => null }))
-// A row is covered by its own tests; here only its name matters, and 25 full
-// rows a page made the Favorites tests slow enough to hit the 5s timeout.
+// Rows have their own tests; 25 full rows a page pushed these toward the 5s timeout.
 vi.mock('./NameRow', () => ({
   NameRow: ({ label }: { readonly label: string }) => <div>{label}</div>,
 }))
@@ -108,8 +106,7 @@ vi.mock('../service/queries/getFavorites', () => ({
 }))
 vi.mock('@/lib/bigname', () => ({
   bigname: {
-    // The owner holds nothing now; its only name is an ENSv2 name in grace.
-    // The smart account owns `held.eth`.
+    // The owner's only name is in grace; the smart account owns `held.eth`.
     addressNames: (
       address: string,
       query: {
