@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useSelector } from '@xstate/store-react'
 import { useState } from 'react'
 import { match } from 'ts-pattern'
-import { useConnection } from 'wagmi'
+import { useConfig, useConnection } from 'wagmi'
 import { EnsMobileIcon } from '@/assets/icons/ens-mobile-icon'
 import * as AlertDialog from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { signInBackendMutation } from '@/features/notifications/data/queries/aut
 import { useSmartAccountContextSafe } from '@/lib/smart-account/SmartAccountContext'
 import { cn } from '@/lib/utils'
 import { useWalletDisconnect } from '@/lib/wallet'
+import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
 import { backendAuthStore } from '@/utils/backend-client'
 
 export const BackendAuthModal = () => {
@@ -20,6 +21,7 @@ export const BackendAuthModal = () => {
     (state) => !state.context.authKey && state.context.modalDismissed === false,
   )
   const signIn = useMutation(signInBackendMutation)
+  const config = useConfig()
   const [isConfirmingSkip, setIsConfirmingSkip] = useState(false)
   const [isWalletOpen, setIsWalletOpen] = useState(false)
 
@@ -50,6 +52,7 @@ export const BackendAuthModal = () => {
       await signIn.mutateAsync({
         walletClient,
         onWalletRequestChange: setIsWalletOpen,
+        ensureChain: (chainId) => ensureWalletChain(config, chainId),
       })
     } catch (error) {
       console.error('Failed to sign in:', error)

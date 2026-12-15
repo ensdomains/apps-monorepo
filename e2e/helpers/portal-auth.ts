@@ -4,7 +4,7 @@ import {
 } from '@ensdomains/headless-web3-provider'
 import { expect, type Page } from '@playwright/test'
 import type { Address, Hash } from 'viem'
-import { mainnet, sepolia } from 'viem/chains'
+import { mainnet } from 'viem/chains'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -134,7 +134,8 @@ const ANVIL_RPC_URL = process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'
  * into by switching networks in their wallet after connecting. The portal
  * never re-checks the chain after connect (`syncConnectedChain: false`,
  * `ConnectWalletDialog` only forces Sepolia at connection time), so wagmi
- * resolves `walletClient.chain` to `undefined` from here on (WEB-281).
+ * resolves `walletClient.chain` to `undefined` from here on (WEB-281). Since
+ * WEB-2363 the portal asks the wallet to switch back before it sends.
  *
  * Reads are still routed to the local fork so the app keeps working; only the
  * wallet's reported `eth_chainId` (and the chain it would sign for) changes.
@@ -155,17 +156,6 @@ export async function switchWalletToUndeclaredChain(
   await expect
     .poll(() => readPageChainId(page), { timeout: 10_000 })
     .toBe(mainnet.id)
-}
-
-/** Switches the headless wallet back to the portal's own chain (Sepolia). */
-export async function switchWalletToSepolia(
-  page: Page,
-  wallet: Web3ProviderBackend,
-): Promise<void> {
-  wallet.switchChain(sepolia.id)
-  await expect
-    .poll(() => readPageChainId(page), { timeout: 10_000 })
-    .toBe(sepolia.id)
 }
 
 /** The chain id the page's injected provider reports (`eth_chainId`). */

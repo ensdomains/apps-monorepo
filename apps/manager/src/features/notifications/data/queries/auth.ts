@@ -26,9 +26,12 @@ const getNonce = async () => {
 export const signInBackendMutation = mutationOptions({
   mutationFn: async ({
     walletClient,
+    ensureChain,
     onWalletRequestChange,
   }: {
     walletClient: WalletClient
+    /** Moves the wallet to a chain, as `ensureWalletChain` does. */
+    ensureChain: (chainId: number) => Promise<void>
     onWalletRequestChange?: WalletRequestListener
   }) => {
     const account = walletClient.account
@@ -36,6 +39,10 @@ export const signInBackendMutation = mutationOptions({
     if (!account?.address) {
       throw new Error('No account found')
     }
+
+    // A smart wallet's signature only verifies on the chain it signed on, and
+    // the server verifies on the app chain.
+    if (walletClient.chain) await ensureChain(walletClient.chain.id)
 
     const { nonce, redemptionToken } = await getNonce()
 
