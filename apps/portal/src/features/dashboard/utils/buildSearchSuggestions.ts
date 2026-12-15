@@ -49,6 +49,93 @@ const getShortEthNames = (label: string, tldPart: string): string[] => {
   return 'eth'.startsWith(tldPart) && isValidEnsName(name) ? [name] : []
 }
 
+type AddressSuggestionOptions = Pick<
+  BuildSuggestionsOptions,
+  'isMobile' | 'navigateToAddress' | 'navigateToResolver' | 'isResolver'
+>
+
+const buildAddressSuggestion = (
+  checksum: Address,
+  {
+    isMobile,
+    navigateToAddress,
+    navigateToResolver,
+    isResolver,
+  }: AddressSuggestionOptions,
+): Suggestion => {
+  const label = isMobile ? truncateAddress(checksum) : checksum
+  if (isResolver && navigateToResolver) {
+    return {
+      id: `resolver:${checksum}`,
+      label,
+      description: 'View resolver details',
+      inputValue: checksum,
+      action: () => navigateToResolver(checksum),
+    }
+  }
+  return {
+    id: `address:${checksum}`,
+    label,
+    description: 'View address details',
+    inputValue: checksum,
+    action: () => navigateToAddress(checksum),
+  }
+}
+
+const keepValidNames = (names: readonly string[]): string[] =>
+  names.filter((name) => isValidEnsName(name))
+
+const isTldPrefix = (part: string, validTlds?: readonly string[]) =>
+  part === '' || (validTlds ?? []).some((tld) => tld.startsWith(part))
+
+const getSubnameNames = (
+  value: string,
+  dotCount: number,
+  validTlds?: readonly string[],
+): string[] => {
+  const lastDotIndex = value.lastIndexOf('.')
+  const afterLastDot = value.slice(lastDotIndex + 1)
+  const beforeLastDot = value.slice(0, lastDotIndex)
+  const knownTlds = validTlds ?? ['eth']
+
+  if (knownTlds.includes(afterLastDot)) return keepValidNames([value])
+
+  // Part after last dot is a partial TLD (e.g. "test.florin.e" → "eth")
+  if (dotCount >= 2 && isTldPrefix(afterLastDot, validTlds)) {
+    return keepValidNames(
+      knownTlds
+        .filter((tld) => tld.startsWith(afterLastDot))
+        .map((tld) => `${beforeLastDot}.${tld}`),
+    )
+  }
+
+  // Suffix doesn't look like a TLD — suggest as-is and with .eth appended
+  return keepValidNames([value, `${value}.eth`])
+}
+
+const getLabelUnderTldsNames = (
+  label: string,
+  tldPart: string,
+  validTlds: readonly string[],
+): string[] => {
+  const tlds =
+    tldPart === ''
+      ? validTlds
+      : [
+          'eth',
+          ...validTlds.filter(
+            (tld) => tld !== 'eth' && tld.startsWith(tldPart),
+          ),
+        ]
+  return keepValidNames(tlds.map((tld) => `${label}.${tld}`))
+}
+
+const getFallbackNames = (value: string): string[] => {
+  const valueWithEthSuffix = ensureEthSuffix(value)
+  const addsEthSuffix = !value.endsWith('.eth') && valueWithEthSuffix !== value
+  return keepValidNames(addsEthSuffix ? [value, valueWithEthSuffix] : [value])
+}
+
 /**
  * Pure function to build search suggestions from user input
  * Handles both Ethereum addresses and ENS names
@@ -68,32 +155,18 @@ export const buildSearchSuggestions = ({
   const trimmedValue = value.trim()
   if (!trimmedValue) return []
 
-  const items: Suggestion[] = []
-
   // Check if input is a valid Ethereum address
   if (isAddress(trimmedValue, { strict: false })) {
     try {
       const checksum = checksumAddress(trimmedValue as Address)
-
-      if (isResolver && navigateToResolver) {
-        items.push({
-          id: `resolver:${checksum}`,
-          label: isMobile ? truncateAddress(checksum) : checksum,
-          description: 'View resolver details',
-          inputValue: checksum,
-          action: () => navigateToResolver(checksum),
-        })
-      } else {
-        items.push({
-          id: `address:${checksum}`,
-          label: isMobile ? truncateAddress(checksum) : checksum,
-          description: 'View address details',
-          inputValue: checksum,
-          action: () => navigateToAddress(checksum),
-        })
-      }
-
-      return items
+      return [
+        buildAddressSuggestion(checksum, {
+          isMobile,
+          navigateToAddress,
+          navigateToResolver,
+          isResolver,
+        }),
+      ]
     } catch {
       return []
     }
@@ -119,14 +192,13 @@ export const buildSearchSuggestions = ({
     }
   }
 
-  const isTldPrefix = (s: string) =>
-    s === '' || (validTlds ?? []).some((t) => t.startsWith(s))
-
   // Subname: 2+ dots (e.g. "test.florin.eth") or 1 dot where the suffix
   // isn't a TLD prefix (e.g. "test.florin" — "florin" doesn't match any TLD).
   const isSubname =
     dotCount >= 2 ||
-    (dotCount === 1 && afterFirstDot !== '' && !isTldPrefix(afterFirstDot))
+    (dotCount === 1 &&
+      afterFirstDot !== '' &&
+      !isTldPrefix(afterFirstDot, validTlds))
 
   if (!isSubname && [...labelBeforeFirstDot].length < 3) {
     return getShortEthNames(labelBeforeFirstDot, afterFirstDot).map(
@@ -135,78 +207,20 @@ export const buildSearchSuggestions = ({
   }
 
   if (isSubname) {
-    const lastDotIndex = lowercaseValue.lastIndexOf('.')
-    const afterLastDot = lowercaseValue.slice(lastDotIndex + 1)
-    const beforeLastDot = lowercaseValue.slice(0, lastDotIndex)
-
-    const endsWithKnownTld = (validTlds ?? ['eth']).includes(afterLastDot)
-
-    if (endsWithKnownTld) {
-      if (isValidEnsName(lowercaseValue)) {
-        items.push(createNameSuggestion(lowercaseValue))
-      }
-      return items
-    }
-
-    // Part after last dot is a partial TLD (e.g. "test.florin.e" → "eth")
-    if (dotCount >= 2 && isTldPrefix(afterLastDot)) {
-      const matchingTlds =
-        afterLastDot === ''
-          ? [...(validTlds ?? ['eth'])]
-          : (validTlds ?? ['eth']).filter((t) => t.startsWith(afterLastDot))
-      for (const tld of matchingTlds) {
-        const name = `${beforeLastDot}.${tld}`
-        if (isValidEnsName(name)) {
-          items.push(createNameSuggestion(name))
-        }
-      }
-      return items
-    }
-
-    // Suffix doesn't look like a TLD — suggest as-is and with .eth appended
-    if (isValidEnsName(lowercaseValue)) {
-      items.push(createNameSuggestion(lowercaseValue))
-    }
-    const withEth = `${lowercaseValue}.eth`
-    if (isValidEnsName(withEth)) {
-      items.push(createNameSuggestion(withEth))
-    }
-    return items
+    return getSubnameNames(lowercaseValue, dotCount, validTlds).map(
+      createNameSuggestion,
+    )
   }
 
   // Multi-TLD mode for single labels (0 dots) or label + partial TLD (1 dot).
   if (validTlds?.length && labelBeforeFirstDot.length > 0) {
-    const tldsToSuggest =
-      afterFirstDot === ''
-        ? [...validTlds]
-        : [
-            'eth',
-            ...validTlds.filter(
-              (t) => t !== 'eth' && t.startsWith(afterFirstDot),
-            ),
-          ]
-    for (const tld of tldsToSuggest) {
-      const name = `${labelBeforeFirstDot}.${tld}`
-      if (isValidEnsName(name)) {
-        items.push(createNameSuggestion(name))
-      }
-    }
-    return items
+    return getLabelUnderTldsNames(
+      labelBeforeFirstDot,
+      afterFirstDot,
+      validTlds,
+    ).map(createNameSuggestion)
   }
 
   // Fallback (no validTlds): suggest as-is if valid, plus .eth version
-  if (isValidEnsName(lowercaseValue)) {
-    items.push(createNameSuggestion(lowercaseValue))
-  }
-  if (!lowercaseValue.endsWith('.eth')) {
-    const valueWithEthSuffix = ensureEthSuffix(lowercaseValue)
-    if (
-      valueWithEthSuffix !== lowercaseValue &&
-      isValidEnsName(valueWithEthSuffix)
-    ) {
-      items.push(createNameSuggestion(valueWithEthSuffix))
-    }
-  }
-
-  return items
+  return getFallbackNames(lowercaseValue).map(createNameSuggestion)
 }
