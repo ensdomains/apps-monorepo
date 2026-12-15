@@ -177,23 +177,37 @@ export const mergePendingWrites = ({
   }
 }
 
-/** The cached records after a confirmed save: the writes applied to the cached read, or to the editor snapshot when no read from that resolver is cached. */
-export const recordsAfterSave = <T extends ReadRecords>({
+/** The cached records after any confirmed record write: its writes merged into the hold and applied to the cached read, or to the editor snapshot when no read from that resolver is cached. */
+export const recordsAfterWrite = <T extends ReadRecords>({
   previous,
   snapshot,
-  pending,
+  writes,
+  resolverAddress,
   now,
 }: {
-  readonly previous: T | undefined
-  readonly snapshot: T
-  readonly pending: PendingProfileRecords
+  readonly previous:
+    | (T & { readonly pending?: PendingProfileRecords })
+    | undefined
+  readonly snapshot: T | undefined
+  readonly writes: RecordWrites
+  readonly resolverAddress: Address | undefined
   readonly now: number
-}) =>
-  holdPendingRecords(
-    previous &&
-      isSameResolver(previous.resolverAddress, pending.resolverAddress)
+}) => {
+  const base =
+    previous && isSameResolver(previous.resolverAddress, resolverAddress)
       ? previous
-      : { ...snapshot, resolverAddress: pending.resolverAddress },
-    pending,
+      : snapshot && { ...snapshot, resolverAddress }
+  // With nothing from this resolver to apply the writes to, leave the cache as it is.
+  if (!base) return previous
+  return holdPendingRecords(
+    base,
+    mergePendingWrites({
+      previous: previous?.pending,
+      writes,
+      resolverAddress,
+      now,
+      until: now + PENDING_RECORDS_HOLD_MS,
+    }),
     now,
   )
+}

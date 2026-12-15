@@ -41,6 +41,7 @@ const chain = vi.hoisted(() => ({
   read: vi.fn(),
   submit: vi.fn(),
   saveRecords: vi.fn(),
+  holdConfirmedRecordWrite: vi.fn(),
   setupResolver: vi.fn(),
   connector: undefined as typeof WALLET_CONNECTOR | undefined,
 }))
@@ -105,6 +106,10 @@ vi.mock(
     saveRecords: (args: unknown) => chain.saveRecords(args),
   }),
 )
+vi.mock('@/features/profile/service/confirmedRecordWrite', () => ({
+  holdConfirmedRecordWrite: (args: unknown) =>
+    chain.holdConfirmedRecordWrite(args),
+}))
 vi.mock(
   '@/features/profile/service/setupControlledResolver',
   async (original) => ({
@@ -285,6 +290,7 @@ describe('chooser completion refreshes the wallet-scoped surfaces', () => {
     chain.unreachableNames = new Set()
     chain.registryRead.mockReset().mockResolvedValue(false)
     chain.saveRecords.mockReset().mockResolvedValue({})
+    chain.holdConfirmedRecordWrite.mockReset().mockResolvedValue(undefined)
     chain.setupResolver.mockReset().mockResolvedValue(undefined)
     chain.connector = undefined
     chain.read.mockReset().mockImplementation(async () => chain.primaryName)
@@ -440,6 +446,53 @@ describe('chooser completion refreshes the wallet-scoped surfaces', () => {
       expect.objectContaining({
         name: 'beta.eth',
         resolverAddress: PROBED_RESOLVER,
+      }),
+    )
+  })
+
+  it('hands the confirmed ETH address write to the records cache, so an earlier held address cannot come back', async () => {
+    const earlierAddress = '0x00000000000000000000000000000000000000b2'
+    chain.preparation = {
+      kind: 'update-eth-address',
+      existingEthAddress: earlierAddress,
+      resolverAddress: PROBED_RESOLVER,
+    }
+    await renderDashboard()
+    await expectPrimary('alpha.eth')
+    const list = screen.getByRole('region', { name: 'My Names' })
+    fireEvent.click(within(list).getByRole('button', { name: 'Primary Name' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Choose Primary Name',
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: 'Select beta.eth as primary name',
+      }),
+    )
+    const confirm = within(dialog).getByRole('button', {
+      name: 'Set as Primary',
+    })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+    const warning = await screen.findByRole('alertdialog', {
+      name: 'Set this as your primary name?',
+    })
+    fireEvent.click(within(warning).getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(chain.submit).toHaveBeenCalledOnce())
+    expect(chain.holdConfirmedRecordWrite).toHaveBeenCalledOnce()
+    expect(chain.holdConfirmedRecordWrite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'beta.eth',
+        resolverAddress: PROBED_RESOLVER,
+        before: {
+          texts: [],
+          coins: [{ coinType: 60, value: earlierAddress }],
+        },
+        after: {
+          texts: [],
+          coins: [{ coinType: 60, value: chain.owner }],
+        },
       }),
     )
   })

@@ -4,7 +4,7 @@ import {
   holdPendingRecords,
   mergePendingWrites,
   type PendingProfileRecords,
-  recordsAfterSave,
+  recordsAfterWrite,
 } from './pendingProfileRecords'
 import type { ProfileRecordsResult } from './profileRecords'
 
@@ -244,15 +244,17 @@ describe('mergePendingWrites', () => {
   })
 })
 
-describe('recordsAfterSave', () => {
+describe('recordsAfterWrite', () => {
   const AGENT_KEY = 'agent-registration[0x01][1]'
-  const written = pending({
+  const OTHER_ADDRESS = '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359'
+  const writes = {
     texts: [
       { key: 'com.instagram', value: 'new_ig' },
       { key: 'description', value: null },
     ],
     coins: [{ coinType: 60, value: CHECKSUMMED.toLowerCase() }],
-  })
+  }
+  const held = { ...writes, until: NOW + 60_000, resolverAddress: RESOLVER }
   const snapshot = {
     texts: [{ key: 'com.instagram', value: 'new_ig' }],
     coins: [{ coinType: 60, value: CHECKSUMMED.toLowerCase() }],
@@ -262,9 +264,9 @@ describe('recordsAfterSave', () => {
     texts: [{ key: 'com.instagram', value: 'new_ig' }],
     coins: [{ coinType: 60, value: CHECKSUMMED }],
     resolverAddress: RESOLVER,
-    pending: written,
+    pending: held,
   }
-  const cachedRead = (resolverAddress: Address) => ({
+  const cachedRead = (resolverAddress: Address): ProfileRecordsResult => ({
     texts: [
       { key: AGENT_KEY, value: '1' },
       { key: 'com.instagram', value: 'old_ig' },
@@ -274,6 +276,17 @@ describe('recordsAfterSave', () => {
     contentHash: 'ipfs://kept',
     resolverAddress,
   })
+  const run = (
+    previous: ProfileRecordsResult | undefined,
+    overrides: { readonly hasSnapshot?: boolean } = {},
+  ) =>
+    recordsAfterWrite<ProfileRecordsResult>({
+      previous,
+      snapshot: overrides.hasSnapshot === false ? undefined : snapshot,
+      writes,
+      resolverAddress: RESOLVER,
+      now: NOW,
+    })
 
   it.each([
     {
@@ -288,7 +301,7 @@ describe('recordsAfterSave', () => {
         coins: [{ coinType: 60, value: CHECKSUMMED }],
         contentHash: 'ipfs://kept',
         resolverAddress: RESOLVER,
-        pending: written,
+        pending: held,
       },
     },
     {
@@ -303,13 +316,36 @@ describe('recordsAfterSave', () => {
       result: fromSnapshot,
     },
   ])('$state', ({ previous, result }) => {
-    expect(
-      recordsAfterSave<ProfileRecordsResult>({
-        previous,
-        snapshot,
-        pending: written,
-        now: NOW,
-      }),
-    ).toEqual(result)
+    expect(run(previous)).toEqual(result)
   })
+
+  it('replaces an address an earlier save still holds with the one written now', () => {
+    const earlier = pending({
+      coins: [{ coinType: 60, value: OTHER_ADDRESS }],
+      texts: [{ key: 'url', value: 'https://held.example' }],
+    })
+    const result = run({
+      texts: [{ key: 'url', value: 'https://held.example' }],
+      coins: [{ coinType: 60, value: OTHER_ADDRESS }],
+      resolverAddress: RESOLVER,
+      pending: earlier,
+    })
+
+    expect(result?.coins).toEqual([{ coinType: 60, value: CHECKSUMMED }])
+    expect(result?.pending?.coins).toEqual(writes.coins)
+    expect(result?.pending?.texts).toEqual([...earlier.texts, ...writes.texts])
+  })
+
+  it.each([
+    { state: 'nothing cached', previous: undefined },
+    {
+      state: 'a read from another resolver',
+      previous: cachedRead(OTHER_RESOLVER),
+    },
+  ])(
+    'leaves the cache alone without a snapshot and with $state',
+    ({ previous }) => {
+      expect(run(previous, { hasSnapshot: false })).toBe(previous)
+    },
+  )
 })

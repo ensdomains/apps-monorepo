@@ -14,11 +14,7 @@ import type { Address, PublicClient } from 'viem'
 import { useAccount, useChainId, useSignTypedData } from 'wagmi'
 import type { Actor } from 'xstate'
 import { NameRegistryNotFoundError } from '@/features/profile/service/changeResolver'
-import {
-  mergePendingWrites,
-  PENDING_RECORDS_HOLD_MS,
-  recordsAfterSave,
-} from '@/features/profile/service/pendingProfileRecords'
+import { holdConfirmedRecordWrite } from '@/features/profile/service/confirmedRecordWrite'
 import {
   refreshProfileImageCaches,
   updateProfileImageRecords,
@@ -28,14 +24,8 @@ import {
   submitPreparedProfileImageUpload,
 } from '@/features/profile/service/profileImageUpload'
 import { withSavedCustomTexts } from '@/features/profile/service/profileRecordKeys'
-import {
-  type ProfileRecordsResult,
-  profileRecordsQuery,
-} from '@/features/profile/service/profileRecords'
-import {
-  getConfirmedRecords,
-  getRecordWrites,
-} from '@/features/profile/service/profileRecordTransactions'
+import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
+import { getConfirmedRecords } from '@/features/profile/service/profileRecordTransactions'
 import type {
   ResolverCopySource,
   ResolverImport,
@@ -333,28 +323,18 @@ export const useEditProfileDialogSave = ({
   const saveRecordsMutation = useMutation({
     ...getSaveRecordsMutationOptions(),
     onSuccess: async (_data, variables) => {
-      // The write is confirmed: show what it left on chain, not only the keys bigname has indexed.
-      const { queryKey } = profileRecordsQuery(variables.name)
-      await queryClient.cancelQueries({ queryKey })
-      // A read served from before the receipt must not undo the save, so hold the writes briefly.
-      const now = Date.now()
-      queryClient.setQueryData(queryKey, (previous) =>
-        recordsAfterSave<ProfileRecordsResult>({
-          previous,
-          snapshot: toConfirmedProfileRecordsResult(
-            variables.currentRecords,
-            getConfirmedRecords(variables.before, variables.after),
-          ),
-          pending: mergePendingWrites({
-            previous: previous?.pending,
-            writes: getRecordWrites(variables.before, variables.after),
-            resolverAddress: variables.resolverAddress,
-            now,
-            until: now + PENDING_RECORDS_HOLD_MS,
-          }),
-          now,
-        }),
-      )
+      // The write is confirmed: show what it left on chain, and hold it against reads that have not caught up.
+      await holdConfirmedRecordWrite({
+        queryClient,
+        name: variables.name,
+        before: variables.before,
+        after: variables.after,
+        resolverAddress: variables.resolverAddress,
+        snapshot: toConfirmedProfileRecordsResult(
+          variables.currentRecords,
+          getConfirmedRecords(variables.before, variables.after),
+        ),
+      })
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,
