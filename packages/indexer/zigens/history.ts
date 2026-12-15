@@ -100,15 +100,23 @@ const isRoot = ({ data }: Input) => ZERO_RESOURCE.test(str(data.resource) ?? '')
 
 const tokenIdOf = ({ data }: Input) => str(data.tokenId ?? data.id)
 
-const registrationActionId = (input: Input) => {
-  const tokenId = tokenIdOf(input)
-  return tokenId ? `${input.event.transactionHash}:${tokenId}` : undefined
+const registrationActionId = ({ event, data }: Input) => {
+  // Namehash distinguishes equal labels under different parents and survives token regeneration.
+  const node = event.namehash ?? event.domain?.id ?? hex(data.namehash)
+  return node ? `${event.transactionHash}:${node}` : undefined
 }
 
 // The event's domain describes the current registration, even on older writes.
-const currentRegistrationId = ({ event, context }: Input) => {
+const currentRegistrationId = ({ event, context, data }: Input) => {
   const domain = event.domain
   if (context.protocol === 'v1' || domain?.registrationDate == null) return null
+  // A clear in the registration block may precede the grant to the new holder.
+  if (
+    event.type === 'SubregistryUpdated' &&
+    event.timestamp === domain.registrationDate &&
+    account(data.subregistry) === undefined
+  )
+    return null
   return event.timestamp >= domain.registrationDate ? domain.tokenId : null
 }
 
