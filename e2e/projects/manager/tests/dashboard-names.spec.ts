@@ -280,6 +280,245 @@ test.describe('Names read from bigname', () => {
   })
 })
 
+// WEB-2072 (#1841): the dashboard lists 25 names a page instead of 5, and the
+// page lives in the URL (`?page=N`): page buttons push a history entry, a
+// direct link or reload opens that page, and changing the list (sort, search,
+// version chip) goes back to page 1 without a new entry. Unit tests cover the
+// search validator and the hook with a memory router; these run the real route,
+// real browser history and the bigname read that a linked page needs (page 3 of
+// 55 sits past the first 50-row read). No search box here: the search is
+// component state, so typing in it would itself reset the page.
+test.describe('WEB-2072: My Names pages hold 25 names and live in the URL', () => {
+  test.beforeEach(({ mockBigname }) => {
+    test.skip(!mockBigname.enabled, 'Names here exist only in the mock')
+  })
+  test.afterEach(({ mockBigname }) => {
+    for (const name of added.splice(0)) mockBigname.removeName(name)
+  })
+
+  const seed = (
+    mockBigname: MockBigname,
+    owner: `0x${string}`,
+    tag: string,
+  ) => {
+    const prefix = uniquePrefix(tag)
+    const names = numberedNames(prefix)
+    for (const name of names) addName(mockBigname, { name, owner })
+    return { prefix, names }
+  }
+
+  /** The rows and the range line: the range pins the total, so a stray name in the mock fails here. */
+  const expectPage = async (
+    page: Page,
+    prefix: string,
+    rows: readonly string[],
+    range: string,
+  ) => {
+    await expectRows(page, prefix, rows)
+    await expect(
+      page.getByRole('main').getByText(`Showing ${range} of ${NAME_COUNT}`),
+    ).toBeVisible()
+  }
+
+  test('a dashboard link to page 3 opens the last 5 names, and a reload keeps them', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'lnk',
+    )
+
+    await page.goto(`${MANAGER_APP_URL}/dashboard?page=3`)
+    await expectPage(page, prefix, names.slice(50), '51-55')
+    await expect(page).toHaveURL(/\/dashboard\?page=3$/)
+
+    await page.reload()
+    await expectPage(page, prefix, names.slice(50), '51-55')
+    await expect(page).toHaveURL(/\/dashboard\?page=3$/)
+
+    // Positive control for the other pages: the middle page is a full 25.
+    await page.goto(`${MANAGER_APP_URL}/dashboard?page=2`)
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+  })
+
+  test('Back and Forward step through the pages the buttons opened', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'hist',
+    )
+
+    await page.goto(`${MANAGER_APP_URL}/dashboard`)
+    await expectPage(page, prefix, names.slice(0, 25), '1-25')
+
+    await page.getByRole('button', { name: 'Go to page 2' }).click()
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+    await expect(page).toHaveURL(/\/dashboard\?page=2$/)
+    await page.getByRole('button', { name: 'Go to page 3' }).click()
+    await expectPage(page, prefix, names.slice(50), '51-55')
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/dashboard\?page=2$/)
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+    await page.goBack()
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expectPage(page, prefix, names.slice(0, 25), '1-25')
+    await page.goForward()
+    await expect(page).toHaveURL(/\/dashboard\?page=2$/)
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+  })
+
+  test('changing the list goes back to page 1 without a history entry', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    // Every seeded name is ENSv2 and shares the prefix, so the V2 chip and the
+    // search keep all 55: only the page changes.
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'rst',
+    )
+    const historyLength = () => page.evaluate(() => window.history.length)
+
+    for (const change of [
+      () => page.getByRole('button', { name: /^V2/ }).click(),
+      () => page.getByPlaceholder('Search my names').fill(prefix),
+    ]) {
+      await page.goto(`${MANAGER_APP_URL}/dashboard?page=2`)
+      await expectPage(page, prefix, names.slice(25, 50), '26-50')
+      const before = await historyLength()
+
+      await change()
+      await expect(page).toHaveURL(/\/dashboard$/)
+      await expectPage(page, prefix, names.slice(0, 25), '1-25')
+      expect(await historyLength()).toBe(before)
+    }
+  })
+
+  // Row and bulk actions on a later page. The first is new with the URL page:
+  // leaving the dashboard from a row and coming Back lands on the same page.
+  // The selection ones are guards: the selection lives in NamesTable state, and
+  // a page change is now a router navigation, which must not drop it.
+  const visibleButton = (page: Page, name: string) =>
+    page.getByRole('button', { name, exact: true }).filter({ visible: true })
+
+  test('Back from a row action on page 2 returns to page 2', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'act',
+    )
+    const target = names[30]
+
+    await page.goto(`${MANAGER_APP_URL}/dashboard`)
+    await expectPage(page, prefix, names.slice(0, 25), '1-25')
+    await page.getByRole('button', { name: 'Go to page 2' }).click()
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+
+    await visibleButton(page, `More options for ${target}`).first().click()
+    await page.getByRole('menuitem', { name: /Renew name/ }).click()
+    await expect(page).toHaveURL(new RegExp(`/renew/${target}$`))
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/dashboard\?page=2$/)
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+  })
+
+  test('names picked on different pages stay picked across paging and Back, and all go to Renew', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'sel',
+    )
+    const [onPage1, onPage2] = [names[3], names[40]]
+    const main = page.getByRole('main')
+
+    await page.goto(`${MANAGER_APP_URL}/dashboard`)
+    await expectPage(page, prefix, names.slice(0, 25), '1-25')
+    await visibleButton(page, `Select ${onPage1}`).first().click()
+    await page.getByRole('button', { name: 'Go to page 2' }).click()
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+    await visibleButton(page, `Select ${onPage2}`).first().click()
+    await expect(main.getByText('2 selected')).toBeVisible()
+
+    await page.goBack()
+    await expectPage(page, prefix, names.slice(0, 25), '1-25')
+    await expect(main.getByText('2 selected')).toBeVisible()
+    await expect(
+      visibleButton(page, `Deselect ${onPage1}`).first(),
+    ).toBeVisible()
+
+    await main.getByRole('button', { name: 'Renew', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    for (const name of [onPage1, onPage2])
+      await expect(dialog.getByText(name).first()).toBeVisible()
+    await expect(dialog.getByText(names[0], { exact: true })).toHaveCount(0)
+  })
+
+  test('select all picks every renewable name, not only the 25 on the page', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'all',
+    )
+    const main = page.getByRole('main')
+
+    await page.goto(`${MANAGER_APP_URL}/dashboard?page=2`)
+    await expectPage(page, prefix, names.slice(25, 50), '26-50')
+    await main.getByRole('button', { name: /^Select all names$/ }).click()
+    await expect(main.getByText(`${NAME_COUNT} selected`)).toBeVisible({
+      timeout: 30_000,
+    })
+    // A page change keeps the whole selection, and the rows of the new page
+    // read as selected.
+    await page.getByRole('button', { name: 'Go to page 3' }).click()
+    await expectPage(page, prefix, names.slice(50), '51-55')
+    await expect(main.getByText(`${NAME_COUNT} selected`)).toBeVisible()
+    await expect(
+      visibleButton(page, `Deselect ${names[54]}`).first(),
+    ).toBeVisible()
+  })
+
+  test('a page value that is not a later page opens page 1 and drops it from the URL', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const { prefix, names } = seed(
+      mockBigname,
+      accounts.getAddress('user'),
+      'bad',
+    )
+
+    for (const value of ['0', '1', '-2', '2.5', 'abc']) {
+      await page.goto(`${MANAGER_APP_URL}/dashboard?page=${value}`)
+      await expect(page).toHaveURL(/\/dashboard$/)
+      await expectPage(page, prefix, names.slice(0, 25), '1-25')
+    }
+  })
+})
+
 // The unsearched list already shows these names; acting on a row before
 // the searched read lands would act on a row that is about to be replaced.
 const searchDashboard = async (page: Page, search: string) => {
