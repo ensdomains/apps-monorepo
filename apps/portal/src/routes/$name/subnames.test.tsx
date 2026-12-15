@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { match } from 'ts-pattern'
-import { type Address, keccak256, labelhash, toHex } from 'viem'
+import { type Address, keccak256, labelhash, namehash, toHex } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient } from '@/test-utils/providers'
 
@@ -76,17 +76,21 @@ const ENCODED_SUBNAME_LABELHASH = keccak256(toHex(ENCODED_LABEL))
 
 let subnames: readonly Record<string, unknown>[] = []
 let subnamesFail = false
+const subnamePagesParams = vi.fn()
 
 vi.mock('@/features/profile/hooks/useSubnames', () => ({
-  getSubnamePagesQueryOptions: () => ({
-    queryKey: ['subnames', NAME],
-    queryFn: () =>
-      subnamesFail
-        ? Promise.reject(new Error('bigname down'))
-        : { subnames, totalCount: subnames.length },
-    initialPageParam: 0,
-    getNextPageParam: () => undefined,
-  }),
+  getSubnamePagesQueryOptions: (params: Record<string, unknown>) => {
+    subnamePagesParams(params)
+    return {
+      queryKey: ['subnames', NAME],
+      queryFn: () =>
+        subnamesFail
+          ? Promise.reject(new Error('bigname down'))
+          : { subnames, totalCount: subnames.length },
+      initialPageParam: 0,
+      getNextPageParam: () => undefined,
+    }
+  },
   getV1SubnamesQueryOptions: () => ({
     queryKey: ['v1Subnames', NAME],
     queryFn: () => ({ subnames: [], hasNextPage: false }),
@@ -128,6 +132,25 @@ vi.mock('@/features/registry/hooks/useIsRegistry', () => ({
           : subregistryIsRegistry,
     }
   },
+}))
+
+/** The name bigname files the subregistry's labels under; `null` fails the read. */
+let registryServes: string | null = NAME
+vi.mock('@/features/registry/hooks/useRegistry', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/registry/hooks/useRegistry')
+  >()),
+  getRegistryInfoQueryOptions: ({
+    address,
+  }: {
+    readonly address: Address
+  }) => ({
+    queryKey: ['registryInfo', address],
+    queryFn: () =>
+      registryServes === null
+        ? Promise.reject(new Error('bigname down'))
+        : { address, name: registryServes, namehash: namehash(registryServes) },
+  }),
 }))
 
 /**
@@ -295,6 +318,8 @@ beforeEach(() => {
   subregistryIsRegistry = true
   isRegistryParams.mockReset()
   registriesFail = false
+  registryServes = NAME
+  subnamePagesParams.mockReset()
 })
 
 // WEB-1885: bigname keeps serving a name's subnames after its subregistry is
@@ -356,6 +381,13 @@ describe('subnames route with a subregistry that is not a registry', () => {
       },
       ['isRegistry', SUBREGISTRY],
     ],
+    [
+      'the shared registry check',
+      () => {
+        registryServes = null
+      },
+      ['registryInfo', SUBREGISTRY],
+    ],
   ])(
     'keeps the subnames on screen when a refresh of %s fails',
     async (_, fail, queryKey) => {
@@ -370,6 +402,35 @@ describe('subnames route with a subregistry that is not a registry', () => {
       expect(screen.getByRole('table')).toBeInTheDocument()
     },
   )
+})
+
+// bigname files a shared registry's labels under one name only.
+describe('subnames of a registry shared with another name', () => {
+  it.each([
+    ['this name', NAME, undefined],
+    ['another name', 'anchovy.eth', SUBREGISTRY],
+  ])(
+    'reads the subnames of a registry bigname files under %s',
+    async (_, served, sharedRegistryAddress) => {
+      registryServes = served
+      renderRoute()
+
+      await waitFor(() => expect(subnamePagesParams).toHaveBeenCalled())
+      const [params] = subnamePagesParams.mock.lastCall ?? []
+      expect(params).toMatchObject({ name: NAME })
+      expect(params?.sharedRegistryAddress).toBe(sharedRegistryAddress)
+    },
+  )
+
+  it('says it could not load the subnames, rather than listing them by name', async () => {
+    registryServes = null
+    renderRoute()
+
+    expect(
+      await screen.findByText('Failed to load subnames'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
 })
 
 describe('V1 subname creation', () => {
