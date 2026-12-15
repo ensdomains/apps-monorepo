@@ -3,6 +3,7 @@ import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { TEST_ACCOUNTS } from '@/test-utils/wagmi.mock'
 import {
+  activeResolverChoice,
   registrationResolverAddress,
   resolverChoiceForRun,
   toRegistrationResolverChoice,
@@ -109,4 +110,24 @@ describe('resolverChoiceForRun', () => {
       ).toEqual({ kind: 'wallet' })
     },
   )
+})
+
+describe('activeResolverChoice', () => {
+  const pageChoice = { kind: 'existing', address: OTHER } as const
+  const runChoice = { kind: 'new', salt: 9n } as const
+
+  it.each([
+    ['the page choice before a run', false, runChoice, pageChoice],
+    ["the run's own choice while it is under way", true, runChoice, runChoice],
+    [
+      "the wallet's resolver for a run saved before the choice existed",
+      true,
+      undefined,
+      { kind: 'wallet' },
+    ],
+  ] as const)('uses %s', (_, isRunActive, run, expected) => {
+    expect(
+      activeResolverChoice({ isRunActive, runChoice: run, pageChoice }),
+    ).toEqual(expected)
+  })
 })

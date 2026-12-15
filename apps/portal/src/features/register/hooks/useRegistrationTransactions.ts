@@ -35,6 +35,7 @@ import { toInheritedResolverCodeRead } from '@/features/register/utils/inherited
 import { isRunAtEthAddressRetry } from '@/features/register/utils/registrationPage'
 import { formatPriceDisplay } from '@/features/register/utils/registrationPrice'
 import {
+  activeResolverChoice,
   deploySaltFor,
   registrationResolverAddress,
 } from '@/features/register/utils/registrationResolver'
@@ -452,14 +453,24 @@ export const useRegistrationTransactions = ({
 
   // The wallet's resolver lives at a fixed address. Code there means an earlier
   // registration deployed it, and this one reuses it.
+  const runResolverChoice = useSelector(
+    actor,
+    (state) => state.context.resolverChoice,
+  )
+  // A run under way keeps its own resolver, whatever the page now selects.
+  const activeChoice = activeResolverChoice({
+    isRunActive: machineState !== 'idle',
+    runChoice: runResolverChoice,
+    pageChoice: resolverChoice,
+  })
   const walletResolverAddress = connection.address
     ? registrationResolverAddress({
-        choice: resolverChoice,
+        choice: activeChoice,
         chainId,
         wallet: connection.address,
       })
     : undefined
-  const deploySalt = deploySaltFor(resolverChoice)
+  const deploySalt = deploySaltFor(activeChoice)
   const walletResolverQuery = useBytecode({
     address: walletResolverAddress,
     chainId,

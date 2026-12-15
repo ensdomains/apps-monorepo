@@ -77,3 +77,20 @@ export const resolverChoiceForRun = ({
   isAddressEqual(confirmed.defaultResolver, defaultResolver)
     ? confirmed.choice
     : live
+
+/**
+ * The choice the page must read and estimate against. A run under way, a
+ * resumed one included, keeps the choice it started with; the page's current
+ * selection only applies to the next run.
+ */
+export const activeResolverChoice = ({
+  isRunActive,
+  runChoice,
+  pageChoice,
+}: {
+  readonly isRunActive: boolean
+  /** Absent on a run started before the choice existed: the wallet's own resolver. */
+  readonly runChoice: ResolverChoice | undefined
+  readonly pageChoice: ResolverChoice
+}): ResolverChoice =>
+  isRunActive ? (runChoice ?? { kind: 'wallet' }) : pageChoice

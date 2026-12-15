@@ -1,7 +1,9 @@
 import {
   buildRegistrationRecord,
+  computeDedicatedResolverAddress,
   type EOASigner,
   REGISTRATION_TX_IDS,
+  type ResolverChoice,
   type Signer,
   type TransactionRequest,
   transactionManager,
@@ -71,6 +73,8 @@ const resumeAtCommitPrompt = (
   commitmentOnChain: boolean,
   approvalNeeded = true,
   stage = 'waitingForCommitment',
+  /** The resolver the saved run was started with; absent, the wallet's own. */
+  resolverChoice?: ResolverChoice,
 ) => {
   const { result } = renderHook(() =>
     useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
@@ -95,6 +99,7 @@ const resumeAtCommitPrompt = (
         secret: `0x${'cd'.repeat(32)}` as Hex,
       },
       commitmentTxId: REGISTRATION_TX_IDS.commit,
+      resolverChoice,
     },
     1,
   )
@@ -113,6 +118,43 @@ const resumeAtCommitPrompt = (
 }
 
 describe('useRegistrationTransactions after a resume', () => {
+  it.each([
+    [
+      'an existing resolver',
+      {
+        kind: 'existing',
+        address: '0x5555555555555555555555555555555555555555',
+      },
+      '0x5555555555555555555555555555555555555555',
+    ],
+    [
+      'a new resolver',
+      { kind: 'new', salt: 9n },
+      computeDedicatedResolverAddress({
+        chainId: 11155111,
+        deployer: OWNER,
+        owner: OWNER,
+        salt: 9n,
+      }),
+    ],
+  ] as const)(
+    "reads and estimates against the saved run's choice of %s, not the page's",
+    (_, resolverChoice, address) => {
+      // After a reload the page is back on its default choice; the run is not.
+      const result = resumeAtCommitPrompt(
+        false,
+        true,
+        'waitingForCommitment',
+        resolverChoice,
+      )
+
+      expect(result.current.walletResolverAddress).toBe(address)
+      expect(vi.mocked(useBytecode).mock.calls.at(-1)?.[0]?.address).toBe(
+        address,
+      )
+    },
+  )
+
   it('keeps the commit step while the commitment is not on-chain', () => {
     // A run left at its commit prompt never sent the commit; dropping the step
     // made the flow look as if it had moved on to payment.
