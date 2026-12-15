@@ -5,7 +5,7 @@ import { ArrowLeftIcon, CircleCheck, Loader2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { match } from 'ts-pattern'
 import { type Address, isHex } from 'viem'
-import { useConnection, usePublicClient, useWalletClient } from 'wagmi'
+import { useConnection, usePublicClient } from 'wagmi'
 import { CopyButton } from '@/components/CopyButton'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { ListLoader } from '@/components/ListLoader/ListLoader'
@@ -40,6 +40,7 @@ import {
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ConnectWalletAlert } from '@/features/wallet/ConnectWalletAlert'
 import { ensChain } from '@/lib/wagmi'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
@@ -137,7 +138,7 @@ function RouteComponent() {
   const navigate = useNavigate()
   const { address: accountAddress, isConnected } = useConnection()
   const chainId = ensChain.id
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
 
   const [fromName, setFromName] = useState<string | null>(null)

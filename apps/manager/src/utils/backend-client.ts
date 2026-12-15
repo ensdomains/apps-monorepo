@@ -106,13 +106,13 @@ export const isBackendAuthed = backendAuthStore.select(
 export const DEFAULT_BACKEND_API_URL =
   import.meta.env.VITE_API_URL || envConfig.appApiUrl
 
-export const ALLOWED_SIWE_DOMAINS = [
+const ALLOWED_SIWE_DOMAINS = [
   'sepolia.app.ens.domains',
   'app.ens.dev',
   'app.ens.domains',
 ] as const
 export type AllowedSiweDomain = (typeof ALLOWED_SIWE_DOMAINS)[number]
-export const DEFAULT_SIWE_DOMAIN: AllowedSiweDomain = isTestnet
+const DEFAULT_SIWE_DOMAIN: AllowedSiweDomain = isTestnet
   ? 'sepolia.app.ens.domains'
   : 'app.ens.domains'
 

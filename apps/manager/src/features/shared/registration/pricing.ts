@@ -1,8 +1,4 @@
-import type {
-  PricingDuration,
-  PricingOptions,
-  PricingQuoteMap,
-} from './pricingTypes'
+import type { PricingDuration, PricingOptions } from './pricingTypes'
 
 export const PRICING_DURATIONS: PricingDuration[] = [1, 3, 5, 10]
 export const SECONDS_PER_DAY = 86400
@@ -13,7 +9,7 @@ export const MIN_REGISTER_DURATION_YEARS =
 /** Renewing has no 28-day floor on either renewer; the picker is day-granular. */
 export const MIN_RENEW_DURATION_SECONDS = SECONDS_PER_DAY
 
-export const PRICING_YEAR_DISCOUNTS: Record<PricingDuration, number> = {
+const PRICING_YEAR_DISCOUNTS: Record<PricingDuration, number> = {
   1: 0,
   3: 0,
   5: 0,
@@ -45,25 +41,6 @@ export const INITIAL_PRICING_OPTIONS: PricingOptions = {
     label: '10 years',
     total: 0,
   },
-}
-
-export const createEmptyPricingQuoteMap = (): PricingQuoteMap => ({
-  1: {},
-  3: {},
-  5: {},
-  10: {},
-})
-
-export const calculateExpirationDate = (years: number): Date => {
-  return new Date(Date.now() + years * SECONDS_PER_YEAR * 1000)
-}
-
-export const formatExpirationDate = (date: Date): string => {
-  return date.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
 }
 
 export const durationYearsToSeconds = (durationYears: number): bigint => {

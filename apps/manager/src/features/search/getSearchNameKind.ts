@@ -39,7 +39,7 @@ export const getSearchNameKind = (name: string): SearchNameKind => {
     !isSubname &&
     getLabelLength(parsedName.value.label) < MIN_REGISTRABLE_LABEL_LENGTH
   ) {
-    return { type: 'invalid', name: normalized, reason: 'too-short' }
+    return { type: 'eth-short-2ld', name: normalized }
   }
 
   if (isSubname) {
