@@ -32,7 +32,7 @@ export const signInBackendMutation = mutationOptions({
     walletClient: WalletClient
     /** Moves the wallet to a chain, as `ensureWalletChain` does. */
     ensureChain: (chainId: number) => Promise<void>
-    onWalletRequestChange?: WalletRequestListener
+    readonly onWalletRequestChange?: WalletRequestListener
   }) => {
     const account = walletClient.account
 
