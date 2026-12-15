@@ -119,6 +119,36 @@ const ALLOWED: Record<string, Allowance> = {
       'Deliberately unrecognised resolver in migration-subname.spec.ts (GS16). The point is that it is NOT in KNOWN_PUBLIC_RESOLVERS, so it cannot come from a config — sourcing it from ensjs would defeat the fixture. Never called: classification only compares the address against the allowlist.',
   },
 
+  // ── Old UserRegistry versions for the Case B upgrade runs (fixtures/legacyUserRegistry.ts). ensjs only carries the current implementation.
+  '0x9bd8a88719068d09ecee662f36c0e3856708366a': {
+    reason:
+      "Sepolia UserRegistry implementation on the Explorer's outdated list (apps/portal pendingUpgradeRegistry.ts); the same code as mainnet v1",
+  },
+  '0x0f99e7ea74903afcb7224d0354fd7428a6f92917': {
+    reason:
+      "Sepolia UserRegistry implementation on the Explorer's outdated list; the fixture places mainnet v0 code there so the Explorer treats it as outdated",
+  },
+  '0xea93aff7375e8176053ab6ab36b57cab53cbf702': {
+    reason:
+      "Sepolia UserRegistry implementation on the Explorer's outdated list; the fixture places mainnet v2 code there so the Explorer treats it as outdated",
+  },
+  '0x6f412ff4144d525f791777d3384e9a1b170492fb': {
+    reason:
+      'Mainnet contract embedded in mainnet v0/v2 UserRegistry bytecode; only searched for, to swap in its Sepolia deployment. Never called',
+  },
+  '0x31e5e081fe38d15b3e8214ba5cb08dc4708b70ba': {
+    reason:
+      'Mainnet contract embedded in mainnet v0/v2 UserRegistry bytecode; only searched for, to swap in its Sepolia deployment. Never called',
+  },
+  '0x0f5b101b6fc626b9b210bb5e70f60f3dd9ca0d96': {
+    reason:
+      "Sepolia deployment of 0x6f41…92fb, as embedded in Sepolia's own v1 UserRegistry code; not in ensjs",
+  },
+  '0xed8246ff02203a4d4cb262bd78beaa7408a57cae': {
+    reason:
+      "Sepolia deployment of 0x31e5…70ba, as embedded in Sepolia's own v1 UserRegistry code; not in ensjs",
+  },
+
   // ── Canonical cross-chain deployments, identical on every network.
   '0xca11bde05977b3631167028862be2a173976ca11': {
     reason:
@@ -139,15 +169,15 @@ const ALLOWED: Record<string, Allowance> = {
   },
 
   // ── HCA account, derived outside the e2e dependency graph.
-  '0xf1554d7361e0663896f57a121c83638856f0ed91': {
+  '0x9136ff8fbc58dcf33ff956f6f22fc4419adb229c': {
     reason:
       'StandaloneHCA (`STANDALONE_HCA` in makeV2Name.ts) — derivation lives in @ens-apps/smart-account, which ships un-built .ts and is not an e2e dependency. infra/scripts/fund-rhinestone-account.sh funds this exact address; the two must stay in sync.',
   },
-  '0xc41576b4b809b99cf0ff2e5b41b4f147cd9b6bdd': {
+  '0x9f055d8faec47a2255eeb6fef42dac3ee834afb6': {
     reason:
       '`verifiableFactoryProxyLogic` from @ens-apps/smart-account, not an e2e dependency and not in ensL1Contracts. migration-subname.spec.ts predicts UserRegistry addresses from it',
   },
-  '0xdc4a563d00f5c3012b699794eb9e13a561be386f': {
+  '0x744da9061f3bfb2e4fbfbc76d312b590126b471c': {
     reason:
       'PublicResolverV2 on Sepolia (smart-account manifest), not in ensL1Contracts. migration-resolver.spec.ts names it as the ticket does',
   },

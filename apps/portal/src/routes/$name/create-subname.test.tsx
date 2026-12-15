@@ -11,6 +11,7 @@ import { okAsync } from 'neverthrow'
 import { match } from 'ts-pattern'
 import { type Address, maxUint64 } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockTimeZone } from '@/test-utils/mockTimeZone'
 import { createTestQueryClient } from '@/test-utils/providers'
 
 const navigate = vi.fn()
@@ -423,20 +424,16 @@ describe('create subname under a V2 parent', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(NOW)
+      // The picker's today is local, so pin it for the dates to hold on any machine.
+      mockTimeZone('UTC')
     })
 
     afterEach(() => {
       vi.useRealTimers()
+      vi.restoreAllMocks()
     })
 
-    it.each([
-      ['no expiry of its own when left unticked', false, maxUint64],
-      [
-        'the date a year out when Set expiration is ticked',
-        true,
-        NOW_SECONDS + 365n * 86_400n,
-      ],
-    ])('sends %s', async (_, isTicked, expires) => {
+    const create = async (isTicked: boolean) => {
       rootRoles = ['ROLE_REGISTRAR']
       labelLookup = 'available'
       renderRoute()
@@ -452,11 +449,49 @@ describe('create subname under a V2 parent', () => {
       await userEvent.click(
         screen.getByRole('button', { name: 'Start creation' }),
       )
+    }
+
+    it.each([
+      ['no expiry of its own when left unticked', false, maxUint64],
+      [
+        'the date a year out when Set expiration is ticked',
+        true,
+        NOW_SECONDS + 365n * 86_400n,
+      ],
+    ])('sends %s', async (_, isTicked, expires) => {
+      await create(isTicked)
 
       expect(createSubname).toHaveBeenCalledWith(
         expect.objectContaining({ expires }),
       )
     })
+
+    it.each([
+      [
+        'UTC−8 at 20:00, already the next day in UTC',
+        'America/Los_Angeles',
+        '2027-01-16T04:00:00Z',
+      ],
+      [
+        'UTC+14 at 10:00, still the day before in UTC',
+        'Pacific/Kiritimati',
+        '2027-01-14T20:00:00Z',
+      ],
+    ])(
+      'keeps the day a year out on its UTC day for a viewer at %s',
+      async (_, timeZone, now) => {
+        vi.setSystemTime(new Date(now))
+        mockTimeZone(timeZone)
+
+        await create(true)
+
+        expect(createSubname).toHaveBeenCalledWith(
+          expect.objectContaining({
+            expires: BigInt(Date.UTC(2028, 0, 15, 12) / 1000),
+          }),
+        )
+      },
+    )
   })
 
   it('doesn’t call the subname it just created taken', async () => {

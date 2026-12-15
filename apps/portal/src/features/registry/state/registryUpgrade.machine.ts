@@ -38,6 +38,23 @@ export type RegistryUpgradeEvent =
   | { readonly type: 'SEND' }
   | { readonly type: 'CANCEL' }
 
+/** A fresh plan copies into another replacement than the steps sent so far. */
+const isOtherReplacement = (context: Context, fresh: RegistryUpdatePlan) =>
+  !context.plan ||
+  !isAddressEqual(fresh.plan.replacement, context.plan.plan.replacement)
+
+/** The steps already sent, then what the fresh plan says is left. */
+const withFreshSteps = (context: Context, fresh: RegistryUpdatePlan) => ({
+  plan: fresh,
+  steps: [
+    ...context.steps.slice(0, context.index),
+    ...getRegistryUpdateSteps({
+      plan: fresh.plan,
+      canBatchAtomically: context.canBatchAtomically,
+    }),
+  ],
+})
+
 /** The plan the finishing steps came from no longer describes what is on chain. */
 const isStalePlan = (context: Context, fresh: RegistryUpdatePlan) =>
   fresh.plan.copyCalls.length > 0 ||
@@ -174,9 +191,36 @@ export const registryUpgradeMachine = setup({
         ],
       },
     },
+    // A failed step may have landed after all (a second wallet prompt), so a retry sends what the chain says is left.
     stepFailed: {
       tags: 'inModal',
-      on: { SEND: SEND_CURRENT_STEP, CANCEL: 'idle' },
+      on: { SEND: 'replanning', CANCEL: 'idle' },
+    },
+    replanning: {
+      tags: 'inModal',
+      invoke: {
+        src: 'plan',
+        input: ({ context }) => context.runtime,
+        onDone: [
+          {
+            guard: ({ context, event }) =>
+              isOtherReplacement(context, event.output),
+            target: 'incomplete',
+            actions: 'closeFlow',
+          },
+          {
+            target: 'sending',
+            actions: assign(({ context, event }) =>
+              withFreshSteps(context, event.output),
+            ),
+          },
+        ],
+        onError: {
+          target: 'planFailed',
+          actions: ['recordFailure', 'closeFlow'],
+        },
+      },
+      on: { CANCEL: 'idle' },
     },
     checking: {
       tags: 'inModal',
@@ -189,19 +233,12 @@ export const registryUpgradeMachine = setup({
             target: 'incomplete',
             actions: 'closeFlow',
           },
+          // Send the finishing steps as they stand now, not as first planned.
           {
-            // Send the finishing steps as they stand now, not as first planned.
             target: 'sending',
-            actions: assign(({ context, event }) => ({
-              plan: event.output,
-              steps: [
-                ...context.steps.slice(0, context.index),
-                ...getRegistryUpdateSteps({
-                  plan: event.output.plan,
-                  canBatchAtomically: context.canBatchAtomically,
-                }),
-              ],
-            })),
+            actions: assign(({ context, event }) =>
+              withFreshSteps(context, event.output),
+            ),
           },
         ],
         onError: {

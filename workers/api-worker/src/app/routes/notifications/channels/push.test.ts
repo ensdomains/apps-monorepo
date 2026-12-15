@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const findFirst = vi.fn()
   const count = vi.fn()
   const updateWhere = vi.fn()
+  const updateSet = vi.fn(() => ({ where: updateWhere }))
   const insertReturning = vi.fn()
   const db = {
     query: {
@@ -13,9 +14,7 @@ const mocks = vi.hoisted(() => {
       },
     },
     $count: count,
-    update: vi.fn(() => ({
-      set: vi.fn(() => ({ where: updateWhere })),
-    })),
+    update: vi.fn(() => ({ set: updateSet })),
     insert: vi.fn(() => ({
       values: vi.fn(() => ({ returning: insertReturning })),
     })),
@@ -25,6 +24,7 @@ const mocks = vi.hoisted(() => {
     findFirst,
     count,
     updateWhere,
+    updateSet,
     insertReturning,
     db,
     getDatabase: vi.fn(() => db),
@@ -40,6 +40,8 @@ vi.mock('#core/database/index.js', async (importOriginal) => {
   }
 })
 
+import { INVALID_PUSH_KEYS_REASON } from '#services/delivery/push-encryption.js'
+import { PUSH_KEYS } from '#test-utils/push.js'
 import pushApp, { MAX_ACTIVE_PUSH_SUBSCRIPTIONS } from './push.js'
 
 const JWT_SECRET = 'test-jwt-secret'
@@ -51,10 +53,7 @@ const requestBody: {
 } = {
   endpoint: 'https://fcm.googleapis.com/push/subscription-1',
   expirationTime: null,
-  keys: {
-    auth: 'rotating-auth-key',
-    p256dh: 'rotating-p256dh-key',
-  },
+  keys: PUSH_KEYS,
 }
 
 const authHeader = async () => {
@@ -115,6 +114,17 @@ describe('POST /push', () => {
       error: 'Maximum active push subscriptions reached',
     })
     expect(mocks.db.insert).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['auth secret', { ...PUSH_KEYS, auth: 'AAAA' }],
+    ['public key', { ...PUSH_KEYS, p256dh: 'AAAA' }],
+  ])('rejects a malformed %s without storing it', async (_, keys) => {
+    const response = await postSubscription({ ...requestBody, keys })
+
+    expect(response.status).toBe(400)
+    expect(mocks.db.insert).not.toHaveBeenCalled()
+    expect(mocks.db.update).not.toHaveBeenCalled()
   })
 
   it('updates an existing endpoint even when the user is at the cap', async () => {
@@ -180,5 +190,42 @@ describe('POST /push', () => {
     expect(mocks.count).toHaveBeenCalledOnce()
     expect(mocks.updateWhere).toHaveBeenCalledOnce()
     expect(mocks.db.insert).not.toHaveBeenCalled()
+  })
+
+  it('turns an endpoint disabled for invalid keys back on below the cap', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'channel-disabled',
+      status: 'disabled',
+      status_reason: INVALID_PUSH_KEYS_REASON,
+      data: { expirationTime: null },
+    })
+    mocks.count.mockResolvedValue(MAX_ACTIVE_PUSH_SUBSCRIPTIONS - 1)
+
+    const response = await postSubscription()
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      id: 'channel-disabled',
+      updated: true,
+    })
+    expect(mocks.count).toHaveBeenCalledOnce()
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'verified', status_reason: null }),
+    )
+  })
+
+  it('rejects turning an endpoint disabled for invalid keys back on at the cap', async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: 'channel-disabled',
+      status: 'disabled',
+      status_reason: INVALID_PUSH_KEYS_REASON,
+      data: { expirationTime: null },
+    })
+    mocks.count.mockResolvedValue(MAX_ACTIVE_PUSH_SUBSCRIPTIONS)
+
+    const response = await postSubscription()
+
+    expect(response.status).toBe(409)
+    expect(mocks.updateWhere).not.toHaveBeenCalled()
   })
 })

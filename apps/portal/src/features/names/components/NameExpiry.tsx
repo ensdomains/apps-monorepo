@@ -23,10 +23,11 @@ export const formatExpiry = (date: Date) =>
 
 /** "· Expires with {name}" after a date a name above sets; the name links to it. */
 export const ExpiresWith = ({ name }: { readonly name?: string }) => (
-  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-    · Expires with{' '}
+  // Shrinks with its row so a long name truncates instead of widening a narrow screen.
+  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
+    <span className="shrink-0">· Expires with</span>{' '}
     {name ? (
-      <EntityBadge variant="name" name={name} compact>
+      <EntityBadge variant="name" name={name} compact format="truncate">
         {name}
       </EntityBadge>
     ) : (

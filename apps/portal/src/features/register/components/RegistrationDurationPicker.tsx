@@ -101,6 +101,7 @@ export const RegistrationDurationPicker = ({
           variant="outline"
           onClick={handleDecrement}
           disabled={value <= min}
+          aria-label="Remove a year"
           className="size-8 mr-1"
         >
           <Minus className="size-4" strokeWidth={2} />
@@ -112,6 +113,7 @@ export const RegistrationDurationPicker = ({
           size="icon"
           onClick={handleIncrement}
           disabled={value >= max}
+          aria-label="Add a year"
           className="size-8"
         >
           <Plus className="size-4" strokeWidth={2} />

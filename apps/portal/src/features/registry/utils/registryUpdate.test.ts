@@ -8,6 +8,7 @@ import {
   getRegistryUpdateBlocker,
   getRegistryUpdateDetails,
   getRegistryUpdateFailure,
+  getRegistryUpdateStepKey,
   getRegistryUpdateSteps,
   RegistryUpdateBlockedError,
   shouldStartFreshCopy,
@@ -46,6 +47,24 @@ describe('getRegistryUpdateSteps', () => {
 
   it('has only the finishing step once the copy is complete', () => {
     expect(shape(true, 0, 1)).toEqual([['finish', 1]])
+  })
+})
+
+describe('getRegistryUpdateStepKey', () => {
+  const copy = { kind: 'copy', calls: calls(2) } as const
+
+  it.each([
+    ['the same step', { kind: 'copy', calls: calls(2) } as const, true],
+    [
+      'the switch in its place',
+      { kind: 'finish', calls: calls(2) } as const,
+      false,
+    ],
+    ['other calls', { kind: 'copy', calls: calls(3) } as const, false],
+  ])('a retry with %s', (_case, retry, isSame) => {
+    expect(
+      getRegistryUpdateStepKey(retry) === getRegistryUpdateStepKey(copy),
+    ).toBe(isSame)
   })
 })
 

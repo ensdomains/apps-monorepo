@@ -43,7 +43,7 @@ describe('PaymentTokenSection', () => {
     const onViewProgress = vi.fn()
     renderSection({ isRegistering: true, onViewProgress })
 
-    expect(screen.queryByRole('button', { name: 'Register' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
     fireEvent.click(
       screen.getByRole('button', { name: 'View registration progress' }),
     )
@@ -54,16 +54,16 @@ describe('PaymentTokenSection', () => {
   it('offers both a fresh start and the failed run', () => {
     renderSection({ isRegistering: false, onViewProgress: vi.fn() })
 
-    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
     expect(
       screen.getByRole('button', { name: 'View registration progress' }),
     ).toBeEnabled()
   })
 
-  it('shows only Register when there is no run', () => {
+  it('shows only Start when there is no run', () => {
     renderSection({})
 
-    expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'View registration progress' }),
     ).toBeNull()
@@ -130,7 +130,7 @@ describe('PaymentTokenSection — price reads', () => {
     isAllowancePending = false
   })
 
-  it('shows an error and disables Register when the price read rejects', async () => {
+  it('shows an error and disables Start when the price read rejects', async () => {
     getRegisterPrice.mockRejectedValue(new Error('HTTP 500 from dRPC'))
 
     renderSection()
@@ -139,7 +139,7 @@ describe('PaymentTokenSection — price reads', () => {
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument()
     expect(screen.queryByText('available')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /USDC/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
   })
 
   it('recovers once a retry succeeds', async () => {
@@ -165,13 +165,13 @@ describe('PaymentTokenSection — price reads', () => {
 
     const { onConfirm } = renderSection()
 
-    const register = screen.getByRole('button', { name: 'Register' })
-    await waitFor(() => expect(register).toBeEnabled())
+    const start = screen.getByRole('button', { name: 'Start' })
+    await waitFor(() => expect(start).toBeEnabled())
     expect(screen.getByRole('button', { name: /USDC/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
-    await userEvent.click(register)
+    await userEvent.click(start)
     expect(onConfirm).toHaveBeenCalledWith(
       SUPPORTED_TOKENS.USDC,
       USDC_PRICE.base,
@@ -187,7 +187,7 @@ describe('PaymentTokenSection — price reads', () => {
 
     await waitFor(() => expect(getRegisterPrice).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
   })
 
   it('reports insufficient balance against the real price on an empty wallet', async () => {
@@ -196,7 +196,7 @@ describe('PaymentTokenSection — price reads', () => {
     renderSection()
 
     expect(await screen.findByText('Insufficient balance')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
   })
 
   it('drops a held selection when a later price read fails', async () => {
@@ -206,15 +206,15 @@ describe('PaymentTokenSection — price reads', () => {
     const { queryClient, onConfirm } = renderSection()
 
     await userEvent.click(await screen.findByRole('button', { name: /USDC/ }))
-    expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
 
     getRegisterPrice.mockRejectedValue(new Error('HTTP 500 from dRPC'))
     await queryClient.refetchQueries({ queryKey: ['get-registration-price'] })
 
     expect(await screen.findByText("Couldn't load price")).toBeInTheDocument()
-    const register = screen.getByRole('button', { name: 'Register' })
-    await waitFor(() => expect(register).toBeDisabled())
-    await userEvent.click(register)
+    const start = screen.getByRole('button', { name: 'Start' })
+    await waitFor(() => expect(start).toBeDisabled())
+    await userEvent.click(start)
     expect(onConfirm).not.toHaveBeenCalled()
   })
 })

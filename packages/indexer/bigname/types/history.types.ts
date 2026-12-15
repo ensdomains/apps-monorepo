@@ -103,7 +103,7 @@ export type AddressHistoryQuery = HistoryFilters &
     include?: readonly HistoryIncludeToken[]
   }>
 
-/** `GET /v1/events`: query; `total_count` is exact for anchored and `contract_address` reads. */
+/** `GET /v1/events`: query; `total_count` is exact for anchored reads and not served with `contract_address`. */
 export type EventsQuery = HistoryFilters &
   Readonly<{
     namespace?: Namespace

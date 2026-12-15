@@ -5,6 +5,7 @@ import {
 } from '#services/delivery/push.js'
 import type { PushDeliveryJob } from '#types/delivery.js'
 import { logger } from '#utils/logger.js'
+import { catchThrown } from '#utils/result.js'
 
 export const handlePushQueue = async (
   batch: MessageBatch<PushDeliveryJob>,
@@ -28,14 +29,16 @@ export const handlePushQueue = async (
     })
 
     // attempt delivery
-    const result = await deliverPushNotification(
-      {
-        VAPID_SUBJECT: env.VAPID_SUBJECT,
-        VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY,
-        VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY,
-      },
-      db,
-      job,
+    const result = await catchThrown(() =>
+      deliverPushNotification(
+        {
+          VAPID_SUBJECT: env.VAPID_SUBJECT,
+          VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY,
+          VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY,
+        },
+        db,
+        job,
+      ),
     )
 
     if (result.isErr()) {

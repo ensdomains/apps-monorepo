@@ -8,7 +8,7 @@ import type { InferResponseType } from 'hono'
 import { selectValidNotifications } from '@/features/notifications/data/selectors'
 import { backendClient } from '@/utils/backend-client'
 
-export type NotificationsResponse = InferResponseType<
+type NotificationsResponse = InferResponseType<
   typeof backendClient.notifications.$get
 >
 export type BackendNotification = NotificationsResponse['notifications'][number]
@@ -68,20 +68,6 @@ const patchReadNotifications = async (
     }
   }
 }
-
-export const markNotificationsReadMutationOptions = mutationOptions({
-  mutationFn: async (notifications: NotificationIdentifier[]) => {
-    await patchReadNotifications(notifications)
-    return { markedCount: notifications.length }
-  },
-  meta: {
-    invalidates: [
-      $qk({
-        $scope: 'notifications',
-      }),
-    ],
-  },
-})
 
 export const markAllNotificationsReadMutationOptions = mutationOptions({
   mutationFn: async (loadedNotifications: BackendNotification[]) => {

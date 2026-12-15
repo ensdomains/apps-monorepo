@@ -3,7 +3,7 @@ import { getCoderFromCoin } from '@ensdomains/ensjs/utils'
 import { fromThrowable } from 'neverthrow'
 import { getAddressPresentation } from '@/features/profile/data/records'
 
-export const getAddressRecordLabel = (coinType: number): string =>
+const getAddressRecordLabel = (coinType: number): string =>
   getAddressPresentation(coinType).label
 
 // ensjs encodes the write with its own copy, which still codes coins 3.0.0 removed.

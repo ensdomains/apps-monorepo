@@ -46,8 +46,7 @@ export const getRegistryHistoryQueryOptions = (params: {
  * attributes to the registry's own name.
  *
  * There is no v1 counterpart: registries are an ENSv2 contract, so a v1 name
- * has no registry for this to describe (see `V2RegistryInfo`). The feed asks
- * bigname to count the `contract_address` read, so it shows its own total.
+ * has no registry for this to describe (see `V2RegistryInfo`).
  */
 export const RegistryHistoryByAddress = ({
   address,

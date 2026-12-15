@@ -1,4 +1,8 @@
 import { getServedExpiryStatus } from '@/features/grace/utils/gracePeriod'
+import {
+  type ShownExpiry,
+  shownExpiryDate,
+} from '@/features/profile/service/profileShownExpiry'
 import type { RenewalProtocol } from '@/features/renew/utils/renewalProtocol'
 import type { DashboardName } from './dashboardNames'
 import {
@@ -11,7 +15,6 @@ import {
 
 export type {
   DashboardName,
-  DashboardNameRole,
   NameVersion,
   SortDir,
   SortField,
@@ -29,7 +32,7 @@ export type MergedItem = {
   readonly isMigrationUpgradeable: boolean
 }
 
-export type ExpiryCta = 'renew' | 'remindMe'
+type ExpiryCta = 'renew' | 'remindMe'
 
 const RENEW_CTA_THRESHOLD_DAYS = 7
 
@@ -142,5 +145,26 @@ export const mergedRowMetadata = (
     avatarUrl,
     isMigrationEligible,
     isMigrationUpgradeable,
+  }
+}
+
+/** A shown expiry as a row labels it; null while a name above is unread. */
+export const formatShownExpiry = (shown: ShownExpiry): string | null => {
+  if (shown.status === 'unread') return null
+  return shown.date ? formatDashboardDate(shown.date) : NON_EXPIRING_DATE_LABEL
+}
+
+/** A row's date and how soon it falls, from when it stops resolving; grace and the renew prompt stay on its own expiry, which renewing it moves. */
+export const withShownExpiry = (
+  metadata: MergedRowMetadata,
+  shown: ShownExpiry,
+): MergedRowMetadata => {
+  const date = shownExpiryDate(shown)
+  const daysUntilExpiry = getDaysUntil(date)
+  return {
+    ...metadata,
+    formattedExpiryDate: formatShownExpiry(shown) ?? '',
+    daysUntilExpiry,
+    expiringSoon: isExpiringSoon(date, 30, daysUntilExpiry),
   }
 }

@@ -4,6 +4,7 @@ import {
   MAX_PAGE_SIZE,
   type Power,
   readAllCollectionPages,
+  registryPowersToRoles,
   toExactSeconds,
 } from '@ens-apps/indexer/bigname'
 import { logger } from '@ens-apps/utils/logger'
@@ -19,7 +20,6 @@ import { bigname } from '@/lib/bigname'
 import { decodeRoleBitmap } from '@/lib/roles/decodeRoleBitmap'
 import { previousPowers } from '@/lib/roles/permissionPowers'
 import { isRegistryRole } from '@/lib/roles/permissions'
-import { registryPowersToRoles } from '@/lib/roles/registryPowerRoles'
 import { ROLES_FROM_BLOCK } from '@/lib/roles/rolesFromBlock'
 import { toResourceHex } from '@/lib/roles/toResourceHex'
 import { safeGetClient } from '@/lib/wagmi/helpers'

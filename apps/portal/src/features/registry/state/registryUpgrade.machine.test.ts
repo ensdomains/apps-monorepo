@@ -51,6 +51,7 @@ const run = ({
   }
 }) => {
   const log: string[] = []
+  const sent: string[] = []
   const failures = [...failSendAt]
   let planCalls = 0
   const runtime: RegistryUpgradeRuntime = {
@@ -61,8 +62,9 @@ const run = ({
       if (!next || next instanceof Error) throw next ?? new Error('no plan')
       return await next
     },
-    sendStep: async (_step, index) => {
+    sendStep: async (step, index) => {
       log.push(`send ${index}`)
+      sent.push(step.kind)
       if (holdSendAt?.index === index) await holdSendAt.until
       if (failures[0] === index) {
         failures.shift()
@@ -79,7 +81,7 @@ const run = ({
   const start = () => actor.send({ type: 'START', canBatchAtomically })
   const settle = (state: RegistryUpgradeStage) =>
     waitFor(actor, (snapshot) => snapshot.matches(state))
-  return { actor, log, settle, start }
+  return { actor, log, sent, settle, start }
 }
 
 describe('registryUpgradeMachine', () => {
@@ -156,7 +158,7 @@ describe('registryUpgradeMachine', () => {
 
   it('retries a declined step on the next SEND and ignores a second SEND while one is in flight', async () => {
     const { actor, log, settle, start } = run({
-      plans: [planOf(1, 1), planOf(0, 1)],
+      plans: [planOf(1, 1), planOf(1, 1), planOf(0, 1)],
       failSendAt: [0],
     })
 
@@ -307,6 +309,45 @@ describe('registryUpgradeMachine, a stale check', () => {
     await settle('incomplete')
 
     expect(log.filter((entry) => entry.startsWith('send'))).toEqual([])
+  })
+})
+
+describe('registryUpgradeMachine, retrying a failed step', () => {
+  it('re-plans before a retry, so a copy that already landed is not sent again', async () => {
+    const { actor, log, sent, settle, start } = run({
+      plans: [planOf(1, 1), planOf(0, 1)],
+      failSendAt: [0],
+    })
+
+    start()
+    await settle('ready')
+    actor.send({ type: 'SEND' })
+    await settle('stepFailed')
+    actor.send({ type: 'SEND' })
+    await settle('done')
+
+    expect(sent).toEqual(['copy', 'finish'])
+    expect(log.filter((entry) => entry === 'plan')).toHaveLength(2)
+  })
+
+  it('stops instead of retrying when the plan now copies into another replacement', async () => {
+    const { actor, log, settle, start } = run({
+      plans: [
+        planOf(1, 1),
+        planOf(1, 1, '0x0000000000000000000000000000000000000003'),
+      ],
+      failSendAt: [0],
+    })
+
+    start()
+    await settle('ready')
+    actor.send({ type: 'SEND' })
+    await settle('stepFailed')
+    actor.send({ type: 'SEND' })
+    await settle('incomplete')
+
+    expect(log.filter((entry) => entry.startsWith('send'))).toEqual(['send 0'])
+    expect(log.at(-1)).toBe('close')
   })
 })
 

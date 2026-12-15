@@ -7,7 +7,6 @@ import { fromPromise, ok } from 'neverthrow'
 import { useMemo } from 'react'
 import { type Address, zeroAddress } from 'viem'
 import { readContract } from 'viem/actions'
-import { getAction } from 'viem/utils'
 import type { ResourceId } from '@/lib/resource/resourceId'
 import { isAdminRole } from '@/lib/roles/permissions'
 import {
@@ -16,6 +15,7 @@ import {
   ROOT_RESOURCE,
 } from '@/lib/roles/resolverRoles'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import { withoutCcipRead } from '@/lib/wagmi/withoutCcipRead'
 
 class GetResolverRolesForAccountError extends TaggedError(
   'GetResolverRolesForAccountError',
@@ -34,11 +34,11 @@ const getResolverRolesForAccount = ResultFn(async function* ({
   resource,
   account,
 }: GetResolverRolesForAccountParameters) {
-  const client = yield* safeGetClient()
-  const readContractAction = getAction(client, readContract, 'readContract')
+  // The account goes to a resolver taken from the URL, so no gateway lookup is followed.
+  const client = withoutCcipRead(yield* safeGetClient())
 
   const raw = yield* fromPromise(
-    readContractAction({
+    readContract(client, {
       address,
       abi: permissionedResolverRolesSnippet,
       functionName: 'roles',

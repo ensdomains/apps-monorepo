@@ -6,6 +6,11 @@ import { requireAuth } from '#app/middleware/auth.js'
 import { injectDb } from '#app/middleware/database.js'
 import { createApp } from '#app/middleware/hono.js'
 import { TABLE } from '#core/database/index.js'
+import {
+  INVALID_PUSH_KEYS_REASON,
+  isPushAuthSecret,
+  isPushPublicKey,
+} from '#services/delivery/push-encryption.js'
 import { logger } from '#utils/logger.js'
 import { getPushRegistrationMetadata } from './push-metadata.js'
 
@@ -61,8 +66,14 @@ export default createApp()
         ),
         expirationTime: v.optional(v.nullable(v.number())),
         keys: v.object({
-          auth: v.string(),
-          p256dh: v.string(),
+          auth: v.pipe(
+            v.string(),
+            v.check(isPushAuthSecret, 'Invalid push auth secret'),
+          ),
+          p256dh: v.pipe(
+            v.string(),
+            v.check(isPushPublicKey, 'Invalid push public key'),
+          ),
         }),
       }),
     ),
@@ -100,8 +111,14 @@ export default createApp()
         existingChannel?.status === 'verified' &&
         !isExistingChannelActive &&
         (pushData.expirationTime === null || pushData.expirationTime > now)
+      // these keys passed the check, so a channel disabled for bad keys comes back
+      const isExistingChannelRestored =
+        existingChannel?.status === 'disabled' &&
+        existingChannel.status_reason === INVALID_PUSH_KEYS_REASON
       const shouldCheckActiveSubscriptionLimit =
-        !existingChannel || isExistingChannelReactivated
+        !existingChannel ||
+        isExistingChannelReactivated ||
+        isExistingChannelRestored
 
       if (shouldCheckActiveSubscriptionLimit) {
         // This is a best-effort guardrail. Concurrent registrations may race;
@@ -133,6 +150,10 @@ export default createApp()
           .update(TABLE.userChannels)
           .set({
             data: pushData,
+            ...(isExistingChannelRestored && {
+              status: 'verified',
+              status_reason: null,
+            }),
           })
           .where(eq(TABLE.userChannels.id, existingChannel.id))
 

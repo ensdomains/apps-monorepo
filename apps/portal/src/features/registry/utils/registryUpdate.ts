@@ -56,6 +56,24 @@ export type RegistryUpdateStep = {
   readonly calls: readonly RegistryRepairCall[]
 }
 
+/** Names a step by what it sends, so a retry whose step changed is sent anew while an unchanged one keeps waiting on a bundle that may still land. */
+export const getRegistryUpdateStepKey = (step: RegistryUpdateStep): string =>
+  `${step.kind}-${keccak256(
+    encodeAbiParameters(
+      [
+        {
+          type: 'tuple[]',
+          components: [
+            { name: 'to', type: 'address' },
+            { name: 'data', type: 'bytes' },
+            { name: 'value', type: 'uint256' },
+          ],
+        },
+      ],
+      [step.calls],
+    ),
+  ).slice(2, 10)}`
+
 /** One wallet confirmation per step: bundles the wallet accepts when it batches atomically, one call each otherwise. */
 export const getRegistryUpdateSteps = ({
   plan,

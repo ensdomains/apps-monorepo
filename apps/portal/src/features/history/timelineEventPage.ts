@@ -173,11 +173,7 @@ const asSubnames = (page: TimelinePage): TimelinePage => ({
   ),
 })
 
-/**
- * Everything one contract emitted — how a registry's own feed is addressed.
- * `include=total_count` makes bigname count a `contract_address` read exactly
- * (it does not by default), so the feed carries its own total.
- */
+/** Everything one contract emitted; bigname does not count `contract_address` reads. */
 export const fetchContractEventsPage = ({
   contractAddress,
   cursor,
@@ -192,7 +188,7 @@ export const fetchContractEventsPage = ({
       bigname.events(
         {
           contract_address: contractAddress.toLowerCase() as Address,
-          include: ['data', 'raw', 'total_count'],
+          include: ['data', 'raw'],
           order: 'desc',
           page_size: HISTORY_TIMELINE_PAGE_SIZE,
           ...(cursor && { cursor }),

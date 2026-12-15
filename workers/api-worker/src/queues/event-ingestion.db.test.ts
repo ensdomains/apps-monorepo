@@ -14,6 +14,7 @@ import {
 import pushApp from '#app/routes/notifications/channels/push.js'
 import { type Database, getDatabase, TABLE } from '#core/database/index.js'
 import { makeMockEnv, makeMockQueue } from '#test-utils/env.js'
+import { PUSH_KEYS } from '#test-utils/push.js'
 import { runQueue } from '#test-utils/queue.js'
 import { requireLocalTestDatabase } from '#test-utils/real-db-config.js'
 import type { BaseDeliveryJob } from '#types/delivery.js'
@@ -509,7 +510,7 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
             body: JSON.stringify({
               endpoint: `https://fcm.googleapis.com/${crypto.randomUUID()}`,
               expirationTime: null,
-              keys: { auth: 'auth', p256dh: 'key' },
+              keys: PUSH_KEYS,
             }),
           },
           bindings,

@@ -1,7 +1,9 @@
 import { scopeTransactionId } from '@ens-apps/transaction-manager'
+import { AlertTriangle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Address } from 'viem'
 import { useConnection } from 'wagmi'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -21,7 +23,10 @@ import type { ResourceId } from '@/lib/resource/resourceId'
 import { plainDateToDate, unixSecondsToPlainDateUtc } from '@/utils/temporal'
 import { useExtendSubnameExpiryMutation } from '../hooks/useExtendSubnameExpiryMutation'
 import { prepareExtendSubnameExpiryTransaction } from '../utils/extend-subname-expiry.helpers'
-import { getExtendedExpirySeconds } from '../utils/subnameExpiry'
+import {
+  getExtendedExpirySeconds,
+  getPassedExpiresWith,
+} from '../utils/subnameExpiry'
 
 const CHANGE_EXPIRATION_TRANSACTION_ID = 'tx-change-subname-expiration'
 
@@ -34,6 +39,8 @@ type ChangeSubnameExpiryProps = {
     readonly resourceId: ResourceId
     readonly expiryDate: Date
   }
+  /** The first name above the subname to expire; a later date warns that the subname stops resolving with it */
+  readonly expiresWith?: { readonly name: string; readonly date: Date } | null
   readonly onClose: () => void
 }
 
@@ -42,6 +49,7 @@ export const ChangeSubnameExpiry = ({
   parentName,
   registryAddress,
   subname,
+  expiresWith,
   onClose,
 }: ChangeSubnameExpiryProps) => {
   const { address: connectedAccount } = useConnection()
@@ -68,6 +76,11 @@ export const ChangeSubnameExpiry = ({
     if (expires !== null && !isTransactionModalOpen) onClose()
   }, [expires, isTransactionModalOpen, onClose])
 
+  const passedExpiresWith = getPassedExpiresWith(
+    getExtendedExpirySeconds(subname.expiryDate, span),
+    expiresWith,
+  )
+
   if (expires === null)
     return (
       <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -89,6 +102,17 @@ export const ChangeSubnameExpiry = ({
               ),
             )}
           />
+          {passedExpiresWith && (
+            <Alert variant="warning">
+              <AlertTriangle />
+              <AlertDescription>
+                {subname.name} stops resolving when {passedExpiresWith.name}{' '}
+                expires on {formatExpiry(passedExpiresWith.date)}, even with a
+                later expiration. To keep it longer, extend{' '}
+                {passedExpiresWith.name} too.
+              </AlertDescription>
+            </Alert>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={onClose}>
               Cancel

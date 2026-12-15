@@ -4,7 +4,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, AlertTriangle } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { match } from 'ts-pattern'
 import { type Address, zeroAddress } from 'viem'
@@ -13,6 +13,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
 import { NameNotRegisteredMessage } from '@/components/NameNotRegisteredMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { MessageCard } from '@/components/ui/message-card'
 import {
   type SubnameRow,
@@ -46,9 +47,9 @@ import {
 } from '@/features/registry/utils/pendingUpgradeRegistry'
 import {
   canChangeSubnameExpiration,
-  canExtendExpiry,
   getChangeExpirationBlockedReason,
 } from '@/features/registry/utils/subnameExpiry'
+import { hasV1Subnames } from '@/features/registry/utils/v1SubnameRows'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
@@ -328,7 +329,7 @@ const SubregistrySubnames = ({
       enabled: Boolean(connectedAccount),
     })
 
-  // `renew` checks ROLE_RENEW the same way: the root first, then only the rows that could move later.
+  // `renew` checks ROLE_RENEW on the registry root only (contracts-v2 #505).
   const { data: hasRootRenewRole } = useQuery({
     ...getHasRolesQueryOptions({
       registryAddress: subregistryAddress,
@@ -336,28 +337,6 @@ const SubregistrySubnames = ({
       account: connectedAccount as Address,
     }),
     enabled: Boolean(connectedAccount),
-  })
-  const renewResources = useMemo(
-    () =>
-      visibleSubnames.flatMap((subname) =>
-        subname.resourceId && canExtendExpiry(subname.expiryDate, Date.now())
-          ? [subname.resourceId.toString()]
-          : [],
-      ),
-    [visibleSubnames],
-  )
-  const { data: perRowRenewRoles } = useQuery({
-    ...getResourceRolesQueryOptions({
-      registryAddress: subregistryAddress,
-      account: connectedAccount as Address,
-      roles: ['ROLE_RENEW'],
-      resources: renewResources,
-    }),
-    enabled:
-      Boolean(connectedAccount) &&
-      hasRootRenewRole === false &&
-      renewResources.length > 0,
-    placeholderData: keepPreviousData,
   })
   const [changingExpiration, setChangingExpiration] =
     useState<SubnameRow | null>(null)
@@ -431,7 +410,6 @@ const SubregistrySubnames = ({
           expiryDate: subname.expiryDate,
           nowMs: Date.now(),
           hasRootRenewRole,
-          perRowRenewRoles,
         }),
         changeExpirationBlockedReason: getChangeExpirationBlockedReason({
           expiryDate: subname.expiryDate,
@@ -444,7 +422,6 @@ const SubregistrySubnames = ({
       hasRootUnregisterRole,
       perRowUnregisterRoles,
       hasRootRenewRole,
-      perRowRenewRoles,
       expiresWithName,
     ],
   )
@@ -510,6 +487,7 @@ const SubregistrySubnames = ({
             resourceId: changingExpiration.resourceId,
             expiryDate: changingExpiration.expiryDate,
           }}
+          expiresWith={ancestorExpiry.firstToExpire}
           onClose={() => setChangingExpiration(null)}
         />
       )}
@@ -623,6 +601,63 @@ const V2SubnamesContent = ({ name }: V2SubnamesContentProps) => {
   )
 }
 
+interface UnregisteredSubnamesContentProps {
+  readonly name: string
+}
+
+// A deleted V1 name's subnames keep their owners, and this list is where they delete them.
+const UnregisteredSubnamesContent = ({
+  name,
+}: UnregisteredSubnamesContentProps) => {
+  const { data, isLoading, error } = useInfiniteQuery(
+    getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
+  )
+  const hasSubnamesLeft = hasV1Subnames(data?.pages ?? [])
+  // Kept once shown: the refresh after the last delete would unmount its transaction modal.
+  const [isListed, setIsListed] = useState(false)
+  if (hasSubnamesLeft && !isListed) setIsListed(true)
+
+  if (isLoading) return <LoadingMessage title="Loading subnames..." />
+
+  if (!hasSubnamesLeft && !isListed) {
+    return (
+      <>
+        <NameNotRegisteredMessage
+          name={name}
+          description={
+            <>
+              <strong>{name}</strong> is not registered, so there are no
+              subnames to display.
+            </>
+          }
+        />
+        {error && (
+          <ErrorMessage
+            compact
+            description="Couldn’t check for subnames left under it. Refresh to try again."
+          />
+        )}
+      </>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Alert variant="warning">
+        <AlertTriangle />
+        <AlertTitle>Name not registered</AlertTitle>
+        <AlertDescription>
+          <p>
+            <strong>{name}</strong> is not registered, but some of its subnames
+            still have owners. Each owner can delete their own here.
+          </p>
+        </AlertDescription>
+      </Alert>
+      <V1SubnamesContent name={name} />
+    </div>
+  )
+}
+
 function RouteComponent() {
   const { name } = Route.useParams()
 
@@ -666,17 +701,8 @@ function RouteComponent() {
   }
 
   if (availabilityQuery.data?.isAvailable || !ownerData) {
-    return (
-      <NameNotRegisteredMessage
-        name={name}
-        description={
-          <>
-            <strong>{name}</strong> is not registered, so there are no subnames
-            to display.
-          </>
-        }
-      />
-    )
+    // Keyed so another name never inherits this one's listed state.
+    return <UnregisteredSubnamesContent key={name} name={name} />
   }
 
   // V1 names - show their subnames

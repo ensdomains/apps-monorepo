@@ -103,3 +103,14 @@ export const getEth2LDAncestor = (name: string): string | null => {
     ? labels.slice(-2).join('.')
     : null
 }
+
+/**
+ * The `.eth` 2LD a name is or sits under. Null for a non-`.eth` name.
+ *
+ * @example
+ * getEth2LD('florin.eth') // 'florin.eth'
+ * getEth2LD('sub.florin.eth') // 'florin.eth'
+ * getEth2LD('florin.xyz') // null
+ */
+export const getEth2LD = (name: string): string | null =>
+  isRegistrable(name) ? name : getEth2LDAncestor(name)

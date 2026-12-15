@@ -1,6 +1,7 @@
 import { ok } from 'neverthrow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeliveryStatus } from '#core/database/schema/notifications.js'
+import { PUSH_KEYS } from '#test-utils/push.js'
 import type { BaseDeliveryJob } from '#types/delivery.js'
 
 const mocks = vi.hoisted(() => ({
@@ -81,11 +82,7 @@ const makeDb = (
             channel,
             target: 'https://fcm.googleapis.com/push/subscription-1',
             status: 'verified',
-            data: {
-              auth: 'auth',
-              p256dh: 'p256dh',
-              expirationTime: null,
-            },
+            data: { ...PUSH_KEYS, expirationTime: null },
           },
         })),
       },

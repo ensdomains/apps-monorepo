@@ -39,8 +39,8 @@ export const getRegistryRepairCase = ({
     .with({ occupants: { thirdPartyCount: 0 } }, () => 'owns-all' as const)
     .otherwise(() => 'shared' as const)
 
-/** Case B (WEB-2169) is offered only once every known Case B registry has passed the rehearsal. */
-export const IS_CASE_B_UPGRADE_OFFERED = false
+/** Case B (WEB-2169) is offered: every known Case B registry passed the rehearsal, navik.eth aside (no wallet controls it). */
+export const IS_CASE_B_UPGRADE_OFFERED = true
 
 /** Keeps the card up while the case briefly reads as unknown (a refetch on focus), so an upgrade in progress isn't torn down. */
 export const shouldShowUpgradeCard = ({

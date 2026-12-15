@@ -17,8 +17,8 @@ const NETWORKS = {
   },
   sepolia: {
     fromBlock: SEPOLIA_ROLES_FROM_BLOCK,
-    rootRegistry: 11_820_291n,
-    ethRegistry: 11_820_399n,
+    rootRegistry: 12_287_094n,
+    ethRegistry: 12_287_164n,
   },
 } as const
 

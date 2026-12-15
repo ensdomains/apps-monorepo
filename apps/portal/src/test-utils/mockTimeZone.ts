@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-/** Makes `Date`'s local calendar getters read as a viewer in `timeZone` sees them. */
+/** Makes the local calendar day, from `Date`'s getters or `Temporal.Now.plainDateISO()`, read as a viewer in `timeZone` sees it. */
 export const mockTimeZone = (timeZone: string): void => {
   const local = (date: Date) =>
     Temporal.Instant.fromEpochMilliseconds(date.getTime()).toZonedDateTimeISO(
@@ -19,4 +19,7 @@ export const mockTimeZone = (timeZone: string): void => {
   vi.spyOn(Date.prototype, 'getDate').mockImplementation(function (this: Date) {
     return local(this).day
   })
+  vi.spyOn(Temporal.Now, 'plainDateISO').mockImplementation((zone = timeZone) =>
+    Temporal.Now.zonedDateTimeISO(zone).toPlainDate(),
+  )
 }
