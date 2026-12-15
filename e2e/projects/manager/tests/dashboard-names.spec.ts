@@ -28,7 +28,16 @@ const addName = (mockBigname: MockBigname, domain: MockDomain) => {
 const openDashboard = async (page: Page, search: string) => {
   await page.goto(`${MANAGER_APP_URL}/dashboard`)
   await page.waitForLoadState('networkidle')
+  // The search is debounced (300ms) and resets the page when it lands: wait
+  // for its read, or a page change made just after typing is undone.
+  const searched = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return (
+      url.pathname.endsWith('/names') && url.searchParams.get('q') === search
+    )
+  })
   await page.getByPlaceholder('Search my names').fill(search)
+  await searched
 }
 
 // More than one bigname read (50 rows), so the last page needs the cursor.
