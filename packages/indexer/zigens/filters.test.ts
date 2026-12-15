@@ -119,7 +119,7 @@ describe('toV1Variables', () => {
   it('reads only names still held, the subgraph expiry of a 2LD counting its grace', () => {
     expect(
       toV1Variables({ address: ADDRESS }, 0, 50, V1_CONTEXT)?.where.and[1],
-    ).toEqual({ or: [{ expiryDate_gt: '1794873600' }, { expiryDate: null }] })
+    ).toEqual({ or: [{ expiryDate_gt: 1794873600 }, { expiryDate: null }] })
   })
 
   it('reads every name an address resolves to, held or not', () => {
@@ -138,11 +138,11 @@ describe('toV1Variables', () => {
     ).toBeNull()
   })
 
-  it('reads direct children by the parent node', () => {
+  it('narrows to descendants before checking direct children', () => {
     expect(
       toV1Variables({ address: ADDRESS, parent: 'eth' }, 0, 50, V1_CONTEXT)
-        ?.where.parent,
-    ).toBe('0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae')
+        ?.where.name_ends_with,
+    ).toBe('.eth')
   })
 })
 
@@ -157,11 +157,12 @@ describe('isChildOf', () => {
 })
 
 describe('merge order', () => {
-  // A re-registered ENSv1 name: created long ago, so the subgraph sorts it by its creation.
+  // A re-registered ENSv1 name was created before its current registration.
   const v1 = {
     name: 'old.eth',
     expiryDate: null,
     createdAt: '1500000000',
+    registrationDate: 1700000000,
     registration: null,
   } as const
   const v2 = {
@@ -174,13 +175,15 @@ describe('merge order', () => {
   it('compares each row by the field its own source sorted on', () => {
     const query = { address: ADDRESS, sort: 'registered' } as const
 
-    expect(toV1SortKey(v1, query)).toBe(1500000000)
+    expect(toV1SortKey(v1, query)).toBe(1700000000)
+    expect(toV1SortKey(v1, { ...query, sort: 'created' })).toBe(1500000000)
     expect(toV2SortKey(v2, query)).toBe(1600000000)
   })
 
   it('keys an ENSv1 2LD by its bare lease, so the subgraph grace does not shift it against ENSv2', () => {
     const lease = {
       name: 'lease.eth',
+      registrationDate: 1500000000,
       expiryDate: '1826469384',
       createdAt: '1500000000',
       registration: {

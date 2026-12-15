@@ -8,7 +8,7 @@ import type {
 } from '../reads/history.types'
 import { diffPowers, type RoleContract } from '../shared/powers'
 import { secondsToDate, toAccount, toHash } from '../shared/values'
-import type { V2Event } from './zigens.types'
+import type { ZigensEvent } from './zigens.types'
 
 // zigens sends uint256 as bare JSON numbers; strings match whole first, so their digits stay untouched.
 const STRING_OR_LONG_INTEGER =
@@ -64,13 +64,14 @@ const contractRef = (chainId: number, value: unknown) => {
 const ZERO_RESOURCE = /^0x0*$/
 
 export type EventContext = Readonly<{
+  protocol?: 'v1' | 'v2'
   chainId: number
   /** Which role table decodes `EACRolesChanged`; registries unless read for a resolver. */
   roleContract: RoleContract
 }>
 
 type Input = Readonly<{
-  event: V2Event
+  event: ZigensEvent
   data: Readonly<Record<string, unknown>>
   context: EventContext
 }>
@@ -106,7 +107,14 @@ const toCost = (base: string | undefined, premium: string | undefined) =>
     ? (BigInt(base) + BigInt(premium)).toString()
     : undefined
 
-const toCoinType = ({ data }: Input) => {
+const toCoinType = ({ data, context, event }: Input) => {
+  // The original ENSv1 ETH address event predates multicoin records.
+  if (
+    context.protocol === 'v1' &&
+    event.type === 'AddressChanged' &&
+    data.coinType === undefined
+  )
+    return 60
   const coinType = Number(str(data.coinType))
   return Number.isSafeInteger(coinType) ? coinType : undefined
 }
@@ -165,6 +173,15 @@ const CONTENTHASH_RECORD = keyedRecord(
   ({ data }) => data.contentHash ?? data.hash,
 )
 
+const RESOLVER_CHANGE: Mapper = {
+  type: 'resolver',
+  ...fixed('ResolverChanged'),
+  toData: ({ data, context }) => ({
+    action: 'resolver_changed',
+    resolver: contractRef(context.chainId, data.resolver),
+  }),
+}
+
 /** Every zigens event type the screens show; any other type is dropped. */
 const MAPPERS: Readonly<Record<string, Mapper>> = {
   LabelRegistered: {
@@ -184,21 +201,30 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
   NameRegistered: {
     type: 'registration',
     ...fixed('RegistrationGranted'),
-    toData: (input) => ({
-      action: 'registration_granted',
-      owner: account(input.data.owner),
-      token_id: tokenIdOf(input),
-      payment_token: contractRef(
-        input.context.chainId,
-        input.data.paymentToken,
-      ),
-      base_cost: str(input.data.basePrice),
-      premium: str(input.data.premium),
-      cost: toCost(str(input.data.basePrice), str(input.data.premium)),
-      referrer: hex(input.data.referrer),
-      action_id: input.event.transactionHash,
-      action_role: 'linked',
-    }),
+    // A v1 label id is not a versioned ENSv2 token id.
+    toData: (input) =>
+      input.context.protocol === 'v1'
+        ? {
+            action: 'registration_granted',
+            registrant: account(input.data.owner),
+            owner: account(input.data.owner),
+            expires_at: str(input.data.expires),
+          }
+        : {
+            action: 'registration_granted',
+            owner: account(input.data.owner),
+            token_id: tokenIdOf(input),
+            payment_token: contractRef(
+              input.context.chainId,
+              input.data.paymentToken,
+            ),
+            base_cost: str(input.data.basePrice),
+            premium: str(input.data.premium),
+            cost: toCost(str(input.data.basePrice), str(input.data.premium)),
+            referrer: hex(input.data.referrer),
+            action_id: input.event.transactionHash,
+            action_role: 'linked',
+          },
   },
   NameRenewed: {
     type: 'renewal',
@@ -228,18 +254,51 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
       action: 'token_transferred',
       // The zero address marks a mint, which the screens rely on seeing.
       from: rawAccount(input.data.from),
-      to: account(input.data.to),
+      to: account(input.data.to ?? input.data.owner),
       operator: account(input.data.operator),
       token_id: tokenIdOf(input),
     }),
   },
-  ResolverUpdated: {
-    type: 'resolver',
-    ...fixed('ResolverChanged'),
-    toData: ({ data, context }) => ({
-      action: 'resolver_changed',
-      resolver: contractRef(context.chainId, data.resolver),
+  ResolverUpdated: RESOLVER_CHANGE,
+  ResolverUpdate: RESOLVER_CHANGE,
+  RegistryTransfer: {
+    type: 'transfer',
+    ...fixed('TokenControlTransferred'),
+    toData: ({ data }) => ({
+      action: 'token_transferred',
+      to: account(data.owner),
     }),
+  },
+  NameWrapped: {
+    type: 'authority',
+    ...fixed('AuthorityTransferred'),
+    toData: ({ data }) => ({
+      action: 'name_wrapped',
+      owner: account(data.owner),
+      fuses: typeof data.fuses === 'number' ? data.fuses : undefined,
+      expires_at: str(data.expiry),
+    }),
+  },
+  NameUnwrapped: {
+    type: 'authority',
+    ...fixed('AuthorityTransferred'),
+    toData: ({ data }) => ({
+      action: 'name_unwrapped',
+      owner: account(data.owner),
+    }),
+  },
+  FusesSet: {
+    type: 'permission',
+    ...fixed('PermissionChanged'),
+    toData: ({ data }) => ({
+      action: 'permission_changed',
+      fuses: typeof data.fuses === 'number' ? data.fuses : undefined,
+    }),
+  },
+  NameMigrated: {
+    type: 'migration',
+    ...fixed('MigrationApplied'),
+    toData: () => ({ action: 'migration_applied' }),
   },
   Linked: {
     type: 'resolver',
@@ -268,6 +327,25 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
   TextChanged: TEXT_RECORD,
   AddressUpdated: ADDRESS_RECORD,
   AddressChanged: ADDRESS_RECORD,
+  ABIChanged: {
+    type: 'record',
+    ...fixed('RecordChanged'),
+    toData: (input) => ({
+      action: 'record_changed',
+      key: `abi:${input.data.contentType}`,
+      ...toRecordTarget(input),
+    }),
+  },
+  InterfaceChanged: {
+    type: 'record',
+    ...fixed('RecordChanged'),
+    toData: (input) => ({
+      action: 'record_changed',
+      key: `interface:${input.data.interfaceID}`,
+      value: str(input.data.implementer),
+      ...toRecordTarget(input),
+    }),
+  },
   SubregistryUpdated: {
     type: 'subregistry',
     ...fixed('SubregistryChanged'),
@@ -341,7 +419,7 @@ const toLogIndex = (id: string): number | null => {
 
 /** A zigens event as a history row; null for an event type the screens never show. */
 export const toHistoryEvent = (
-  event: V2Event,
+  event: ZigensEvent,
   context: EventContext,
 ): HistoryEvent | null => {
   const mapper = MAPPERS[event.type]
@@ -350,7 +428,7 @@ export const toHistoryEvent = (
   // `type` and `data` come from one mapper, which TypeScript cannot correlate.
   return {
     id: event.id,
-    name: event.name,
+    name: event.name ?? event.domain?.name ?? null,
     registrationId: null,
     blockNumber: event.blockNumber,
     timestamp: secondsToDate(event.timestamp),
@@ -362,23 +440,3 @@ export const toHistoryEvent = (
     data: compact(mapper.toData(input)),
   } as HistoryEvent
 }
-
-/** Namehashes of the events zigens sent without a name, at most once each. */
-export const toNamelessNodes = (
-  events: readonly V2Event[],
-): readonly string[] => [
-  ...new Set(
-    events.flatMap(({ name, namehash }) =>
-      name === null && namehash ? [namehash.toLowerCase()] : [],
-    ),
-  ),
-]
-
-/** The event, named from `names` by its namehash when zigens left it unnamed. */
-export const withEventName = (
-  event: V2Event,
-  names: ReadonlyMap<string, string>,
-): V2Event =>
-  event.name === null && event.namehash
-    ? { ...event, name: names.get(event.namehash.toLowerCase()) ?? null }
-    : event
