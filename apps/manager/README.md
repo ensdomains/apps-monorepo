@@ -108,7 +108,7 @@ Worker's domain routing and Rhinestone credentials separately:
 The mainnet token rate limiter uses a separate namespace.
 
 `VITE_INDEXER` picks the indexer a build reads: `bigname` (the default),
-`goldsky` (mainnet only) or `zigens` (zigens for ENSv2, ENSNode for ENSv1).
+`goldsky` (mainnet only) or `zigens` (separate ENSv1 and ENSv2 GraphQL endpoints).
 Their endpoints come from the network profile in `@ens-apps/config`. The ENSv1
 migration reads always use bigname.
 

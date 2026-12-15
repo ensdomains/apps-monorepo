@@ -87,10 +87,10 @@ export const toEventsWhere = (
 }
 
 /** Whether a filter can match rows of `type`. */
-export const canMatchType = (filter: HistoryFilter, type: HistoryEventType) =>
+const canMatchType = (filter: HistoryFilter, type: HistoryEventType) =>
   !filter.types?.length || filter.types.includes(type)
 
-/** Whether a row passes the filters (ENSNode relies on this); a row with no timestamp is outside any window. */
+/** Whether a row passes the filters; a row with no timestamp is outside any window. */
 export const isWithinHistoryFilter =
   (filter: HistoryFilter) =>
   (event: HistoryEvent): boolean =>

@@ -1,7 +1,4 @@
-import {
-  type Power,
-  registryPowersToRoles,
-} from '@ens-apps/indexer/bigname'
+import { type Power, registryPowersToRoles } from '@ens-apps/indexer/bigname'
 import {
   type HistoryEvent,
   type IndexerReadError,

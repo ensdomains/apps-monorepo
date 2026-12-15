@@ -1,16 +1,16 @@
-import type { NameRelation } from '../reads/common.types'
-import type { NameDetail } from '../reads/nameDetail.types'
-import type { Subname, WrapperState } from '../reads/names.types'
-import type { NameSummary } from '../reads/namesForAddress.types'
-import type { BoundName } from '../reads/registry.types'
-import { toRegistrationStatus } from '../shared/status'
+import type { NameRelation } from '../../reads/common.types'
+import type { NameDetail } from '../../reads/nameDetail.types'
+import type { Subname, WrapperState } from '../../reads/names.types'
+import type { NameSummary } from '../../reads/namesForAddress.types'
+import type { BoundName } from '../../reads/registry.types'
+import { toRegistrationStatus } from '../../shared/status'
 import {
   secondsToBigint,
   secondsToDate,
   toAccount,
   toHash,
-} from '../shared/values'
-import type { V1Domain } from './ensnode.types'
+} from '../../shared/values'
+import type { V1Domain } from './types'
 
 /** What an ENSv1 row needs besides itself. */
 export type V1Context = Readonly<{
@@ -21,7 +21,7 @@ export type V1Context = Readonly<{
 
 type Holders = Pick<V1Domain, 'owner' | 'registrant' | 'wrappedOwner'>
 
-/** Wrapped only while the registry owner is the NameWrapper; the subgraph keeps a stale wrapper token otherwise. */
+/** Wrapped only while the registry owner is the NameWrapper; zigens keeps a stale wrapper token otherwise. */
 const isWrapped = (domain: Holders, nameWrapper: string) =>
   domain.owner.id.toLowerCase() === nameWrapper.toLowerCase()
 
@@ -48,7 +48,7 @@ const toExpiresAt = (domain: V1Domain, nameWrapper: string) =>
     ? secondsToDate(domain.wrappedDomain?.expiryDate)
     : null)
 
-// The subgraph's `Domain.expiryDate` of a `.eth` 2LD already adds the 90-day grace.
+// zigens v1's `Domain.expiryDate` of a `.eth` 2LD already adds the 90-day grace.
 const toGraceEndsAt = (domain: V1Domain, nameWrapper: string) =>
   domain.registration
     ? secondsToDate(domain.expiryDate)
@@ -189,7 +189,7 @@ export const toV1Subname = (
   registrationStatus: toStatus(domain, context),
   expiresAt: toExpiresAt(domain, context.nameWrapper),
   wrapper: toWrapper(domain, context.nameWrapper),
-  isInOldRegistry: false,
+  isInOldRegistry: domain.isLegacy,
   ...(includeCounts && { subnameCount: domain.subdomainCount }),
 })
 
