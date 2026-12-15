@@ -42,6 +42,35 @@ describe('parseEventData', () => {
 })
 
 describe('toHistoryEvent', () => {
+  it('pairs each registration only with its own payment in a batch', () => {
+    const actionId = (type: string, token: string) => {
+      const row = toHistoryEvent(event(type, `{"tokenId":${token}}`), CONTEXT)
+      return row?.type === 'registration' ? row.data?.action_id : undefined
+    }
+    const registered = actionId('LabelRegistered', TOKEN_ID)
+    expect(registered).toBe(actionId('NameRegistered', TOKEN_ID))
+    expect(registered).not.toBe(actionId('NameRegistered', '42'))
+  })
+
+  it.each([
+    ['v2', 1794911783, '0x02'],
+    ['v2', 1794911784, '0x02'],
+    ['v2', 1794911785, null],
+    ['v2', null, null],
+    ['v1', 1794911783, null],
+  ] as const)(
+    'scopes %s subregistry writes to registration starting at %s',
+    (protocol, registrationDate, expected) => {
+      const row = {
+        ...event('SubregistryUpdated', '{"canonicalId":1}'),
+        domain: { name: 'afasf.eth', tokenId: '0x02', registrationDate },
+      }
+      expect(
+        toHistoryEvent(row, { ...CONTEXT, protocol })?.registrationId,
+      ).toBe(expected)
+    },
+  )
+
   it.each([
     ['NameUnwrapped', 'AuthorityTransferred', { action: 'name_unwrapped' }],
     ['FusesSet', 'PermissionChanged', { fuses: 65536 }],
@@ -74,7 +103,7 @@ describe('toHistoryEvent', () => {
         owner: '0xda53c38ffacb571f904587e46a8ebf3f5f45e945',
         token_id: TOKEN_ID,
         expires_at: '1826469384',
-        action_id: TX,
+        action_id: `${TX}:${TOKEN_ID}`,
         action_role: 'registered',
       },
     },
@@ -97,7 +126,7 @@ describe('toHistoryEvent', () => {
         base_cost: '0',
         premium: '5',
         cost: '5',
-        action_id: TX,
+        action_id: `${TX}:${TOKEN_ID}`,
         action_role: 'linked',
       },
     },

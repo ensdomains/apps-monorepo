@@ -71,6 +71,7 @@ export type EventContext = Readonly<{
   roleContract: RoleContract
   children?: Readonly<{
     parent: string
+    parentHash: string
     names?: ReadonlyMap<string, string | null>
   }>
 }>
@@ -98,6 +99,18 @@ const toBitmap = (value: unknown) => {
 const isRoot = ({ data }: Input) => ZERO_RESOURCE.test(str(data.resource) ?? '')
 
 const tokenIdOf = ({ data }: Input) => str(data.tokenId ?? data.id)
+
+const registrationActionId = (input: Input) => {
+  const tokenId = tokenIdOf(input)
+  return tokenId ? `${input.event.transactionHash}:${tokenId}` : undefined
+}
+
+// The event's domain describes the current registration, even on older writes.
+const currentRegistrationId = ({ event, context }: Input) => {
+  const domain = event.domain
+  if (context.protocol === 'v1' || domain?.registrationDate == null) return null
+  return event.timestamp >= domain.registrationDate ? domain.tokenId : null
+}
 
 const toRecordTarget = ({ event, data, context }: Input) => ({
   resolver: contractRef(
@@ -199,7 +212,7 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
       canonical_id: str(input.data.canonicalId),
       expires_at: str(input.data.expiry),
       // One registration emits this and the controller's NameRegistered.
-      action_id: input.event.transactionHash,
+      action_id: registrationActionId(input),
       action_role: 'registered',
     }),
   },
@@ -227,7 +240,7 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
             premium: str(input.data.premium),
             cost: toCost(str(input.data.basePrice), str(input.data.premium)),
             referrer: hex(input.data.referrer),
-            action_id: input.event.transactionHash,
+            action_id: registrationActionId(input),
             action_role: 'linked',
           },
   },
@@ -443,6 +456,15 @@ export const toHistoryEvent = (
     mapper.type === 'registration' &&
     (child !== undefined ||
       (linkedName !== null && isChildOf(linkedName, context.children.parent)))
+  // A shared subregistry can emit registrations for more than one parent.
+  if (
+    context.protocol === 'v2' &&
+    context.children &&
+    !isChild &&
+    event.namehash !== context.children.parentHash &&
+    linkedName !== context.children.parent
+  )
+    return null
   // `type` and `data` come from one mapper, which TypeScript cannot correlate.
   return {
     id: event.id,
@@ -450,7 +472,7 @@ export const toHistoryEvent = (
       ? (child ?? linkedName)
       : (event.name ?? event.domain?.name ?? null),
     ...(isChild && { subject: 'child' }),
-    registrationId: null,
+    registrationId: currentRegistrationId(input),
     blockNumber: event.blockNumber,
     timestamp: secondsToDate(event.timestamp),
     transactionHash: toHash(event.transactionHash),
