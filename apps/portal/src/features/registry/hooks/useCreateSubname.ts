@@ -6,7 +6,7 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useWalletClient } from 'wagmi'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import {
   type CreateSubnameParameters,
@@ -23,7 +23,7 @@ type UseCreateSubnameParameters = Omit<
 export function useCreateSubname() {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
 
   const mutation = useMutation({
     mutationFn: async (params: UseCreateSubnameParameters) => {
@@ -40,7 +40,8 @@ export function useCreateSubname() {
         chainId,
       })
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
+      if (!data.isLastStep) return
       refreshSubnameQueries(queryClient, {
         name: variables.parentName,
         protocolVersion: variables.write.protocol,
