@@ -85,6 +85,7 @@ const connection = (
   after: unknown,
   first: unknown,
   totalCount: number | null = null,
+  domainOf: (name: string) => V2Domain = v2,
 ) => {
   const start = typeof after === 'string' ? names.indexOf(after) + 1 : 0
   const page = names.slice(start, start + Number(first))
@@ -95,7 +96,7 @@ const connection = (
         endCursor: page.at(-1) ?? null,
       },
       totalCount,
-      edges: page.map((name) => ({ cursor: name, node: v2(name) })),
+      edges: page.map((name) => ({ cursor: name, node: domainOf(name) })),
     },
   }
 }
@@ -225,6 +226,10 @@ describe('createZigensIndexer', () => {
       { length: ZIGENS_NAME_LIMIT + 1 },
       (_, index) => `r${String(index).padStart(4, '0')}.eth`,
     )
+    // Each cursor rereads the union; hash each fixture once across all pages.
+    const domains = new Map(
+      ['a.eth', ...roleNames].map((name) => [name, v2(name)]),
+    )
     const { indexer, fetch } = indexerWith({
       [`${ZIGENS} RoleConnection`]: () => ({
         roleConnection: {
@@ -253,7 +258,13 @@ describe('createZigensIndexer', () => {
         const names = Array.isArray(term?.name_in)
           ? term.name_in.map(String)
           : ['a.eth', 'r0000.eth']
-        return connection(names, after, first)
+        return connection(
+          names,
+          after,
+          first,
+          null,
+          (name) => domains.get(name) ?? v2(name),
+        )
       },
       [`${ZIGENS_V1} Domains`]: () => ({ domains: [] }),
       [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
