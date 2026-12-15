@@ -10,7 +10,7 @@ describe('resolveIndexer', () => {
     )
   })
 
-  it('reads zigens for v2 and ENSNode for v1', () => {
+  it('keeps the Sepolia ENSv1 default when only ENSv2 is overridden', () => {
     expect(
       resolveIndexer({
         network: 'sepolia',
@@ -18,13 +18,13 @@ describe('resolveIndexer', () => {
         bignameApi: BIGNAME,
         overrides: {
           zigensGraphql: 'http://127.0.0.1:4350',
-          ensNodeSubgraph: '',
+          zigensV1Graphql: '',
         },
       }),
     ).toEqual({
       backend: 'zigens',
       zigensGraphql: 'http://127.0.0.1:4350',
-      ensNodeSubgraph: 'https://ensnode-api-sepolia.up.railway.app/subgraph',
+      zigensV1Graphql: 'https://v1-sepolia-graphql.ens.dev',
     })
   })
 
@@ -45,6 +45,29 @@ describe('resolveIndexer', () => {
     ).toThrow(error)
   })
 
+  it.each([
+    [
+      'mainnet',
+      'https://mainnet-graphql.ens.dev',
+      'https://graphql-mainnet-v1.ens.dev',
+    ],
+    [
+      'sepolia',
+      'https://sepolia-graphql.ens.dev',
+      'https://v1-sepolia-graphql.ens.dev',
+    ],
+  ] as const)(
+    'allows both %s zigens deployments in the app CSP',
+    (network, v2, v1) => {
+      const selection = resolveIndexer({
+        network,
+        backend: 'zigens',
+        bignameApi: BIGNAME,
+      })
+      expect(indexerOrigins(selection, BIGNAME)).toEqual([BIGNAME, v2, v1])
+    },
+  )
+
   it('serves Goldsky on mainnet', () => {
     expect(
       resolveIndexer({
@@ -57,20 +80,20 @@ describe('resolveIndexer', () => {
 })
 
 describe('indexerOrigins', () => {
-  it('allows the zigens and ENSNode origins, and bigname for the ENSv1 migration reads', () => {
+  it('allows the zigens and zigens v1 origins, and bigname for the ENSv1 migration reads', () => {
     expect(
       indexerOrigins(
         {
           backend: 'zigens',
-          zigensGraphql: 'https://graphql.ens.dev/',
-          ensNodeSubgraph: 'https://ensnode.example/subgraph',
+          zigensGraphql: 'https://sepolia-graphql.ens.dev/',
+          zigensV1Graphql: 'https://v1.zigens.example/',
         },
         'https://sepolia.api.bigname.sh',
       ),
     ).toEqual([
       'https://sepolia.api.bigname.sh',
-      'https://graphql.ens.dev',
-      'https://ensnode.example',
+      'https://sepolia-graphql.ens.dev',
+      'https://v1.zigens.example',
     ])
   })
 

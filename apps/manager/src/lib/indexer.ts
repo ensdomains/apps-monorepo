@@ -7,7 +7,6 @@ import {
 import { match } from 'ts-pattern'
 import { getChainContractAddress } from 'viem'
 import { chain, indexerSelection } from '@/config'
-import { publicClient } from '@/lib/wagmi'
 
 /** The indexer this build reads, picked in `@/config` (`VITE_INDEXER`). */
 export const indexer: IndexerClient = match(indexerSelection)
@@ -17,16 +16,15 @@ export const indexer: IndexerClient = match(indexerSelection)
   .with({ backend: 'goldsky' }, ({ goldskyApi }) =>
     createGoldskyIndexer({ baseUrl: goldskyApi, chainId: chain.id }),
   )
-  .with({ backend: 'zigens' }, ({ zigensGraphql, ensNodeSubgraph }) =>
+  .with({ backend: 'zigens' }, ({ zigensGraphql, zigensV1Graphql }) =>
     createZigensIndexer({
       zigensGraphql,
-      ensNodeSubgraph,
+      zigensV1Graphql,
       chainId: chain.id,
       nameWrapper: getChainContractAddress({
         chain,
         contract: 'ensNameWrapper',
       }),
-      rpcClient: publicClient,
     }),
   )
   .exhaustive()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseEventData, toHistoryEvent } from './history'
-import type { V2Event } from './zigens.types'
+import type { ZigensEvent } from './zigens.types'
 
 const TX = '0xa4435ccd6a6f28124906fb1022f6fc9f154e10b7a90790a41a56acde019a0785'
 const TOKEN_ID =
@@ -8,7 +8,7 @@ const TOKEN_ID =
 const CONTEXT = { chainId: 11155111, roleContract: 'registry' } as const
 
 // Rows recorded from Sepolia zigens for the registration of afasf.eth.
-const event = (type: string, data: string): V2Event => ({
+const event = (type: string, data: string): ZigensEvent => ({
   id: `${TX}-117`,
   type,
   blockNumber: 12153842,
@@ -42,6 +42,24 @@ describe('parseEventData', () => {
 })
 
 describe('toHistoryEvent', () => {
+  it.each([
+    ['NameUnwrapped', 'AuthorityTransferred', { action: 'name_unwrapped' }],
+    ['FusesSet', 'PermissionChanged', { fuses: 65536 }],
+    ['NameMigrated', 'MigrationApplied', { action: 'migration_applied' }],
+    ['AddressChanged', 'RecordChanged', { key: 'addr:60' }],
+    ['ABIChanged', 'RecordChanged', { key: 'abi:1' }],
+    ['InterfaceChanged', 'RecordChanged', { key: 'interface:0xe4f37f79' }],
+  ] as const)('maps the ENSv1 %s payload', (type, kind, data) => {
+    const row = event(
+      type,
+      '{"fuses":65536,"contentType":1,"interfaceID":"0xe4f37f79","address":"0xd8da6bf26964af9d7eed9e03e53415d37aa96045"}',
+    )
+    expect(toHistoryEvent(row, { ...CONTEXT, protocol: 'v1' })).toMatchObject({
+      kind,
+      data,
+    })
+  })
+
   it.each([
     {
       case: 'a registry registration, as the registered twin',

@@ -158,7 +158,7 @@ describe('toEventWhere kinds', () => {
 
   it('reads a bigname kind from the zigens types that produce it', () => {
     expect(toEventWhere({ kinds: ['ResolverChanged'] })).toEqual({
-      type_in: ['ResolverUpdated'],
+      type_in: ['ResolverUpdated', 'ResolverUpdate'],
     })
   })
 
