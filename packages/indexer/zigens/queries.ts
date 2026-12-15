@@ -207,7 +207,7 @@ const EVENT_FIELDS = /* GraphQL */ `
   contractAddress
   name
   namehash
-  domain { name }
+  domain { name tokenId registrationDate }
   data
 `
 
