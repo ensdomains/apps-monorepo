@@ -323,6 +323,7 @@ describe('eoa-batch through the transaction machine', () => {
   // e2e specs read these lines as transitions (console-monitor, portal registration).
   it('logs no state line when only the wallet request flag changes', async () => {
     const log = vi.spyOn(console, 'log')
+    onTestFinished(() => log.mockRestore())
     let answerWallet: (hash: Hash) => void = () => undefined
     const txId = transactionManager.startTransaction(
       {
