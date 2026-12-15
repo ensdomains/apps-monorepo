@@ -17,7 +17,7 @@ const GRADE: RangeOrValue = '-50..200'
  *
  * @see {@link https://fonts.google.com/icons Material Symbols} for available icon names
  */
-export const MATERIAL_SYMBOLS = [
+const MATERIAL_SYMBOLS = [
   'account_balance_wallet',
   'account_circle',
   'add',

@@ -91,7 +91,7 @@ function useImageLoadingStatus(src: string | undefined) {
 // Root
 // -------------------------------------------------------------------------------------------------
 
-export interface RootProps extends HTMLAttributes<HTMLDivElement> {}
+interface RootProps extends HTMLAttributes<HTMLDivElement> {}
 
 const ImageFallback = forwardRef<HTMLDivElement, RootProps>(
   ({ className, ...props }, ref) => {
@@ -124,7 +124,7 @@ ImageFallback.displayName = 'ImageFallback.Root'
 // Image
 // -------------------------------------------------------------------------------------------------
 
-export interface ImageProps extends HTMLAttributes<HTMLImageElement> {
+interface ImageProps extends HTMLAttributes<HTMLImageElement> {
   src?: string
   alt?: string
   onLoadingStatusChange?: (status: ImageLoadingStatus) => void
@@ -164,7 +164,7 @@ ImageFallbackImage.displayName = 'ImageFallback.Image'
 // Fallback
 // -------------------------------------------------------------------------------------------------
 
-export interface FallbackProps extends HTMLAttributes<HTMLDivElement> {
+interface FallbackProps extends HTMLAttributes<HTMLDivElement> {
   delayMs?: number
 }
 
@@ -197,45 +197,8 @@ const ImageFallbackFallback = forwardRef<HTMLDivElement, FallbackProps>(
 
 ImageFallbackFallback.displayName = 'ImageFallback.Fallback'
 
-// -------------------------------------------------------------------------------------------------
-// Loading
-// -------------------------------------------------------------------------------------------------
-
-export interface LoadingProps extends HTMLAttributes<HTMLDivElement> {}
-
-const ImageFallbackLoading = forwardRef<HTMLDivElement, LoadingProps>(
-  ({ className, children, ...props }, ref) => {
-    const context = useImageFallbackContext('ImageFallback.Loading')
-    const shouldShowLoading = context.imageLoadingStatus === 'loading'
-
-    return shouldShowLoading ? (
-      <div className={className} ref={ref} {...props}>
-        {children || (
-          <div>
-            <Trans>Loading...</Trans>
-          </div>
-        )}
-      </div>
-    ) : null
-  },
-)
-
-ImageFallbackLoading.displayName = 'ImageFallback.Loading'
-
 const Root = ImageFallback
 const Image = ImageFallbackImage
 const Fallback = ImageFallbackFallback
-const Loading = ImageFallbackLoading
 
-export {
-  Fallback,
-  Image,
-  //
-  ImageFallback,
-  ImageFallbackFallback,
-  ImageFallbackImage,
-  ImageFallbackLoading,
-  Loading,
-  //
-  Root,
-}
+export { Fallback, Image, Root }

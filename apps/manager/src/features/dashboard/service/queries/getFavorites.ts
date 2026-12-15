@@ -9,11 +9,11 @@ export type FavoriteEntry = {
   readonly created_at: string
 }
 
-export class GetFavoritesError extends TaggedError('GetFavoritesError')<{
+class GetFavoritesError extends TaggedError('GetFavoritesError')<{
   cause: unknown
 }> {}
 
-export const getFavorites = ResultFn(async function* () {
+const getFavorites = ResultFn(async function* () {
   const data = yield* await ResultAsync.fromPromise(
     backendClient.favorites.$get().then((response) => {
       if (!response.ok)

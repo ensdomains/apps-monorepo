@@ -1,7 +1,7 @@
 import { MSymbol } from '@/components/ui/material-symbol'
 import { cn } from '@/lib/utils'
 
-export type DomainAttributePillVariant =
+type DomainAttributePillVariant =
   | 'available'
   | 'premium-3'
   | 'premium-4'

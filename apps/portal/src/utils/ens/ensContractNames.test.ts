@@ -39,8 +39,8 @@ describe('getEnsContractName', () => {
   it('returns correct labels for several mainnet contracts', () => {
     const cases: [Address, string][] = [
       ['0xa12159e5131b1eEf6B4857EEE3e1954744b5033A', 'BulkRenewal'],
-      ['0xB32cB5677a7C971689228EC835800432B339bA2B', 'DNSRegistrar'],
-      ['0x0fc3152971714E5ed7723FAFa650F86A4BaF30C5', 'DNSSECImpl'],
+      ['0x084462610A20eFbDB686b30fe587ecA0E234D2EF', 'DNSRegistrar'],
+      ['0x668ad4467129d49ECbe6274d95197797C0E262AA', 'DNSSECImpl'],
       ['0x253553366Da8546fC250F225fe3d25d0C782303b', 'ETHRegistrarController'],
       ['0xD4416b13d2b3a9aBae7AcD5D6C2BbDBE25686401', 'NameWrapper'],
       ['0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63', 'PublicResolver'],

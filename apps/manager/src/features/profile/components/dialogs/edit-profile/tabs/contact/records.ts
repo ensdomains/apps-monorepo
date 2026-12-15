@@ -202,7 +202,7 @@ export const getBaseWithPrimarySocialContactKeys = (
     ...socialKeys,
   ])
 
-export const getBaseWithPrimaryContactKeys = (
+const getBaseWithPrimaryContactKeys = (
   base: ProfileRecords['base'],
   keys: readonly ContactMethodKey[],
 ): ProfileRecords['base'] => {
