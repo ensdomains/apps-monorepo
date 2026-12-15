@@ -40,7 +40,8 @@ export function useCreateSubname() {
         chainId,
       })
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
+      if (!data.isLastStep) return
       refreshSubnameQueries(queryClient, {
         name: variables.parentName,
         protocolVersion: variables.write.protocol,
