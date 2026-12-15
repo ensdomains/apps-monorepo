@@ -620,6 +620,11 @@ describe('createZigensIndexer', () => {
           ],
         })
         return events([
+          ...['sub.other.eth', 'nested.sub.test.eth'].map((other, index) => ({
+            ...event('LabelRegistered', 3970147 - index),
+            namehash: namehash(other),
+            domain: { name: other },
+          })),
           {
             ...event('LabelRegistered', 3970145),
             namehash: namehash(child),
