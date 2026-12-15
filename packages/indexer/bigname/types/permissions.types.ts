@@ -244,6 +244,8 @@ export type PermissionRow = Readonly<{
   powers: readonly Power[]
   /** Absent on a registry's root rows. */
   registration_id?: RegistrationId
+  /** Direct resolver EAC grants only: the decimal uint256 resource, `"0"` for root. */
+  eac_resource?: string
   /** ENSv2 record-ID resolver grants only. */
   record_resource?: RecordResource
   name?: string
