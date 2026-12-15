@@ -128,7 +128,7 @@ describe('toHistoryEvent', () => {
       data: {
         action: 'permission_changed',
         address: '0xda53c38ffacb571f904587e46a8ebf3f5f45e945',
-        grant_scope: { kind: 'registration', detail: {} },
+        grant_scope: { kind: 'registry', detail: {} },
         powers: [
           'set_subregistry',
           'set_resolver',
