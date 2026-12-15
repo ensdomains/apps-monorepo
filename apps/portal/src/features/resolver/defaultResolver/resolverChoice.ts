@@ -128,25 +128,30 @@ type FlagQuery = {
   readonly data: boolean | undefined
 }
 
-const flagRead = <TTrue extends string, TFalse extends string>(
-  query: FlagQuery,
-  whenTrue: TTrue,
-  whenFalse: TFalse,
-): TTrue | TFalse | 'pending' | 'failed' => {
-  // A cached answer may predate a deploy or a role change, so it does not count until re-read.
-  if (query.isFetching) return 'pending'
-  if (query.isSuccess && typeof query.data === 'boolean')
-    return query.data ? whenTrue : whenFalse
-  return query.isError ? 'failed' : 'pending'
-}
+type FlagRead = 'yes' | 'no' | 'pending' | 'failed'
+
+const flagRead = (query: FlagQuery): FlagRead =>
+  match(query)
+    .returnType<FlagRead>()
+    // A cached answer may predate a deploy or a role change, so it does not count until re-read.
+    .with({ isFetching: true }, () => 'pending')
+    .with({ isSuccess: true, data: true }, () => 'yes')
+    .with({ isSuccess: true, data: false }, () => 'no')
+    .with({ isError: true }, () => 'failed')
+    .otherwise(() => 'pending')
 
 /** The code query as a code read. Success with no boolean is still pending. */
 export const codeReadFromQuery = (query: FlagQuery): ResolverCodeRead =>
-  flagRead(query, 'present', 'absent')
+  match(flagRead(query))
+    .returnType<ResolverCodeRead>()
+    .with('yes', () => 'present')
+    .with('no', () => 'absent')
+    .with('pending', 'failed', (read) => read)
+    .exhaustive()
 
 /** The write dry-run as a write read. Success with no boolean is still pending. */
 export const writeReadFromQuery = (query: FlagQuery): ResolverWriteRead =>
-  flagRead(query, 'yes', 'no')
+  flagRead(query)
 
 /** No contract is not writable: a dry run succeeds on empty code. The wallet's own resolver is deployed on first use, so it is. */
 export const checkResolverAddress = ({

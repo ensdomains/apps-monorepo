@@ -2,6 +2,7 @@ import {
   computeDedicatedResolverAddress,
   type ResolverChoice,
 } from '@ens-apps/transaction-manager'
+import { match } from 'ts-pattern'
 import { type Address, isAddressEqual } from 'viem'
 import type { ResolverSelection } from '@/features/resolver/defaultResolver/resolverChoice'
 
@@ -40,12 +41,16 @@ export const toRegistrationResolverChoice = ({
   readonly selection: ResolverSelection
   readonly walletResolver: Address
   readonly newResolverSalt: bigint
-}): ResolverChoice => {
-  if (selection.kind === 'create') return { kind: 'new', salt: newResolverSalt }
-  return isAddressEqual(selection.address, walletResolver)
-    ? { kind: 'wallet' }
-    : { kind: 'existing', address: selection.address }
-}
+}): ResolverChoice =>
+  match(selection)
+    .returnType<ResolverChoice>()
+    .with({ kind: 'create' }, () => ({ kind: 'new', salt: newResolverSalt }))
+    .with({ kind: 'resolver' }, ({ address }) =>
+      isAddressEqual(address, walletResolver)
+        ? { kind: 'wallet' }
+        : { kind: 'existing', address },
+    )
+    .exhaustive()
 
 /** The choice as it stood when Start was pressed, with what it was made from. */
 export type ConfirmedResolverChoice = {

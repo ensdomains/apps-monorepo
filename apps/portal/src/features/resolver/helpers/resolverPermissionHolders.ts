@@ -1,3 +1,4 @@
+import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
@@ -76,12 +77,18 @@ const toHolders = (
 const exposureOf = (
   holders: readonly ResolverPermissionHolder[],
   isComplete: boolean,
-): ResolverHoldersExposure => {
-  if (holders.some(({ isYou }) => !isYou)) return 'others'
-  // A partial list cannot prove that nobody else holds a role.
-  if (!isComplete) return 'unconfirmed'
-  return holders.length === 0 ? 'nobody' : 'only-you'
-}
+): ResolverHoldersExposure =>
+  match({
+    hasOthers: holders.some(({ isYou }) => !isYou),
+    isComplete,
+    isEmpty: holders.length === 0,
+  })
+    .returnType<ResolverHoldersExposure>()
+    .with({ hasOthers: true }, () => 'others')
+    // A partial list cannot prove that nobody else holds a role.
+    .with({ isComplete: false }, () => 'unconfirmed')
+    .with({ isEmpty: true }, () => 'nobody')
+    .otherwise(() => 'only-you')
 
 /**
  * Who holds which permissions on a resolver. Unavailable when the indexer does

@@ -36,16 +36,19 @@ const draftToValue = (draft: ResolverChoiceDraft): string =>
 const valueToDraft = (
   value: string,
   otherResolvers: readonly Address[],
-): ResolverChoiceDraft => {
-  if (value === CREATE) return { kind: 'create' }
-  if (value === PASTE) return { kind: 'paste', input: '' }
-  const existing = otherResolvers.find(
-    (address) => `${EXISTING_PREFIX}${address}` === value,
-  )
-  return existing
-    ? { kind: 'existing', address: existing }
-    : { kind: 'default' }
-}
+): ResolverChoiceDraft =>
+  match(value)
+    .returnType<ResolverChoiceDraft>()
+    .with(CREATE, () => ({ kind: 'create' }))
+    .with(PASTE, () => ({ kind: 'paste', input: '' }))
+    .otherwise(() => {
+      const existing = otherResolvers.find(
+        (address) => `${EXISTING_PREFIX}${address}` === value,
+      )
+      return existing
+        ? { kind: 'existing', address: existing }
+        : { kind: 'default' }
+    })
 
 type ResolverChoiceFieldProps = {
   readonly label: string

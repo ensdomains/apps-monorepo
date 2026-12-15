@@ -1,3 +1,4 @@
+import { match, P } from 'ts-pattern'
 import type { Address } from 'viem'
 
 /** Whether a role holder is an ENS App smart account, as far as the factory read says. */
@@ -14,8 +15,10 @@ export const toSmartAccountStatus = (read: {
   readonly isSuccess: boolean
   readonly isError: boolean
   readonly data: Address | null | undefined
-}): SmartAccountStatus => {
-  if (read.isError) return 'unknown'
-  if (!read.isSuccess || read.data === undefined) return 'checking'
-  return read.data === null ? 'not-smart-account' : 'smart-account'
-}
+}): SmartAccountStatus =>
+  match(read)
+    .returnType<SmartAccountStatus>()
+    .with({ isError: true }, () => 'unknown')
+    .with({ isSuccess: true, data: null }, () => 'not-smart-account')
+    .with({ isSuccess: true, data: P.string }, () => 'smart-account')
+    .otherwise(() => 'checking')
