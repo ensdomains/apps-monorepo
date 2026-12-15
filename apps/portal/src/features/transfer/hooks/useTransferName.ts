@@ -23,7 +23,6 @@ import { getResolvedAddressQueryOptions } from '@/features/address/queries/getRe
 import { getV1NameManagerQueryOptions } from '@/features/ownership/queries/getV1NameManager'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { getPrimaryNameQueryOptions } from '@/features/profile/hooks/usePrimaryName'
-import { getSubnamesQueryKey } from '@/features/profile/hooks/useSubnames'
 import { getEnsTokenId } from '@/features/profile/hooks/useTokenId'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import {
@@ -39,7 +38,6 @@ import {
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
 import { ensChain } from '@/lib/wagmi'
-import { getParentName, is2LD } from '@/utils/ens/tldHelpers'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { getLabel } from '@/utils/token/getLabel'
 import { isCanonicalName } from '@/utils/token/isNormalized'
@@ -65,6 +63,7 @@ import {
 } from '../utils/buildTransferPlan'
 import { buildTransferStepIntent } from '../utils/buildTransferStepIntent'
 import { canStartStep } from '../utils/canStartStep'
+import { getTransferredSubnamesKey } from '../utils/transferredSubnamesKey'
 import { transferStepId } from '../utils/transferStepId'
 import {
   type GetV1NameStateError,
@@ -348,9 +347,8 @@ export const useTransferName = ({
     clearTransaction()
     setSavedParams(null)
     attempt.end()
-    // The parent's subname table lists this name's owner, so it goes stale
-    // too. Not for a 2LD: its parent is `eth`, which has no listing here.
-    const parentName = is2LD(name) ? null : getParentName(name)
+    // The parent's subname table lists this name's owner, so it goes stale too.
+    const subnamesKey = getTransferredSubnamesKey(name, subject.kind)
     const invalidate = () =>
       Promise.all([
         // The revoke steps rewrite the name's role table, and the roles page is
@@ -368,15 +366,8 @@ export const useTransferName = ({
         queryClient.invalidateQueries({
           queryKey: getEthAddressQueryOptions({ name }).queryKey,
         }),
-        ...(parentName
-          ? [
-              queryClient.invalidateQueries({
-                queryKey: getSubnamesQueryKey({
-                  name: parentName,
-                  protocolVersion: subject.kind === 'v2' ? 'ENSv2' : 'ENSv1',
-                }),
-              }),
-            ]
+        ...(subnamesKey
+          ? [queryClient.invalidateQueries({ queryKey: subnamesKey })]
           : []),
       ]).then(() => undefined)
     void invalidate()

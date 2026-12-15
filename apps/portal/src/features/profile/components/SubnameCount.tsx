@@ -24,8 +24,8 @@ const SubnameCountCard = ({
   name,
   count,
 }: {
-  name: string
-  count: number | undefined
+  readonly name: string
+  readonly count: number | undefined
 }) => (
   <DataBlockCard
     to="/$name/subnames"
@@ -41,8 +41,8 @@ const NameSubnameCount = ({
   name,
   protocolVersion,
 }: {
-  name: string
-  protocolVersion: ProtocolVersion
+  readonly name: string
+  readonly protocolVersion: ProtocolVersion
 }) => {
   const { data, isLoading, error } = useQuery(
     getSubnamesCountQueryOptions({ name, protocolVersion }),
@@ -59,8 +59,8 @@ const SubregistrySubnameCount = ({
   name,
   subregistryAddress,
 }: {
-  name: string
-  subregistryAddress: Address
+  readonly name: string
+  readonly subregistryAddress: Address
 }) => {
   const { data, isLoading, error } = useQuery(
     getRegistryInfoQueryOptions({ address: subregistryAddress }),
@@ -74,7 +74,7 @@ const SubregistrySubnameCount = ({
   return <NameSubnameCount name={name} protocolVersion="ENSv2" />
 }
 
-const V2SubnameCount = ({ name }: { name: string }) => {
+const V2SubnameCount = ({ name }: { readonly name: string }) => {
   const { data, isLoading, error } = useQuery(
     getNameRegistriesQueryOptions({ name }),
   )
@@ -98,8 +98,8 @@ export const SubnameCount = ({
   name,
   protocolVersion,
 }: {
-  name: string
-  protocolVersion: ProtocolVersion
+  readonly name: string
+  readonly protocolVersion: ProtocolVersion
 }) =>
   protocolVersion === 'ENSv2' ? (
     <V2SubnameCount name={name} />
