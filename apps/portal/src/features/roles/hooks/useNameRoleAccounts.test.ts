@@ -354,6 +354,25 @@ describe('getNameRolesAccounts', () => {
       expect(holders.get(OTHER)).toEqual(['ROLE_SET_RESOLVER'])
     })
 
+    it('leaves out Renew held on the name, and an account holding only that', async () => {
+      const RENEW = registryRoles.ROLE_RENEW | registryRoles.ROLE_RENEW_ADMIN
+      mockGetLogs.mockResolvedValue([
+        log({ block: 10n, newRoleBitmap: RENEW }),
+        log({
+          block: 20n,
+          account: OTHER,
+          newRoleBitmap: RENEW | SET_RESOLVER,
+        }),
+      ])
+      onChain({ [OWNER]: RENEW, [OTHER]: RENEW | SET_RESOLVER })
+
+      const { holders, isVerified } = (await run())._unsafeUnwrap()
+
+      expect(isVerified).toBe(true)
+      expect(holders.has(OWNER)).toBe(false)
+      expect(holders.get(OTHER)).toEqual(['ROLE_SET_RESOLVER'])
+    })
+
     it('ignores the zero address', async () => {
       mockGetLogs.mockResolvedValue([log({ block: 10n, account: zeroAddress })])
 

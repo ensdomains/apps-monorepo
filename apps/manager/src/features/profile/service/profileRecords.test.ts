@@ -445,6 +445,18 @@ describe('profile records', () => {
     { gateway: 'denies access', item: gatewayError(403), isOk: false },
     { gateway: 'does not know the name', item: gatewayError(400), isOk: true },
     { gateway: 'reverts with no reason', item: emptyResult, isOk: true },
+    {
+      gateway: 'reports the name unreachable',
+      item: {
+        success: false,
+        returnData: encodeErrorResult({
+          abi: parseAbi(['error UnreachableName(bytes name)']),
+          errorName: 'UnreachableName',
+          args: ['0x0a67616d657468656f727903657468'],
+        }),
+      },
+      isOk: true,
+    },
   ])(
     'when a gateway $gateway on every read, reads ok: $isOk',
     async ({ item, isOk }) => {

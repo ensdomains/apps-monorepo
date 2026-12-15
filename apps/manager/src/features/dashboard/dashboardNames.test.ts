@@ -27,6 +27,7 @@ const summary = (overrides: Partial<NameSummary> = {}): NameSummary => ({
   relations: ['owner'],
   isPrimary: false,
   isMigrated: false,
+  isWrapped: false,
   registrationStatus: 'active',
   expiresAt: new Date('2027-01-01T00:00:00Z'),
   servedExpiry: null,
@@ -67,16 +68,19 @@ const dashboardName = (
 })
 
 describe('toDashboardName', () => {
-  it('maps owner, and both a controller and a role holder to manager', () => {
+  it('maps owner, and both a controller and a role holder to manager on ENSv1', () => {
+    const v1 = (relations: NameSummary['relations']) =>
+      toDashboardName(summary({ protocol: 'v1', relations })).nameRoles
+    expect(v1(['owner', 'manager'])).toEqual(['owner', 'manager'])
+    expect(v1(['role_holder'])).toEqual(['manager'])
+    expect(v1(['manager'])).toEqual(['manager'])
+  })
+
+  it('maps an ENSv2 owner holding roles to owner and roles', () => {
     expect(
-      toDashboardName(summary({ relations: ['owner', 'manager'] })).nameRoles,
-    ).toEqual(['owner', 'manager'])
-    expect(
-      toDashboardName(summary({ relations: ['role_holder'] })).nameRoles,
-    ).toEqual(['manager'])
-    expect(
-      toDashboardName(summary({ relations: ['manager'] })).nameRoles,
-    ).toEqual(['manager'])
+      toDashboardName(summary({ relations: ['owner', 'role_holder'] }))
+        .nameRoles,
+    ).toEqual(['owner', 'roles'])
   })
 
   it('renders a name without an expiry as non-expiring', () => {
@@ -152,6 +156,15 @@ describe('mergeDashboardNames', () => {
       dashboardName({ nameRoles: ['owner', 'manager'] }),
       dashboardName({ key: '0x02', name: 'bob.eth' }),
     ])
+  })
+
+  it("keeps an ENSv1 row's roles off the ENSv2 row for the same name", () => {
+    expect(
+      mergeDashboardNames([
+        dashboardName({ protocol: 'v1', nameRoles: ['manager'] }),
+        dashboardName({ nameRoles: ['owner', 'roles'] }),
+      ]),
+    ).toEqual([dashboardName({ nameRoles: ['owner', 'roles'] })])
   })
 
   it('prefers a current row over a grace row for the same name', () => {

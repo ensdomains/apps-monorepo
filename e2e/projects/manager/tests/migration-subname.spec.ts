@@ -794,7 +794,7 @@ test.describe('ENS V1 → V2 migration — wrapped children of a locked 2LD', ()
 const HEADLESS_USER_HCA = STANDALONE_HCA
 /** `@ens-apps/smart-account` `verifiableFactoryProxyLogic` (Sepolia). */
 const VERIFIABLE_FACTORY_PROXY_LOGIC =
-  '0xC41576B4B809B99CF0fF2e5B41b4F147cd9b6BDd' as const
+  '0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6' as const
 const STATUS_ABI = parseAbi([
   'function getStatus(uint256 anyId) view returns (uint8)',
 ])

@@ -10,7 +10,6 @@ import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { importDnsName } from '@ensdomains/ensjs/dns'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { getWalletClient } from '@wagmi/core/actions'
 import { useRef, useState } from 'react'
 import { type Address, encodeFunctionData, parseAbi } from 'viem'
 import {
@@ -28,6 +27,7 @@ import {
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { getDnsImportDataQueryOptions } from '../queries/getDnsImportData'
 import { getDnsOwnerQueryOptions } from '../queries/getDnsOwner'
@@ -166,7 +166,7 @@ export const useDnsImportTransactions = ({
     )
 
   const getRuntime = async () => {
-    const walletClient = await getWalletClient(config, {
+    const walletClient = await getAppWalletClient(config, {
       account: connectedAddress,
     })
     if (!walletClient || !publicClient) throw new Error('No connected wallet')

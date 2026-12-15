@@ -1,7 +1,8 @@
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
+import { proxyDeployedEventSnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
 import { useQuery } from '@tanstack/react-query'
-import { type Address, parseAbiItem } from 'viem'
+import type { Address } from 'viem'
 import { usePublicClient } from 'wagmi'
 import {
   filterPermissionedResolverAddresses,
@@ -18,10 +19,6 @@ const permissionedResolverImpl = getChainContractAddress({
   chain: ensChain,
   contract: 'ensPermissionedResolverImpl',
 })
-
-const proxyDeployedEvent = parseAbiItem(
-  'event ProxyDeployed(address indexed sender, address indexed proxyAddress, uint256 salt, address implementation)',
-)
 
 interface UseUserPermissionedResolversParams {
   readonly senderAddress?: Address
@@ -45,7 +42,7 @@ export const useUserPermissionedResolvers = ({
 
       const logs = await publicClient.getLogs({
         address: verifiableFactory,
-        event: proxyDeployedEvent,
+        event: proxyDeployedEventSnippet[0],
         args: {
           sender: senderAddress,
         },

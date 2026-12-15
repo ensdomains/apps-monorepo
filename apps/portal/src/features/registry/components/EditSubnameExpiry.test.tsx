@@ -80,7 +80,7 @@ beforeEach(() => {
   hasRoles.mockReset().mockReturnValue(true)
 })
 
-it('opens the change for a renewer, asking about ROLE_RENEW on the subname', async () => {
+it('opens the change for a renewer, asking about ROLE_RENEW on the registry root', async () => {
   renderEdit('admin.chakri.eth')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
@@ -93,10 +93,10 @@ it('opens the change for a renewer, asking about ROLE_RENEW on the subname', asy
   expect(hasRoles).toHaveBeenCalledWith(
     expect.objectContaining({
       registryAddress: REGISTRY,
-      resource: RESOURCE,
       roles: ['ROLE_RENEW'],
     }),
   )
+  expect(hasRoles.mock.calls[0]?.[0]).not.toHaveProperty('resource')
 })
 
 it('hands the change the first name above to expire, to warn past', async () => {

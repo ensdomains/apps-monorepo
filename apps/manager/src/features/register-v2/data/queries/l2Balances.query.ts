@@ -37,7 +37,7 @@ const readL2Wallet = (
     .orElse(() => okAsync([chain.id, null] as const))
 
 /** The owner's wallet on each L2 source by chain id; `null` where a read failed. */
-export const getL2Wallets = (owner: Address): ResultAsync<L2Wallets, never> =>
+const getL2Wallets = (owner: Address): ResultAsync<L2Wallets, never> =>
   ResultAsync.combine(
     l2Sources.map((source) => readL2Wallet(owner, source)),
   ).map((entries): L2Wallets => Object.fromEntries(entries))

@@ -1,19 +1,16 @@
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
+import {
+  type GetIsEmancipatedErrorType,
+  getIsEmancipated,
+} from '@ensdomains/ensjs/public/v2'
 import { fromPromise, ok } from 'neverthrow'
-import { type Address, parseAbi, type ReadContractErrorType } from 'viem'
-import { readContract } from 'viem/actions'
-import { getAction } from 'viem/utils'
+import type { Address } from 'viem'
 import { safeGetClient } from '@/lib/wagmi/helpers'
-
-// `IPermissionedRegistry.isEmancipated`, which ensjs-abi doesn't export yet.
-const isEmancipatedAbi = parseAbi([
-  'function isEmancipated() view returns (bool)',
-])
 
 export class GetIsRegistryEmancipatedError extends TaggedError(
   'GetIsRegistryEmancipatedError',
 )<{
-  cause: ReadContractErrorType
+  cause: GetIsEmancipatedErrorType
 }> {}
 
 /**
@@ -31,18 +28,10 @@ export const getIsRegistryEmancipated = ResultFn(async function* ({
   const client = yield* safeGetClient()
 
   const isEmancipated = yield* fromPromise(
-    getAction(
-      client,
-      readContract,
-      'readContract',
-    )({
-      address: registryAddress,
-      abi: isEmancipatedAbi,
-      functionName: 'isEmancipated',
-    }),
+    getIsEmancipated(client, { registryAddress }),
     (e) =>
       new GetIsRegistryEmancipatedError({
-        cause: e as ReadContractErrorType,
+        cause: e as GetIsEmancipatedErrorType,
         message: 'Couldn’t check that the transfer would succeed. Try again.',
       }),
   )

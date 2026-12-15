@@ -4,6 +4,7 @@ import {
   ResultFn,
   TaggedError,
 } from '@ens-apps/utils/neverthrow'
+import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import {
   type GetOwnerErrorType as ensjsv1_GetOwnerErrorType,
   type GetWrapperDataErrorType as ensjsv1_GetWrapperDataErrorType,
@@ -12,10 +13,13 @@ import {
 } from '@ensdomains/ensjs/public/v1'
 import { encodeLabelhash } from '@ensdomains/ensjs/utils'
 import { err, fromPromise, ok, ResultAsync } from 'neverthrow'
-import type { Address } from 'viem'
+import { type Address, isAddressEqual, namehash, parseAbi } from 'viem'
+import { type ReadContractErrorType, readContract } from 'viem/actions'
+import { getAction } from 'viem/utils'
 import { getSubnamesCount } from '@/features/profile/hooks/useSubnames'
 import type { V1ParentState } from '@/features/transfer/types'
 import { getV1NameState } from '@/features/transfer/v1/getV1NameState'
+import { ensChain } from '@/lib/wagmi'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getV1SubnameParentGate } from '../utils/create-subname.helpers'
 import {
@@ -37,6 +41,7 @@ export type PrepareDeleteV1SubnameSubmitCause =
   | { readonly kind: 'changed'; readonly target: V1SubnameDeleteTarget }
   | ensjsv1_GetOwnerErrorType
   | ensjsv1_GetWrapperDataErrorType
+  | ReadContractErrorType
   | InferErrTypes<
       ReturnType<
         typeof safeGetClient | typeof getV1NameState | typeof getSubnamesCount
@@ -59,6 +64,14 @@ export interface PrepareDeleteV1SubnamesSubmitParams {
     'labelhash' | 'labelName' | 'target'
   >[]
 }
+
+const LEGACY_REGISTRY = getChainContractAddress({
+  chain: ensChain,
+  contract: 'ensLegacyRegistry',
+})
+const registryRecordExistsSnippet = parseAbi([
+  'function recordExists(bytes32 node) view returns (bool)',
+])
 
 const fail = (message: string) => (cause: PrepareDeleteV1SubnameSubmitCause) =>
   new PrepareDeleteV1SubnameSubmitError({ message, cause })
@@ -102,6 +115,23 @@ const checkSubname = ResultFn(async function* (
           (e) => e as ensjsv1_GetWrapperDataErrorType,
         ).mapErr(fail(`Could not check ${shown}`))
       : null
+  // Its own holder's write only: false when the V1 registry reads it through from the 2017 one.
+  const hasRegistryRecord =
+    owner.ownershipLevel === 'registry' && isAddressEqual(owner.owner, account)
+      ? yield* fromPromise(
+          getAction(
+            client,
+            readContract,
+            'readContract',
+          )({
+            address: LEGACY_REGISTRY,
+            abi: registryRecordExistsSnippet,
+            functionName: 'recordExists',
+            args: [namehash(subname)],
+          }),
+          (e) => e as ReadContractErrorType,
+        ).mapErr(fail(`Could not check ${shown}`))
+      : true
   // An expired V1 subname still resolves, so it blocks the delete too.
   const subnameCount = yield* getSubnamesCount({
     name: subname,
@@ -123,6 +153,7 @@ const checkSubname = ResultFn(async function* (
             },
       subnameCount,
       holder: owner.owner ?? null,
+      isInOldRegistry: !hasRegistryRecord,
     },
     account,
   )

@@ -35,9 +35,10 @@ import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { registryResolverSnippet } from '@ensdomains/ensjs-abi/registry'
+import { universalResolverFindResolverSnippet } from '@ensdomains/ensjs-abi/universalResolver'
 import { useQuery } from '@tanstack/react-query'
 import { fromPromise, ok } from 'neverthrow'
-import { namehash, parseAbi, zeroAddress } from 'viem'
+import { namehash, zeroAddress } from 'viem'
 import { readContract } from 'viem/actions'
 import { normalize } from 'viem/ens'
 import { getAction } from 'viem/utils'
@@ -45,15 +46,6 @@ import { universalResolverAddress } from '@/lib/constants/universalResolver'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { dnsEncodeName } from '@/utils/token/dnsEncodeName'
 import type { ProtocolVersion } from '@/utils/types'
-
-/**
- * `findResolver` walks the registry leaf-first and returns the resolver it
- * stopped at, that label's node, and the offset into the DNS-encoded name where
- * it stopped. Offset 0 is the queried name itself.
- */
-const findResolverAbi = parseAbi([
-  'function findResolver(bytes name) view returns (address resolver, bytes32 node, uint256 offset)',
-])
 
 class GetNameHasOwnResolverError extends TaggedError(
   'GetNameHasOwnResolverError',
@@ -100,10 +92,11 @@ export const getNameHasOwnResolver = ResultFn(async function* ({
     return ok(resolver !== zeroAddress)
   }
 
+  // offset 0 means the resolver sits on the name itself, not an ancestor
   const [resolver, , offset] = yield* fromPromise(
     call({
       address: universalResolverAddress,
-      abi: findResolverAbi,
+      abi: universalResolverFindResolverSnippet,
       functionName: 'findResolver',
       args: [dnsEncodeName(name)],
     }),

@@ -98,7 +98,7 @@ export const addrReverseNode = (address: Address): Hex =>
  * the resolver-lookup step of reverse resolution keys on: clearing it is what
  * lets resolution fall through to `default.reverse`.
  */
-export async function hasStaleAddrReverse(input: {
+async function hasStaleAddrReverse(input: {
   publicClient: PublicClient
   ownerAddress: Address
 }): Promise<boolean> {
