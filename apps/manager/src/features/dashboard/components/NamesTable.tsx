@@ -25,6 +25,7 @@ import { removeFavoriteMutationOptions } from '../service/mutations/removeFavori
 import { getRenewableDashboardNamesQueryOptions } from '../service/queries/getDashboardNames'
 import { favoritesQueryOptions } from '../service/queries/getFavorites'
 import { useDashboardAddresses, useDashboardNames } from '../useDashboardNames'
+import { useDashboardPageNavigation } from '../useDashboardPage'
 import {
   FavoritesList,
   type FavoritesSort,
@@ -84,6 +85,7 @@ const toScopeFilter = (scope: NameScope | null) => ({
 
 export const NamesTable = ({ primaryLabel }: NamesTableProps) => {
   const { t } = useLingui()
+  const setDashboardPage = useDashboardPageNavigation()
   const addresses = useDashboardAddresses()
   const accountsKey = addresses.join(',')
   const filterChoice = useChipChoice<FilterKey>('owned', accountsKey)
@@ -321,6 +323,7 @@ export const NamesTable = ({ primaryLabel }: NamesTableProps) => {
           <FilterChips
             chips={chips}
             onChange={(next) => {
+              void setDashboardPage(1, true)
               filterChoice.choose(next)
               setSearchQuery('')
             }}

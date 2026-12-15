@@ -88,7 +88,7 @@ const getGraceNames = (
     .mapErr((error) => new GetDashboardNamesError({ cause: error }))
 
 export const DASHBOARD_PAGE_SIZE = 25
-// Rows per read: a page of the dashboard is 25, so this covers two pages.
+// Rows per read: this covers two dashboard pages.
 export const DASHBOARD_CHUNK_SIZE = 50
 
 const SORTS: Readonly<Record<SortField, NamesForAddressQuery['sort']>> = {

@@ -34,8 +34,6 @@ const openDashboard = async (page: Page, search: string) => {
 // More than one bigname read (50 rows), so the last page needs the cursor.
 const NAME_COUNT = 55
 const LAST_PAGE = 11
-// The dashboard pages 25 names; someone else's profile still pages five.
-const DASHBOARD_PAGE_SIZE = 25
 const DASHBOARD_LAST_PAGE = 3
 const numberedNames = (prefix: string) =>
   Array.from(
@@ -106,17 +104,18 @@ test.describe('Names read from bigname', () => {
     })
 
     await openDashboard(page, prefix)
-    await expectRows(page, prefix, names.slice(0, DASHBOARD_PAGE_SIZE))
+    await expectRows(page, prefix, names.slice(0, 25))
 
     await page
       .getByRole('button', { name: `Go to page ${DASHBOARD_LAST_PAGE}` })
       .click()
     await expectRows(page, prefix, names.slice(50))
+    await expect(page).toHaveURL(/\/dashboard\?page=3$/)
 
     await page.getByRole('button', { name: /^Sort by/ }).click()
     await page.getByRole('menuitemradio', { name: 'Expiry Date' }).click()
-    // Sorting returns to the first page, soonest expiry first.
-    await expectRows(page, prefix, names.slice(-DASHBOARD_PAGE_SIZE).reverse())
+    await expectRows(page, prefix, [...names].reverse().slice(0, 25))
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 
   test('the version chips list only ENSv1 or only ENSv2 names', {
