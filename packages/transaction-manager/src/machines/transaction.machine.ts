@@ -139,11 +139,11 @@ export const transactionMachine = setup({
         signer,
         onWalletRequest,
       }: {
-        request?: TransactionRequest
-        signer?: Signer
-        options?: TransactionOptions
-        publicClient: PublicClient
-        onWalletRequest?: () => void
+        readonly request?: TransactionRequest
+        readonly signer?: Signer
+        readonly options?: TransactionOptions
+        readonly publicClient: PublicClient
+        readonly onWalletRequest?: () => void
       }): ResultAsync<
         SubmittedTransaction,
         | TransactionSubmissionError

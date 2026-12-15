@@ -2076,6 +2076,53 @@ describe('executeMigration HCA orchestration', () => {
     expect(progressEvents.at(-1)?.isAwaitingWallet).toBeUndefined()
   })
 
+  it('drops the wallet prompt once a batch is signed, while its hash is still pending', async () => {
+    const batchTx = createActor(
+      createMachine({
+        types: {} as {
+          context: { isAwaitingWallet: boolean; callsId?: string }
+          events: { type: 'WALLET_REQUESTED' } | { type: 'SIGNED' }
+        },
+        initial: 'submitting',
+        context: { isAwaitingWallet: false },
+        states: {
+          submitting: {
+            exit: assign({ isAwaitingWallet: false }),
+            on: {
+              WALLET_REQUESTED: {
+                actions: assign({ isAwaitingWallet: true }),
+              },
+              // A bundle leaves the wallet with a callsId; the hash comes with the receipt.
+              SIGNED: {
+                target: 'pending',
+                actions: assign({ callsId: '0xbundle' }),
+              },
+            },
+          },
+          pending: {},
+        },
+      }),
+    ).start()
+    mocks.getActiveTransaction.mockReturnValueOnce(batchTx)
+    const onProgress = vi.fn()
+    mocks.waitForTransactionHash.mockImplementationOnce(async () => {
+      batchTx.send({ type: 'WALLET_REQUESTED' })
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBe(true)
+      batchTx.send({ type: 'SIGNED' })
+      // Still no hash: the bundle is mining, so nothing is left to confirm.
+      expect(onProgress.mock.lastCall?.[0]).toMatchObject({
+        description: expect.any(String),
+      })
+      expect(onProgress.mock.lastCall?.[0].isAwaitingWallet).toBeUndefined()
+      return hashFor(1)
+    })
+    mocks.waitForTransaction.mockImplementationOnce(async () => ({
+      hash: hashFor(1),
+    }))
+
+    await runExecute({ onProgress })
+  })
+
   it('replays records from the wallet before submitting the atomic batch', async () => {
     const plan = planFor()
     const walletCall = { to: RESOLVER, data: '0xrecords' as Hex, value: 0n }

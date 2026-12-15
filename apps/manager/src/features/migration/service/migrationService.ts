@@ -602,22 +602,27 @@ const submitCalls = (
   )
 }
 
-/** Reports once when the wallet is asked to sign `txId`; returns a stop. */
-const reportWalletRequest = (
+/**
+ * Reports each change in whether the wallet holds `txId`, starting from not
+ * held; returns a stop. A batch leaves the wallet long before it has a hash.
+ */
+const followWalletRequest = (
   txId: string,
-  report: () => void,
+  onChange: (isAwaitingWallet: boolean) => void,
 ): (() => void) => {
   const actor = transactionManager.getTransaction(txId)
   if (!actor) return () => undefined
-  if (isAwaitingWalletSignature(actor.getSnapshot())) {
-    report()
-    return () => undefined
+  let isAwaitingWallet = false
+  const report = (
+    snapshot: Parameters<typeof isAwaitingWalletSignature>[0],
+  ) => {
+    const next = isAwaitingWalletSignature(snapshot)
+    if (next === isAwaitingWallet) return
+    isAwaitingWallet = next
+    onChange(next)
   }
-  const subscription = actor.subscribe((snapshot) => {
-    if (!isAwaitingWalletSignature(snapshot)) return
-    subscription.unsubscribe()
-    report()
-  })
+  report(actor.getSnapshot())
+  const subscription = actor.subscribe(report)
   return () => subscription.unsubscribe()
 }
 
@@ -640,11 +645,13 @@ const submitRequest = async (
     },
   )
   ctx.tracker.emit(description)
-  const stopReporting = reportWalletRequest(txId, () =>
-    ctx.tracker.awaitingWallet(description),
+  const stopFollowing = followWalletRequest(txId, (isAwaitingWallet) =>
+    isAwaitingWallet
+      ? ctx.tracker.awaitingWallet(description)
+      : ctx.tracker.emit(description),
   )
   const submittedHash = (await waitForTransactionHash(txId).finally(
-    stopReporting,
+    stopFollowing,
   )) as Hex
   await onSubmitted?.(submittedHash)
   ctx.tracker.submitted(description, submittedHash)

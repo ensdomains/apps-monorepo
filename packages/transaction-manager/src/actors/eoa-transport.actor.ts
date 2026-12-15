@@ -30,10 +30,10 @@ import type {
  * This is a pure actor function with no state - all inputs are explicit parameters.
  */
 export function submitEOATransaction(input: {
-  request: TransactionRequest
-  signer: EOASigner
+  readonly request: TransactionRequest
+  readonly signer: EOASigner
   /** Called just before the wallet is asked to sign; nothing else is pending then. */
-  onWalletRequest?: () => void
+  readonly onWalletRequest?: () => void
 }): ResultAsync<
   Hash,
   | TransactionSubmissionError
