@@ -25,18 +25,53 @@ vi.mock('../../../state/registrationUi.context', () => ({
   }),
 }))
 
+// Opt-in: a test that sets `paymentAsset` to 'eth' and quotes ETH pays in Circle's USDC.
+const uiContext = vi.hoisted(() => ({
+  paymentAsset: undefined as 'eth' | undefined,
+  ethQuote: null as null | Record<string, unknown>,
+}))
+
+vi.mock(
+  '../../../data/queries/ethPaymentQuote.query',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../data/queries/ethPaymentQuote.query')
+      >()
+    return {
+      ...actual,
+      getEthPaymentQuoteQueryOptions: (
+        params: Parameters<typeof actual.getEthPaymentQuoteQueryOptions>[0],
+      ) => {
+        const quote = uiContext.ethQuote
+        return quote
+          ? { queryKey: ['eth-payment-quote'], queryFn: async () => quote }
+          : actual.getEthPaymentQuoteQueryOptions(params)
+      },
+    }
+  },
+)
+
 vi.mock('@xstate/react', () => ({
   useSelector: (
     _actor: unknown,
     select: (state: {
       matches: () => boolean
-      context: { duration: number; selectedToken: string }
+      context: {
+        duration: number
+        selectedToken: string
+        paymentAsset: 'eth' | undefined
+      }
     }) => unknown,
   ) =>
     _actor
       ? select({
           matches: () => false,
-          context: { duration: 31_536_000, selectedToken: 'USDC' },
+          context: {
+            duration: 31_536_000,
+            selectedToken: 'USDC',
+            paymentAsset: uiContext.paymentAsset,
+          },
         })
       : undefined,
 }))
@@ -49,7 +84,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 
 // Opt-in: a test that sets `queryFn` drives the budget quote itself, quoted fresh on every fetch.
 const budgetQuery = vi.hoisted(() => ({
-  queryFn: null as null | (() => Promise<unknown>),
+  queryFn: null as null | ((budget: 'regular' | 'circle') => Promise<unknown>),
 }))
 
 vi.mock('../../../data/queries/hcaBudget.query', async (importOriginal) => {
@@ -57,18 +92,29 @@ vi.mock('../../../data/queries/hcaBudget.query', async (importOriginal) => {
     await importOriginal<
       typeof import('../../../data/queries/hcaBudget.query')
     >()
-  const withOverride = <T extends object>(options: T) =>
-    budgetQuery.queryFn
-      ? { ...options, queryFn: budgetQuery.queryFn, staleTime: 0, retry: false }
+  const withOverride = <T extends object>(
+    options: T,
+    budget: 'regular' | 'circle',
+  ) => {
+    const queryFn = budgetQuery.queryFn
+    return queryFn
+      ? {
+          ...options,
+          queryFn: () => queryFn(budget),
+          staleTime: 0,
+          retry: false,
+        }
       : options
+  }
   return {
     ...actual,
     getHcaBudgetQueryOptions: (
       params: Parameters<typeof actual.getHcaBudgetQueryOptions>[0],
-    ) => withOverride(actual.getHcaBudgetQueryOptions(params)),
+    ) => withOverride(actual.getHcaBudgetQueryOptions(params), 'regular'),
     getCirclePaymentBudgetQueryOptions: (
       params: Parameters<typeof actual.getCirclePaymentBudgetQueryOptions>[0],
-    ) => withOverride(actual.getCirclePaymentBudgetQueryOptions(params)),
+    ) =>
+      withOverride(actual.getCirclePaymentBudgetQueryOptions(params), 'circle'),
   }
 })
 
@@ -115,6 +161,7 @@ const mockAccount = (
     signer: { type: string } | null
     accountAddress: string | null
     getSessionEnablePayload: () => Promise<unknown>
+    enableSession: () => Promise<unknown>
   }> = {},
 ) =>
   smartAccountMock.useSmartAccountContext.mockReturnValue({
@@ -175,7 +222,56 @@ describe('TokenPickerContent budget quote', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     budgetQuery.queryFn = null
+    uiContext.paymentAsset = undefined
+    uiContext.ethQuote = null
   })
+
+  it.each([
+    {
+      // Checking the regular quote here stopped Pay with no warning: Circle's had already succeeded.
+      failing: 'the regular quote, which an ETH payment does not use',
+      fails: (budget: string, _isPaying: boolean) => budget === 'regular',
+      expected: 'Signature cancelled. You can try again.',
+    },
+    {
+      failing: "the ETH payment's own quote, refused at Pay",
+      fails: (budget: string, isPaying: boolean) =>
+        budget === 'circle' && isPaying,
+      expected:
+        "Network fees are elevated right now, if you'd still like to register this name, please use the Explorer",
+    },
+  ])(
+    'with ETH selected, Pay re-checks the quote ETH pays with when $failing fails',
+    async ({ fails, expected }) => {
+      uiContext.paymentAsset = 'eth'
+      // Quoted and affordable, so Pay is enabled for ETH.
+      uiContext.ethQuote = {
+        usdcToBuy: 340_000_000n,
+        swap: { maximumEth: 10n ** 17n },
+        walletBalance: 10n ** 18n,
+        gasReserve: 10n ** 15n,
+        ethUsd: 3_400_000_000n,
+      }
+      // Declining the session shows how far Pay got: past the quote re-check, to signing.
+      mockAccount({
+        enableSession: vi.fn().mockResolvedValue({ status: 'declined' }),
+      })
+      let isPaying = false
+      budgetQuery.queryFn = (budget) =>
+        fails(budget, isPaying)
+          ? Promise.reject(gasRefusal())
+          : Promise.resolve(QUOTE)
+      renderConnectedPicker()
+
+      const pay = await screen.findByRole('button', {
+        name: /swap and register/i,
+      })
+      isPaying = true
+      fireEvent.click(pay)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(expected)
+    },
+  )
 
   it('a refused Pay click shows the Explorer warning, which goes once the quote recovers', async () => {
     mockAccount()

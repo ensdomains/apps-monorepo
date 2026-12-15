@@ -360,9 +360,9 @@ export const TokenPickerContent = () => {
   })
 
   // ETH and L2s pay in Circle's USDC where the deployment's has no pool or bridge, budgeted in it.
-  const circleBudgetQuery = useQuery(
-    getCirclePaymentBudgetQueryOptions(budgetQueryParams),
-  )
+  const circleBudgetQueryOptions =
+    getCirclePaymentBudgetQueryOptions(budgetQueryParams)
+  const circleBudgetQuery = useQuery(circleBudgetQueryOptions)
   const circleFunding = computeRegistrationFunding({
     budget: circleBudgetQuery.data,
     hcaBalanceRaw: circleBudgetQuery.data?.hcaBalance,
@@ -426,9 +426,17 @@ export const TokenPickerContent = () => {
     l2ChainId: fundingSourceChainId,
   })
   // The budget the selected method pays: Circle's USDC for ETH or an L2.
-  const { query: paymentBudgetQuery, funding: paymentFunding } = isCirclePayment
-    ? { query: circleBudgetQuery, funding: circleFunding }
-    : { query: budgetQuery, funding }
+  const {
+    query: paymentBudgetQuery,
+    funding: paymentFunding,
+    options: paymentBudgetQueryOptions,
+  } = isCirclePayment
+    ? {
+        query: circleBudgetQuery,
+        funding: circleFunding,
+        options: circleBudgetQueryOptions,
+      }
+    : { query: budgetQuery, funding, options: budgetQueryOptions }
   // The page's figure, from the budget's own balance read, so the receipt's lines share one snapshot.
   const registrationTotalRaw = getCheckoutTotalRaw(
     pricingQuery.data?.totalPriceRaw,
@@ -525,10 +533,13 @@ export const TokenPickerContent = () => {
       // Surfaced, not swallowed: the price cannot fund the batch, so there is
       // nothing to fall through to. Gated because `fetchQuery` ignores
       // `enabled` and the EOA route has no signer to quote with.
+      // The selected method's own quote: the one its failure is read from.
       const budget = isBudgetRequired
-        ? await queryClient.fetchQuery(budgetQueryOptions).catch((cause) => {
-            throw new BudgetQuoteUnavailableError({ cause })
-          })
+        ? await queryClient
+            .fetchQuery(paymentBudgetQueryOptions)
+            .catch((cause) => {
+              throw new BudgetQuoteUnavailableError({ cause })
+            })
         : undefined
 
       // Against the shortfall, not the budget: the permit tops the HCA up to
