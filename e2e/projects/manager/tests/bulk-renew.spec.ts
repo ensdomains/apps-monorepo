@@ -281,7 +281,13 @@ test.describe('WEB-2072: bulk renew from a later dashboard page', () => {
     )
     for (const name of fillers)
       add(name, Math.floor(Date.now() / 1000) + 300 * 86_400)
-    for (const [i, name] of real.entries()) add(name, Number(before[i]))
+    // makeV2Name already lists each name in the mock, with no expiry, and
+    // never removes it: swap that entry for one carrying the chain expiry,
+    // so cleanup leaves no copy for later tests in this worker.
+    for (const [i, name] of real.entries()) {
+      mockBigname.removeName(name)
+      add(name, Number(before[i]))
+    }
     const fromBlock = await publicClient.getBlockNumber({ cacheTime: 0 })
 
     await page.goto(`${MANAGER_APP_URL}/dashboard?page=2`)
