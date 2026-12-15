@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { openOgCardCache, serveCachedOgCard } from '@/features/og/cardCache'
 import { getOgCardSubject, type OgCardSubject } from '@/features/og/cardSubject'
 import { fetchNameOgCard } from '@/features/og/nameCardData'
 
@@ -36,21 +37,29 @@ export const Route = createFileRoute('/og/$name')({
   server: {
     handlers: {
       GET: async ({ params, request }) => {
-        const card = await import('@/features/og/card')
+        const { waitUntil } = await import('cloudflare:workers')
 
-        // Anything that isn't name- or address-shaped (and any card that fails
-        // to render) falls through to the generic card rather than 500ing — a
-        // broken image is a worse preview than a plain one.
-        const rendered = await renderSubject(
-          card,
-          getOgCardSubject(params.name),
+        return serveCachedOgCard(
           request.url,
-        )
+          { cache: await openOgCardCache(), waitUntil },
+          async () => {
+            const card = await import('@/features/og/card')
 
-        return (
-          rendered ??
-          (await card.renderGenericOgImage(request.url)) ??
-          new Response('OG image rendering failed', { status: 500 })
+            // Anything that isn't name- or address-shaped (and any card that
+            // fails to render) falls through to the generic card rather than
+            // 500ing — a broken image is a worse preview than a plain one.
+            const rendered = await renderSubject(
+              card,
+              getOgCardSubject(params.name),
+              request.url,
+            )
+
+            return (
+              rendered ??
+              (await card.renderGenericOgImage(request.url)) ??
+              new Response('OG image rendering failed', { status: 500 })
+            )
+          },
         )
       },
     },
