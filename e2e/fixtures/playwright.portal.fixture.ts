@@ -29,10 +29,7 @@ import {
 } from '../helpers/anvil-client.js'
 import { type CcipGateway, startCcipGateway } from '../helpers/ccip-gateway.js'
 import { createBignameMock } from '../helpers/mock-bigname.js'
-import {
-  connectWithHeadlessWallet,
-  type PortalAccounts,
-} from '../helpers/portal-auth.js'
+import type { PortalAccounts } from '../helpers/portal-auth.js'
 import { createMakeMigratedName } from './makeMigratedName.js'
 import { createMakeName } from './makeName.js'
 import { createMakeSubname, type MakeSubname } from './makeSubname.js'
@@ -113,7 +110,9 @@ export function createAccounts(): PortalAccounts {
       const { getHdKey } = mnemonicToAccount(mnemonic, {
         addressIndex: index,
       })
-      const privateKey = bytesToHex(getHdKey().privateKey!)
+      const hdPrivateKey = getHdKey().privateKey
+      if (!hdPrivateKey) throw new Error(`No private key at index ${index}`)
+      const privateKey = bytesToHex(hdPrivateKey)
       const account = privateKeyToAccount(privateKey, { nonceManager })
       return {
         accounts: [...acc.accounts, account],
@@ -287,6 +286,7 @@ export const test = base.extend<PortalFixtures>({
     await use(wallet)
   },
 
+  // biome-ignore lint/correctness/noUnusedFunctionParameters: Playwright fixture dependency; requesting `wallet` injects the headless provider before the page loads.
   portalPage: async ({ page, wallet }, use) => {
     const baseURL = process.env.PORTAL_APP_URL ?? 'http://localhost:3001'
     await page.goto(baseURL)

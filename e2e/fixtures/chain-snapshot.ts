@@ -65,7 +65,7 @@ export async function withChainSnapshot<T>(body: () => Promise<T>): Promise<T> {
  * Playwright fixture body: snapshot before the test, revert after.
  *
  * ```ts
- * export const test = base.extend<{ chainSnapshot: void }>({
+ * export const test = base.extend<{ chainSnapshot: undefined }>({
  *   chainSnapshot: [chainSnapshotFixture, { auto: true }],
  * })
  * ```
@@ -76,7 +76,7 @@ export async function withChainSnapshot<T>(body: () => Promise<T>): Promise<T> {
  */
 export async function chainSnapshotFixture(
   _: unknown,
-  use: (value: void) => Promise<void>,
+  use: (value: undefined) => Promise<void>,
 ): Promise<void> {
   const id = await takeSnapshot()
   try {

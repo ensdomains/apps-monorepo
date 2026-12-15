@@ -41,6 +41,7 @@ import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts'
 import { createMakeName } from '../fixtures/makeName.js'
 import type { Time } from '../fixtures/time.js'
 import { publicClient } from '../helpers/anvil-client.js'
+import type { User } from '../helpers/portal-auth.js'
 
 const SECONDS_PER_DAY = 24 * 60 * 60
 const DEFAULT_MNEMONIC =
@@ -59,15 +60,21 @@ export const STATE_PRESETS: Record<SeedState, StatePreset> = {
   released: { days: -60, owner: 'user2', label: 'released' },
 }
 
+const SEED_USERS = [
+  'user',
+  'user2',
+  'user3',
+  'user4',
+] as const satisfies readonly User[]
+
 /**
  * Anvil accounts from the standard test mnemonic — mirrors the manager
  * fixture's `createAnvilAccounts`.
  */
 export function createAnvilAccounts() {
-  const users = ['user', 'user2', 'user3', 'user4'] as const
   const addresses: Address[] = []
   const privateKeys: Hash[] = []
-  users.forEach((_, index) => {
+  SEED_USERS.forEach((_, index) => {
     const { getHdKey } = mnemonicToAccount(DEFAULT_MNEMONIC, {
       addressIndex: index,
     })
@@ -78,12 +85,12 @@ export function createAnvilAccounts() {
   })
   return {
     getAddress: (user = 'user'): Address => {
-      const i = users.indexOf(user as (typeof users)[number])
+      const i = SEED_USERS.indexOf(user as (typeof SEED_USERS)[number])
       if (i < 0) throw new Error(`User not found: ${user}`)
       return addresses[i]
     },
     getPrivateKey: (user = 'user'): Hash => {
-      const i = users.indexOf(user as (typeof users)[number])
+      const i = SEED_USERS.indexOf(user as (typeof SEED_USERS)[number])
       if (i < 0) throw new Error(`User not found: ${user}`)
       return privateKeys[i]
     },
@@ -105,7 +112,7 @@ export const noopTime: Time = {
 
 export type SeedNameOptions = {
   label: string
-  owner: string
+  owner: User
   /** Signed seconds: positive = expires in N; negative = expired N ago. */
   durationSeconds: number
   records?: { key: string; value: string }[]
@@ -146,6 +153,16 @@ function parseRecords(
   })
 }
 
+function parseOwner(raw: string): User {
+  const owner = SEED_USERS.find((user) => user === raw)
+  if (!owner) {
+    throw new Error(
+      `Unknown OWNER "${raw}". Use one of: ${SEED_USERS.join(', ')}`,
+    )
+  }
+  return owner
+}
+
 async function main() {
   const stateArg = (process.env.STATE ?? 'premium').toLowerCase() as SeedState
   const preset = STATE_PRESETS[stateArg]
@@ -165,7 +182,7 @@ async function main() {
     throw new Error(`Invalid day offset: ${days}`)
   }
 
-  const owner = process.env.OWNER ?? preset.owner
+  const owner = parseOwner(process.env.OWNER ?? preset.owner)
   const label = process.env.LABEL ?? preset.label
   const records = parseRecords(process.env.RECORDS)
   const durationSeconds = Math.round(days * SECONDS_PER_DAY)
