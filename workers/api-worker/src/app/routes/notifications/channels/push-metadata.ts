@@ -1,3 +1,6 @@
+// A hostname is at most 253 characters; a longer origin is dropped so the row stays deliverable.
+const MAX_ORIGIN_LENGTH = 300
+
 /** Diagnostic provenance, never an authorization check or delivery target. */
 export const getPushRegistrationMetadata = async (
   originHeader: string | undefined,
@@ -7,7 +10,10 @@ export const getPushRegistrationMetadata = async (
   if (originHeader) {
     try {
       const url = new URL(originHeader)
-      if (url.protocol === 'https:' || url.protocol === 'http:') {
+      if (
+        (url.protocol === 'https:' || url.protocol === 'http:') &&
+        url.origin.length <= MAX_ORIGIN_LENGTH
+      ) {
         origin = url.origin
       }
     } catch {
