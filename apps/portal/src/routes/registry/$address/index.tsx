@@ -26,11 +26,13 @@ import { getRegistryHistoryQueryOptions } from '@/features/registry/components/v
 import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { describeRegistryContract } from '@/features/registry/describeRegistryContract'
 import { getIsUntrustedRegistryQueryOptions } from '@/features/registry/hooks/useIsUntrustedRegistry'
+import { getIsVerifiedRegistryQueryOptions } from '@/features/registry/hooks/useIsVerifiedRegistry'
 import { getNameRegistriesQueryOptions } from '@/features/registry/hooks/useNameRegistryDiscovery'
 import {
   getRegistryInfoQueryOptions,
   type RegistryInfo,
 } from '@/features/registry/hooks/useRegistry'
+import { settledVerification } from '@/features/registry/utils/verifiedRegistry'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { ensChain } from '@/lib/wagmi'
 import { useBlockExplorerTxUrl } from '@/utils/blockExplorer/useBlockExplorerUrl'
@@ -62,6 +64,7 @@ function RouteComponent() {
   const { data: isUntrusted } = useQuery(
     getIsUntrustedRegistryQueryOptions({ address }),
   )
+  const verifiedQuery = useQuery(getIsVerifiedRegistryQueryOptions({ address }))
   if (isLoading) return <LoadingSpinner title="Loading registry" />
   if (error)
     return (
@@ -87,6 +90,7 @@ function RouteComponent() {
     address,
     rootAddress: ethRegistries?.at(-1) ?? null,
     isUntrusted,
+    isVerified: settledVerification(verifiedQuery),
   })
   const deployedDate = registry.createdAt
     ? formatTimestampDate(registry.createdAt)
