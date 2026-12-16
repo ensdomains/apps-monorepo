@@ -29,7 +29,7 @@ export const TimelineFrame = ({
   readonly children: ReactNode
 }) => (
   <div className="@container/timeline min-w-0">
-    <div className="relative overflow-x-clip overflow-y-visible pr-3 [--detail-indent:36px] [--label-x:32px] [--rail-x:12px] [--tier2-indent:30px] @2xl/timeline:[--detail-indent:224px] @2xl/timeline:[--label-x:192px] @2xl/timeline:[--rail-x:151px] @2xl/timeline:[--tier2-indent:182px]">
+    <div className="relative overflow-x-clip overflow-y-visible pr-3 @2xl/timeline:[--detail-indent:224px] @2xl/timeline:[--label-x:192px] @2xl/timeline:[--rail-x:151px] @2xl/timeline:[--tier2-indent:182px] [--detail-indent:36px] [--label-x:32px] [--rail-x:12px] [--tier2-indent:30px]">
       {children}
     </div>
   </div>

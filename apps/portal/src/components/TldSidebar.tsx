@@ -105,7 +105,7 @@ export const TldSidebar = ({ tld }: TldSidebarProps) => {
 
       <SidebarContent className="gap-3">
         {/* TLD name section */}
-        <div className="px-6 flex flex-col gap-2 group-data-[collapsible=icon]:p-2 group-data-[collapsible=icon]:items-center">
+        <div className="flex flex-col gap-2 px-6 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
           <Link
             to="/tld/$tld"
             params={{ tld }}
@@ -120,7 +120,7 @@ export const TldSidebar = ({ tld }: TldSidebarProps) => {
               width="24px"
               rounded="rounded-xs"
             />
-            <span className="group-data-[collapsible=icon]:hidden text-base font-medium text-foreground break-all leading-tight">
+            <span className="break-all font-medium text-base text-foreground leading-tight group-data-[collapsible=icon]:hidden">
               {tld}
             </span>
           </Link>
@@ -134,7 +134,7 @@ export const TldSidebar = ({ tld }: TldSidebarProps) => {
                   {item.disabled || item.upcoming ? (
                     <SidebarMenuButton
                       disabled
-                      className="opacity-50 cursor-not-allowed"
+                      className="cursor-not-allowed opacity-50"
                       tooltip={item.title}
                     >
                       <item.icon className="size-4" />

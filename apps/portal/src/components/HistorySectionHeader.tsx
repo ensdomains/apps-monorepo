@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
  */
 export const HistorySectionHeader = ({ action }: { action?: ReactNode }) => (
   <div className="flex min-h-7 items-center justify-between gap-4">
-    <h2 className="text-caps leading-none text-foreground">History</h2>
+    <h2 className="text-caps text-foreground leading-none">History</h2>
     {action}
   </div>
 )

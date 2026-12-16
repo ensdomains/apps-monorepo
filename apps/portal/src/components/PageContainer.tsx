@@ -25,7 +25,7 @@ export function PageContainer({
   return (
     <div
       className={cn(
-        'max-md:isolate w-full max-w-360 mx-auto p-4 lg:p-10 flex flex-col gap-8',
+        'mx-auto flex w-full max-w-360 flex-col gap-8 p-4 max-md:isolate lg:p-10',
         className,
       )}
     >

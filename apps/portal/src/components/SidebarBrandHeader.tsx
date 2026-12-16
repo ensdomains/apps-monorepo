@@ -14,9 +14,9 @@ export const SidebarBrandHeader = () => {
   const isIconMode = state === 'collapsed' && !isMobile
 
   return (
-    <SidebarHeader className="p-0 gap-0">
+    <SidebarHeader className="gap-0 p-0">
       {isIconMode ? (
-        <div className="flex flex-col items-center gap-3 pt-6 px-2">
+        <div className="flex flex-col items-center gap-3 px-2 pt-6">
           <Link to="/" className="flex items-center" aria-label="ENS Home">
             <EnsLogoMarkSVG />
           </Link>
@@ -24,9 +24,9 @@ export const SidebarBrandHeader = () => {
           <HomeSearchInput iconOnly />
         </div>
       ) : (
-        <div className="px-6 pt-6 flex flex-col gap-6">
+        <div className="flex flex-col gap-6 px-6 pt-6">
           {isMobile && <MobileNavCloseButton />}
-          <div className="flex items-center min-h-8">
+          <div className="flex min-h-8 items-center">
             <Link to="/" className="flex items-center">
               <ExplorerLogoSVG />
             </Link>

@@ -34,7 +34,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50',
+        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=open]:animate-in',
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function SheetContent({
         }}
         tabIndex={-1}
         className={cn(
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex flex-col shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500',
+          'fixed z-50 flex flex-col bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:duration-300 data-[state=open]:duration-500',
           side === 'right' &&
             'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 h-full w-4/5 sm:max-w-[660px]',
           side === 'left' &&
@@ -79,18 +79,18 @@ function SheetContent({
         {children}
         <SheetPrimitive.Close
           className={cn(
-            'focus:ring-ring focus:ring-2 focus:outline-hidden disabled:pointer-events-none',
+            'focus:outline-hidden focus:ring-2 focus:ring-ring disabled:pointer-events-none',
             side === 'right'
               ? // floating card outside the panel's left edge (Figma overlay)
-                'absolute top-4 -left-12 flex size-10 items-center justify-center rounded-lg bg-background shadow-[0px_1px_2px_rgba(0,0,0,0.07)] text-foreground max-sm:hidden'
-              : 'ring-offset-background data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-offset-2',
+                'absolute top-4 -left-12 flex size-10 items-center justify-center rounded-lg bg-background text-foreground shadow-[0px_1px_2px_rgba(0,0,0,0.07)] max-sm:hidden'
+              : 'absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-offset-2 data-[state=open]:bg-secondary',
           )}
         >
           <XIcon className="size-4" />
           <span className="sr-only">Close</span>
         </SheetPrimitive.Close>
         {side === 'right' && (
-          <SheetPrimitive.Close className="ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden sm:hidden">
+          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 sm:hidden">
             <XIcon className="size-4" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>

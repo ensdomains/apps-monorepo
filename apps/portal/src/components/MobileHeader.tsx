@@ -21,7 +21,7 @@ export const MobileHeader = () => {
   const { openMobile, setOpenMobile } = useSidebar()
 
   return (
-    <header className="md:hidden flex items-center justify-between px-4 h-14 border-b border-border sticky top-(--notice-bar-h) z-10 bg-background">
+    <header className="sticky top-(--notice-bar-h) z-10 flex h-14 items-center justify-between border-border border-b bg-background px-4 md:hidden">
       <Link to="/">
         <LogoSVG width={35} height={40} className="text-foreground" />
       </Link>
@@ -51,7 +51,7 @@ export const MobileNavCloseButton = () => {
         OVER_MENU_BUTTON_CLASS,
         'text-muted-foreground hover:text-foreground',
         // cancels the sheet's slide so the X stays over the menu button
-        'animate-in slide-in-from-right-(length:--sidebar-width) duration-500 ease-in-out in-data-[state=closed]:animate-out in-data-[state=closed]:slide-out-to-right-(length:--sidebar-width) in-data-[state=closed]:duration-300',
+        'slide-in-from-right-(length:--sidebar-width) in-data-[state=closed]:slide-out-to-right-(length:--sidebar-width) animate-in in-data-[state=closed]:animate-out duration-500 in-data-[state=closed]:duration-300 ease-in-out',
       )}
       onClick={() => setOpenMobile(false)}
     >

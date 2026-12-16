@@ -7,13 +7,13 @@ import { cn } from '@/lib/utils'
 
 const entityActionVariants = cva(
   cn(
-    'inline-flex items-center cursor-pointer transition-colors',
-    'h-7 px-2 gap-1.5 rounded-sm',
+    'inline-flex cursor-pointer items-center transition-colors',
+    'h-7 gap-1.5 rounded-sm px-2',
     'border border-neutral-3 bg-neutral-0 text-neutral-7',
     'hover:border-neutral-5 hover:text-neutral-8',
-    'active:bg-neutral-1 active:border-neutral-5 active:text-neutral-8',
+    'active:border-neutral-5 active:bg-neutral-1 active:text-neutral-8',
     'outline-hidden focus-visible:border-neutral-5 focus-visible:text-neutral-8 focus-visible:ring-[3px] focus-visible:ring-neutral-5/50',
-    'text-small font-normal no-underline',
+    'font-normal text-small no-underline',
   ),
   {
     variants: {
@@ -23,7 +23,7 @@ const entityActionVariants = cva(
         // base + variant without merging, so a base-level `font-sans` would
         // ride along into `mono`.
         sans: 'font-sans tracking-normal',
-        mono: 'h-auto min-h-7 py-1.5 text-left font-mono tracking-[0.02em] break-all whitespace-normal',
+        mono: 'h-auto min-h-7 whitespace-normal break-all py-1.5 text-left font-mono tracking-[0.02em]',
       },
     },
     defaultVariants: {

@@ -31,23 +31,23 @@ export const NonNormalizedNameWarning = ({
         >
           This name is not valid in ENS
         </h1>
-        <p className="text-p text-message-danger-text">
+        <p className="text-message-danger-text text-p">
           <strong className="break-all">{name}</strong> is not written in its
           normalized form, so it is not a valid ENS name.
         </p>
-        <p className="text-p text-message-danger-text">
+        <p className="text-message-danger-text text-p">
           It will not resolve anywhere. Apps and wallets will not treat it as
           the name it looks like: any owner or records it has belong to a
           different token. Names like this are often used to impersonate others,
           so it can’t be viewed or managed here.
         </p>
         {suggestion && (
-          <p className="text-p text-message-danger-text">
+          <p className="text-message-danger-text text-p">
             Its normalized spelling,{' '}
             <Link
               to="/$name"
               params={{ name: suggestion }}
-              className="break-all underline decoration-dotted font-medium"
+              className="break-all font-medium underline decoration-dotted"
             >
               {suggestion}
             </Link>

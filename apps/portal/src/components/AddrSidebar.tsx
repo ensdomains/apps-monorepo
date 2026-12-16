@@ -102,7 +102,7 @@ export const AddrSidebar = ({ addr }: AddrSidebarProps) => {
                   {item.disabled || item.upcoming ? (
                     <SidebarMenuButton
                       disabled
-                      className="opacity-50 cursor-not-allowed"
+                      className="cursor-not-allowed opacity-50"
                       tooltip={item.title}
                     >
                       <item.icon className="size-4" />

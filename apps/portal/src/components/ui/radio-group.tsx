@@ -26,7 +26,7 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        'flex items-center justify-center size-5 shrink-0 rounded-full transition-colors outline-none cursor-pointer',
+        'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none transition-colors',
         // unchecked (default)
         'bg-border',
         // checked
@@ -39,7 +39,7 @@ function RadioGroupItem({
         // disabled — checked
         'disabled:data-[state=checked]:bg-border disabled:data-[state=checked]:hover:bg-border',
         // focus
-        'focus-visible:ring-ring/50 focus-visible:ring-[3px]',
+        'focus-visible:ring-[3px] focus-visible:ring-ring/50',
         // disabled cursor
         'disabled:cursor-not-allowed',
         className,

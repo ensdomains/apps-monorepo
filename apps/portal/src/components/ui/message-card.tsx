@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const messageCardVariants = cva(
-  'rounded-xl p-6 flex items-start gap-3 relative w-full max-w-lg mx-auto my-4 dark:ring-1 dark:ring-current dark:ring-inset',
+  'relative mx-auto my-4 flex w-full max-w-lg items-start gap-3 rounded-xl p-6 dark:ring-1 dark:ring-current dark:ring-inset',
   {
     variants: {
       variant: {
@@ -81,16 +81,16 @@ export function MessageCard({
 
       <div
         data-slot="icon"
-        className="flex items-center justify-center mt-[3px] shrink-0"
+        className="mt-[3px] flex shrink-0 items-center justify-center"
       >
         {icon}
       </div>
 
-      <div className="flex flex-col items-start gap-4 flex-1 min-w-0">
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-4">
         <h2
           data-slot="title"
           className={cn(
-            'font-serif text-3xl font-normal leading-none tracking-[-0.02em] max-w-full wrap-anywhere',
+            'wrap-anywhere max-w-full font-normal font-serif text-3xl leading-none tracking-[-0.02em]',
             titleClassName,
           )}
         >
@@ -101,7 +101,7 @@ export function MessageCard({
           <div
             data-slot="description"
             className={cn(
-              'text-p wrap-break-word whitespace-normal max-w-full overflow-wrap-anywhere',
+              'wrap-break-word overflow-wrap-anywhere max-w-full whitespace-normal text-p',
               descriptionClassName,
             )}
           >

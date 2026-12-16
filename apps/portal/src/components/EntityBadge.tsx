@@ -271,7 +271,7 @@ export const EntityBadge = ({
   const labelContent = label ? (
     <span
       className={cn(
-        'bg-background text-center text-entity-label leading-none px-1 py-0.5 rounded-[2px]',
+        'rounded-[2px] bg-background px-1 py-0.5 text-center text-entity-label leading-none',
         // Side-by-side uses margin; wrap stacks on mobile and uses gap there.
         stacksLabel ? 'max-sm:mr-0 sm:mr-1' : 'mr-1',
       )}
@@ -357,7 +357,7 @@ export const EntityBadge = ({
   // tab", status-bar URL preview, and right-click affordances — none of
   // which work with a button + navigate() pattern.
   const primaryWrapperClass = cn(
-    'inline-flex items-center gap-2 rounded cursor-pointer text-left no-underline',
+    'inline-flex cursor-pointer items-center gap-2 rounded text-left no-underline',
     formatConstraintClass[format],
     // Keep the hit area hugging the stacked pill — otherwise wrap+label
     // stretches to the grid cell and leaves empty fill on the right.
@@ -523,8 +523,8 @@ export const EntityBadge = ({
       {...highlightHandlers}
       title={fullText}
       className={cn(
-        'relative group/entity inline-flex',
-        (format === 'truncate' || format === 'wrap') && 'max-w-full min-w-0',
+        'group/entity relative inline-flex',
+        (format === 'truncate' || format === 'wrap') && 'min-w-0 max-w-full',
         stacksLabel && 'w-fit',
         containerClassName,
       )}
@@ -540,14 +540,14 @@ export const EntityBadge = ({
         ref={chipsTap.chipsRef}
         data-entity-chips
         className={cn(
-          'absolute bottom-[calc(100%-6px)] left-2 flex flex-row gap-1 z-50',
+          'absolute bottom-[calc(100%-6px)] left-2 z-50 flex flex-row gap-1',
           // Reveal on mouse hover and on keyboard focus-within the badge;
           // opacity/pointer-events (not display:none) keeps chips in the tab
           // order and the accessibility tree.
-          'opacity-0 pointer-events-none transition-opacity',
-          'group-hover/entity:opacity-100 group-hover/entity:pointer-events-auto',
-          'group-has-[:focus-visible]/entity:opacity-100 group-has-[:focus-visible]/entity:pointer-events-auto',
-          'group-data-[chips-open]/entity:opacity-100 group-data-[chips-open]/entity:pointer-events-auto',
+          'pointer-events-none opacity-0 transition-opacity',
+          'group-hover/entity:pointer-events-auto group-hover/entity:opacity-100',
+          'group-has-[:focus-visible]/entity:pointer-events-auto group-has-[:focus-visible]/entity:opacity-100',
+          'group-data-[chips-open]/entity:pointer-events-auto group-data-[chips-open]/entity:opacity-100',
         )}
       >
         {hcaAddress && (

@@ -104,12 +104,12 @@ export const PageHeading = ({
 }) => (
   <h1
     className={cn(
-      'text-h1 font-normal',
+      'font-normal text-h1',
       // Contract pages set the whole heading in serif, crumb and title alike.
       parent?.type === 'registry' || parent?.type === 'resolver'
         ? 'font-serif'
         : 'font-sans',
-      'flex flex-wrap items-center gap-x-2 min-w-0 break-words',
+      'flex min-w-0 flex-wrap items-center gap-x-2 break-words',
       className,
     )}
   >

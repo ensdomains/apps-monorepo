@@ -37,7 +37,7 @@ export const WalletMenu = ({
       >
         <AccountCircleIcon
           aria-hidden="true"
-          className="size-4 shrink-0 hidden group-data-[collapsible=icon]:block"
+          className="hidden size-4 shrink-0 group-data-[collapsible=icon]:block"
         />
         <span className="group-data-[collapsible=icon]:sr-only">Connect</span>
       </Button>
@@ -52,7 +52,7 @@ export const WalletMenu = ({
         <button
           type="button"
           className={cn(
-            'flex items-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-xs',
+            'flex cursor-pointer items-center gap-2 rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
             isPill && 'h-7.5 max-w-40 gap-1.5 rounded-md bg-neutral-2 p-1 pr-2',
           )}
           aria-label={`Wallet menu for ${displayName}`}
@@ -76,8 +76,8 @@ export const WalletMenu = ({
             className={cn(
               'font-medium text-base group-data-[collapsible=icon]:hidden',
               isPill
-                ? 'truncate font-semi-mono text-p font-medium'
-                : 'text-p break-all text-left leading-tight',
+                ? 'truncate font-medium font-semi-mono text-p'
+                : 'break-all text-left text-p leading-tight',
             )}
           >
             {displayName}
@@ -90,7 +90,7 @@ export const WalletMenu = ({
             <Link to="/$name" params={{ name }}>
               <ChipNameIcon className="size-4 text-foreground" />
               <span className="text-base">{name}</span>
-              <ChevronRight className="size-4 ml-auto" />
+              <ChevronRight className="ml-auto size-4" />
             </Link>
           </DropdownMenuItem>
         )}
@@ -98,7 +98,7 @@ export const WalletMenu = ({
           <Link to="/addr/$addr" params={{ addr: address }}>
             <Wallet className="size-4 text-foreground" />
             <span className="text-entity-base">{truncateAddress(address)}</span>
-            <ChevronRight className="size-4 ml-auto" />
+            <ChevronRight className="ml-auto size-4" />
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem

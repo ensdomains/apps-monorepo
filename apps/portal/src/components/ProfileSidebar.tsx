@@ -179,7 +179,7 @@ export const ProfileSidebar = ({
 
       <SidebarContent className="gap-3 py-6">
         {/* Name section */}
-        <div className="px-6 flex flex-col gap-2 group-data-[collapsible=icon]:p-2 group-data-[collapsible=icon]:items-center">
+        <div className="flex flex-col gap-2 px-6 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
           <Link
             to="/$name"
             params={{ name }}
@@ -194,7 +194,7 @@ export const ProfileSidebar = ({
               width="24px"
               rounded="rounded-xs"
             />
-            <span className="group-data-[collapsible=icon]:hidden text-p font-medium text-foreground break-all leading-tight">
+            <span className="break-all font-medium text-foreground text-p leading-tight group-data-[collapsible=icon]:hidden">
               {name}
             </span>
           </Link>
@@ -209,7 +209,7 @@ export const ProfileSidebar = ({
                     {isDisabled || item.disabled || item.upcoming ? (
                       <SidebarMenuButton
                         disabled
-                        className="opacity-50 cursor-not-allowed"
+                        className="cursor-not-allowed opacity-50"
                         tooltip={item.title}
                       >
                         <item.icon className="size-4" />

@@ -6,7 +6,7 @@ import type * as React from 'react'
 import { cn } from '@/lib/utils'
 
 const badgeVariants = cva(
-  'inline-flex items-center justify-center rounded-full px-2 py-0.5 text-small font-[450] w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-[color,box-shadow] overflow-hidden',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-full px-2 py-0.5 font-[450] text-small transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
       variant: {
@@ -16,13 +16,13 @@ const badgeVariants = cva(
         ghost:
           'bg-accent text-foreground [a&]:hover:bg-accent/90 [a&]:hover:text-accent-foreground/90',
         destructive:
-          'border-transparent bg-danger-fill text-syntax-contract [a&]:hover:bg-danger-fill/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
+          'border-transparent bg-danger-fill text-syntax-contract focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-danger-fill/90',
         success:
           'border-transparent bg-success-fill text-syntax-address [a&]:hover:bg-success-fill/90',
         danger:
           'border-transparent bg-danger-fill text-syntax-contract [a&]:hover:bg-danger-fill/90',
         outline:
-          'text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground border border-border',
+          'border border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         warning: 'bg-citrine-100 text-citrine-900 [a&]:hover:bg-citrine-100/90',
         accent:
           'border-transparent bg-accent-fill text-accent-text [a&]:hover:bg-accent-fill/90',
@@ -53,7 +53,7 @@ function Badge({
 }
 
 const SoonBadge = () => (
-  <Badge className="ml-auto text-smallcaps leading-none bg-message-warning-fill text-message-warning-text py-2 px-[10px]">
+  <Badge className="ml-auto bg-message-warning-fill px-[10px] py-2 text-message-warning-text text-smallcaps leading-none">
     Soon
   </Badge>
 )

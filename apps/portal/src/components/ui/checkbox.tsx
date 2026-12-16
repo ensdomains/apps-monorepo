@@ -12,19 +12,19 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        'peer flex items-center justify-center size-4 shrink-0 rounded-sm border shadow-xs transition-colors outline-none cursor-pointer',
+        'peer flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm border shadow-xs outline-none transition-colors',
         // unchecked (default)
-        'bg-background border-border',
+        'border-border bg-background',
         // checked
-        'data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary',
+        'data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
         // disabled — unchecked
-        'disabled:bg-sidebar disabled:border-secondary',
+        'disabled:border-secondary disabled:bg-sidebar',
         // disabled — checked
-        'disabled:data-[state=checked]:bg-border disabled:data-[state=checked]:border-border disabled:data-[state=checked]:text-muted-foreground',
+        'disabled:data-[state=checked]:border-border disabled:data-[state=checked]:bg-border disabled:data-[state=checked]:text-muted-foreground',
         // focus
-        'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
+        'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
         // invalid
-        'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
+        'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
         // disabled cursor
         'disabled:cursor-not-allowed',
         className,

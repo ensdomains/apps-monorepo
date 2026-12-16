@@ -37,14 +37,14 @@ export const CopyableRecord = ({
   const content = displayValue || value
 
   const linkClassName = cn(
-    'text-entity-base underline decoration-dashed underline-offset-4 min-w-0',
+    'min-w-0 text-entity-base underline decoration-dashed underline-offset-4',
     truncate && 'truncate',
   )
 
   return (
     <div
       className={cn(
-        'flex items-center gap-2 w-full', // changed inline-flex → flex, ensure full width
+        'flex w-full items-center gap-2', // changed inline-flex → flex, ensure full width
         className,
       )}
     >
@@ -61,7 +61,7 @@ export const CopyableRecord = ({
       ) : (
         <div
           className={cn(
-            'text-entity-base min-w-0',
+            'min-w-0 text-entity-base',
             truncate && 'truncate',
             textClassName,
           )}

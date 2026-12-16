@@ -6,10 +6,10 @@ interface LoadingSpinnerProps {
 
 export const LoadingSpinner = ({ title }: LoadingSpinnerProps) => {
   return (
-    <div className="p-8 gap-4 flex flex-row items-center justify-start text-muted-foreground">
+    <div className="flex flex-row items-center justify-start gap-4 p-8 text-muted-foreground">
       <ThreeDotsLoadingIcon className="size-6" />
       {title && (
-        <p className="text-p font-medium text-muted-foreground">{title}</p>
+        <p className="font-medium text-muted-foreground text-p">{title}</p>
       )}
     </div>
   )

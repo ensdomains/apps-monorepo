@@ -31,7 +31,7 @@ export const SidebarEntityTab = ({
         activeProps={{ 'data-active': 'true' }}
         activeOptions={{ exact: true }}
         onClick={() => setOpenMobile(false)}
-        className="group/title flex w-full min-h-9 items-start gap-2.5 rounded-lg bg-neutral-2 px-3 py-2.5 outline-hidden ring-sidebar-ring transition-colors hover:bg-neutral-3 focus-visible:ring-2 data-[active=true]:bg-neutral-3 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0"
+        className="group/title flex min-h-9 w-full items-start gap-2.5 rounded-lg bg-neutral-2 px-3 py-2.5 outline-hidden ring-sidebar-ring transition-colors hover:bg-neutral-3 focus-visible:ring-2 data-[active=true]:bg-neutral-3 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0"
       >
         <Icon className={cn('size-4 shrink-0', className)} />
         <span className="flex min-w-0 flex-col gap-1 group-data-[collapsible=icon]:hidden">

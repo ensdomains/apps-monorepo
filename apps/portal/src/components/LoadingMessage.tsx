@@ -10,13 +10,13 @@ export function LoadingMessage({
   description,
 }: LoadingMessageProps) {
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center gap-4 p-6 text-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
       <ThreeDotsLoadingIcon className="size-9" />
-      <h2 className="font-serif text-h2 font-[350] leading-[1.35] text-foreground">
+      <h2 className="font-[350] font-serif text-foreground text-h2 leading-[1.35]">
         {title}
       </h2>
       {description && (
-        <div className="text-p leading-relaxed text-foreground max-w-md">
+        <div className="max-w-md text-foreground text-p leading-relaxed">
           {description}
         </div>
       )}

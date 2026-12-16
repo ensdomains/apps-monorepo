@@ -51,7 +51,7 @@ function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
   return (
     <tr
       data-slot="table-row"
-      className={cn('border-b transition-colors border-b-border', className)}
+      className={cn('border-b border-b-border transition-colors', className)}
       {...props}
     />
   )
@@ -62,7 +62,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
     <th
       data-slot="table-head"
       className={cn(
-        'text-muted-foreground h-10 px-4 sm:px-6 first:pl-0 last:pr-0 text-left align-middle font-normal whitespace-nowrap [&:has([role=checkbox])]:pr-0 ',
+        'h-10 whitespace-nowrap px-4 text-left align-middle font-normal text-muted-foreground first:pl-0 last:pr-0 sm:px-6 [&:has([role=checkbox])]:pr-0',
         className,
       )}
       {...props}
@@ -75,7 +75,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     <td
       data-slot="table-cell"
       className={cn(
-        'align-middle whitespace-nowrap first:pl-0 last:pr-0 [&:has([role=checkbox])]:pr-0',
+        'whitespace-nowrap align-middle first:pl-0 last:pr-0 [&:has([role=checkbox])]:pr-0',
         className,
       )}
       {...props}
@@ -90,7 +90,7 @@ function TableCaption({
   return (
     <caption
       data-slot="table-caption"
-      className={cn('text-muted-foreground mt-4 text-p', className)}
+      className={cn('mt-4 text-muted-foreground text-p', className)}
       {...props}
     />
   )

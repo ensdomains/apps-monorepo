@@ -82,7 +82,7 @@ export const TimelineRow = ({
           onClick={handleClick}
           onKeyDown={handleKeyDown}
           className={cn(
-            'group/row cursor-pointer select-none rounded-md transition-none @2xl/timeline:pr-3',
+            'group/row cursor-pointer select-none rounded-md @2xl/timeline:pr-3 transition-none',
             hoverHighlight && 'hover:bg-neutral-1',
             className,
           )}
