@@ -57,7 +57,7 @@ const LinkPreview = ({ link }: { readonly link: SafeProfileLink }) => {
               {link.displayHost}
             </span>
             <MSymbol
-              className="ms-opsz-16 ms-wght-300 shrink-0 text-[16px] text-ens-quartz-500 leading-none xl:pointer-fine:opacity-0 xl:pointer-fine:group-hover:opacity-100 xl:pointer-fine:group-focus-within:opacity-100"
+              className="ms-opsz-16 ms-wght-300 shrink-0 text-[16px] text-ens-quartz-500 leading-none lg:pointer-fine:opacity-0 lg:pointer-fine:group-hover:opacity-100 lg:pointer-fine:group-focus-within:opacity-100"
               symbol="arrow_outward"
             />
           </div>
@@ -77,7 +77,7 @@ export const ProfileLinksSection = ({
 
   return (
     <ProfileCard title={<Trans>Links</Trans>}>
-      <div className="grid gap-4 xl:grid-cols-3 xl:gap-6">
+      <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
         {links.map((link) => (
           <LinkPreview key={`${link.name}-${link.href}`} link={link} />
         ))}

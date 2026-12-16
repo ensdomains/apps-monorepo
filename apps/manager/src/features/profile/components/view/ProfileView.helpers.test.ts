@@ -5,6 +5,7 @@ import { transformProfileRecords } from '@/features/profile/utils/transformRecor
 import {
   formatProfileAddress,
   formatProfileDetailDate,
+  formatProfileTimeLeft,
   getChainSpecificAddresses,
   getContactItems,
   getContentHashHref,
@@ -113,6 +114,32 @@ describe('ProfileView helpers', () => {
   it('uses the local calendar day when timeZone is "local"', () => {
     const localNov11 = new Date(2022, 10, 11, 12, 0)
     expect(formatProfileDetailDate(localNov11, 'local')).toBe('Nov 11, 2022')
+  })
+
+  it.each([
+    ['2028-12-02T12:00:00Z', 'in 2 years'],
+    ['2028-12-01T12:00:00Z', 'in 1 year'],
+    ['2027-02-02T12:00:00Z', 'in 2 months'],
+    ['2026-12-31T12:00:00Z', 'in 29 days'],
+    ['2026-12-03T11:00:00Z', 'in 23 hours'],
+    ['2026-12-02T12:30:00Z', 'in 30 minutes'],
+    ['2026-09-29T12:00:00Z', '2 months ago'],
+  ])('shows the time left until %s as "%s"', (date, expected) => {
+    const now = new Date('2026-12-02T12:00:00Z')
+    expect(formatProfileTimeLeft(new Date(date), now)).toBe(expected)
+  })
+
+  it('counts a month from a 31st without skipping the shorter month', () => {
+    const now = new Date('2026-01-31T12:00:00Z')
+    expect(formatProfileTimeLeft(new Date('2026-02-28T12:00:00Z'), now)).toBe(
+      'in 1 month',
+    )
+  })
+
+  it('has no time left for a missing or invalid date', () => {
+    const now = new Date('2026-12-02T12:00:00Z')
+    expect(formatProfileTimeLeft(undefined, now)).toBeUndefined()
+    expect(formatProfileTimeLeft(new Date(Number.NaN), now)).toBeUndefined()
   })
 
   it('keeps contact records separate from featured social records', () => {

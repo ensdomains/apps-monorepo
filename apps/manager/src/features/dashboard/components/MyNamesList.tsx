@@ -21,7 +21,9 @@ import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
 import { type HeldRolesState, heldRolesFor } from '../heldRoles'
+import { getDashboardSubnameCountsQueryOptions } from '../service/queries/getDashboardNames'
 import { getDashboardRolesQueryOptions } from '../service/queries/getDashboardRoles'
+import { getSubnameCount, type SubnameCount } from '../subnameCounts'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
 import { DASHBOARD_PAGE_SIZE, useDashboardNames } from '../useDashboardNames'
 import {
@@ -94,6 +96,7 @@ const AnimatedNameRow = ({
   isEligibilityPending,
   primaryNameAction,
   heldRoles,
+  subnameCount,
 }: {
   readonly metadata: MergedNameRowMetadata
   readonly item: MergedItem
@@ -111,6 +114,7 @@ const AnimatedNameRow = ({
   readonly isEligibilityPending: boolean
   readonly primaryNameAction?: ReactNode
   readonly heldRoles: HeldRolesState
+  readonly subnameCount: SubnameCount
 }) => {
   const {
     label,
@@ -203,6 +207,7 @@ const AnimatedNameRow = ({
         selectable={!isV1 && isRenewable && isHeldName(item.name)}
         showFavoriteButton
         status={status}
+        subnameCount={subnameCount}
         themeColor={profilePreview.themeColor}
         verified={isPrimary}
       />
@@ -254,6 +259,9 @@ export const MyNamesList = ({
     isSubnamesOnly,
     page,
   })
+  const subnameCounts = useQuery(
+    getDashboardSubnameCountsQueryOptions(addresses),
+  )
 
   const filterKey = `${addresses.join(',')}:${searchQuery}:${version ?? 'all'}:${isSubnamesOnly ? 'subnames' : 'all'}:${sort}`
   useResetDashboardPage(filterKey, page)
@@ -279,6 +287,7 @@ export const MyNamesList = ({
     item,
     metadata: mergedRowMetadata(item, primaryLabel),
     name: item.sortName,
+    subnameCount: getSubnameCount(subnameCounts, item.sortName),
   }))
   const shownExpiries = useRowShownExpiries(
     ownRows.map(({ item, metadata }) => ({
@@ -405,6 +414,7 @@ export const MyNamesList = ({
                   profileRecords={profileRecordState?.records}
                   selectedLabels={selectedLabels}
                   shouldReduceMotion={shouldReduceMotion}
+                  subnameCount={row.subnameCount}
                 />
               )
             }),
