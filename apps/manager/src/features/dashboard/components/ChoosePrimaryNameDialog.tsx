@@ -58,6 +58,7 @@ import {
 import { cn } from '@/lib/utils'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
+import { useIsWalletPromptOpen } from '@/lib/wallet/walletPrompt'
 import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import { usePrimaryNameDomains } from '../hooks/usePrimaryNameDomains'
 import type { PrimaryNameDomain } from '../service/queries/getPrimaryNameDomains'
@@ -731,8 +732,13 @@ export const ChoosePrimaryNameDialog = ({
     updateEthAddressMutation.isPending ||
     setupResolverMutation.isPending
   const isBusy = isSubmitting || isPreparing
+  const isWalletPromptOpen = useIsWalletPromptOpen()
   const confirmButtonStage = getConfirmButtonStage({
-    isAwaitingWallet: isAwaitingWallet || isPreparationAwaitingWallet,
+    // The smart-account path signs inside its intent, seen only on the wallet client.
+    isAwaitingWallet:
+      isAwaitingWallet ||
+      isPreparationAwaitingWallet ||
+      (isBusy && isWalletPromptOpen),
     settingUpResolver: setupResolverMutation.isPending,
     settingEthAddress: updateEthAddressMutation.isPending,
     isSubmitting,
