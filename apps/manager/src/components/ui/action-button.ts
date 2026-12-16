@@ -1,4 +1,4 @@
-import { cva, type VariantProps } from 'class-variance-authority'
+import { cva } from 'class-variance-authority'
 
 /**
  * The manager's design-system button (Figma "Explore CTA", 6714:72931): 44px,
@@ -34,5 +34,3 @@ export const actionButtonVariants = cva(
     defaultVariants: { intent: 'secondary', shape: 'label' },
   },
 )
-
-export type ActionButtonVariants = VariantProps<typeof actionButtonVariants>

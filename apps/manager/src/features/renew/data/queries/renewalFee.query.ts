@@ -16,7 +16,7 @@ import { sumRenewalFees } from '../../utils/renewalFees'
 import type { RenewalProtocol } from '../../utils/renewalProtocol'
 
 /** The rail refused to price the intent; the renewal stays blocked until a retry succeeds. */
-export class QuoteRenewalFeeError extends TaggedError('QuoteRenewalFeeError')<{
+class QuoteRenewalFeeError extends TaggedError('QuoteRenewalFeeError')<{
   readonly cause: unknown
 }> {}
 

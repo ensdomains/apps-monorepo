@@ -34,7 +34,7 @@ const STALE_AFTER_MS = 60_000
 
 export const REGISTRATION_LOCK_REFRESH_MS = 15_000
 
-export type RegistrationLock = {
+type RegistrationLock = {
   readonly name: string
   readonly holderId: string
   readonly updatedAt: number
@@ -72,7 +72,7 @@ const writeLocks = (locks: RegistrationLocks): boolean => {
 }
 
 /** This tab's id, stable across reloads and distinct from every other tab. */
-export const getHolderId = (): string => {
+const getHolderId = (): string => {
   if (typeof window === 'undefined') return 'server'
 
   try {

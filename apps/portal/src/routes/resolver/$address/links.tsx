@@ -14,7 +14,7 @@ import {
 import { ArrowRightIcon, PlusIcon, Search, Trash2Icon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Address } from 'viem'
-import { useConnection, usePublicClient, useWalletClient } from 'wagmi'
+import { useConnection, usePublicClient } from 'wagmi'
 import { EntityBadge } from '@/components/EntityBadge'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
@@ -48,6 +48,7 @@ import { useUnlink } from '@/features/resolver/hooks/useUnlink'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { cn } from '@/lib/utils'
 import { ensChain } from '@/lib/wagmi'
 import { queryClient } from '@/utils/queryClient'
@@ -159,7 +160,7 @@ function RouteComponent() {
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
   const chainId = ensChain.id
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
   const { address: accountAddress } = useConnection()
   const [pendingUnlink, setPendingUnlink] = useState<ResolverLink | null>(null)

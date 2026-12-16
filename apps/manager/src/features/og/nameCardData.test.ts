@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { pngBytes, progressiveJpegBytes } from './avatarImage.fixture'
 
 const mockGetRecords = vi.fn()
 
@@ -16,7 +17,8 @@ const AVATAR_MAX_BYTES = 2 * 1024 * 1024
 const CHUNK_BYTES = 64 * 1024
 
 /**
- * A response body delivered lazily, in chunks.
+ * A response body delivered lazily, in chunks, opening with a PNG header so
+ * the bytes pass the decode check.
  *
  * `pull` rather than a pre-filled `start`, with `highWaterMark: 0` so the stream
  * reads ahead by nothing: `pulled` is then exactly what the consumer asked for,
@@ -39,8 +41,11 @@ function chunkedBody(totalBytes: number) {
         }
 
         const size = Math.min(CHUNK_BYTES, remaining)
+        const chunk = new Uint8Array(size)
+        if (state.pulled === 0) chunk.set(pngBytes(256, 256))
+
         state.pulled += size
-        controller.enqueue(new Uint8Array(size))
+        controller.enqueue(chunk)
       },
     },
     { highWaterMark: 0 },
@@ -107,6 +112,31 @@ describe('fetchNameOgCard avatar cap', () => {
     expect(state.pulled).toBe(0)
   })
 
+  it('drops an SVG avatar without reading the body', async () => {
+    const { state, stream } = chunkedBody(4 * 1024)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(stream, { headers: { 'content-type': 'image/svg+xml' } }),
+    )
+
+    const card = await fetchNameOgCard('test.eth')
+
+    expect(card.avatar).toBeNull()
+    expect(state.pulled).toBe(0)
+  })
+
+  it('builds the avatar URI from the bare media type, not the raw header', async () => {
+    const { stream } = chunkedBody(4 * 1024)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(stream, {
+        headers: { 'content-type': 'IMAGE/PNG; charset=binary' },
+      }),
+    )
+
+    const card = await fetchNameOgCard('test.eth')
+
+    expect(card.avatar).toMatch(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
+  })
+
   it('still returns a themed card when the avatar fetch fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('upstream down'))
     mockGetRecords.mockResolvedValue({
@@ -134,5 +164,36 @@ describe('fetchNameOgCard avatar cap', () => {
       name: 'test.eth',
       texts: ['avatar', 'theme'],
     })
+  })
+})
+
+describe('fetchNameOgCard avatar decode check', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    mockGetRecords.mockResolvedValue({
+      texts: [{ key: 'avatar', value: 'https://example.test/a.png' }],
+    })
+  })
+
+  function serve(body: BodyInit, contentType: string) {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(body, { headers: { 'content-type': contentType } }),
+    )
+  }
+
+  it('labels the avatar with the type its bytes have, not the declared one', async () => {
+    serve(progressiveJpegBytes(704, 704, 10), 'image/png')
+
+    const card = await fetchNameOgCard('test.eth')
+
+    expect(card.avatar).toMatch(/^data:image\/jpeg;base64,/)
+  })
+
+  it('drops an avatar whose decode would be over budget', async () => {
+    serve(progressiveJpegBytes(1024, 1024, 1000), 'image/jpeg')
+
+    const card = await fetchNameOgCard('test.eth')
+
+    expect(card.avatar).toBeNull()
   })
 })

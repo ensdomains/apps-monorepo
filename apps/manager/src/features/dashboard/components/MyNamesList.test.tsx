@@ -1,13 +1,57 @@
 import { skipToken } from '@tanstack/react-query'
-import { fireEvent, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { createContext, type ReactNode, useContext } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render } from '@/utils/test-utils'
+import { render as renderWithProviders } from '@/utils/test-utils'
 import type { DashboardName } from '../dashboardNames'
+import { getDashboardSearch } from '../pagination'
 import { MyNamesList } from './MyNamesList'
+
+const TestSurface = createContext<ReactNode>(null)
+const DashboardSurface = () => useContext(TestSurface)
+
+const makeRouter = (initialPath = '/dashboard') => {
+  const root = createRootRoute()
+  const dashboard = createRoute({
+    getParentRoute: () => root,
+    path: '/dashboard',
+    validateSearch: getDashboardSearch,
+    component: DashboardSurface,
+  })
+  return createRouter({
+    routeTree: root.addChildren([dashboard]),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
+}
+
+let router: ReturnType<typeof makeRouter>
+
+const render = (ui: ReactNode) => {
+  const wrap = (surface: ReactNode) => (
+    <TestSurface.Provider value={surface}>
+      <RouterProvider router={router} />
+    </TestSurface.Provider>
+  )
+  const result = renderWithProviders(wrap(ui))
+  return {
+    ...result,
+    rerender: (surface: ReactNode) => result.rerender(wrap(surface)),
+  }
+}
 
 const dashboardNamesMock = vi.hoisted(() => ({
   useDashboardNames: vi.fn(),
+}))
+
+const rolesMock = vi.hoisted(() => ({
+  read: vi.fn(() => Promise.resolve(new Map())),
 }))
 
 const eligibilityMock = vi.hoisted(() => ({
@@ -40,6 +84,12 @@ vi.mock('../useDashboardNames', () => ({
   DASHBOARD_PAGE_SIZE: 5,
 }))
 vi.mock('../useDashboardMigrationEligibility', () => eligibilityMock)
+vi.mock('../service/queries/getDashboardRoles', () => ({
+  getDashboardRolesQueryOptions: () => ({
+    queryKey: ['dashboard', 'roles'],
+    queryFn: rolesMock.read,
+  }),
+}))
 vi.mock('./DashboardPagination', () => ({
   DashboardPagination: ({
     onPageChange,
@@ -62,11 +112,13 @@ vi.mock('./NameRow', () => ({
     isSelected,
     label,
     nameRole,
+    heldRoles,
     nameRoles,
     primaryNameAction,
     selectable,
     status,
   }: {
+    readonly heldRoles?: string | { readonly count: number }
     readonly cta?: string | null
     readonly expiryLabel?: string
     readonly isSelected?: boolean
@@ -80,6 +132,9 @@ vi.mock('./NameRow', () => ({
     <div
       data-cta={cta ?? ''}
       data-expiry={expiryLabel ?? ''}
+      data-held-roles={
+        typeof heldRoles === 'object' ? heldRoles.count : (heldRoles ?? '')
+      }
       data-role={nameRole ?? ''}
       data-roles={nameRoles?.join(',') ?? ''}
       data-selectable={String(selectable ?? false)}
@@ -117,7 +172,6 @@ const mockNames = (
     hasAddresses: true,
     isPending: false,
     isPagePending: false,
-    loadPage: vi.fn(),
     isError: state.isError ?? false,
     isGraceError: state.isGraceError ?? false,
   })
@@ -136,7 +190,9 @@ const renderList = (
   )
 
 describe('MyNamesList', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    router = makeRouter()
+    await router.load()
     vi.clearAllMocks()
     expirySecondsByName.clear()
     eligibilityMock.useDashboardMigrationEligibility.mockReturnValue({
@@ -181,8 +237,7 @@ describe('MyNamesList', () => {
     })
   })
 
-  it('reads the page it moves to', () => {
-    const loadPage = vi.fn()
+  it('reads the page it moves to and keeps navigation in browser history', async () => {
     dashboardNamesMock.useDashboardNames.mockReturnValue({
       pageNames: [],
       total: 12,
@@ -190,7 +245,6 @@ describe('MyNamesList', () => {
       hasAddresses: true,
       isPending: false,
       isPagePending: false,
-      loadPage,
       isError: false,
       isGraceError: false,
     })
@@ -198,20 +252,44 @@ describe('MyNamesList', () => {
     renderList()
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }))
 
-    expect(loadPage).toHaveBeenCalledWith(2)
-    expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 2 }),
+    await waitFor(() =>
+      expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 2 }),
+      ),
+    )
+    expect(router.history.location.search).toBe('?page=2')
+
+    await act(async () => router.history.back())
+    await waitFor(() =>
+      expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1 }),
+      ),
+    )
+    await act(async () => router.history.forward())
+    await waitFor(() =>
+      expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 2 }),
+      ),
     )
   })
 
-  it('goes back to the first page when the connected accounts change', () => {
+  it('uses the page from a direct dashboard link', async () => {
+    router = makeRouter('/dashboard?page=3')
+    await router.load()
+    renderList()
+
+    expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 3 }),
+    )
+  })
+
+  it('goes back to the first page when the connected accounts change', async () => {
     const state = {
       pageNames: [],
       total: 12,
       hasAddresses: true,
       isPending: false,
       isPagePending: false,
-      loadPage: vi.fn(),
       isError: false,
       isGraceError: false,
     }
@@ -222,8 +300,10 @@ describe('MyNamesList', () => {
 
     const { rerender } = renderList()
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }))
-    expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 2 }),
+    await waitFor(() =>
+      expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 2 }),
+      ),
     )
 
     dashboardNamesMock.useDashboardNames.mockReturnValue({
@@ -239,9 +319,12 @@ describe('MyNamesList', () => {
       />,
     )
 
-    expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 1 }),
+    await waitFor(() =>
+      expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1 }),
+      ),
     )
+    expect(router.history.location.search).toBe('')
   })
 
   it('offers only the primary row action and keeps its chooser open when the primary row changes', () => {
@@ -287,7 +370,6 @@ describe('MyNamesList', () => {
       hasAddresses: true,
       isPending: false,
       isPagePending: true,
-      loadPage: vi.fn(),
       isError: false,
       isGraceError: false,
     })
@@ -417,6 +499,24 @@ describe('MyNamesList', () => {
       'owner,manager',
     ])
     expect(rows.every((row) => row.dataset.role === '')).toBe(true)
+  })
+
+  it('passes each row its ENSv2 roles', async () => {
+    mockNames([
+      makeName({ key: '0x06', name: 'roles.eth', nameRoles: ['roles'] }),
+      makeName({ key: '0x07', name: 'unread.eth', nameRoles: ['roles'] }),
+    ])
+    rolesMock.read.mockResolvedValue(
+      new Map([['roles.eth', { count: 2, roles: [] }]]),
+    )
+
+    renderList()
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('name-row').map((row) => row.dataset.heldRoles),
+      ).toEqual(['2', 'unavailable']),
+    )
   })
 
   it('shows an error when names fail and none are available', () => {

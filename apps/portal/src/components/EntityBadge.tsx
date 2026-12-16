@@ -517,6 +517,7 @@ export const EntityBadge = ({
     <div
       {...chipsTap.badgeProps}
       data-entity-badge
+      data-compact={compact}
       data-address-highlighted={highlight.isHighlighted || undefined}
       onPointerEnter={highlight.onPointerEnter}
       onPointerLeave={highlight.onPointerLeave}

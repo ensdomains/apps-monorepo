@@ -128,9 +128,7 @@ export const isUnreachableV1Name = async (
     .exhaustive()
 }
 
-export class UnreachableV1NameError extends TaggedError(
-  'UnreachableV1NameError',
-)<{
+class UnreachableV1NameError extends TaggedError('UnreachableV1NameError')<{
   cause: unknown
 }> {}
 

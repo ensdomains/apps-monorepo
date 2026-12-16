@@ -29,7 +29,7 @@ const formatAmount = ({ amount, symbol = 'USDC', decimals = 6 }: TokenAmount) =>
 const min = (a: bigint, b: bigint) => (a < b ? a : b)
 
 /** One cost line of the breakdown, above the account-balance offset. */
-export interface HcaFundingLine extends TokenAmount {
+interface HcaFundingLine extends TokenAmount {
   readonly label: ReactNode
 }
 

@@ -83,6 +83,8 @@ type Subname = {
   readonly protocol: IndexedProtocol | null
   /** ENSv1 only: null when bigname can't say how the subname is held. */
   readonly v1Wrapping: V1SubnameWrapping | null
+  /** ENSv1 only: its record is only in the 2017 registry, which the V1 registry reads through. */
+  readonly isInOldRegistry: boolean
   /** ENSv1 only: its own subnames; undefined when bigname did not count them. */
   readonly subnameCount: number | undefined
   /** ENSv2 only: its own expiry, null when it has none (`max(uint64)` reads as none). */
@@ -154,6 +156,7 @@ const toSubname =
         owner: checksumAddress(row.owner),
         protocol,
         v1Wrapping: toV1Wrapping(row),
+        isInOldRegistry: row.authority === 'ens_v0',
         subnameCount: row.subname_count,
         ...(protocol === 'v2' && {
           expiryDate: toValidDate(toDate(row.expires_at)),

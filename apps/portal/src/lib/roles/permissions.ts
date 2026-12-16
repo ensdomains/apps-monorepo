@@ -26,11 +26,6 @@ type Permission = {
 
 export const permissions: Permission[] = [
   {
-    key: 'ROLE_RENEW',
-    title: 'Renew',
-    description: 'Can renew name registrations',
-  },
-  {
     key: 'ROLE_SET_SUBREGISTRY',
     title: 'Set Subregistry',
     description: 'Can change subregistry addresses',
@@ -48,6 +43,16 @@ export const permissions: Permission[] = [
 ] as const
 
 const nonSettableManagerRoles = new Set<Role>(['ROLE_REGISTRAR'])
+
+/** Grantable on a name but ignored: since contracts-v2 #505 `renew` checks ROLE_RENEW on the registry root only. */
+const IGNORED_NAME_ROLES: ReadonlySet<Role> = new Set<Role>([
+  'ROLE_RENEW',
+  'ROLE_RENEW_ADMIN',
+])
+
+/** Whether a role held on a name is one `renew` and the apps ignore there. */
+export const isIgnoredNameRole = (role: Role): boolean =>
+  IGNORED_NAME_ROLES.has(role)
 
 /**
  * The .eth registry rejects ROLE_UNREGISTER grants for 2LDs because only the
