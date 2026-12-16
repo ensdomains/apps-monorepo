@@ -84,7 +84,7 @@ const titlesOf = (roles: readonly ResolverRole[]): string[] => [
 ]
 
 /** Every role, admin ones marked, each named once: what a grant shows when nothing collapses. */
-export const listedAccessOf = (
+const listedAccessOf = (
   roles: readonly ResolverRole[],
 ): ResolverGrantAccess => ({ type: 'listed', permissions: titlesOf(roles) })
 
