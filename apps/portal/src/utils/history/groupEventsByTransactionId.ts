@@ -29,7 +29,7 @@ export const groupEventsByTransactionId = (
     }
   >()
 
-  events.forEach((event) => {
+  for (const event of events) {
     if (!transactionMap.has(event.transactionID)) {
       transactionMap.set(event.transactionID, {
         transactionID: event.transactionID,
@@ -40,7 +40,7 @@ export const groupEventsByTransactionId = (
       })
     }
     const tx = transactionMap.get(event.transactionID)
-    if (!tx) return
+    if (!tx) continue
     if (!tx.from) {
       tx.from = extractEventAddress(event)
     }
@@ -50,7 +50,7 @@ export const groupEventsByTransactionId = (
       details: event,
       category,
     })
-  })
+  }
 
   return Array.from(transactionMap.values())
     .map((tx) => ({

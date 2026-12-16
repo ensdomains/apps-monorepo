@@ -424,6 +424,6 @@ async function deployResolverProxy(
   }
 
   throw new Error(
-    `[makeName] ProxyDeployed event not found in resolver deployment receipt`,
+    '[makeName] ProxyDeployed event not found in resolver deployment receipt',
   )
 }

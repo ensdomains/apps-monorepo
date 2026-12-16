@@ -345,9 +345,9 @@ class StorageManager {
           const entries = Array.from(memoryStorage.history.entries())
           entries.sort((a, b) => a[1].timestamp - b[1].timestamp)
           const toDelete = entries.slice(0, entries.length - MAX_HISTORY_SIZE)
-          toDelete.forEach(([id]) => {
+          for (const [id] of toDelete) {
             memoryStorage.history.delete(id)
-          })
+          }
         }
         break
     }
@@ -429,9 +429,9 @@ class StorageManager {
 
       case 'localstorage': {
         const keys = Object.keys(localStorage).filter(isActiveKey)
-        keys.forEach((k) => {
-          localStorage.removeItem(k)
-        })
+        for (const key of keys) {
+          localStorage.removeItem(key)
+        }
         break
       }
 

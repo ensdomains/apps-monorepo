@@ -109,7 +109,7 @@ export const deploySubregistry = async ({
 
   const txId = transactionManager.startTransaction(intent, signer, {
     id,
-    description: `Deploy subregistry`,
+    description: 'Deploy subregistry',
     publicClient,
     timeout: 120_000,
   })

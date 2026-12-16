@@ -78,7 +78,7 @@ export async function waitForBignameBlock(
   throw new Error(
     `bigname did not publish block ${target} within ${timeoutMs}ms ` +
       `(indexed: ${await indexedBlock()}). Check the runner: docker compose ` +
-      `-f e2e/infra/docker-compose.yml --profile bigname logs bigname-runner`,
+      '-f e2e/infra/docker-compose.yml --profile bigname logs bigname-runner',
   )
 }
 

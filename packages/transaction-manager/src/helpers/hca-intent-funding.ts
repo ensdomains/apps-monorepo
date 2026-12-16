@@ -209,10 +209,10 @@ export class HcaIntentFeeExceedsMaximumError extends Error {
 
   constructor(quotedFeeUsdc: bigint, expectedMaximum: bigint) {
     super(
-      `Refusing to request a signature: the payment relayer quoted ` +
+      'Refusing to request a signature: the payment relayer quoted ' +
         `${formatUnits(quotedFeeUsdc, 6)} USDC for this action, above the ` +
         `expected maximum of ${formatUnits(expectedMaximum, 6)} USDC. ` +
-        `Please try again in a moment.`,
+        'Please try again in a moment.',
     )
     this.name = 'HcaIntentFeeExceedsMaximumError'
     this.quotedFeeUsdc = quotedFeeUsdc

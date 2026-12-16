@@ -753,7 +753,7 @@ const tabStyle: CSSProperties = {
   gap: 8,
   padding: '7px 10px',
   borderRadius: 8,
-  border: `1px solid transparent`,
+  border: '1px solid transparent',
   background: 'transparent',
   color: DRAWER.muted,
   font: DRAWER.font,

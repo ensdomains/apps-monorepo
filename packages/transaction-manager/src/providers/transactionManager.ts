@@ -672,19 +672,19 @@ class TransactionManager {
    */
   private notifyListeners(): void {
     const txCopy = this.getTransactions()
-    this.listeners.forEach((listener) => {
+    for (const listener of this.listeners) {
       listener(txCopy)
-    })
+    }
   }
 
   private notifyTransactionArchived(transaction: ArchivedTransaction): void {
-    this.archivedListeners.forEach((listener) => {
+    for (const listener of this.archivedListeners) {
       try {
         listener(transaction)
       } catch (error) {
         logger.error('Transaction archived listener crashed', error)
       }
-    })
+    }
   }
 
   private startTelemetryRun(input: RunBootstrapInput): void {
@@ -694,23 +694,23 @@ class TransactionManager {
       (input.signer?.type === 'eoa'
         ? input.signer.walletClient.account?.address
         : undefined)
-    this.telemetryStartListeners.forEach((listener) => {
+    for (const listener of this.telemetryStartListeners) {
       try {
         listener(runId, wallet)
       } catch (error) {
         logger.error('Run telemetry start listener crashed', error)
       }
-    })
+    }
   }
 
   private notifyTelemetryListeners(payload: FailedRunPayloadV2): void {
-    this.telemetryListeners.forEach((listener) => {
+    for (const listener of this.telemetryListeners) {
       try {
         listener(payload)
       } catch (error) {
         logger.error('Failed run telemetry listener crashed', error)
       }
-    })
+    }
   }
 
   private notifyTelemetryEventListeners(
@@ -718,7 +718,7 @@ class TransactionManager {
     txId: string,
     event: TransactionRunEventV2,
   ): void {
-    this.telemetryEventListeners.forEach((listener) => {
+    for (const listener of this.telemetryEventListeners) {
       try {
         listener({
           runId,
@@ -736,7 +736,7 @@ class TransactionManager {
       } catch (error) {
         logger.error('Telemetry event listener crashed', error)
       }
-    })
+    }
   }
 
   /**
@@ -749,9 +749,9 @@ class TransactionManager {
    * transaction itself may still land on-chain.
    */
   clear(): void {
-    this.transactions.forEach((actor) => {
+    for (const actor of this.transactions.values()) {
       actor.stop()
-    })
+    }
     this.transactions.clear()
     this.transactionAccounts.clear()
     this.completedTelemetry.clear()
@@ -764,10 +764,10 @@ class TransactionManager {
    * Cancel and clear all active transactions and persistence
    */
   async clearAllAndPersistence(): Promise<void> {
-    this.transactions.forEach((actor) => {
+    for (const actor of this.transactions.values()) {
       actor.send({ type: 'CANCEL' })
       actor.stop()
-    })
+    }
 
     this.transactions.clear()
     this.transactionAccounts.clear()

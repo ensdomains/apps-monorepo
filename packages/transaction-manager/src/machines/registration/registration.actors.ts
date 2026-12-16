@@ -710,7 +710,7 @@ export function submitCommitmentActor(input: {
   return fromPromise(
     (async () => {
       console.log(
-        `🔧 [REGISTRATION ACTOR] submitCommitmentActor called with:`,
+        '🔧 [REGISTRATION ACTOR] submitCommitmentActor called with:',
         {
           hasPublicClient: !!input.publicClient,
           hasSigner: !!input.signer,
@@ -724,7 +724,7 @@ export function submitCommitmentActor(input: {
       const commitmentData = encodeCommitmentData(input.commitment.commitment)
 
       console.log(
-        `🔧 [REGISTRATION ACTOR] About to call startTransaction with publicClient:`,
+        '🔧 [REGISTRATION ACTOR] About to call startTransaction with publicClient:',
         !!input.publicClient,
       )
 

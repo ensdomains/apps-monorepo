@@ -31,10 +31,6 @@
   },
   "linter": {
     "rules": {
-      "complexity": {
-        "noForEach": "error",
-        "noUselessFragments": "error"
-      },
       "correctness": {
         "noUnusedImports": {
           "fix": "safe",
@@ -52,9 +48,7 @@
         }
       },
       "style": {
-        "noNegationElse": "error",
-        "noUnusedTemplateLiteral": "error",
-        "noUselessElse": "error"
+        "noNegationElse": "error"
       }
     }
   },
@@ -76,10 +70,6 @@
       ],
       "linter": {
         "rules": {
-          "complexity": {
-            "noForEach": "warn",
-            "noUselessFragments": "warn"
-          },
           "correctness": {
             "noUnusedImports": {
               "fix": "safe",
@@ -96,9 +86,7 @@
             }
           },
           "style": {
-            "noNegationElse": "warn",
-            "noUnusedTemplateLiteral": "warn",
-            "noUselessElse": "warn"
+            "noNegationElse": "warn"
           }
         }
       }

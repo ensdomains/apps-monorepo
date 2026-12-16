@@ -118,8 +118,8 @@ describe('retrying an abandoned transfer', () => {
 
     transactionManager.setConnectedAccount(OTHER_ACCOUNT)
 
-    ids.forEach((id) => {
+    for (const id of ids) {
       expect(statusOf(id)).toBeUndefined()
-    })
+    }
   })
 })

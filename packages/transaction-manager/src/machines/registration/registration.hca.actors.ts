@@ -607,7 +607,7 @@ export function estimateHcaBudgetActor(input: {
       if (breakdown.source !== 'quote') {
         throw new Error(
           `HCA budget could not be quoted (source: ${breakdown.source}). ` +
-            `Refusing to size the funding permit from the fallback model. ` +
+            'Refusing to size the funding permit from the fallback model. ' +
             `Reasons: ${breakdown.fallbackReasons?.join('; ') ?? 'unknown'}`,
         )
       }
@@ -840,12 +840,12 @@ export function rejectPermitValue(
 
   if (bounds.expectedMaximum !== undefined && value > bounds.expectedMaximum) {
     return (
-      `Refusing to request a signature: the funding permit would authorize ` +
+      'Refusing to request a signature: the funding permit would authorize ' +
       `${amount(value)}, above the expected maximum of ` +
       `${amount(bounds.expectedMaximum)} for ${purpose.subject}. ` +
-      `The amount is quoted by the payment relayer and this bound is computed ` +
-      `independently from the on-chain price, so a value above it means the ` +
-      `quote cannot be trusted.`
+      'The amount is quoted by the payment relayer and this bound is computed ' +
+      'independently from the on-chain price, so a value above it means the ' +
+      'quote cannot be trusted.'
     )
   }
 
@@ -853,10 +853,10 @@ export function rejectPermitValue(
     const allowed = withBudgetDrift(bounds.displayedValue)
     if (value > allowed) {
       return (
-        `Refusing to request a signature: the funding permit would authorize ` +
+        'Refusing to request a signature: the funding permit would authorize ' +
         `${amount(value)}, but ${amount(bounds.displayedValue)} was shown ` +
         `${purpose.shownAt}. Please start ${purpose.subject} again so the ` +
-        `amount you approve is the amount you were quoted.`
+        'amount you approve is the amount you were quoted.'
       )
     }
   }

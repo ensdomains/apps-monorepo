@@ -205,7 +205,7 @@ export async function makeV1Subname(config: V1SubnameConfig): Promise<string> {
   if (actualFuses !== fuses) {
     throw new Error(
       `[makeV1Subname] ${childName} reports fuses 0x${actualFuses.toString(16)}, asked for 0x${fuses.toString(16)}. ` +
-        `Burning PARENT_CANNOT_CONTROL requires the parent to have CANNOT_UNWRAP burned first.`,
+        'Burning PARENT_CANNOT_CONTROL requires the parent to have CANNOT_UNWRAP burned first.',
     )
   }
 

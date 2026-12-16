@@ -41,7 +41,7 @@ afterEach(() => {
 const FLOWS = [
   'tx-save-resolver-records',
   'tx-create-ens-subname',
-  `tx-delete-ens-subname-a.sub.eth`,
+  'tx-delete-ens-subname-a.sub.eth',
   'tx-burn-fuses',
   'tx-create-link',
   'tx-unlink',

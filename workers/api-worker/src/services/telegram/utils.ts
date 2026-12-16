@@ -366,9 +366,9 @@ export const sendVerificationMessage = async (
   return makeTelegramRequest(token, 'sendMessage', {
     chat_id: chatId,
     text:
-      `🔐 **Account Verification Required**\n\n` +
-      `To receive notifications, please verify your account by clicking the button below.\n\n` +
-      `This will link your Telegram account to your notification preferences.`,
+      '🔐 **Account Verification Required**\n\n' +
+      'To receive notifications, please verify your account by clicking the button below.\n\n' +
+      'This will link your Telegram account to your notification preferences.',
     parse_mode: 'Markdown',
     reply_markup: keyboard,
   })
@@ -400,7 +400,7 @@ export const createNotificationMessage = (
     case 'expiration': {
       const daysLeft = details?.daysLeft || 'unknown'
       return (
-        `⚠️ **Domain Expiration Alert**\n\n` +
+        '⚠️ **Domain Expiration Alert**\n\n' +
         `Domain: \`${domainFormatted}\`\n` +
         `Days until expiration: **${daysLeft}**\n\n` +
         `Don't forget to renew your domain!`
@@ -409,22 +409,22 @@ export const createNotificationMessage = (
 
     case 'registration':
       return (
-        `🎉 **Domain Registered**\n\n` +
+        '🎉 **Domain Registered**\n\n' +
         `Domain: \`${domainFormatted}\`\n` +
-        `Registration confirmed!`
+        'Registration confirmed!'
       )
 
     case 'transfer':
       return (
-        `🔄 **Domain Transfer**\n\n` +
+        '🔄 **Domain Transfer**\n\n' +
         `Domain: \`${domainFormatted}\`\n` +
-        `Transfer completed successfully!`
+        'Transfer completed successfully!'
       )
 
     case 'renewal': {
       const newExpiry = details?.newExpiry || 'unknown'
       return (
-        `✅ **Domain Renewed**\n\n` +
+        '✅ **Domain Renewed**\n\n' +
         `Domain: \`${domainFormatted}\`\n` +
         `New expiry date: **${newExpiry}**`
       )
@@ -432,7 +432,7 @@ export const createNotificationMessage = (
 
     default:
       return (
-        `📢 **Notification**\n\n` +
+        '📢 **Notification**\n\n' +
         `Domain: \`${domainFormatted}\`\n` +
         `Update: ${type}`
       )

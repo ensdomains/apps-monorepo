@@ -39,7 +39,7 @@ export const columns: ColumnDef<ForwardName>[] = [
 
       return (
         <div
-          className={cn(`w-max flex flex-row items-center gap-2`, 'truncate')}
+          className={cn('w-max flex flex-row items-center gap-2', 'truncate')}
         >
           {coins.map((coin) => (
             <CoinTypeLabel coin={coin} key={coin} />

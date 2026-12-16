@@ -203,7 +203,7 @@ export function validateRecord(record: EditableRecord): string | null {
     // URL validation
     if (URL_KEYS.has(key)) {
       if (!isValidUrl(value)) {
-        return `Invalid URL format. Must start with http://, https://, ipfs://, or ipns://`
+        return 'Invalid URL format. Must start with http://, https://, ipfs://, or ipns://'
       }
     }
 

@@ -60,7 +60,9 @@
         "noDocumentCookie": "error"
       },
       "style": {
-        "noNonNullAssertion": "error"
+        "noNonNullAssertion": "error",
+        "noUnusedTemplateLiteral": "error",
+        "noUselessElse": "error"
       },
       "a11y": {
         "noLabelWithoutControl": "error",
@@ -75,7 +77,9 @@
           "level": "error",
           "options": { "maxAllowedComplexity": 70 }
         },
-        "useOptionalChain": "error"
+        "useOptionalChain": "error",
+        "noForEach": "error",
+        "noUselessFragments": "error"
       },
       "correctness": {
         "noNestedComponentDefinitions": "error",
@@ -162,7 +166,9 @@
             "noDocumentCookie": "warn"
           },
           "style": {
-            "noNonNullAssertion": "warn"
+            "noNonNullAssertion": "warn",
+            "noUnusedTemplateLiteral": "warn",
+            "noUselessElse": "warn"
           },
           "a11y": {
             "noLabelWithoutControl": "warn",
@@ -172,7 +178,9 @@
           },
           "complexity": {
             "noExcessiveCognitiveComplexity": "off",
-            "useOptionalChain": "warn"
+            "useOptionalChain": "warn",
+            "noForEach": "warn",
+            "noUselessFragments": "warn"
           },
           "correctness": {
             "noNestedComponentDefinitions": "warn",

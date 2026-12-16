@@ -283,7 +283,7 @@ export async function resolveRegistryPath(
     expect(
       next,
       `Resolving ${fullName}: "${label}" has no subregistry under ${registry}, ` +
-        `so nothing below it can resolve`,
+        'so nothing below it can resolve',
     ).not.toBe(zeroAddress)
     registry = next
   }
@@ -433,7 +433,7 @@ export async function assertNotUserRegistry(
   expect(
     implementation.toLowerCase(),
     `${parentFullName}'s subregistry is a UserRegistry — the copy route claimed a name ` +
-      `that should have taken the WrapperRegistry token route`,
+      'that should have taken the WrapperRegistry token route',
   ).not.toBe(V2_USER_REGISTRY_IMPL.toLowerCase())
 }
 

@@ -17,7 +17,7 @@ export const requireEnsChain = (
   if (!chain) {
     throw new Error(
       `${context}: the public client has no chain. Refusing to guess a network, ` +
-        `because signing calldata built for the wrong chain is unrecoverable.`,
+        'because signing calldata built for the wrong chain is unrecoverable.',
     )
   }
   return chain

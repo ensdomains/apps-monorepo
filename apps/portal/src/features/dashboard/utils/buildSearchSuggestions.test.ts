@@ -293,10 +293,10 @@ describe('buildSearchSuggestions', () => {
         'vitalik.xyz',
         'vitalik.com',
       ])
-      result.forEach((s) => {
-        expect(s.description).toBe('View ENS name details')
-        s.action()
-      })
+      for (const suggestion of result) {
+        expect(suggestion.description).toBe('View ENS name details')
+        suggestion.action()
+      }
       expect(mockNavigateToName).toHaveBeenCalledTimes(3)
       expect(mockNavigateToName).toHaveBeenNthCalledWith(1, 'vitalik.eth')
       expect(mockNavigateToName).toHaveBeenNthCalledWith(2, 'vitalik.xyz')

@@ -11,15 +11,15 @@ export const groupEventTypesByCategory = <TEvent extends BaseEvent>(
 ) => {
   const categories = new Map<string, Set<string>>()
 
-  data.forEach((tx) => {
-    tx.events.forEach((event) => {
+  for (const tx of data) {
+    for (const event of tx.events) {
       const category = event.category || 'other'
       if (!categories.has(category)) {
         categories.set(category, new Set())
       }
       categories.get(category)?.add(event.type)
-    })
-  })
+    }
+  }
 
   // Convert to the format expected by TableMultiSelectFilter
   return Array.from(categories.entries()).map(([category, types]) => ({

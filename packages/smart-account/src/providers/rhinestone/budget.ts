@@ -350,7 +350,7 @@ export class HcaBudgetExceedsMaximumError extends Error {
     registerCost: bigint
   }) {
     super(
-      `Refusing to size a funding permit from this quote: the orchestrator ` +
+      'Refusing to size a funding permit from this quote: the orchestrator ' +
         `priced the registration at ${usdc(params.total)} USDC, above the ` +
         `expected maximum of ${usdc(params.expectedMaximum)} USDC ` +
         `(on-chain price ${usdc(params.registrationPrice)} USDC + ` +

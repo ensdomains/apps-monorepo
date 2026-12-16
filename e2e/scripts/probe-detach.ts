@@ -121,7 +121,7 @@ async function main() {
   console.log(`\n${label}.eth`)
   console.log(`  resolver=${resolver}`)
   console.log(`  subregistry=${subregistry}`)
-  console.log(`  → transfer plan steps, simulated as the owner:\n`)
+  console.log('  → transfer plan steps, simulated as the owner:\n')
 
   await trySim(
     'detach-resolver  setResolver(0x0)',

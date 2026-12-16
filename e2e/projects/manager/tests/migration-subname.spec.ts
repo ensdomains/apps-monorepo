@@ -121,7 +121,7 @@ async function expectOfferedAndAbsent(
   await expect(
     rootRow(page, options.control),
     `control name ${options.control} is missing — the subgraph mock did not reach the app, ` +
-      `so the absence assertions below would pass vacuously`,
+      'so the absence assertions below would pass vacuously',
   ).toBeVisible({ timeout: 30_000 })
 
   for (const name of options.absent) {

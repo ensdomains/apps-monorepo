@@ -563,7 +563,7 @@ export async function ensureFunded(endpoint: string): Promise<void> {
       throw new Error(
         `Failed to authorize ${DEFAULT_ACCOUNT} as a BaseRegistrar controller ` +
           `(impersonated owner ${registrarOwner}). The registrar owner on this ` +
-          `fork may have changed again — check BaseRegistrar.owner().`,
+          'fork may have changed again — check BaseRegistrar.owner().',
       )
     }
   }

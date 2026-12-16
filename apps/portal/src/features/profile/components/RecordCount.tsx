@@ -15,7 +15,7 @@ export const RecordCount = ({
 }) => {
   const recordCount = useMemo(() => {
     if (records) return recordsToTableData(records).length
-    else return 0
+    return 0
   }, [records])
 
   return (

@@ -129,7 +129,7 @@ export async function makeV1RegistrySubname(
     throw new Error(
       `[makeV1RegistrySubname] ${childName} reports registry owner ${actualOwner}, ` +
         `expected ${ownerAddress}. The parent's registry owner must be the sending account — ` +
-        `a WRAPPED parent is owned by the NameWrapper and this call cannot work.`,
+        'a WRAPPED parent is owned by the NameWrapper and this call cannot work.',
     )
   }
 

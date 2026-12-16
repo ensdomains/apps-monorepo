@@ -39,7 +39,7 @@ export const PendingChangesBar = ({
     if (!isConnected) return 'Connect Wallet'
     if (isSwitchingChain) return 'Switching...'
     if (isWrongChain) return 'Switch Network'
-    if (isSaving) return `Saving...`
+    if (isSaving) return 'Saving...'
     return `Save ${changesCount} ${changesCount === 1 ? 'change' : 'changes'}`
   })()
 
