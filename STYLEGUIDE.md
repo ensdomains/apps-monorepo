@@ -856,11 +856,11 @@ export const AutoFocusInput = () => {
 
 ### Component Size and Complexity (🟢 Guideline)
 
-**Split by responsibility, not line counts.** There's no objective maximum — line and prop counts are just "look here" prompts to ask "is this doing too much?" The real signal is **cognitive complexity** (how hard the control flow is to follow), checked by Biome's `noExcessiveCognitiveComplexity`; its limit is set in `biome.jsonc`. The rule is set to `warn`; see [Key Linting Rules](#key-linting-rules) for how warnings are treated.
+**Split by responsibility, not line counts.** There's no objective maximum — line and prop counts are just "look here" prompts to ask "is this doing too much?" The real signal is **cognitive complexity** (how hard the control flow is to follow), checked by Biome's `noExcessiveCognitiveComplexity`; its limit is set in `biome.jsonc`. The rule is set to `error`, so a function above the limit fails the check.
 
 | Dimension | Tripwire | How it's checked |
 | --- | --- | --- |
-| Cognitive complexity | the limit in `biome.jsonc`, per function | Biome (`warn`); an agent treats it as an error |
+| Cognitive complexity | the limit in `biome.jsonc`, per function | Biome (`error`) |
 | File length | ~500 lines | Greptile soft signal |
 | Component/function length | ~150 lines | Manual — covered by the complexity gate above |
 | One primary component per file | 1 primary (small helpers OK, even with minor state) | Greptile soft signal |
@@ -3884,7 +3884,7 @@ const publicClient: any = { getBlockNumber: async () => 1n }
 ```
 
 **When to ignore**: Third-party type issues, generated files, documented edge cases, each with a reason only that site has (see [Rule Severity](#rule-severity))  
-**When NOT to ignore**: To avoid fixing real issues, skip proper typing, suppress a11y warnings
+**When NOT to ignore**: To avoid fixing real issues, skip proper typing, suppress a11y errors
 
 ## Summary
 

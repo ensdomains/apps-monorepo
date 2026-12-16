@@ -171,8 +171,7 @@ export const applySubnameRecreation = (params: {
       ({ domain }) => domain.name === root,
     )
     if (
-      !classified ||
-      classified.action !== 'migrate' ||
+      classified?.action !== 'migrate' ||
       !['unwrapped', 'unlocked'].includes(classified.tokenType) ||
       !isAddressEqual(classified.tokenHolder, params.owner)
     ) {
