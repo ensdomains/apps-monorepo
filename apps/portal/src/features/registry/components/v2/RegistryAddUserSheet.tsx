@@ -161,14 +161,14 @@ export const RegistryAddUserSheet = ({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="bg-background p-0">
         <div className="h-full overflow-y-auto">
-          <div className="p-6 flex flex-col gap-6 h-full">
+          <div className="flex h-full flex-col gap-6 p-6">
             <SheetHeader className="p-0">
               <SheetTitle className="font-sans text-h2">Add user</SheetTitle>
             </SheetHeader>
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-6 flex-1"
+              className="flex flex-1 flex-col gap-6"
             >
               <Field data-invalid={isInvalid}>
                 <AddressNameInput
@@ -180,7 +180,7 @@ export const RegistryAddUserSheet = ({
                   value={nameOrAddressInput}
                   onChange={handleInputChange}
                   resolution={resolution}
-                  className="h-12 bg-background border"
+                  className="h-12 border bg-background"
                 />
               </Field>
 

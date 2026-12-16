@@ -135,7 +135,7 @@ function RouteComponent() {
       </div>
 
       {resolver?.mirrorRegistry && (
-        <p className="text-p text-muted-foreground">
+        <p className="text-muted-foreground text-p">
           This resolver mirrors the ENSv1 registry at{' '}
           {truncateAddress(resolver.mirrorRegistry)}. The ENSv1 names it answers
           for are counted under the resolvers set for them there, not here.

@@ -9,9 +9,9 @@ export const ExtendNameDisclaimer = ({
   onContinue,
 }: ExtendNameDisclaimerProps) => {
   return (
-    <div className="flex flex-col gap-6 items-center justify-center">
+    <div className="flex flex-col items-center justify-center gap-6">
       <TriangleAlert className="size-6" />
-      <p className="text-p text-center">
+      <p className="text-center text-p">
         Extending a name does not change the owner. Extending a name you do not
         own will not give you ownership of it.
       </p>

@@ -96,7 +96,7 @@ export const ConfigureRegistryForm = ({ name }: ConfigureRegistryFormProps) => {
 
   return (
     <RegistryPanel>
-      <Alert className="p-5 gap-2" variant="neutral">
+      <Alert className="gap-2 p-5" variant="neutral">
         <AlertTitle>No registry configured</AlertTitle>
         <AlertDescription>
           <p>
@@ -115,7 +115,7 @@ export const ConfigureRegistryForm = ({ name }: ConfigureRegistryFormProps) => {
               <Plus className="size-3" />
               Configure registry
             </Button>
-            <p className="text-p text-muted-foreground">
+            <p className="text-muted-foreground text-p">
               You need the{' '}
               <strong className="text-foreground">Set Subregistry</strong> role
               to configure this registry. Ask an admin to grant it.

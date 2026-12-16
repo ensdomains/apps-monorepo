@@ -18,9 +18,9 @@ export const RegistrationSuccessBanner = ({
     className="flex flex-wrap items-center justify-between gap-3"
   >
     <div className="flex items-start gap-3">
-      <CircleCheck className="size-6 shrink-0 mt-1.5" />
+      <CircleCheck className="mt-1.5 size-6 shrink-0" />
       <div>
-        <p className="text-3xl font-serif font-normal leading-none tracking-[-0.02em]">
+        <p className="font-normal font-serif text-3xl leading-none tracking-[-0.02em]">
           Congratulations!
         </p>
         <p className="text-p">You are the owner of {name}</p>

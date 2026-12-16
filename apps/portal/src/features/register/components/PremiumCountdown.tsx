@@ -43,7 +43,7 @@ export const PremiumCountdown = ({ end }: PremiumCountdownProps) => {
   const seconds = totalSeconds % SECONDS_PER_MINUTE
 
   return (
-    <span className="tabular-nums whitespace-nowrap font-medium">
+    <span className="whitespace-nowrap font-medium tabular-nums">
       {days} {days === 1 ? 'day' : 'days'} : {pad(hours)} : {pad(minutes)} :{' '}
       {pad(seconds)}
     </span>

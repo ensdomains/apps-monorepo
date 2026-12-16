@@ -16,7 +16,7 @@ const LockedRegistryNotice = ({
   readonly missing: readonly Role[]
 }) => (
   <RegistryPanel>
-    <Alert className="p-5 gap-2" variant="destructive">
+    <Alert className="gap-2 p-5" variant="destructive">
       <AlertTitle>No registry configured</AlertTitle>
       <AlertDescription>
         <p>

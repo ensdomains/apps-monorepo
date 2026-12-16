@@ -60,7 +60,7 @@ const PageHeader = ({ address }: PageHeaderProps) => (
     <Link to="/resolver/$address/links" params={{ address }}>
       <Button
         variant="ghost"
-        className="flex items-center gap-1 -ml-2 text-muted-foreground"
+        className="-ml-2 flex items-center gap-1 text-muted-foreground"
       >
         <ArrowLeftIcon className="size-6" />
         Back
@@ -115,18 +115,18 @@ const LinkStateNotice = ({
 }) =>
   match({ linksState, isAlreadyLinked })
     .with({ linksState: 'loading' }, () => (
-      <p className="text-p text-muted-foreground">
+      <p className="text-muted-foreground text-p">
         Checking whether this name is already linked…
       </p>
     ))
     .with({ linksState: 'unknown' }, () => (
-      <p className="text-p text-muted-foreground">
+      <p className="text-muted-foreground text-p">
         Couldn’t check whether this name is already linked. Linking again
         re-points it.
       </p>
     ))
     .with({ isAlreadyLinked: true }, () => (
-      <p className="text-p text-danger">
+      <p className="text-danger text-p">
         {name} is already linked to another record. Linking again re-points it;
         the previous record is kept on the resolver.
       </p>
@@ -250,7 +250,7 @@ function RouteComponent() {
 
   if (loadedNodes.length === 0 && !nodesQuery.hasNextPage) {
     return (
-      <div className="flex flex-col gap-6 w-full max-w-160 mx-auto">
+      <div className="mx-auto flex w-full max-w-160 flex-col gap-6">
         <PageHeader address={address} />
         <p className="text-muted-foreground">
           This resolver has no nodes. A name needs a record here before it can
@@ -261,7 +261,7 @@ function RouteComponent() {
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-160 mx-auto">
+    <div className="mx-auto flex w-full max-w-160 flex-col gap-6">
       <PageHeader address={address} />
 
       <ResolverCollectionNotice
@@ -275,7 +275,7 @@ function RouteComponent() {
         <Field data-invalid={isAlreadyLinked}>
           <FieldLabel>Name</FieldLabel>
           {partialSearchHint && (
-            <p className="text-p text-muted-foreground">{partialSearchHint}</p>
+            <p className="text-muted-foreground text-p">{partialSearchHint}</p>
           )}
           <Combobox
             value={fromName}
@@ -300,14 +300,14 @@ function RouteComponent() {
             </ComboboxContent>
           </Combobox>
           {selectedFromNode && (
-            <div className="flex items-center gap-3 p-3 bg-muted rounded-sm">
+            <div className="flex items-center gap-3 rounded-sm bg-muted p-3">
               <NameAvatar
                 name={selectedFromNode.name}
                 width="40px"
                 height="40px"
                 rounded="rounded-sm"
               />
-              <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-entity-base">
                     {selectedFromNode.name}
@@ -316,7 +316,7 @@ function RouteComponent() {
                 </div>
                 {selectedFromNode.owner?.id && (
                   <div className="flex items-center gap-2">
-                    <span className="text-smallmono text-muted-foreground truncate">
+                    <span className="truncate text-muted-foreground text-smallmono">
                       {selectedFromNode.owner.id}
                     </span>
                     <CopyButton value={selectedFromNode.owner.id} />
@@ -337,7 +337,7 @@ function RouteComponent() {
         <Field>
           <FieldLabel>Use the record of</FieldLabel>
           {partialSearchHint && (
-            <p className="text-p text-muted-foreground">{partialSearchHint}</p>
+            <p className="text-muted-foreground text-p">{partialSearchHint}</p>
           )}
           <Combobox value={toName} onValueChange={setToName}>
             <ComboboxInput
@@ -364,7 +364,7 @@ function RouteComponent() {
           </Combobox>
           {recordsQuery.isError && (
             <div className="flex items-center gap-2">
-              <p className="text-p text-danger">
+              <p className="text-danger text-p">
                 Couldn’t check which names have a record on this resolver.
               </p>
               <Button
@@ -378,14 +378,14 @@ function RouteComponent() {
             </div>
           )}
           {selectedToNode && (
-            <div className="flex items-center gap-3 p-3 bg-muted rounded-sm">
+            <div className="flex items-center gap-3 rounded-sm bg-muted p-3">
               <NameAvatar
                 name={selectedToNode.name}
                 width="40px"
                 height="40px"
                 rounded="rounded-sm"
               />
-              <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-entity-base">
                     {selectedToNode.name}
@@ -394,7 +394,7 @@ function RouteComponent() {
                 </div>
                 {selectedToNode.owner?.id && (
                   <div className="flex items-center gap-2">
-                    <span className="text-smallmono text-muted-foreground truncate">
+                    <span className="truncate text-muted-foreground text-smallmono">
                       {selectedToNode.owner.id}
                     </span>
                     <CopyButton value={selectedToNode.owner.id} />
@@ -407,13 +407,13 @@ function RouteComponent() {
 
         {!isConnected && <ConnectWalletAlert />}
         {isConnected && canLink === false && (
-          <p className="text-p text-danger">
+          <p className="text-danger text-p">
             Your account does not have the ROLE_LINK permission on this
             resolver.
           </p>
         )}
         {mutation.error && (
-          <p className="text-p text-danger">{mutation.error.message}</p>
+          <p className="text-danger text-p">{mutation.error.message}</p>
         )}
 
         <Button
@@ -430,7 +430,7 @@ function RouteComponent() {
         >
           {mutation.isPending ? (
             <>
-              <Loader2 className="size-4 animate-spin mr-2" />
+              <Loader2 className="mr-2 size-4 animate-spin" />
               Linking...
             </>
           ) : (

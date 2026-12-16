@@ -310,8 +310,8 @@ export const RegistryEditUserSheet = ({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="bg-background p-0">
         <div className="h-full overflow-y-auto">
-          <div className="p-6 flex flex-col gap-6 h-full">
-            <SheetHeader className="p-0 flex flex-row items-center justify-between gap-4">
+          <div className="flex h-full flex-col gap-6 p-6">
+            <SheetHeader className="flex flex-row items-center justify-between gap-4 p-0">
               <SheetTitle className="font-sans text-h2">
                 {titleLabel}
               </SheetTitle>

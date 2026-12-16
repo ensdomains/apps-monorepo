@@ -28,7 +28,7 @@ const columns: ColumnDef<EnrichedEntry>[] = [
     id: 'date',
     header: 'Date',
     cell: ({ row }) => (
-      <div className="text-base text-muted-foreground whitespace-nowrap mt-4">
+      <div className="mt-4 whitespace-nowrap text-base text-muted-foreground">
         {formatTimestamp(row.original.timestamp)}
       </div>
     ),
@@ -37,7 +37,7 @@ const columns: ColumnDef<EnrichedEntry>[] = [
     id: 'transaction',
     header: 'Transaction',
     cell: ({ row }) => (
-      <div className="space-y-1 flex flex-col">
+      <div className="flex flex-col space-y-1">
         <BlockExplorerTxLink txHash={row.original.transactionHash} inline />
         <span className="text-base text-muted-foreground">RoleChanged</span>
       </div>
@@ -50,7 +50,7 @@ const columns: ColumnDef<EnrichedEntry>[] = [
       row.original.sender ? (
         <AddressDisplay address={row.original.sender} />
       ) : (
-        <span className="text-small text-muted-foreground">Loading…</span>
+        <span className="text-muted-foreground text-small">Loading…</span>
       ),
   },
 ]
@@ -92,7 +92,7 @@ export const RegistryUserRoleHistory = ({
       <HistorySectionHeader />
       {match({ isLoading, error, count: rows.length })
         .with({ isLoading: true }, () => (
-          <p className="text-p text-muted-foreground">Loading history…</p>
+          <p className="text-muted-foreground text-p">Loading history…</p>
         ))
         .with({ error: P.nonNullable }, () => (
           <ErrorMessage
@@ -108,7 +108,7 @@ export const RegistryUserRoleHistory = ({
           />
         ))
         .otherwise(() => (
-          <div className="[&_td]:align-top [&_.overflow-x-auto]:overflow-visible [&_tbody_tr:hover]:bg-transparent">
+          <div className="[&_.overflow-x-auto]:overflow-visible [&_tbody_tr:hover]:bg-transparent [&_td]:align-top">
             <DataTable columns={columns} data={rows} />
           </div>
         ))}

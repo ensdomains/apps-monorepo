@@ -69,7 +69,7 @@ export const RegistrationDurationPresets = ({
   const baselinePerYear = effectivePerYear[0]
 
   return (
-    <div className="flex flex-wrap sm:flex-row flex-col gap-4">
+    <div className="flex flex-col flex-wrap gap-4 sm:flex-row">
       {PRESET_YEARS.map((years, idx) => {
         const isSelected = selectedYears === years
         const effective = effectivePerYear[idx]
@@ -82,7 +82,7 @@ export const RegistrationDurationPresets = ({
             onClick={() => onSelect(years)}
             aria-pressed={isSelected}
             className={cn(
-              'relative group sm:w-24 w-full flex sm:flex-col items-center justify-center sm:gap-0.5 gap-2 rounded-sm border px-3 py-2.5 text-left transition-colors cursor-pointer',
+              'group relative flex w-full cursor-pointer items-center justify-center gap-2 rounded-sm border px-3 py-2.5 text-left transition-colors sm:w-24 sm:flex-col sm:gap-0.5',
               isSelected
                 ? 'border-signal-success-700 bg-success-fill'
                 : 'border-border hover:border-neutral-6',
@@ -91,7 +91,7 @@ export const RegistrationDurationPresets = ({
             {discountPct > 0 ? (
               <span
                 className={cn(
-                  'absolute sm:top-0 sm:-right-1 top-1/2 -translate-y-1/2 right-4 rounded-full px-1.5 py-1.5 text-smallcaps leading-none',
+                  'absolute top-1/2 right-4 -translate-y-1/2 rounded-full px-1.5 py-1.5 text-smallcaps leading-none sm:top-0 sm:-right-1',
                   isSelected
                     ? 'bg-signal-success-700 text-white'
                     : 'bg-muted text-muted-foreground',
@@ -112,7 +112,7 @@ export const RegistrationDurationPresets = ({
             </span>
             <span
               className={cn(
-                'text-base font-medium',
+                'font-medium text-base',
                 isSelected
                   ? 'text-success-text'
                   : 'text-muted-foreground group-hover:text-foreground',

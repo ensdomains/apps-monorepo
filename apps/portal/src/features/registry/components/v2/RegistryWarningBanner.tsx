@@ -49,7 +49,7 @@ export const RegistryWarningBanner = ({
       </UntrustedRegistryAlert>
     ))
     .with('affected', () => (
-      <Alert className="p-5 gap-2" variant="warning">
+      <Alert className="gap-2 p-5" variant="warning">
         <TriangleAlert className="size-4" />
         <AlertTitle>Avoid using this registry in production</AlertTitle>
         <AlertDescription>

@@ -24,8 +24,8 @@ export const MigrateRegistryPrompt = ({ name }: { readonly name: string }) => {
 
   return (
     <RegistryPanel>
-      <div className="flex flex-col gap-2 bg-muted p-5 rounded-lg">
-        <h3 className="text-3xl font-medium font-serif">
+      <div className="flex flex-col gap-2 rounded-lg bg-muted p-5">
+        <h3 className="font-medium font-serif text-3xl">
           No registry configured
         </h3>
         <p className="text-p">

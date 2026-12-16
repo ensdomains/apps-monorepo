@@ -31,20 +31,20 @@ export const TransactionErrorAlert = ({
     <Alert variant="destructive" className="max-w-full">
       {showIcon && <AlertCircle />}
       <AlertTitle className={titleClassName}>{title}</AlertTitle>
-      <AlertDescription className="break-all whitespace-normal max-w-full overflow-wrap-anywhere">
+      <AlertDescription className="overflow-wrap-anywhere max-w-full whitespace-normal break-all">
         <div className="flex flex-col gap-2">
           <span>{summary}</span>
           {details && (
-            <details className="text-small text-muted-foreground">
+            <details className="text-muted-foreground text-small">
               <summary className="cursor-pointer">Show details</summary>
-              <pre className="whitespace-pre-wrap wrap-break-word max-h-48 overflow-auto">
+              <pre className="wrap-break-word max-h-48 overflow-auto whitespace-pre-wrap">
                 {details}
               </pre>
             </details>
           )}
           {txHash && (
             <div className="flex flex-col gap-1">
-              <span className="text-small text-muted-foreground">
+              <span className="text-muted-foreground text-small">
                 {txHashLabel}
               </span>
               <CopyableRecord

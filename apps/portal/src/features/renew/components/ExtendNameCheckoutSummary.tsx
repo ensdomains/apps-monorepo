@@ -28,7 +28,7 @@ export const ExtendNameCheckoutSummary = ({
 
   return (
     <section
-      className="border border-border rounded-sm py-5"
+      className="rounded-sm border border-border py-5"
       aria-label="Extension summary"
     >
       {match({ isLoading, isError, hasDisplay: display !== null })
@@ -49,7 +49,7 @@ export const ExtendNameCheckoutSummary = ({
           display ? <ExtensionPriceBreakdown display={display} /> : null,
         )
         .otherwise(() => (
-          <div className="border border-border rounded-md p-4">
+          <div className="rounded-md border border-border p-4">
             <p className="text-muted-foreground text-p">Unable to load price</p>
           </div>
         ))}
@@ -73,7 +73,7 @@ const SummaryRow = ({
   valueClassName,
 }: SummaryRowProps) => (
   <div className={cn('flex items-center justify-between px-5', className)}>
-    <dt className={cn('text-base font-normal text-foreground', labelClassName)}>
+    <dt className={cn('font-normal text-base text-foreground', labelClassName)}>
       {label}
     </dt>
     <dd className={cn('m-0 font-normal text-foreground', valueClassName)}>
@@ -91,7 +91,7 @@ const ExtensionSkeleton = () => (
     <SummaryRow
       label="Total:"
       value={<Skeleton className="h-7 w-14" />}
-      className="pt-3 border-t border-border"
+      className="border-border border-t pt-3"
       labelClassName="text-h3 leading-7 text-primary font-medium"
     />
   </dl>
@@ -116,12 +116,12 @@ const ExtensionPriceBreakdown = ({
       <SummaryRow label="Extension:" value={registrationPeriod} />
       <SummaryRow label="New expiry:" value={newExpiryFormatted} />
 
-      <hr className="border-border my-3" />
+      <hr className="my-3 border-border" />
 
       <SummaryRow
         label={priceLabel}
         value={
-          <span className="flex flex-col items-end m-0">
+          <span className="m-0 flex flex-col items-end">
             <span>{priceValue}</span>
             {discountSublabel ? (
               <span className="text-small text-success-text">
@@ -135,7 +135,7 @@ const ExtensionPriceBreakdown = ({
       <SummaryRow
         label="Total:"
         value={total}
-        className="pt-3 border-t border-border"
+        className="border-border border-t pt-3"
         labelClassName="text-h3 leading-7 text-primary font-medium"
         valueClassName="flex items-center gap-1 m-0 text-primary font-medium text-h3 leading-7"
       />

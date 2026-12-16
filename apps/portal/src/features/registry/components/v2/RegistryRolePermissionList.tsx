@@ -21,7 +21,7 @@ const RoleCheckbox = ({
   onToggle,
   disabled,
 }: RoleCheckboxProps) => (
-  <div className="flex items-center gap-2 w-24">
+  <div className="flex w-24 items-center gap-2">
     <Checkbox
       id={id}
       checked={selectedRoles.has(role)}
@@ -30,7 +30,7 @@ const RoleCheckbox = ({
     />
     <Label
       htmlFor={id}
-      className="font-normal cursor-pointer text-muted-foreground"
+      className="cursor-pointer font-normal text-muted-foreground"
     >
       {label}
     </Label>
@@ -64,8 +64,8 @@ export const RegistryRolePermissionList = ({
   invalid = false,
 }: RegistryRolePermissionListProps) => (
   <div
-    className={cn('border-t rounded-sm divide-y transition-colors', {
-      'opacity-50 pointer-events-none': disabled,
+    className={cn('divide-y rounded-sm border-t transition-colors', {
+      'pointer-events-none opacity-50': disabled,
     })}
     aria-invalid={invalid}
   >
@@ -77,7 +77,7 @@ export const RegistryRolePermissionList = ({
         <div
           key={adminKey}
           className={cn(
-            'flex items-center justify-between p-4 gap-4',
+            'flex items-center justify-between gap-4 p-4',
             callerLacksAdmin && 'text-muted-foreground',
           )}
           title={
@@ -86,9 +86,9 @@ export const RegistryRolePermissionList = ({
               : undefined
           }
         >
-          <div className="flex flex-col gap-1 flex-1">
+          <div className="flex flex-1 flex-col gap-1">
             <div className="font-medium">{permission.title}</div>
-            <div className="text-p text-muted-foreground">
+            <div className="text-muted-foreground text-p">
               {permission.description}
             </div>
           </div>
@@ -111,7 +111,7 @@ export const RegistryRolePermissionList = ({
                 disabled={callerLacksAdmin}
               />
             ) : (
-              <span className="flex items-center w-24 text-small text-muted-foreground italic">
+              <span className="flex w-24 items-center text-muted-foreground text-small italic">
                 —
               </span>
             )}

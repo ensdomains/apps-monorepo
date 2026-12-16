@@ -41,7 +41,7 @@ export const UntrustedRegistryAlert = ({
   )
 
   return isUntrusted ? (
-    <Alert className="p-5 gap-2" variant="destructive">
+    <Alert className="gap-2 p-5" variant="destructive">
       <TriangleAlert className="size-4" />
       <AlertTitle>Untrusted registry</AlertTitle>
       <AlertDescription>

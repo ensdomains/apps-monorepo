@@ -19,8 +19,8 @@ export const MultiNameConfirmCard = ({
   const { newExpiryFormatted, subtotal } = display
 
   return (
-    <div className="border-b border-border overflow-hidden">
-      <div className="w-full flex items-start gap-3 px-4 py-3">
+    <div className="overflow-hidden border-border border-b">
+      <div className="flex w-full items-start gap-3 px-4 py-3">
         <div className="flex-1">
           <NameAvatar
             name={selectedName.name}
@@ -29,12 +29,12 @@ export const MultiNameConfirmCard = ({
             rounded="rounded-sm"
           />
         </div>
-        <div className="flex flex-col w-full gap-1">
+        <div className="flex w-full flex-col gap-1">
           <div className="flex items-center justify-between">
-            <span className="flex-1 text-left text-base font-medium truncate">
+            <span className="flex-1 truncate text-left font-medium text-base">
               {selectedName.name}
             </span>
-            <span className="text-base shrink-0 ml-2">
+            <span className="ml-2 shrink-0 text-base">
               Expires {newExpiryFormatted}
             </span>
           </div>
@@ -59,11 +59,11 @@ type MultiNameConfirmCardSkeletonProps = {
 const MultiNameConfirmCardSkeleton = ({
   name,
 }: MultiNameConfirmCardSkeletonProps) => (
-  <div className="border-b border-border px-4 py-3 flex items-center gap-3">
+  <div className="flex items-center gap-3 border-border border-b px-4 py-3">
     <NameAvatar name={name} height="40px" width="40px" rounded="rounded-sm" />
-    <div className="flex flex-col flex-1 gap-2">
+    <div className="flex flex-1 flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-base font-medium truncate">{name}</span>
+        <span className="truncate font-medium text-base">{name}</span>
         <Skeleton className="h-3 w-24" />
       </div>
       <Skeleton className="h-3 w-full" />

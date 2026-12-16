@@ -23,7 +23,7 @@ export const SubnameExpiryField = ({
     <div className="flex flex-col gap-4">
       <label
         htmlFor={checkboxId}
-        className="flex items-start gap-3 cursor-pointer"
+        className="flex cursor-pointer items-start gap-3"
       >
         <Checkbox
           id={checkboxId}
@@ -41,7 +41,7 @@ export const SubnameExpiryField = ({
         <span className="flex flex-col gap-1">
           <span className="font-medium">Set expiration</span>
           {expiry.type === 'span' && (
-            <span className="text-p text-muted-foreground">
+            <span className="text-muted-foreground text-p">
               The new owner loses it on the date you pick, unless it’s extended.
               It can then be created again.
             </span>

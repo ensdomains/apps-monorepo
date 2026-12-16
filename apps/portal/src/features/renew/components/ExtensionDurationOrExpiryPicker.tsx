@@ -41,13 +41,13 @@ export const ExtensionDurationOrExpiryPicker = ({
   return (
     <div
       className={cn(
-        'flex flex-col gap-4 border border-border rounded-lg px-6 pb-6 pt-4',
-        disabled && 'opacity-50 pointer-events-none',
+        'flex flex-col gap-4 rounded-lg border border-border px-6 pt-4 pb-6',
+        disabled && 'pointer-events-none opacity-50',
       )}
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <span className="text-h3 leading-7 font-medium">
+          <span className="font-medium text-h3 leading-7">
             {span.type === 'years' ? 'For' : 'Until'}
           </span>
           <Button
@@ -56,7 +56,7 @@ export const ExtensionDurationOrExpiryPicker = ({
             onClick={() => setSpan(getToggledExtensionSpan(baseDate, span))}
             className="gap-1 text-primary"
           >
-            <span className="text-small font-normal">
+            <span className="font-normal text-small">
               {span.type === 'years' ? 'Pick by date' : 'Choose length'}
             </span>
             {span.type === 'years' ? (

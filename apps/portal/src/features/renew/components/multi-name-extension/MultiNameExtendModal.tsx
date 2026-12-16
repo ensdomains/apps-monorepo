@@ -80,7 +80,7 @@ export const MultiNameExtendModal = ({
         }
       }}
     >
-      <DialogContent className="sm:max-w-[460px] max-h-[80vh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <DialogContent className="max-h-[80vh] overflow-y-auto [scrollbar-width:none] sm:max-w-[460px] [&::-webkit-scrollbar]:hidden">
         <DialogHeader className={stepTitle ? '' : 'sr-only'}>
           <DialogTitle>{stepTitle}</DialogTitle>
         </DialogHeader>

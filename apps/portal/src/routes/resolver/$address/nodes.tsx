@@ -109,7 +109,7 @@ const createNodesColumns = (
             }}
           >
             <ArrowRightFromLineIcon className="h-4 w-4" />
-            <span className="text-base font-medium">More</span>
+            <span className="font-medium text-base">More</span>
           </Button>
         </div>
       )
@@ -187,7 +187,7 @@ function RouteComponent() {
         Nodes
       </PageHeading>
 
-      <InputGroup className="bg-background rounded-sm">
+      <InputGroup className="rounded-sm bg-background">
         <InputGroupAddon>
           <Search />
         </InputGroupAddon>
@@ -198,7 +198,7 @@ function RouteComponent() {
         />
       </InputGroup>
       {loader.canShowMore && globalFilter && (
-        <p className="text-p text-muted-foreground">
+        <p className="text-muted-foreground text-p">
           Search covers the {nodes.length} nodes shown so far. More or All
           includes the rest.
         </p>
@@ -222,17 +222,17 @@ function RouteComponent() {
               return (
                 <div
                   key={row.id}
-                  className="flex flex-col gap-3 px-4 py-4 border-b border-border last:border-b-0"
+                  className="flex flex-col gap-3 border-border border-b px-4 py-4 last:border-b-0"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex min-w-0 items-center gap-3">
                       <NameAvatar
                         name={node.name}
                         width="28px"
                         height="28px"
                         rounded="rounded-sm"
                       />
-                      <span className="text-entity-base truncate">
+                      <span className="truncate text-entity-base">
                         {node.name}
                       </span>
                       <CopyButton value={node.name} />
@@ -251,13 +251,13 @@ function RouteComponent() {
                     }}
                   >
                     <ArrowRightFromLineIcon className="h-4 w-4" />
-                    <span className="text-base font-medium">More</span>
+                    <span className="font-medium text-base">More</span>
                   </Button>
                 </div>
               )
             })
           ) : (
-            <div className="px-6 py-24 text-center border border-border rounded-sm">
+            <div className="rounded-sm border border-border px-6 py-24 text-center">
               This resolver has no nodes.
             </div>
           )}

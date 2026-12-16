@@ -57,7 +57,7 @@ export const PaymentTokenList = <T extends PaymentTokenDisplay>({
             onClick={() => onSelect(token)}
             disabled={!hasSufficientBalance || isRegistering}
             className={cn(
-              'flex w-full cursor-pointer items-center justify-between rounded-sm border-border border p-4 text-left transition-colors',
+              'flex w-full cursor-pointer items-center justify-between rounded-sm border border-border p-4 text-left transition-colors',
               selectedToken === token.address
                 ? 'bg-muted'
                 : 'hover:bg-muted/30',

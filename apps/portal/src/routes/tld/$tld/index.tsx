@@ -43,13 +43,13 @@ const TldCounterCard = ({
   label: string
   value: number
 }) => (
-  <div className="flex items-center gap-3 p-4 rounded-lg bg-background border border-secondary">
-    <div className="flex-1 flex items-center justify-between min-w-0 gap-2">
-      <div className="flex items-center gap-2 text-muted-foreground min-w-0">
+  <div className="flex items-center gap-3 rounded-lg border border-secondary bg-background p-4">
+    <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
         <Icon className="size-4 shrink-0" />
-        <span className="text-base truncate">{label}</span>
+        <span className="truncate text-base">{label}</span>
       </div>
-      <span className="text-h3 leading-7 font-medium text-foreground shrink-0">
+      <span className="shrink-0 font-medium text-foreground text-h3 leading-7">
         {value}
       </span>
     </div>
@@ -165,8 +165,8 @@ function TldOverview() {
       <h1 className="text-h1">{tld}</h1>
 
       {/* Main section: metadata rows | counters */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <div className="flex flex-col flex-1">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="flex flex-1 flex-col">
           <Owner owner={owner ?? undefined} asRow />
           <InfoRow icon={SupervisorAccountIcon} label="Parent">
             <EntityBadge variant="contract" address={rootRegistryAddress}>
@@ -177,7 +177,7 @@ function TldOverview() {
           <ProtocolRow protocolVersion="ENSv2" />
         </div>
 
-        <div className="flex flex-col gap-3 shrink-0">
+        <div className="flex shrink-0 flex-col gap-3">
           <TldRecordCount tld={tld} />
         </div>
       </div>

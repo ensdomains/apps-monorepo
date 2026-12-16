@@ -114,12 +114,12 @@ const CustomRegistryAddressField = ({
           placeholder="Paste contract address"
           value={value}
           aria-invalid={error !== null}
-          className="w-full p-3 h-9 bg-background border border-border rounded-md"
+          className="h-9 w-full rounded-md border border-border bg-background p-3"
           onChange={(e) => onChange(e.target.value.trim())}
           onBlur={() => setTouched(true)}
         />
         {error ? (
-          <p className="text-p mt-1.5 text-destructive">{error}</p>
+          <p className="mt-1.5 text-destructive text-p">{error}</p>
         ) : null}
       </div>
       {isAddress(value) ? (
@@ -338,7 +338,7 @@ const SubregistryConfiguratorForm = ({
   return (
     <>
       <form
-        className="flex flex-col gap-5 border border-border rounded-lg p-5"
+        className="flex flex-col gap-5 rounded-lg border border-border p-5"
         onSubmit={(e) => {
           e.preventDefault()
           void handleSubmit()

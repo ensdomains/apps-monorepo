@@ -19,8 +19,8 @@ export const RegistryPanel = ({
   return (
     <div
       className={cn(
-        'flex flex-col gap-4 max-w-xl',
-        isMobile ? 'pl-0 pt-3' : 'pl-14',
+        'flex max-w-xl flex-col gap-4',
+        isMobile ? 'pt-3 pl-0' : 'pl-14',
       )}
     >
       {children}

@@ -40,30 +40,30 @@ export const ExtendNameSummaryCards = ({
     roundedYears >= 2 ? `${roundedYears}+ yr discount price` : undefined
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
       <div className="rounded-xl border border-border bg-card p-4 text-center">
         <p className="text-p">Extension</p>
-        <p className="text-foreground text-p font-medium mt-1">
+        <p className="mt-1 font-medium text-foreground text-p">
           {registrationPeriod}
         </p>
-        <p className="text-muted-foreground text-small mt-0.5">
+        <p className="mt-0.5 text-muted-foreground text-small">
           {registrationDays} days
         </p>
       </div>
       <div className="rounded-xl border border-border bg-card p-4 text-center">
         <p className="text-p">New expiry</p>
-        <p className="text-foreground text-p font-medium mt-1">
+        <p className="mt-1 font-medium text-foreground text-p">
           {expiresFormatted}
         </p>
-        <p className="text-muted-foreground text-small mt-0.5">
+        <p className="mt-0.5 text-muted-foreground text-small">
           in {daysUntilExpiry} days
         </p>
       </div>
       <div className="rounded-xl border border-border bg-card p-4 text-center">
         <p className="text-p">Total cost</p>
-        <p className="text-foreground text-p font-medium mt-1">{totalCost}</p>
+        <p className="mt-1 font-medium text-foreground text-p">{totalCost}</p>
         {discountText ? (
-          <p className="text-success-text text-small mt-0.5">{discountText}</p>
+          <p className="mt-0.5 text-small text-success-text">{discountText}</p>
         ) : null}
       </div>
     </div>

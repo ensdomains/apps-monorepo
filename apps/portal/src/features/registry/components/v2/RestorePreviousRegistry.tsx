@@ -254,6 +254,6 @@ const RestoreUnavailable = ({ reason }: { readonly reason: string }) => (
       <RotateCcw className="size-3" />
       Restore previous registry
     </Button>
-    <p className="text-p text-muted-foreground">{reason}</p>
+    <p className="text-muted-foreground text-p">{reason}</p>
   </div>
 )

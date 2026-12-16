@@ -76,17 +76,17 @@ export const RegistrationDurationPicker = ({
             aria-label={label}
             className={cn(
               'h-8 w-full min-w-0 border-0 bg-transparent p-0 text-start',
-              'shadow-none focus-visible:ring-0 [appearance:textfield]',
+              'shadow-none [appearance:textfield] focus-visible:ring-0',
               '[&::-webkit-inner-spin-button]:appearance-none',
               '[&::-webkit-outer-spin-button]:appearance-none',
-              'text-h2 md:text-h2 rounded-none',
+              'rounded-none text-h2 md:text-h2',
               isFocused && 'font-medium',
             )}
           />
           <span
             className={cn(
               'pointer-events-none absolute inset-0',
-              'text-h2 font-medium',
+              'font-medium text-h2',
               'flex items-center justify-start bg-background',
               isFocused && 'hidden',
             )}
@@ -102,7 +102,7 @@ export const RegistrationDurationPicker = ({
           onClick={handleDecrement}
           disabled={value <= min}
           aria-label="Remove a year"
-          className="size-8 mr-1"
+          className="mr-1 size-8"
         >
           <Minus className="size-4" strokeWidth={2} />
         </Button>

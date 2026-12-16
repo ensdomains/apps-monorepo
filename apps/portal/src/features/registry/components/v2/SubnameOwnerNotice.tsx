@@ -14,7 +14,7 @@ export const SubnameOwnerNotice = (props: {
   if (!isShown) return null
 
   return (
-    <Alert className="p-5 gap-2" variant="warning">
+    <Alert className="gap-2 p-5" variant="warning">
       <AlertTitle>Upgrade required</AlertTitle>
       <AlertDescription>
         This subname is using a registry running on an older version that has

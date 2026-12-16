@@ -120,7 +120,7 @@ export const RegistryTreeItem = ({
   return (
     <Fragment>
       <div
-        className="flex min-w-0 flex-col md:gap-2 gap-0 pl-[min(var(--tree-indent),1rem)] lg:pl-[min(var(--tree-indent),20%)]"
+        className="flex min-w-0 flex-col gap-0 pl-[min(var(--tree-indent),1rem)] md:gap-2 lg:pl-[min(var(--tree-indent),20%)]"
         // Bound dynamic ancestry spacing to leave room for labels at every depth.
         style={
           {
@@ -128,7 +128,7 @@ export const RegistryTreeItem = ({
           } as CSSProperties
         }
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-start md:gap-2 gap-0">
+        <div className="flex flex-col justify-start gap-0 md:gap-2 lg:flex-row lg:items-center">
           {isRoot ? null : (
             <div className="flex min-w-0 flex-row items-center justify-start gap-2">
               <RegistryTreePathIcon />
@@ -215,7 +215,7 @@ const RegistryContractRow = ({
     {isDeployedRegistry ? <UntrustedRegistryBadge address={address} /> : null}
     {privilegeWarning}
     {showInlineMeta ? (
-      <div className="flex flex-wrap items-center justify-start gap-2 px-1 lg:px-0 pb-2.5 lg:pb-0">
+      <div className="flex flex-wrap items-center justify-start gap-2 px-1 pb-2.5 lg:px-0 lg:pb-0">
         <span className="text-entity-base text-muted-foreground">
           Chain ID: {chainId}
         </span>
@@ -264,20 +264,20 @@ const RegistrySummaryDetails = ({
   return (
     <Fragment>
       {roleCheckError ? (
-        <div className="pt-4 pl-1 lg:pl-14 max-w-xl">
+        <div className="max-w-xl pt-4 pl-1 lg:pl-14">
           <ErrorMessage
             compact
             description="Couldn't verify reconfigure permissions. Refresh the page to try again."
           />
         </div>
       ) : null}
-      <dl className="grid lg:grid-cols-2 pt-4 items-center max-w-sm pl-1 lg:pl-14 text-base text-muted-foreground lg:-mt-2">
-        <dt className="py-2 h-9">Chain ID:</dt>
-        <dd className="flex items-center h-9">{chainId}</dd>
-        <dt className="py-2 h-9">Protocol Version:</dt>
-        <dd className="flex items-center h-9">{protocolVersion}</dd>
-        <dt className="py-2 h-9">Created:</dt>
-        <dd className="flex items-center h-9">
+      <dl className="grid max-w-sm items-center pt-4 pl-1 text-base text-muted-foreground lg:-mt-2 lg:grid-cols-2 lg:pl-14">
+        <dt className="h-9 py-2">Chain ID:</dt>
+        <dd className="flex h-9 items-center">{chainId}</dd>
+        <dt className="h-9 py-2">Protocol Version:</dt>
+        <dd className="flex h-9 items-center">{protocolVersion}</dd>
+        <dt className="h-9 py-2">Created:</dt>
+        <dd className="flex h-9 items-center">
           {match({ isSummaryLoading, summaryError })
             .with({ isSummaryLoading: true }, () => (
               <Skeleton className="h-5 w-32" />
@@ -305,8 +305,8 @@ const RegistrySummaryDetails = ({
               ),
             )}
         </dd>
-        <dt className="py-2 h-9">Labels:</dt>
-        <dd className="flex items-center gap-4 h-9">
+        <dt className="h-9 py-2">Labels:</dt>
+        <dd className="flex h-9 items-center gap-4">
           {match({ isSummaryLoading, summaryError })
             .with({ isSummaryLoading: true }, () => (
               <Skeleton className="h-5 w-8" />
@@ -355,7 +355,7 @@ const RegistryEmptyState = ({
         />
       ))
       .with({ status: 'error' }, () => (
-        <div className="pt-4 pl-1 lg:pl-14 max-w-xl">
+        <div className="max-w-xl pt-4 pl-1 lg:pl-14">
           <ErrorMessage
             compact
             description="Couldn't check this name's registry history. Refresh the page before configuring a registry."
@@ -390,7 +390,7 @@ const DetachedRegistryNotice = ({
   readonly isRestorable: boolean
 }) => (
   <RegistryPanel>
-    <Alert className="p-5 gap-2" variant="warning">
+    <Alert className="gap-2 p-5" variant="warning">
       <TriangleAlert className="size-4" />
       <AlertTitle>Registry detached</AlertTitle>
       <AlertDescription>
@@ -440,7 +440,7 @@ const RegistryTreePathIcon = () => (
     viewBox="0 0 45 52"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
-    className="shrink-0 lg:ml-0 -ml-4"
+    className="-ml-4 shrink-0 lg:ml-0"
   >
     <title>Registry tree path</title>
     <path

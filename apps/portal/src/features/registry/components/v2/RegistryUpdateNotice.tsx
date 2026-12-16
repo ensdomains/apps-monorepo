@@ -108,8 +108,8 @@ const RegistryUpdateCard = ({
   })
 
   return (
-    <div className="flex flex-col gap-4 max-w-xl">
-      <Alert className="p-5 gap-2" variant="warning">
+    <div className="flex max-w-xl flex-col gap-4">
+      <Alert className="gap-2 p-5" variant="warning">
         <AlertTitle>Upgrade required</AlertTitle>
         <AlertDescription>
           {upgradeCardText({

@@ -90,7 +90,7 @@ const baseColumns: ColumnDef<ResolverLink>[] = [
     size: 40,
     header: () => null,
     cell: () => (
-      <ArrowRightIcon className="size-4 text-muted-foreground mx-auto" />
+      <ArrowRightIcon className="mx-auto size-4 text-muted-foreground" />
     ),
     enableSorting: false,
   },
@@ -98,7 +98,7 @@ const baseColumns: ColumnDef<ResolverLink>[] = [
     id: 'sharedWith',
     header: 'Shares its record with',
     cell: ({ row }) => (
-      <div className="flex flex-col gap-2 py-3 min-w-0">
+      <div className="flex min-w-0 flex-col gap-2 py-3">
         {row.original.sharedWith.map((other) => (
           <NameBadge key={other} name={other} />
         ))}
@@ -255,7 +255,7 @@ function RouteComponent() {
       </div>
 
       {links.length > 0 && (
-        <InputGroup className="bg-background rounded-sm">
+        <InputGroup className="rounded-sm bg-background">
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
@@ -318,7 +318,7 @@ function RouteComponent() {
                 <div
                   key={row.id}
                   className={cn(
-                    'flex flex-col gap-3 px-4 py-4 border-b border-border last:border-b-0',
+                    'flex flex-col gap-3 border-border border-b px-4 py-4 last:border-b-0',
                     unlinkMutation.isPending &&
                       unlinkMutation.variables === row.original.name &&
                       'opacity-50',
@@ -344,14 +344,14 @@ function RouteComponent() {
                   </div>
                   {row.original.sharedWith.map((other) => (
                     <div key={other} className="flex items-center gap-2 pl-2">
-                      <ArrowRightIcon className="size-3 text-muted-foreground shrink-0" />
+                      <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground" />
                       <NameBadge name={other} />
                     </div>
                   ))}
                 </div>
               ))
             ) : (
-              <div className="px-6 py-24 text-center border border-border rounded-sm">
+              <div className="rounded-sm border border-border px-6 py-24 text-center">
                 No links match your search.
               </div>
             )}

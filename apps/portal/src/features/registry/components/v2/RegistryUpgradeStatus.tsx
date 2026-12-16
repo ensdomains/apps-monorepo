@@ -14,7 +14,7 @@ import { RegistryRolesLockedNotice } from './RegistryRolesLockedNotice'
 import { RegistryUpdateNotice } from './RegistryUpdateNotice'
 
 const RegistryStaleNotice = () => (
-  <Alert className="p-5 gap-2" variant="warning">
+  <Alert className="gap-2 p-5" variant="warning">
     <AlertTitle>Stale Version</AlertTitle>
     <AlertDescription>
       This registry runs on an older version that has been deprecated. Check a

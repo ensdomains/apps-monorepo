@@ -17,7 +17,7 @@ export const RenewalDetailRow = ({
     <dt className={cn('text-base text-muted-foreground', labelClassName)}>
       {label}
     </dt>
-    <dd className={cn('text-base text-foreground m-0', valueClassName)}>
+    <dd className={cn('m-0 text-base text-foreground', valueClassName)}>
       {value}
     </dd>
   </div>

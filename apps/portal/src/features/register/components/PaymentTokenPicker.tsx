@@ -28,10 +28,10 @@ const ethRegistrar = getChainContractAddress({
 
 const Skeleton = () => (
   <div className="space-y-4">
-    <div className="h-5 w-40 bg-muted animate-pulse rounded-md" />
+    <div className="h-5 w-40 animate-pulse rounded-md bg-muted" />
     <div className="space-y-2">
-      <div className="h-16 w-full bg-muted animate-pulse rounded-sm" />
-      <div className="h-16 w-full bg-muted animate-pulse rounded-sm" />
+      <div className="h-16 w-full animate-pulse rounded-sm bg-muted" />
+      <div className="h-16 w-full animate-pulse rounded-sm bg-muted" />
     </div>
   </div>
 )
@@ -216,7 +216,7 @@ export const PaymentTokenPicker = (props: PaymentTokenPickerProps) => {
 
   return (
     <>
-      <h2 id="payment-heading" className="text-h3 leading-7 font-medium">
+      <h2 id="payment-heading" className="font-medium text-h3 leading-7">
         {getPaymentHeading(props.mode, isSepoliaBuild)}
       </h2>
       {noSupportedTokenHasSufficientBalance ? (

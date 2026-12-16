@@ -145,7 +145,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
 
   if (isLoading) {
     return (
-      <div className="flex-1 flex items-center justify-center">
+      <div className="flex flex-1 items-center justify-center">
         <LoadingSpinner />
       </div>
     )
@@ -202,9 +202,9 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
   }
 
   return (
-    <main className="flex-1 mx-auto w-full max-w-xl px-4 py-8 flex flex-col gap-4">
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 px-4 py-8">
       {isSuccess ? (
-        <div className="flex-1 flex items-center justify-center">
+        <div className="flex flex-1 items-center justify-center">
           <LoadingSpinner title="Finishing registration..." />
         </div>
       ) : (

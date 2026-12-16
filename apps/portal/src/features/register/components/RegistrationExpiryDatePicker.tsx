@@ -84,10 +84,10 @@ export const RegistrationExpiryDatePicker = ({
             id="registration-expiry-date"
             type="button"
             className={cn(
-              'flex w-full cursor-pointer items-center gap-2 text-left text-foreground outline-none transition-[color,box-shadow] hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-2',
+              'flex w-full cursor-pointer items-center gap-2 text-left text-foreground outline-none transition-[color,box-shadow] hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50',
             )}
           >
-            <span className="flex-1 truncate text-h2 leading-8 font-medium">
+            <span className="flex-1 truncate font-medium text-h2 leading-8">
               {displayValue}
             </span>
             <span
@@ -101,7 +101,7 @@ export const RegistrationExpiryDatePicker = ({
           </button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-auto p-0 border border-border"
+          className="w-auto border border-border p-0"
           align={isMobile ? 'center' : 'start'}
           side={isMobile ? 'bottom' : 'right'}
           sideOffset={isMobile ? 0 : 40}

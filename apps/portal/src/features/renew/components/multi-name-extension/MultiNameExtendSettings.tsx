@@ -30,14 +30,14 @@ export const MultiNameExtendSettings = ({
   onNext,
 }: MultiNameExtendSettingsProps) => {
   return (
-    <div className="space-y-6 mt-2">
+    <div className="mt-2 space-y-6">
       <ExtensionDurationOrExpiryPicker
         span={span}
         setSpan={setSpan}
         expiryDate={latestExpiry}
       />
 
-      <div className="border border-border rounded-lg overflow-hidden">
+      <div className="overflow-hidden rounded-lg border border-border">
         <ul>
           {pricingData.map((item) => (
             <li key={item.selectedName.name}>

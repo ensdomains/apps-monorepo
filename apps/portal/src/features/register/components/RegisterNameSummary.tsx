@@ -80,8 +80,8 @@ export const RegisterNameCheckoutSummary = ({
   return (
     <Fragment>
       {premiumRange && (
-        <Alert variant="warning" className="flex p-5 items-center">
-          <AlertDescription className="flex flex-col md:flex-row items-center justify-center md:justify-between gap-4">
+        <Alert variant="warning" className="flex items-center p-5">
+          <AlertDescription className="flex flex-col items-center justify-center gap-4 md:flex-row md:justify-between">
             <SirenIcon className="size-6 shrink-0" />
             <p className="text-center md:text-left">
               This name is subject to a temporary premium for{' '}
@@ -95,7 +95,7 @@ export const RegisterNameCheckoutSummary = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="bg-transparent hover:bg-transparent text-base"
+                    className="bg-transparent text-base hover:bg-transparent"
                   >
                     {open ? 'Close' : 'Learn more'}
                   </Button>
@@ -106,7 +106,7 @@ export const RegisterNameCheckoutSummary = ({
         </Alert>
       )}
       <section
-        className="border border-border rounded-xl p-6"
+        className="rounded-xl border border-border p-6"
         aria-label="Checkout summary"
       >
         {match({ isLoading, isError, hasPrice })
@@ -135,7 +135,7 @@ export const RegisterNameCheckoutSummary = ({
             ) : null,
           )
           .otherwise(() => (
-            <div className="border border-border rounded-md p-4">
+            <div className="rounded-md border border-border p-4">
               <p className="text-muted-foreground text-p">
                 Unable to load price
               </p>
@@ -184,7 +184,7 @@ const PriceBreakdownSkeleton = () => (
       <SummaryRow
         label="Total"
         value={<Skeleton className="h-8 w-20" />}
-        className="pt-3 border-t border-border"
+        className="border-border border-t pt-3"
         labelClassName="text-h2 leading-8 text-primary font-medium"
         valueClassName="m-0 text-primary font-semibold text-h2 leading-8"
       />
@@ -259,7 +259,7 @@ const PriceBreakdown = ({
 
         {price.hasPremium ? (
           <>
-            <hr className="border-border my-3" />
+            <hr className="my-3 border-border" />
             <SummaryRow
               label="Subtotal"
               value={formatPriceDisplay(price.base, price.decimals)}
@@ -285,7 +285,7 @@ const PriceBreakdown = ({
             price.premium,
             price.decimals,
           )}
-          className="pt-3 border-t border-border"
+          className="border-border border-t pt-3"
           labelClassName="text-h2 leading-8 text-primary font-medium"
           valueClassName="m-0 text-primary font-semibold text-h2 leading-8"
         />

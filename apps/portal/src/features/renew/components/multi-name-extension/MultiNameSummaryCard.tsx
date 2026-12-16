@@ -29,10 +29,10 @@ export const MultiNameSummaryCard = ({
   } = display
 
   return (
-    <div className="border-b border-border overflow-hidden">
+    <div className="overflow-hidden border-border border-b">
       <button
         type="button"
-        className="w-full flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-muted/50 transition-colors"
+        className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
         onClick={() => setIsOpen((v) => !v)}
         aria-expanded={isOpen}
       >
@@ -44,14 +44,14 @@ export const MultiNameSummaryCard = ({
             rounded="rounded-sm"
           />
         </div>
-        <div className="flex flex-col w-full">
+        <div className="flex w-full flex-col">
           <div className="flex items-center justify-between">
-            <span className="flex-1 text-left text-base font-medium text-foreground truncate">
+            <span className="flex-1 truncate text-left font-medium text-base text-foreground">
               {selectedName.name}
             </span>
             <ChevronDown
               className={cn(
-                'size-4 text-foreground shrink-0 ml-auto transition-transform duration-200',
+                'ml-auto size-4 shrink-0 text-foreground transition-transform duration-200',
                 isOpen && 'rotate-180',
               )}
             />
@@ -62,18 +62,18 @@ export const MultiNameSummaryCard = ({
               isOpen && 'hidden',
             )}
           >
-            <span className="text-base text-muted-foreground shrink-0">
+            <span className="shrink-0 text-base text-muted-foreground">
               Subtotal:
             </span>
             <span className="text-base text-foreground">{subtotal}</span>
           </div>
           <div
             className={cn(
-              'grid transition-[grid-template-rows] duration-200 ease-in-out pt-1',
+              'grid pt-1 transition-[grid-template-rows] duration-200 ease-in-out',
               isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
             )}
           >
-            <dl className="overflow-hidden space-y-1">
+            <dl className="space-y-1 overflow-hidden">
               <RenewalDetailRow
                 label="Extension:"
                 labelClassName="text-small text-muted-foreground"
@@ -114,8 +114,8 @@ type MultiNameSummaryCardSkeletonProps = {
 export const MultiNameSummaryCardSkeleton = ({
   name,
 }: MultiNameSummaryCardSkeletonProps) => (
-  <div className="border-b border-border overflow-hidden">
-    <div className="w-full flex items-start gap-3 px-4 py-3">
+  <div className="overflow-hidden border-border border-b">
+    <div className="flex w-full items-start gap-3 px-4 py-3">
       <div className="flex-1">
         <NameAvatar
           name={name}
@@ -124,15 +124,15 @@ export const MultiNameSummaryCardSkeleton = ({
           rounded="rounded-sm"
         />
       </div>
-      <div className="flex flex-col w-full">
+      <div className="flex w-full flex-col">
         <div className="flex items-center justify-between">
-          <span className="flex-1 text-left text-base font-medium text-foreground truncate">
+          <span className="flex-1 truncate text-left font-medium text-base text-foreground">
             {name}
           </span>
-          <ChevronDown className="size-4 text-foreground shrink-0 ml-auto" />
+          <ChevronDown className="ml-auto size-4 shrink-0 text-foreground" />
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-base text-muted-foreground shrink-0">
+          <span className="shrink-0 text-base text-muted-foreground">
             Subtotal:
           </span>
           <Skeleton className="h-5 w-20" />

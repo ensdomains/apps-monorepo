@@ -34,7 +34,7 @@ export const PaymentTokenSection = ({
   if (!isConnected) {
     return (
       <Button
-        className="w-full max-w-xs mx-auto"
+        className="mx-auto w-full max-w-xs"
         onClick={onConnectWallet}
         disabled={typeof onConnectWallet !== 'function'}
         type="button"
@@ -54,7 +54,7 @@ export const PaymentTokenSection = ({
 
   return (
     <section
-      className="border border-border rounded-xl p-6 space-y-4"
+      className="space-y-4 rounded-xl border border-border p-6"
       aria-labelledby="payment-heading"
     >
       <PaymentTokenPicker

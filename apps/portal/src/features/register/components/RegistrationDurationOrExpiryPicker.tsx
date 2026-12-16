@@ -56,13 +56,13 @@ export const RegistrationDurationOrExpiryPicker = ({
   return (
     <div
       className={cn(
-        'flex flex-col gap-4 border border-border rounded-xl p-6',
-        disabled && 'opacity-50 pointer-events-none',
+        'flex flex-col gap-4 rounded-xl border border-border p-6',
+        disabled && 'pointer-events-none opacity-50',
       )}
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <span className="text-h3 leading-7 font-medium">
+          <span className="font-medium text-h3 leading-7">
             {labelPrefix ?? 'Register'}{' '}
             {registrationSpanType === 'years' ? 'for' : 'until'}
           </span>
@@ -77,7 +77,7 @@ export const RegistrationDurationOrExpiryPicker = ({
             ) : (
               <HashIcon className="size-3.5" />
             )}
-            <span className="text-small font-normal">
+            <span className="font-normal text-small">
               {registrationSpanType === 'years'
                 ? 'Pick by date'
                 : 'Choose length'}

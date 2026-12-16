@@ -20,16 +20,16 @@ export const MultiNamePricingFooter = ({
           <span className="text-base text-muted-foreground">
             Total discount:
           </span>
-          <span className="text-base font-medium text-success-text">
+          <span className="font-medium text-base text-success-text">
             -{formatUsd(totalDiscount)}
           </span>
         </div>
       )}
       <div className="flex items-baseline justify-between">
-        <span className="text-h3 leading-7 text-accent-text font-medium">
+        <span className="font-medium text-accent-text text-h3 leading-7">
           Total:
         </span>
-        <span className="text-h3 leading-7 text-accent-text font-medium">
+        <span className="font-medium text-accent-text text-h3 leading-7">
           {allLoaded ? formatUsd(total) : '—'}
         </span>
       </div>

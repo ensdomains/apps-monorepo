@@ -28,11 +28,11 @@ export const ExtendNameConfirmation = ({
     useState<TokenWithPriceAndBalance | null>(null)
 
   return (
-    <div className="space-y-6 mt-2 min-w-0">
+    <div className="mt-2 min-w-0 space-y-6">
       <div className="flex items-center gap-2">
         <NameAvatar name={selectedName.name} height="60px" width="60px" />
         <h2
-          className="text-h2 min-w-0 truncate text-foreground"
+          className="min-w-0 truncate text-foreground text-h2"
           title={selectedName.name}
           aria-label={selectedName.name}
         >

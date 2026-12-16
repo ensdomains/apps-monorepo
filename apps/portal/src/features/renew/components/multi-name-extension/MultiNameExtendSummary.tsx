@@ -34,8 +34,8 @@ export const MultiNameExtendSummary = ({
   )
 
   return (
-    <div className="space-y-4 mt-2">
-      <div className="border border-border rounded-lg overflow-hidden">
+    <div className="mt-2 space-y-4">
+      <div className="overflow-hidden rounded-lg border border-border">
         <ul className="space-y-2">
           {pricingData.map((item) => (
             <li key={item.selectedName.name}>

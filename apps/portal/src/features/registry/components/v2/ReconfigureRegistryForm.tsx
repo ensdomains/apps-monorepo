@@ -13,7 +13,7 @@ export const ReconfigureRegistryForm = ({
 }: ReconfigureRegistryFormProps) => {
   return (
     <RegistryPanel>
-      <Alert className="p-5 gap-2" variant="warning">
+      <Alert className="gap-2 p-5" variant="warning">
         <AlertTitle>Configure new registry</AlertTitle>
         <AlertDescription className="text-foreground">
           The current registry will still exist, but this name will no longer
