@@ -3492,6 +3492,7 @@ msgstr "Swaps up to {0} ETH"
 #: src/features/notifications/RequireBackendAuth.tsx
 #: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
 #: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
 #: src/features/renew/workflow/renewing/RenewingStep.tsx
 #: src/features/wallet/components/BackendAuthModal.tsx
 #: src/features/wallet/components/EnableSessionModal.tsx

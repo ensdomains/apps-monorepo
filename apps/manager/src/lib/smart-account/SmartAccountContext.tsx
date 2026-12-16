@@ -59,6 +59,10 @@ import { chain as appChain, isTestnet } from '@/config'
 import { SUPPORTED_TOKENS } from '@/lib/tokens'
 import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
 import { followChain } from '@/lib/wallet/followChain'
+import {
+  reportWalletPrompt,
+  trackWalletPrompts,
+} from '@/lib/wallet/walletPrompt'
 import { backendClient } from '@/utils/backend-client'
 import { isFeatureEnabled } from '@/utils/feature-flags'
 import { buildSessionContext } from './actors/build-session-signer'
@@ -411,8 +415,12 @@ export const SmartAccountContextProvider = ({
   const wagmiWalletClient = useMemo(
     () =>
       connectorWalletClient &&
-      followChain(connectorWalletClient, appChain, (chainId) =>
-        ensureWalletChain(wagmiConfig, chainId),
+      // Every signature asked through this client shows the wallet prompt copy.
+      trackWalletPrompts(
+        followChain(connectorWalletClient, appChain, (chainId) =>
+          ensureWalletChain(wagmiConfig, chainId),
+        ),
+        reportWalletPrompt,
       ),
     [connectorWalletClient, wagmiConfig],
   )
