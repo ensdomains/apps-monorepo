@@ -116,7 +116,7 @@ export const computeExpectedWrapperRegistry = (params: {
   return wrapper
 }
 
-/** Stable topological ordering used before gas partitioning. */
+/** Stable topological ordering used before gas partitioning; refuses duplicate names, a child without a parent, a selected parent that cannot create its wrapper, and cycles, so it fails closed. */
 export const orderDirectMigrationNamesParentFirst = (
   classified: readonly DirectClassifiedName[],
 ): readonly DirectClassifiedName[] => {

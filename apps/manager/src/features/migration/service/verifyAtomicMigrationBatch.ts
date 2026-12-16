@@ -289,6 +289,7 @@ const resolveWrapperRegistry = (
   return resolution
 }
 
+/** Every kind of expectation has its case; each on-chain assertion fails closed. */
 const checkExpectation = async (
   context: ReadContext,
   expectation: AtomicMigrationVerificationExpectation,

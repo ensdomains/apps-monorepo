@@ -218,6 +218,7 @@ export const initEmptyProfileBuckets = (
   return out
 }
 
+/** All record results share one pass, aligned with the calls by index. */
 export const mergeMulticallResultsIntoProfiles = (params: {
   readonly buckets: Map<Hex, Profile>
   readonly calls: readonly ResolverCall[]
