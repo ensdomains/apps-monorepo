@@ -51,6 +51,8 @@ export const PaymentAction = ({
             ? 'bg-ens-lapis-500 text-white hover:bg-ens-blue-hover'
             : 'bg-ens-quartz-100 text-ens-quartz-400',
           'disabled:cursor-not-allowed disabled:opacity-100',
+          // A busy label can be the long wallet prompt, which must wrap, not clip
+          isBusy && 'whitespace-normal',
         )}
         disabled={!isEnabled}
         onClick={onRetry ?? onNext}
