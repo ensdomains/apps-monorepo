@@ -34,8 +34,6 @@ import {
   type SupplementalResolverRecords,
 } from './resolverRecordCalls'
 
-export { type RecordIssue, RecordsValidationError } from './profileRecordErrors'
-
 // --- Types ---
 
 interface ServiceTextRecord {

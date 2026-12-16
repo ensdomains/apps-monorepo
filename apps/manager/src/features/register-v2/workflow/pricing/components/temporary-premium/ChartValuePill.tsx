@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
  * still fit without clipping; in practice the chart formats values with M/k
  * abbreviations so most pills are at the design width.
  */
-export type ChartValuePillVariant = 'now' | 'selected' | 'hover'
+type ChartValuePillVariant = 'now' | 'selected' | 'hover'
 
 type ChartValuePillProps = {
   label: ReactNode

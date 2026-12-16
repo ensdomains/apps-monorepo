@@ -1,9 +1,3 @@
-export const BASE_USER_LISTS = {
-  TEAM: ['team@example.com', 'dev@example.com'],
-  QA: ['qa@example.com'],
-  BETA: ['beta@example.com'],
-} as const
-
 export type UserIdentifier = {
   walletAddress?: string | null
   email?: string | null

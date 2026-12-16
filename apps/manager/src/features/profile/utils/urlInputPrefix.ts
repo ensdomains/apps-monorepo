@@ -1,4 +1,4 @@
-export const URL_INPUT_PREFIX = 'https://'
+const URL_INPUT_PREFIX = 'https://'
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
 // A host:port like example.com:8443 is not a scheme

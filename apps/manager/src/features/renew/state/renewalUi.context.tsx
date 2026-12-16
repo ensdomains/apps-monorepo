@@ -1,6 +1,6 @@
 import { useActorRef, useSelector } from '@xstate/react'
 import { createContext, use, useEffect, useRef } from 'react'
-import type { Actor, ActorRefFrom, SnapshotFrom } from 'xstate'
+import type { Actor, SnapshotFrom } from 'xstate'
 import { HcaFundingApprovalDialog } from '@/components/HcaFundingApprovalDialog'
 import {
   type AnalyticsView,
@@ -30,7 +30,6 @@ const RenewalUiContext = createContext<{
   protocol: RenewalProtocol
 } | null>(null)
 
-export type RenewalUiActor = ActorRefFrom<typeof renewalUiMachine>
 export type RenewalUiSnapshot = SnapshotFrom<typeof renewalUiMachine>
 
 export const RenewalUiProvider = ({

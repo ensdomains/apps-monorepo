@@ -1909,7 +1909,6 @@ msgstr ""
 msgid "Loading NFT artwork…"
 msgstr ""
 
-#: src/components/atoms/ImageFallback/ImageFallback.tsx
 #: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
 #: src/features/dashboard/components/FavoritesList.tsx
 #: src/features/dashboard/components/PrimaryNameCard.tsx
@@ -2236,6 +2235,10 @@ msgstr ""
 
 #: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
 msgid "Note: ENS Explorer is designed for developers! Keep the <0>ENS docs</0> handy as you dive in."
+msgstr ""
+
+#: src/features/profile/components/view/AddressLikeNameNotice.tsx
+msgid "Note: This name may resolve to another address, confirm the final address is the intended address."
 msgstr ""
 
 #: src/features/migration/components/SelectNamesStep.tsx
@@ -3787,6 +3790,10 @@ msgstr ""
 
 #: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownBannerHeader.tsx
 msgid "This name is in price cooldown"
+msgstr ""
+
+#: src/features/profile/components/view/AddressLikeNameNotice.tsx
+msgid "This name looks like a wallet address"
 msgstr ""
 
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx

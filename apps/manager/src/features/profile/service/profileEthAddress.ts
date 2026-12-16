@@ -12,11 +12,6 @@ class GetProfileEthAddressError extends TaggedError(
   cause: unknown
 }> {}
 
-export type ProfileEthAddressSnapshot = {
-  resolverAddress?: Address
-  ethAddress?: Address
-}
-
 const normalizeAddress = (value: string | undefined): Address | undefined => {
   if (!value || !isAddress(value)) return undefined
 

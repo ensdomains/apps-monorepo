@@ -46,7 +46,7 @@ const FACTORY = sepolia.ensVerifiableFactory.address as Address
 const PERMISSIONED_RESOLVER_IMPL = sepolia.ensPermissionedResolverImpl
   .address as Address
 /** PublicResolverV2 on Sepolia, as the ticket names it. */
-const PUBLIC_RESOLVER_V2 = '0xdC4a563d00F5c3012b699794eB9e13A561Be386F'
+const PUBLIC_RESOLVER_V2 = '0x744dA9061F3Bfb2e4FBfBC76d312B590126b471C'
 const ABI = parseAbi([
   'function getResolver(string label) view returns (address)',
   'function verifyContract(address proxy) view returns (address)',

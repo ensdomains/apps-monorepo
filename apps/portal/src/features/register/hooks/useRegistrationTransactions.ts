@@ -17,7 +17,6 @@ import { getRegistrationVerification } from '@ens-apps/transaction-manager/machi
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { useSearch } from '@tanstack/react-router'
-import { getWalletClient } from '@wagmi/core/actions'
 import { useActorRef, useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Address, erc20Abi, keccak256, toHex } from 'viem'
@@ -40,6 +39,7 @@ import {
 } from '@/features/transaction-manager/helpers/intents'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ENS_LABS_REFERRER } from '@/lib/referrer'
 import { ensChain } from '@/lib/wagmi'
 import { verifyProxyContract } from '@/utils/blockExplorer/verifyProxyContract'
@@ -525,7 +525,7 @@ export const useRegistrationTransactions = ({
       analyticsFlowId,
       name,
     )
-    const walletClient = await getWalletClient(config, {
+    const walletClient = await getAppWalletClient(config, {
       account: connection.address,
     })
 

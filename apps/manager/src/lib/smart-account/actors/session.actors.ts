@@ -7,7 +7,7 @@
  * to the `RhinestoneSigner` passed into the registration machine.
  *
  * Flow:
- *   1. checkExistingSessionActor — reuse a valid stored session if present.
+ *   1. resolveSessionActor — reuse a valid stored session if present.
  *   2. createSessionActor — otherwise authorize one (the authorization
  *      signature) and persist it to localStorage.
  *   3. restoreSessionActor — validate a stored session before reuse.
@@ -21,7 +21,6 @@ import {
   computeResolverAddress,
   createDestinationSession,
   DEFAULT_SESSION_VALIDITY_SECONDS,
-  getSkippedStatus,
   getValidSessionForAccount,
   hasRegistrationHeadroom,
   isRhinestoneSession,
@@ -30,7 +29,6 @@ import {
   type RhinestoneStoredSession,
   type SessionEnableError,
   SessionRestoreError,
-  type SessionScope,
   saveSession,
   serializeChainDigests,
   serializeRefundCaps,
@@ -45,30 +43,6 @@ import {
 } from 'neverthrow'
 import type { Address, Chain, PublicClient } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-
-export type CheckSessionInput = SessionScope
-
-export interface CheckSessionOutput {
-  readonly session: RhinestoneStoredSession | null
-  readonly wasSkipped: boolean
-}
-
-/**
- * Reuse a valid stored session for THIS HCA (owner + chain verified), if any.
- * An owner-keyed lookup alone can return a session bound to a different
- * account/resolver; this scopes to the account and evicts on mismatch.
- */
-export function checkExistingSessionActor(
-  input: CheckSessionInput,
-): ResultAsync<CheckSessionOutput, never> {
-  const session = getValidSessionForAccount(input)
-  const wasSkipped = getSkippedStatus(input.ownerAddress)
-
-  if (session && !isRhinestoneSession(session)) {
-    return okAsync({ session: null, wasSkipped: false })
-  }
-  return okAsync({ session, wasSkipped })
-}
 
 export interface CreateSessionInput {
   readonly ownerAddress: Address
@@ -182,12 +156,12 @@ export function createSessionActor(
     })
 }
 
-export interface RestoreSessionInput {
+interface RestoreSessionInput {
   readonly session: RhinestoneStoredSession
 }
 
 /** Validate a stored session for reuse (no new signature). */
-export function restoreSessionActor(
+function restoreSessionActor(
   input: RestoreSessionInput,
 ): ResultAsync<void, SessionRestoreError> {
   const { session } = input

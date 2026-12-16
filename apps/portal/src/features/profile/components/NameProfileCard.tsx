@@ -121,7 +121,7 @@ export const NameProfileCard = ({
               )}
             </h2>
           )}
-          <span>
+          <span className="wrap-anywhere">
             {texts.name && <span className="font-medium">{texts.name}</span>}{' '}
             {texts.name && texts.description ? '–' : null}{' '}
             {texts.description && (

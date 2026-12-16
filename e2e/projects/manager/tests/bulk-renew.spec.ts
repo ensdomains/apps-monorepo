@@ -237,3 +237,120 @@ test.describe('Manager bulk renew — V1 and V2 names', () => {
     ])
   })
 })
+
+// WEB-2072 (#1841): the dashboard pages 25 names at a time, in the URL. Names
+// picked on page 2 must reach the renewal and move on chain. Two real ENSv2
+// names sit behind 25 mock-only fillers, so the bigname mock lists them on
+// page 2 while the renewal itself runs against the fork.
+test.describe('WEB-2072: bulk renew from a later dashboard page', () => {
+  test.describe.configure({ timeout: 600_000 })
+  const added: string[] = []
+  test.afterEach(({ mockBigname }) => {
+    for (const name of added.splice(0)) mockBigname.removeName(name)
+  })
+
+  test('two names picked on page 2 renew once each, and nothing on page 1 is charged', async ({
+    migrationConnectedPage: page,
+    makeV2Name,
+    accounts,
+    mockBigname,
+    wallet,
+  }) => {
+    test.skip(!mockBigname.enabled, 'the fillers exist only in the mock')
+    test.skip(
+      process.env.E2E_MANAGER_SIGNER === 'eoa',
+      'the renewal runs as a smart-account intent',
+    )
+    await page.goto('about:blank')
+    const owner = accounts.getAddress('user')
+    const tag = `r2072${Date.now().toString(36)}`
+    const real = [
+      await makeV2Name({ label: `${tag}z0` }),
+      await makeV2Name({ label: `${tag}z1` }),
+    ]
+    const expiryOf = (name: string) =>
+      getExpiry(publicClient as never, { name }) as Promise<bigint>
+    const before = await Promise.all(real.map(expiryOf))
+    const add = (name: string, expiryDate: number) => {
+      mockBigname.addName({ name, owner, expiryDate })
+      added.push(name)
+    }
+    const fillers = Array.from(
+      { length: 25 },
+      (_, i) => `${tag}a${String(i).padStart(2, '0')}.eth`,
+    )
+    for (const name of fillers)
+      add(name, Math.floor(Date.now() / 1000) + 300 * 86_400)
+    // makeV2Name already lists each name in the mock, with no expiry, and
+    // never removes it: swap that entry for one carrying the chain expiry,
+    // so cleanup leaves no copy for later tests in this worker.
+    for (const [i, name] of real.entries()) {
+      mockBigname.removeName(name)
+      add(name, Number(before[i]))
+    }
+    const fromBlock = await publicClient.getBlockNumber({ cacheTime: 0 })
+
+    await page.goto(`${MANAGER_APP_URL}/dashboard?page=2`)
+    const main = page.locator('main')
+    for (const name of real)
+      await expect(
+        main.getByText(name, { exact: true }).filter({ visible: true }).first(),
+      ).toBeVisible({ timeout: 60_000 })
+    await expect(
+      main.getByText(fillers[0], { exact: true }).filter({ visible: true }),
+      'the fillers fill page 1',
+    ).toHaveCount(0)
+    for (const name of real)
+      await main
+        .getByRole('button', { name: `Select ${name}`, exact: true })
+        .filter({ visible: true })
+        .first()
+        .click()
+    await expect(main.getByText('2 selected')).toBeVisible()
+
+    await main.getByRole('button', { name: 'Renew', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    // Let the duration step price the names before moving on.
+    await expect(dialog.getByText(/\$[1-9][\d,]*\.\d\d/).first()).toBeVisible({
+      timeout: 60_000,
+    })
+    await dialog.getByRole('button', { name: 'Next', exact: true }).click()
+    // With a funded smart account the dialog pays from it and shows no
+    // token picker; otherwise pick USDC.
+    const pay = dialog.getByRole('button', {
+      name: /^(Sign approval|Renew names)$/,
+    })
+    await expect(pay).toBeVisible({ timeout: 60_000 })
+    const usdc = dialog.getByRole('button', { name: /USDC/ }).first()
+    if (await usdc.isVisible()) await usdc.click()
+    let isDone = false
+    const authorizing = authorizeTransactionsWhile(page, wallet, () => isDone)
+    // The intent route reads "Sign approval" (BulkRenewPaymentStep); the
+    // wallet route "Renew names".
+    await pay.click()
+    await approveFundingUntil(page, page.getByText('Renewal Complete'))
+    isDone = true
+    await authorizing
+
+    const after = await Promise.all(real.map(expiryOf))
+    for (const [i, name] of real.entries()) {
+      const moved = after[i] - before[i]
+      expect(moved, `${name} renewed once`).toBeGreaterThanOrEqual(
+        365n * 86_400n,
+      )
+      expect(moved).toBeLessThanOrEqual(366n * 86_400n)
+    }
+    // One intent: both page-2 names, and no filler label in any renewal.
+    const inputs = await renewTxsSince(fromBlock)
+    const labelsIn = (input: Hex, names: readonly string[]) =>
+      names.filter((n) =>
+        input.includes(toHex(n.replace(/\.eth$/, '')).slice(2)),
+      ).length
+    expect(
+      inputs.map((input) => labelsIn(input, real)).filter((n) => n > 0),
+    ).toEqual([2])
+    expect(inputs.map((input) => labelsIn(input, fillers))).toEqual(
+      inputs.map(() => 0),
+    )
+  })
+})

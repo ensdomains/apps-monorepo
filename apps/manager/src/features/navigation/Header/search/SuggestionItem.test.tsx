@@ -1,22 +1,29 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EXPLORER_URL } from '@/constants'
 import { render } from '@/utils/test-utils'
 import { NameSuggestionItem } from './SuggestionItem'
 
 const dnsSecLookups = vi.hoisted(() => [] as string[])
+const offchainLookups = vi.hoisted(() => [] as string[])
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   Link: ({
     children,
+    onClick,
     params,
     to,
   }: {
     readonly children: React.ReactNode
+    readonly onClick?: React.MouseEventHandler<HTMLAnchorElement>
     readonly params: { readonly name: string }
     readonly to: string
-  }) => <a href={to.replace('$name', params.name)}>{children}</a>,
+  }) => (
+    <a href={to.replace('$name', params.name)} onClick={onClick}>
+      {children}
+    </a>
+  ),
 }))
 
 vi.mock('@/features/shared/service/checkNameAvailabilityService', () => ({
@@ -44,7 +51,7 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
   profileOwnerQuery: (name: string) => ({
     queryKey: ['test-owner', name],
     queryFn: async () =>
-      name === 'owned.xyz'
+      name === 'owned.xyz' || name === 'on.eth'
         ? {
             owner: '0x0000000000000000000000000000000000000001',
             protocol: 'v1',
@@ -56,14 +63,20 @@ vi.mock('@/features/profile/service/profileOwner', () => ({
 vi.mock('@/features/profile/service/profileRecords', () => ({
   profileRecordsQuery: (name: string) => ({
     queryKey: ['test-records', name],
-    queryFn: async () => ({ texts: [], coins: [] }),
+    queryFn: async () => {
+      offchainLookups.push(`records:${name}`)
+      return { texts: [], coins: [] }
+    },
   }),
 }))
 
 vi.mock('@/features/shared/service/nameDetail', () => ({
-  getNameDetailQueryOptions: () => ({
-    queryKey: ['test-name-detail'],
-    queryFn: async () => null,
+  getNameDetailQueryOptions: (name?: string) => ({
+    queryKey: ['test-name-detail', name ?? null],
+    queryFn: async () => {
+      offchainLookups.push(`index:${name}`)
+      return null
+    },
   }),
 }))
 
@@ -82,6 +95,7 @@ vi.mock('@/features/profile/service/dnsSecEnabled', () => ({
 describe('NameSuggestionItem', () => {
   beforeEach(() => {
     dnsSecLookups.length = 0
+    offchainLookups.length = 0
   })
 
   it('links an unimported DNS 2LD to Explorer instead of not found', async () => {
@@ -133,5 +147,28 @@ describe('NameSuggestionItem', () => {
     const badge = await screen.findByText('Registered')
     expect(badge.closest('a')).toHaveAttribute('href', '/owned.xyz')
     expect(dnsSecLookups).toEqual([])
+  })
+
+  it('links on.eth to its profile even though its label is short', async () => {
+    render(<NameSuggestionItem name="on.eth" />)
+
+    const badge = await screen.findByText('Registered')
+    expect(badge.closest('a')).toHaveAttribute('href', '/on.eth')
+  })
+
+  it('greys out a short name nobody owns as not supported', async () => {
+    const onNavigate = vi.fn()
+    render(<NameSuggestionItem name="ab.eth" onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByText('Not supported'))
+
+    expect(onNavigate).not.toHaveBeenCalled()
+  })
+
+  it('checks a short name on chain only, skipping the index and records', async () => {
+    render(<NameSuggestionItem name="ab.eth" />)
+
+    expect(await screen.findByText('Not supported')).toBeInTheDocument()
+    expect(offchainLookups).toEqual([])
   })
 })
