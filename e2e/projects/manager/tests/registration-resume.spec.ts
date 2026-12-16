@@ -26,6 +26,7 @@
 
 import type { Page, Route } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { toFunctionSelector } from 'viem'
 import {
   authorizeTransactionsWhile,
   test,
