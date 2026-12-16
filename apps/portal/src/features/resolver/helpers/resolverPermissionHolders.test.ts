@@ -66,22 +66,65 @@ describe('grantAccessOf', () => {
   )
   const adminRoles: readonly ResolverRole[] = userRoles.map(resolverAdminRoleOf)
 
+  const setterRoles: readonly ResolverRole[] = [
+    'ROLE_SET_ADDRESS',
+    'ROLE_SET_TEXT',
+    'ROLE_SET_CONTENTHASH',
+    'ROLE_SET_ABI',
+    'ROLE_SET_INTERFACE',
+    'ROLE_SET_NAME',
+    'ROLE_SET_DATA',
+  ]
+
   it.each([
     [
       'every user and admin role',
       [...userRoles, ...adminRoles],
       { type: 'full' },
     ],
-    ['every user role and no admin role', userRoles, { type: 'all-records' }],
+    [
+      'every user role and no admin role',
+      userRoles,
+      { type: 'all-records', also: ['Link', 'Name Contract', 'Upgrade'] },
+    ],
     [
       'every role but one',
       [...userRoles.filter((role) => role !== 'ROLE_UPGRADE'), ...adminRoles],
+      { type: 'all-records' },
+    ],
+    [
+      'every setter role plus Upgrade',
+      [...setterRoles, 'ROLE_UPGRADE'],
+      { type: 'all-records', also: ['Upgrade'] },
+    ],
+    [
+      'every setter role and nothing else',
+      setterRoles,
+      { type: 'all-records', also: [] },
+    ],
+    [
+      'every setter role but one',
+      setterRoles.filter((role) => role !== 'ROLE_SET_TEXT'),
       { type: 'listed' },
     ],
     ['admin roles only', adminRoles, { type: 'listed' }],
     ['no role', [], { type: 'listed', permissions: [] }],
   ] as const)('reads %s', (_, roles, access) => {
     expect(grantAccessOf(roles)).toMatchObject(access)
+  })
+
+  it('names the admin roles next to the records, never hides them', () => {
+    const access = grantAccessOf([
+      ...userRoles.filter((role) => role !== 'ROLE_UPGRADE'),
+      ...adminRoles,
+    ])
+
+    expect(access.type === 'all-records' && access.also).toContain(
+      'Set Text (admin)',
+    )
+    expect(access.type === 'all-records' && access.also).not.toContain(
+      'Set Text',
+    )
   })
 
   it('lists each role once, admin roles marked, when the grant is not complete', () => {

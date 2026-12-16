@@ -25,7 +25,11 @@ export const ResolverPermissionHolderList = ({
             {grant.isRoot ? 'On every name' : `On ${grant.scope}`}:{' '}
             {match(grant.access)
               .with({ type: 'full' }, () => 'Full control')
-              .with({ type: 'all-records' }, () => 'Can edit every record')
+              .with({ type: 'all-records' }, ({ also }) =>
+                also.length === 0
+                  ? 'Can edit every record'
+                  : `Can edit every record, and also: ${also.join(', ')}`,
+              )
               .with({ type: 'listed' }, ({ permissions }) =>
                 permissions.join(', '),
               )

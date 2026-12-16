@@ -51,9 +51,18 @@ describe('ResolverPermissionsSection', () => {
   })
 
   it.each([
-    ['full', 'On every name: Full control'],
-    ['all-records', 'On every name: Can edit every record'],
-  ] as const)('collapses a %s grant into one line', (type, line) => {
+    ['full', { type: 'full' }, 'On every name: Full control'],
+    [
+      'records-only',
+      { type: 'all-records', also: [] },
+      'On every name: Can edit every record',
+    ],
+    [
+      'records-plus-upgrade',
+      { type: 'all-records', also: ['Upgrade'] },
+      'On every name: Can edit every record, and also: Upgrade',
+    ],
+  ] as const)('collapses a %s grant into one line', (_, access, line) => {
     render(
       <ResolverPermissionsSection
         summary={{
@@ -64,9 +73,7 @@ describe('ResolverPermissionsSection', () => {
             {
               account: TEST_ACCOUNTS.bob,
               isYou: false,
-              grants: [
-                { id: '0', isRoot: true, scope: 'All names', access: { type } },
-              ],
+              grants: [{ id: '0', isRoot: true, scope: 'All names', access }],
             },
           ],
         }}

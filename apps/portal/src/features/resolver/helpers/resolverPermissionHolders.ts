@@ -14,7 +14,11 @@ import {
 /** What one grant lets its holder do: everything, every record, or the listed permissions. */
 export type ResolverGrantAccess =
   | { readonly type: 'full' }
-  | { readonly type: 'all-records' }
+  | {
+      readonly type: 'all-records'
+      /** Held roles beyond the record setters (Upgrade, Name Contract, admin…), always named. */
+      readonly also: readonly string[]
+    }
   | { readonly type: 'listed'; readonly permissions: readonly string[] }
 
 type ResolverPermissionGrant = {
@@ -63,8 +67,30 @@ const USER_ROLES: readonly ResolverRole[] = resolverPermissions.map(
   ({ key }) => key,
 )
 const ADMIN_ROLES: readonly ResolverRole[] = USER_ROLES.map(resolverAdminRoleOf)
+/** The roles that write a name's records. Upgrade, Name Contract and Link are more than a record write. */
+const SETTER_ROLES: ReadonlySet<ResolverRole> = new Set<ResolverRole>([
+  'ROLE_SET_ADDRESS',
+  'ROLE_SET_TEXT',
+  'ROLE_SET_CONTENTHASH',
+  'ROLE_SET_ABI',
+  'ROLE_SET_INTERFACE',
+  'ROLE_SET_NAME',
+  'ROLE_SET_DATA',
+])
 
-/** Collapses a grant holding every role into one word, so a full holder is not twenty terms. */
+const titlesOf = (roles: readonly ResolverRole[]): string[] => [
+  ...new Set(roles.map(permissionTitle)),
+]
+
+/** Every role, admin ones marked, each named once: what a grant shows when nothing collapses. */
+export const listedAccessOf = (
+  roles: readonly ResolverRole[],
+): ResolverGrantAccess => ({ type: 'listed', permissions: titlesOf(roles) })
+
+/**
+ * Collapses a resolver-wide grant so a full holder is not twenty terms. Only
+ * the record setters fold into "every record"; anything stronger stays named.
+ */
 export const grantAccessOf = (
   roles: readonly ResolverRole[],
 ): ResolverGrantAccess => {
@@ -72,15 +98,15 @@ export const grantAccessOf = (
   return match({
     allUser: USER_ROLES.every((role) => held.has(role)),
     allAdmin: ADMIN_ROLES.every((role) => held.has(role)),
-    anyAdmin: ADMIN_ROLES.some((role) => held.has(role)),
+    allSetters: [...SETTER_ROLES].every((role) => held.has(role)),
   })
     .returnType<ResolverGrantAccess>()
     .with({ allUser: true, allAdmin: true }, () => ({ type: 'full' }))
-    .with({ allUser: true, anyAdmin: false }, () => ({ type: 'all-records' }))
-    .otherwise(() => ({
-      type: 'listed',
-      permissions: [...new Set(roles.map(permissionTitle))],
+    .with({ allSetters: true }, () => ({
+      type: 'all-records',
+      also: titlesOf(roles.filter((role) => !SETTER_ROLES.has(role))),
     }))
+    .otherwise(() => listedAccessOf(roles))
 }
 
 const isEmptyGrant = (access: ResolverGrantAccess): boolean =>
