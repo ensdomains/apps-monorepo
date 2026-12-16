@@ -3,7 +3,7 @@ import type {
   ChannelData,
 } from '@ens-apps/shared-schema/notifications'
 import { ResultFn } from '@ens-apps/utils/neverthrow'
-import { and, eq, inArray, notInArray } from 'drizzle-orm'
+import { and, eq, inArray, notInArray, type SQL, sql } from 'drizzle-orm'
 import { ok } from 'neverthrow'
 import {
   type Database,
@@ -41,14 +41,17 @@ const TERMINAL_DELIVERY_STATUSES: readonly DeliveryStatus[] = [
 export const isTerminalDeliveryStatus = (status: DeliveryStatus): boolean =>
   TERMINAL_DELIVERY_STATUSES.includes(status)
 
-/** Fanout and send-time both treat a lapsed push subscription as unusable. */
-export const isPushSubscriptionActive = (
-  data: ChannelData['push'] | null,
+/** Whether a push subscription expiry, if any, is still ahead of `now`. */
+export const isPushExpirationAhead = (
+  expirationTime: number | null | undefined,
   now: number,
-): boolean => {
-  const expirationTime = data?.expirationTime ?? null
-  return expirationTime === null || expirationTime > now
-}
+): boolean => expirationTime == null || expirationTime > now
+
+/** `isPushExpirationAhead` for a `user_channels.data` push row, in SQL. */
+export const pushExpirationAheadSql = (now: number): SQL => sql`(
+  ${TABLE.userChannels.data}->>'expirationTime' is null
+  or (${TABLE.userChannels.data}->>'expirationTime')::double precision > ${now}
+)`
 
 type QueuedDeliveryInput = {
   readonly notificationId: string
@@ -140,7 +143,8 @@ const getSourceChannelUnavailableReason = (
   if (channelType === 'push') {
     const data = sourceChannel.data as ChannelData['push'] | null
     if (!data?.auth || !data.p256dh) return 'SOURCE_CHANNEL_MISSING_KEYS'
-    if (!isPushSubscriptionActive(data, now)) return 'SOURCE_CHANNEL_EXPIRED'
+    if (!isPushExpirationAhead(data.expirationTime, now))
+      return 'SOURCE_CHANNEL_EXPIRED'
   }
   return null
 }

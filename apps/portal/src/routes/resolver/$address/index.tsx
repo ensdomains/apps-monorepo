@@ -99,7 +99,7 @@ function RouteComponent() {
             {match({ isPermissionedResolver, isPublicResolver })
               .with(
                 { isPermissionedResolver: true },
-                () => 'Verified ENS V2 owned resolver',
+                () => 'Verified ENSv2 owned resolver',
               )
               .with(
                 { isPublicResolver: true },
