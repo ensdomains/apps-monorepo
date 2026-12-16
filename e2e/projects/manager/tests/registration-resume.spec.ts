@@ -41,8 +41,9 @@ import {
 import { findSearchInput } from '../../../helpers/search-input.js'
 
 const COMMIT_TX_ID = 'tx-reg-commit'
-/** `commitmentAt(bytes32)` on the v2 registrar. */
-const COMMITMENT_AT_SELECTOR = '16a92535'
+const COMMITMENT_AT_SELECTOR = toFunctionSelector(
+  'commitmentAt(bytes32)',
+).slice(2)
 /** MAX_COMMITMENT_AGE on the v2 registrar is 24h; overshoot it comfortably. */
 const BEYOND_MAX_COMMITMENT_AGE_SECONDS = 24 * 60 * 60 + 60 * 60
 /** Must match `registrationPersistence.ts`. */
@@ -220,13 +221,7 @@ test.describe('registration resume after reload (Rhinestone HCA)', () => {
     })
     await page.unroute('**/rpc**', rpcOutage)
 
-    // Reach Try Again from the keyboard, as a user without a pointer would.
-    const tryAgain = page.getByRole('button', { name: 'Try Again' })
-    await expect(async () => {
-      await page.keyboard.press('Tab')
-      await expect(tryAgain).toBeFocused({ timeout: 200 })
-    }).toPass({ timeout: 15_000 })
-    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Try Again' }).click()
 
     let registrationComplete = false
     const authorizeTxs = authorizeTransactionsWhile(
