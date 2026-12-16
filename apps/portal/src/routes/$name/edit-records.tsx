@@ -145,9 +145,9 @@ function EditRecordsPage() {
   if (hasOwnResolver !== true) {
     return (
       <div className="container mx-auto max-w-4xl px-4 py-8">
-        <div className="flex items-center gap-2 mb-6">
+        <div className="mb-6 flex items-center gap-2">
           <Link to="/$name" params={{ name }} className="hover:opacity-70">
-            <ArrowLeftIcon className="w-5 h-5" />
+            <ArrowLeftIcon className="h-5 w-5" />
           </Link>
           <h1 className="text-h1">{name}</h1>
         </div>
@@ -184,9 +184,9 @@ function EditRecordsPage() {
   if (!connectedAddress) {
     return (
       <div className="container mx-auto max-w-4xl px-4 py-8">
-        <div className="flex items-center gap-2 mb-6">
+        <div className="mb-6 flex items-center gap-2">
           <Link to="/$name" params={{ name }} className="hover:opacity-70">
-            <ArrowLeftIcon className="w-5 h-5" />
+            <ArrowLeftIcon className="h-5 w-5" />
           </Link>
           <h1 className="text-h1">{name}</h1>
         </div>
@@ -198,9 +198,9 @@ function EditRecordsPage() {
   if (!canEdit) {
     return (
       <div className="container mx-auto max-w-4xl px-4 py-8">
-        <div className="flex items-center gap-2 mb-6">
+        <div className="mb-6 flex items-center gap-2">
           <Link to="/$name" params={{ name }} className="hover:opacity-70">
-            <ArrowLeftIcon className="w-5 h-5" />
+            <ArrowLeftIcon className="h-5 w-5" />
           </Link>
           <h1 className="text-h1">{name}</h1>
         </div>
@@ -412,11 +412,11 @@ const EditRecordsContent = ({
   )
 
   return (
-    <div className="flex flex-col min-h-full">
+    <div className="flex min-h-full flex-col">
       {/* Header */}
-      <header className="border-b border-border pb-6">
+      <header className="border-border border-b pb-6">
         <Link to="/$name/records" params={{ name }}>
-          <Button variant="ghost" className="flex items-center gap-2 -ml-2">
+          <Button variant="ghost" className="-ml-2 flex items-center gap-2">
             <ArrowLeftIcon className="size-4" />
             Back to View
           </Button>
@@ -430,10 +430,10 @@ const EditRecordsContent = ({
           inert={isEditorLocked}
         >
           {/* Type Select */}
-          <div className="flex flex-col gap-1 min-w-[140px]">
+          <div className="flex min-w-[140px] flex-col gap-1">
             <label
               htmlFor={typeSelectId}
-              className="text-small text-muted-foreground flex items-center gap-1"
+              className="flex items-center gap-1 text-muted-foreground text-small"
             >
               Type
             </label>
@@ -442,7 +442,7 @@ const EditRecordsContent = ({
                 id={typeSelectId}
                 value={selectedType}
                 onChange={(e) => handleTypeChange(e.target.value as RecordType)}
-                className="h-9 w-full appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] cursor-pointer"
+                className="h-9 w-full cursor-pointer appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <option value="">Select...</option>
                 {RECORD_TYPES.filter((type) =>
@@ -453,16 +453,16 @@ const EditRecordsContent = ({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground" />
             </div>
           </div>
 
           {/* Key Input - dropdown for address, text input for text, hidden for contentHash and abi */}
           {selectedType === 'address' && (
-            <div className="flex flex-col gap-1 min-w-[220px]">
+            <div className="flex min-w-[220px] flex-col gap-1">
               <label
                 htmlFor={keyInputId}
-                className="text-small text-muted-foreground flex items-center gap-1"
+                className="flex items-center gap-1 text-muted-foreground text-small"
               >
                 Coin
               </label>
@@ -482,10 +482,10 @@ const EditRecordsContent = ({
             </div>
           )}
           {selectedType === 'text' && (
-            <div className="flex flex-col gap-1 flex-1 min-w-[140px]">
+            <div className="flex min-w-[140px] flex-1 flex-col gap-1">
               <label
                 htmlFor={keyInputId}
-                className="text-small text-muted-foreground flex items-center gap-1"
+                className="flex items-center gap-1 text-muted-foreground text-small"
               >
                 Key
               </label>
@@ -496,7 +496,7 @@ const EditRecordsContent = ({
                   value={keyInput}
                   onChange={(e) => setKeyInput(e.target.value)}
                   placeholder=""
-                  className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                  className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 />
               ) : (
                 <div className="relative">
@@ -504,7 +504,7 @@ const EditRecordsContent = ({
                     id={keyInputId}
                     value={keyInput}
                     onChange={(e) => setKeyInput(e.target.value)}
-                    className="h-9 w-full appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] cursor-pointer"
+                    className="h-9 w-full cursor-pointer appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
                     <option value="">Select...</option>
                     {[...editableTypes.text].toSorted().map((key) => (
@@ -513,17 +513,17 @@ const EditRecordsContent = ({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground" />
                 </div>
               )}
             </div>
           )}
 
           {/* Value Input */}
-          <div className="flex flex-col gap-1 flex-2 min-w-[200px]">
+          <div className="flex min-w-[200px] flex-2 flex-col gap-1">
             <label
               htmlFor={valueInputId}
-              className="text-small text-muted-foreground"
+              className="text-muted-foreground text-small"
             >
               Value
             </label>
@@ -538,7 +538,7 @@ const EditRecordsContent = ({
                 visibleAddRecordError ? addRecordErrorId : undefined
               }
               placeholder=""
-              className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+              className="h-9 w-full rounded-sm border border-input bg-background px-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
           </div>
 
@@ -565,7 +565,7 @@ const EditRecordsContent = ({
             className="mt-4 items-center [&>svg]:translate-y-0"
           >
             <AlertCircle />
-            <AlertDescription className="min-w-0 wrap-anywhere">
+            <AlertDescription className="wrap-anywhere min-w-0">
               {visibleAddRecordError}
             </AlertDescription>
           </Alert>
@@ -574,31 +574,31 @@ const EditRecordsContent = ({
 
       {/* Main Content */}
       <div
-        className="flex-1 bg-background border rounded-sm mx-6 my-4"
+        className="mx-6 my-4 flex-1 rounded-sm border bg-background"
         inert={isEditorLocked}
       >
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <div className="overflow-x-auto">
-            <TabsList className="w-full justify-start border-b rounded-none px-4 py-0 h-auto bg-transparent">
-              <TabsTrigger value="all" className="py-3 gap-2">
+            <TabsList className="h-auto w-full justify-start rounded-none border-b bg-transparent px-4 py-0">
+              <TabsTrigger value="all" className="gap-2 py-3">
                 All records
                 <span className="text-muted-foreground">{tabCounts.all}</span>
               </TabsTrigger>
-              <TabsTrigger value="text" className="py-3 gap-2">
+              <TabsTrigger value="text" className="gap-2 py-3">
                 Text
                 <span className="text-muted-foreground">{tabCounts.text}</span>
               </TabsTrigger>
-              <TabsTrigger value="address" className="py-3 gap-2">
+              <TabsTrigger value="address" className="gap-2 py-3">
                 Address
                 <span className="text-muted-foreground">
                   {tabCounts.address}
                 </span>
               </TabsTrigger>
-              <TabsTrigger value="abi" className="py-3 gap-2">
+              <TabsTrigger value="abi" className="gap-2 py-3">
                 ABI
                 <span className="text-muted-foreground">{tabCounts.abi}</span>
               </TabsTrigger>
-              <TabsTrigger value="contentHash" className="py-3 gap-2">
+              <TabsTrigger value="contentHash" className="gap-2 py-3">
                 Contenthash
                 <span className="text-muted-foreground">
                   {tabCounts.contentHash}
@@ -607,10 +607,10 @@ const EditRecordsContent = ({
             </TabsList>
           </div>
 
-          <TabsContent value={activeTab} className="p-0 mt-0">
+          <TabsContent value={activeTab} className="mt-0 p-0">
             {/* Search Input */}
             <div className="p-4">
-              <InputGroup className="bg-background rounded-sm">
+              <InputGroup className="rounded-sm bg-background">
                 <InputGroupAddon>
                   <Search />
                 </InputGroupAddon>

@@ -22,7 +22,7 @@ export const SortButton = ({
 
   return (
     <button
-      className={cn('p-0 flex flex-row items-center cursor-pointer', className)}
+      className={cn('flex cursor-pointer flex-row items-center p-0', className)}
       type="button"
       {...props}
     >

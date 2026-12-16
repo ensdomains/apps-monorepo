@@ -133,7 +133,7 @@ const FeatureLinks = ({ resolverAddress }: { resolverAddress: Address }) => {
     )
 
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-2 text-p text-foreground">
+    <div className="flex flex-wrap gap-x-4 gap-y-2 text-foreground text-p">
       {features.map((feature) => (
         <ExternalLink
           key={feature.name}
@@ -217,7 +217,7 @@ const ResolverInfoList = ({
     <div className="flex flex-col">
       <InfoRow label="Type">
         {docsHref ? (
-          <p className="text-p text-foreground">
+          <p className="text-foreground text-p">
             This is an instance of the official{' '}
             <ExternalLink href={docsHref} className="underline">
               {type}
@@ -243,7 +243,7 @@ const ResolverInfoList = ({
         </div>
       </InfoRow>
       <InfoRow label="Namehash">
-        <span className="text-entity-base text-foreground break-all">
+        <span className="break-all text-entity-base text-foreground">
           {nodeHash}
         </span>
       </InfoRow>
@@ -254,7 +254,7 @@ const ResolverInfoList = ({
       </InfoRow>
       {isPermissioned && (
         <InfoRow label="Permissions">
-          <p className="text-p text-foreground">
+          <p className="text-foreground text-p">
             <RoleHolderCount resolverAddress={resolverAddress} />{' '}
             <Link
               to="/resolver/$address"
@@ -380,7 +380,7 @@ const NoResolverSet = ({
     <div className="flex flex-col gap-8">
       <PageHeading parent={{ type: 'name', name }}>Resolver</PageHeading>
       <div className="flex items-center gap-4 rounded-sm bg-accent-fill/40 p-6">
-        <p className="flex-1 text-p text-muted-foreground">
+        <p className="flex-1 text-muted-foreground text-p">
           This name does not have a resolver set.
         </p>
         <ResolverWarning name={name} ownerData={ownerData} />

@@ -29,7 +29,7 @@ export const MobileHistoryCard = <TEvent extends BaseEvent = BaseEvent>({
   const hasNetwork = table.getAllColumns().some((col) => col.id === 'network')
 
   return (
-    <div className="flex flex-col gap-2 px-6 py-4 bg-background border-b border-border">
+    <div className="flex flex-col gap-2 border-border border-b bg-background px-6 py-4">
       <MobileCardHeader row={row} table={table} hasSidebar={hasSidebar} />
 
       {/* Date */}
@@ -61,7 +61,7 @@ export const MobileHistoryCard = <TEvent extends BaseEvent = BaseEvent>({
         <MobileCardField label="Network">
           <div className="flex flex-row items-center gap-2">
             {network.icon && (
-              <img src={network.icon} alt={network.name} className="w-4 h-4" />
+              <img src={network.icon} alt={network.name} className="h-4 w-4" />
             )}
             <span>{network.name}</span>
           </div>

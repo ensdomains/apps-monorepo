@@ -81,16 +81,16 @@ export const TableMultiSelectFilter = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80">
         <div className="p-4">
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-semibold">
+              <h3 className="font-semibold text-base">
                 Filter by {label.toLowerCase()}
               </h3>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => onChange([])}
-                className="h-auto px-2 py-1 text-small text-muted-foreground"
+                className="h-auto px-2 py-1 text-muted-foreground text-small"
               >
                 Reset
               </Button>
@@ -107,8 +107,8 @@ export const TableMultiSelectFilter = ({
             )
             return (
               <div key={group.title} className="mb-6 last:mb-0">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-base font-semibold">{group.title}</h4>
+                <div className="mb-3 flex items-center justify-between">
+                  <h4 className="font-semibold text-base">{group.title}</h4>
                   {hasAnySelected && (
                     <Button
                       variant="link"
@@ -121,7 +121,7 @@ export const TableMultiSelectFilter = ({
                           ),
                         )
                       }}
-                      className="h-auto p-0 text-small text-muted-foreground"
+                      className="h-auto p-0 text-muted-foreground text-small"
                     >
                       Deselect all
                     </Button>
@@ -133,7 +133,7 @@ export const TableMultiSelectFilter = ({
                     return (
                       <div
                         key={option.value}
-                        className="flex items-center gap-3 hover:bg-muted p-2 rounded"
+                        className="flex items-center gap-3 rounded p-2 hover:bg-muted"
                       >
                         <Checkbox
                           id={`filter-${option.value}`}
@@ -142,7 +142,7 @@ export const TableMultiSelectFilter = ({
                         />
                         <Label
                           htmlFor={`filter-${option.value}`}
-                          className="cursor-pointer flex-1 text-foreground"
+                          className="flex-1 cursor-pointer text-foreground"
                         >
                           {option.label}
                         </Label>

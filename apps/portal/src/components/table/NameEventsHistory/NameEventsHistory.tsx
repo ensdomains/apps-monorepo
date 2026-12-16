@@ -98,7 +98,7 @@ export const NameEventsHistory = ({
   if (!hasEvents && isLoading) return <LoadingSpinner title="Loading..." />
   if (!hasEvents && error)
     return (
-      <div className="flex flex-col gap-4 w-full">
+      <div className="flex w-full flex-col gap-4">
         {enableHeader && <HistorySectionHeader />}
         <ErrorMessage
           compact
@@ -117,7 +117,7 @@ export const NameEventsHistory = ({
 
   if (!data || data.length === 0)
     return (
-      <div className="flex flex-col gap-4 w-full">
+      <div className="flex w-full flex-col gap-4">
         {enableHeader && <HistorySectionHeader />}
         <NoResultsMessage
           title="No recent activity"
@@ -128,11 +128,11 @@ export const NameEventsHistory = ({
     )
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div className="flex w-full flex-col gap-4">
       {enableHeader && <HistorySectionHeader />}
       <NameEventsHistoryTable {...{ name, data, category }} />
       {isCut && (
-        <p className="text-p text-muted-foreground">
+        <p className="text-muted-foreground text-p">
           Showing the latest {data.length}
           {totalCount !== undefined && ` of up to ${totalCount}`} events
         </p>

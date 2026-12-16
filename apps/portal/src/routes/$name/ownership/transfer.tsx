@@ -61,12 +61,12 @@ function RouteComponent() {
   const data = ownerQuery.data
 
   return (
-    <div className="flex flex-col items-center px-8 py-6 w-full">
-      <div className="flex flex-col gap-6 max-w-2xl w-full">
+    <div className="flex w-full flex-col items-center px-8 py-6">
+      <div className="flex w-full max-w-2xl flex-col gap-6">
         <Link
           to="/$name/ownership"
           params={{ name }}
-          className="flex items-center gap-1 text-muted-foreground hover:text-muted-foreground text-base font-medium"
+          className="flex items-center gap-1 font-medium text-base text-muted-foreground hover:text-muted-foreground"
         >
           <ArrowLeft className="size-4" />
           Back
@@ -122,7 +122,7 @@ function RouteComponent() {
               description={
                 <>
                   <p>You are not the owner of this name.</p>
-                  <p className="text-quartz-900/60 text-p mt-2">
+                  <p className="mt-2 text-p text-quartz-900/60">
                     Only the current owner can transfer it.
                   </p>
                 </>
@@ -203,7 +203,7 @@ const AuthorizedTransfer = ({
               re-issue it to anyone. Transferring it now wouldn’t give the
               recipient lasting control.
             </p>
-            <p className="text-quartz-900/60 text-p mt-2">
+            <p className="mt-2 text-p text-quartz-900/60">
               Ask the parent’s owner to renew it before transferring.
             </p>
           </>
@@ -236,7 +236,7 @@ const AuthorizedTransfer = ({
               This wallet can’t transfer this name. Transferring requires a
               permission on the name’s token that this wallet doesn’t hold.
             </p>
-            <p className="text-quartz-900/60 text-p mt-2">
+            <p className="mt-2 text-p text-quartz-900/60">
               This is common for subnames issued without transfer rights, or
               names whose transfer role was revoked or locked. Ask whoever
               issued the name to grant the transfer role

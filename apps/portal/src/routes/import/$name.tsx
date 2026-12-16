@@ -15,7 +15,7 @@ const DnsImportPage = () => {
     <>
       <TopNav />
       <main className="w-full min-w-0">
-        <PageContainer className="min-h-screen flex flex-col pt-4">
+        <PageContainer className="flex min-h-screen flex-col pt-4">
           <DnsImportFlow
             name={name}
             search={search}

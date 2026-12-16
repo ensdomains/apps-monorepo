@@ -61,7 +61,7 @@ const TransactionDetails = ({
 
   if (isLoading) {
     return (
-      <div className="p-6 flex flex-col gap-4">
+      <div className="flex flex-col gap-4 p-6">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-16 w-full" />
@@ -71,7 +71,7 @@ const TransactionDetails = ({
 
   if (error) {
     return (
-      <div className="p-6 flex flex-col gap-4">
+      <div className="flex flex-col gap-4 p-6">
         <ErrorMessage
           compact
           description={`Error loading transaction: ${error.message}`}
@@ -81,7 +81,7 @@ const TransactionDetails = ({
   }
 
   return (
-    <div className="p-6 flex flex-col gap-6 [&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0 sm:[&_[data-slot=info-row]]:h-10">
+    <div className="flex flex-col gap-6 p-6 [&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0 sm:[&_[data-slot=info-row]]:h-10">
       <InfoCard title="Transaction details">
         {displayName && (
           <InfoRow label="Name">
@@ -152,10 +152,10 @@ export const EventsSidebar: FC<EventsSidebarProps> = ({
       {children}
       <SheetContent
         side={isMobile ? 'bottom' : 'right'}
-        className="bg-background p-0 flex flex-col h-dvh"
+        className="flex h-dvh flex-col bg-background p-0"
       >
         {/* Fixed header at the top */}
-        <div className="p-6 pb-0 shrink-0">
+        <div className="shrink-0 p-6 pb-0">
           <SheetHeader className="p-0">
             <SheetTitle className="font-sans text-h2">{title}</SheetTitle>
           </SheetHeader>
@@ -171,7 +171,7 @@ export const EventsSidebar: FC<EventsSidebarProps> = ({
               events={transaction.events}
             />
           ) : (
-            <div className="text-muted-foreground text-center py-12">
+            <div className="py-12 text-center text-muted-foreground">
               No transaction selected
             </div>
           )}

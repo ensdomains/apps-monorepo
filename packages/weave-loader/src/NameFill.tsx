@@ -255,7 +255,7 @@ export function NameFill({
       <span
         aria-hidden
         className={cn(
-          'pointer-events-none absolute top-0 left-0 w-full whitespace-normal wrap-anywhere opacity-0',
+          'wrap-anywhere pointer-events-none absolute top-0 left-0 w-full whitespace-normal opacity-0',
           className,
         )}
         ref={probeRef}

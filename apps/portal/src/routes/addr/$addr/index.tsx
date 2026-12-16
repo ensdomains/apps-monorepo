@@ -92,7 +92,7 @@ const AddressRecentHistory = ({ address }: AddressHistoryProps) => {
   )
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div className="flex w-full flex-col gap-4">
       <HistorySectionHeader
         action={
           <Button variant="ghost" size="sm" className="text-neutral-7" asChild>
@@ -125,7 +125,7 @@ function RouteComponent() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2 lg:flex-row justify-between items-baseline">
+      <div className="flex flex-col items-baseline justify-between gap-2 lg:flex-row">
         <PageHeading className={cn(addressHeadingClassName, 'break-all')}>
           {addr}
         </PageHeading>

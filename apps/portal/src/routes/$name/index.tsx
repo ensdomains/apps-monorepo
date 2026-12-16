@@ -101,14 +101,14 @@ const OffchainNameProfile = ({
     <NameHeading name={name} />
     <div className={profileGridClassName}>
       <NameProfileCard name={name} stacked />
-      <div className="flex flex-col flex-1">
+      <div className="flex flex-1 flex-col">
         <ParentName name={name} asRow />
         {resolverAddress && (
           <ResolverCard name={name} resolverAddress={resolverAddress} asRow />
         )}
       </div>
       {resolverAddress && (
-        <div className="grid grid-cols-1 gap-3 content-start">
+        <div className="grid grid-cols-1 content-start gap-3">
           <RecordCount
             name={name}
             records={records}
@@ -328,7 +328,7 @@ const Profile = ({
             graceEndDate={grace.graceEndDate}
             canExtend={graceCanExtend}
           />
-          <div className="flex flex-row justify-between items-center">
+          <div className="flex flex-row items-center justify-between">
             <NameHeading name={name} />
             <ExtendNameButton name={name} protocolVersion="ENSv2" />
           </div>
@@ -449,7 +449,7 @@ const Profile = ({
       />
 
       {/* Header */}
-      <div className="flex flex-row justify-between items-center">
+      <div className="flex flex-row items-center justify-between">
         <NameHeading name={name} />
         <div className={cn('flex flex-row flex-wrap justify-end gap-2')}>
           <SetPrimaryNameButton name={name} isExpired={grace.isExpired} />
@@ -466,7 +466,7 @@ const Profile = ({
         <NameProfileCard name={name} stacked />
 
         {/* Middle: metadata rows */}
-        <div className="flex flex-col flex-1">
+        <div className="flex flex-1 flex-col">
           <ExpiryWithRegistrationData
             name={name}
             protocolVersion={resolvedProtocolVersion}
@@ -503,7 +503,7 @@ const Profile = ({
         </div>
 
         {/* Counter cards */}
-        <div className="grid grid-cols-1 gap-3 content-start sm:grid-cols-3 lg:col-span-2 xl:col-span-1 xl:grid-cols-1">
+        <div className="grid grid-cols-1 content-start gap-3 sm:grid-cols-3 lg:col-span-2 xl:col-span-1 xl:grid-cols-1">
           <SubnameCount name={name} protocolVersion={resolvedProtocolVersion} />
           <ProtocolVersionWithCounter
             name={name}

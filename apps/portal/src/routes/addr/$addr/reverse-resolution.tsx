@@ -139,12 +139,12 @@ function RouteComponent() {
           reaches a record-less table.
         */}
         {!hasReverseRecords && (
-          <p className="text-p text-muted-foreground">
+          <p className="text-muted-foreground text-p">
             No reverse records set yet. Open a network below to set its reverse
             name.
           </p>
         )}
-        <InputGroup className="bg-background rounded-sm">
+        <InputGroup className="rounded-sm bg-background">
           <InputGroupInput
             id={searchId}
             className="w-full"

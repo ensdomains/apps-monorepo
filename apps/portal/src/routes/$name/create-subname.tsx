@@ -102,7 +102,7 @@ const PageHeader = ({ name }: PageHeaderProps) => (
     <Link to="/$name/subnames" params={{ name }}>
       <Button
         variant="ghost"
-        className="flex items-center gap-1 -ml-2 text-muted-foreground"
+        className="-ml-2 flex items-center gap-1 text-muted-foreground"
       >
         <ArrowLeftIcon className="size-6" />
         Back
@@ -136,7 +136,7 @@ const LABEL_LOOKUP_DEBOUNCE_MS = 300
 
 /** A V1 create sent as separate transactions can stop after the first, leaving the subname with no resolver. */
 const UnfinishedCreateHint = ({ subname }: { readonly subname: string }) => (
-  <p className="text-p text-muted-foreground">
+  <p className="text-muted-foreground text-p">
     If you started creating it and it did not finish, you hold it without a
     resolver.{' '}
     <Link to="/$name" params={{ name: subname }} className="underline">
@@ -366,7 +366,7 @@ const CreateSubnameForm = ({
   })
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-160 mx-auto">
+    <div className="mx-auto flex w-full max-w-160 flex-col gap-6">
       <PageHeader name={name} />
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
@@ -383,11 +383,11 @@ const CreateSubnameForm = ({
               disabled={isSubmitting || isSuccess}
               required
             />
-            <span className="min-w-0 text-base wrap-anywhere">.{name}</span>
+            <span className="wrap-anywhere min-w-0 text-base">.{name}</span>
           </div>
           {isLabelTakenError && (
             <>
-              <p className="text-p text-danger">
+              <p className="text-danger text-p">
                 {trimmedLabel}.{name} is already registered.
               </p>
               {target.protocol === 'ENSv1' && (
@@ -395,16 +395,16 @@ const CreateSubnameForm = ({
               )}
             </>
           )}
-          {labelError && <p className="text-p text-danger">{labelError}</p>}
+          {labelError && <p className="text-danger text-p">{labelError}</p>}
           {match(missingRole)
             .with('ROLE_REGISTRAR', () => (
-              <p className="text-p text-danger">
+              <p className="text-danger text-p">
                 The connected wallet can only register reserved labels under{' '}
                 {name}.
               </p>
             ))
             .with('ROLE_REGISTER_RESERVED', () => (
-              <p className="text-p text-danger">
+              <p className="text-danger text-p">
                 {trimmedLabel}.{name} is reserved, and the connected wallet
                 can’t register reserved labels.
               </p>
@@ -413,7 +413,7 @@ const CreateSubnameForm = ({
             .exhaustive()}
           {hasLookupFailed && (
             <div className="flex items-center gap-2">
-              <p className="text-p text-danger">
+              <p className="text-danger text-p">
                 Could not check whether {trimmedLabel}.{name} is already
                 registered.
               </p>
@@ -457,7 +457,7 @@ const CreateSubnameForm = ({
         {match({ isConnected, prepareError })
           .with({ isConnected: false }, () => <ConnectWalletAlert />)
           .with({ prepareError: P.string.minLength(1) }, ({ prepareError }) => (
-            <p className="text-p text-danger">Error: {prepareError}</p>
+            <p className="text-danger text-p">Error: {prepareError}</p>
           ))
           .otherwise(() => null)}
 
@@ -476,7 +476,7 @@ const CreateSubnameForm = ({
           {match({ isSubmitting, isSuccess })
             .with({ isSubmitting: true }, () => (
               <>
-                <Loader2 className="size-4 animate-spin mr-2" />
+                <Loader2 className="mr-2 size-4 animate-spin" />
                 Creating...
               </>
             ))
@@ -520,7 +520,7 @@ const V2CreateSubname = ({ name }: CreateSubnameContentProps) => {
 
   if (!subregistryAddress || subregistryAddress === zeroAddress) {
     return (
-      <div className="flex flex-col gap-6 w-full max-w-160 mx-auto">
+      <div className="mx-auto flex w-full max-w-160 flex-col gap-6">
         <PageHeader name={name} />
         <p className="text-muted-foreground">
           This name does not have a subregistry. You must deploy one first to

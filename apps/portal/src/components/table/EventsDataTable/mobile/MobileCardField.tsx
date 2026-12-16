@@ -8,7 +8,7 @@ interface MobileCardFieldProps {
 export const MobileCardField = ({ label, children }: MobileCardFieldProps) => {
   return (
     <>
-      <div className="text-base font-medium">{label}</div>
+      <div className="font-medium text-base">{label}</div>
       <div className="text-p">{children}</div>
     </>
   )

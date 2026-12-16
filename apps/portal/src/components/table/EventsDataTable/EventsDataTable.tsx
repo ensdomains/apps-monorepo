@@ -136,7 +136,7 @@ export const EventsDataTable = <TEvent extends BaseEvent = BaseEvent>({
           )}
 
           {enableSearch && (
-            <InputGroup className="bg-background rounded-sm">
+            <InputGroup className="rounded-sm bg-background">
               <InputGroupInput
                 id={searchId}
                 className="w-full"
@@ -150,7 +150,7 @@ export const EventsDataTable = <TEvent extends BaseEvent = BaseEvent>({
           )}
 
           {enableFilters && (
-            <div className="flex flex-row gap-2 flex-wrap">
+            <div className="flex flex-row flex-wrap gap-2">
               <CollapseAllButton
                 onToggle={handleCollapseAll}
                 isCollapsed={isCollapsed}

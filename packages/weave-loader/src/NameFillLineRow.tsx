@@ -31,7 +31,7 @@ export function NameFillLineRow({
   const ratio = Math.max(0, Math.min(1, revealRatio))
   const insetRight = (1 - ratio) * 100
 
-  const textClassName = cn('max-w-full wrap-anywhere', className)
+  const textClassName = cn('wrap-anywhere max-w-full', className)
   const lineStyle: CSSProperties = {
     ...typography,
     paddingBottom: NAME_FILL_DESCENDER_PADDING,
@@ -49,14 +49,14 @@ export function NameFillLineRow({
       >
         <span
           aria-hidden
-          className="block max-w-full wrap-anywhere"
+          className="wrap-anywhere block max-w-full"
           style={{ color: baseColor }}
         >
           {text}
         </span>
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 block max-w-full wrap-anywhere overflow-visible"
+          className="wrap-anywhere pointer-events-none absolute inset-0 block max-w-full overflow-visible"
           style={{
             color: fill,
             clipPath: `inset(0 ${insetRight}% 0 0)`,

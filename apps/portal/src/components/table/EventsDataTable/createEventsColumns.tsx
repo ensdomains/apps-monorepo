@@ -44,7 +44,7 @@ export const createEventsColumns = <TEvent extends BaseEvent = BaseEvent>({
                 }}
               >
                 {row.getIsExpanded() ? <ChevronUp /> : <ChevronDown />}
-                <span className="text-base font-medium">{eventCount}</span>
+                <span className="font-medium text-base">{eventCount}</span>
               </Button>
             )}
           </div>
@@ -130,7 +130,7 @@ export const createEventsColumns = <TEvent extends BaseEvent = BaseEvent>({
 
         return (
           <div className="flex flex-row items-center gap-2">
-            <img src={networkIcon} alt={networkName} className="w-4 h-4" />
+            <img src={networkIcon} alt={networkName} className="h-4 w-4" />
             <span>{networkName}</span>
           </div>
         )
@@ -163,7 +163,7 @@ export const createEventsColumns = <TEvent extends BaseEvent = BaseEvent>({
               }}
             >
               <ArrowRightFromLineIcon className="h-4 w-4" />
-              <span className="text-base font-medium">More</span>
+              <span className="font-medium text-base">More</span>
             </Button>
           </div>
         )

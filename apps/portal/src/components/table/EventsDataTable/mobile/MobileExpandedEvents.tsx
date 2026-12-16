@@ -20,13 +20,13 @@ export const MobileExpandedEvents = <TEvent extends BaseEvent = BaseEvent>({
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: multiple events can share an id within one transaction, so event.id is not guaranteed unique; the index disambiguates same-id siblings
             key={`${event.id}-${index}`}
-            className="pl-4 border-l-2 border-border flex flex-col gap-2"
+            className="flex flex-col gap-2 border-border border-l-2 pl-4"
           >
-            <div className="text-base font-medium">Event</div>
+            <div className="font-medium text-base">Event</div>
             <div className="text-base">{event.type}</div>
             {fromAddress && (
               <>
-                <div className="text-base font-medium">From</div>
+                <div className="font-medium text-base">From</div>
                 <AddressDisplay address={fromAddress as Address} />
               </>
             )}

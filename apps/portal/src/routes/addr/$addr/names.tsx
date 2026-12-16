@@ -223,7 +223,7 @@ const NamesList = ({
     <>
       <header
         className={cn(
-          'bg-background flex flex-col gap-4 sticky z-20',
+          'sticky z-20 flex flex-col gap-4 bg-background',
           STICKY_BELOW_MOBILE_HEADER_CLASS,
         )}
       >
@@ -242,8 +242,8 @@ const NamesList = ({
           </PageHeading>
         </div>
         {rowCount > 0 ? (
-          <div className="flex flex-col lg:flex-row w-full lg:justify-between lg:items-center gap-4">
-            <div className="flex flex-row items-center gap-1 shrink-0">
+          <div className="flex w-full flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex shrink-0 flex-row items-center gap-1">
               <button
                 type="button"
                 className="cursor-pointer"
@@ -299,7 +299,7 @@ const NamesList = ({
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <InputGroup className="bg-background min-w-0 flex-1 rounded-sm">
+            <InputGroup className="min-w-0 flex-1 rounded-sm bg-background">
               <InputGroupInput
                 id={searchNamesId}
                 className="w-full"
@@ -401,7 +401,7 @@ function RouteComponent() {
       <>
         <header
           className={cn(
-            'bg-background flex flex-col gap-4 sticky z-20',
+            'sticky z-20 flex flex-col gap-4 bg-background',
             STICKY_BELOW_MOBILE_HEADER_CLASS,
           )}
         >

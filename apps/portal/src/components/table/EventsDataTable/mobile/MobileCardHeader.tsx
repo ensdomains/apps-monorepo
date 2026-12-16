@@ -17,7 +17,7 @@ export const MobileCardHeader = <TEvent extends BaseEvent = BaseEvent>({
   const eventCount = row.original.events.length
 
   return (
-    <div className="flex justify-between items-start">
+    <div className="flex items-start justify-between">
       {eventCount > 0 && (
         <Button
           variant="outline"
@@ -29,7 +29,7 @@ export const MobileCardHeader = <TEvent extends BaseEvent = BaseEvent>({
           }}
         >
           {row.getIsExpanded() ? <ChevronUp /> : <ChevronDown />}
-          <span className="text-base font-medium">{eventCount}</span>
+          <span className="font-medium text-base">{eventCount}</span>
         </Button>
       )}
       {hasSidebar && (
@@ -45,7 +45,7 @@ export const MobileCardHeader = <TEvent extends BaseEvent = BaseEvent>({
           }}
         >
           <ArrowRightFromLineIcon className="h-4 w-4" />
-          <span className="text-base font-medium">More</span>
+          <span className="font-medium text-base">More</span>
         </Button>
       )}
     </div>

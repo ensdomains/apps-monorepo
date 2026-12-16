@@ -28,12 +28,12 @@ function RouteComponent() {
     )
 
   return (
-    <div className="flex flex-col items-center px-8 py-6 w-full">
-      <div className="flex flex-col gap-6 max-w-2xl w-full">
+    <div className="flex w-full flex-col items-center px-8 py-6">
+      <div className="flex w-full max-w-2xl flex-col gap-6">
         <Link
           to="/$name/ownership"
           params={{ name }}
-          className="flex items-center gap-1 text-muted-foreground hover:text-muted-foreground text-base font-medium"
+          className="flex items-center gap-1 font-medium text-base text-muted-foreground hover:text-muted-foreground"
         >
           <ArrowLeft className="size-4" />
           Back

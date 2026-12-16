@@ -21,9 +21,9 @@ const PageLayout = ({
   name: string
   children: React.ReactNode
 }) => (
-  <div className="flex flex-col gap-4 p-4 w-full lg:max-w-2xl xl:max-w-5xl mx-auto">
+  <div className="mx-auto flex w-full flex-col gap-4 p-4 lg:max-w-2xl xl:max-w-5xl">
     <Link to="/$name/resolver" params={{ name }}>
-      <Button variant="ghost" className="flex items-center gap-2 -ml-2">
+      <Button variant="ghost" className="-ml-2 flex items-center gap-2">
         <ArrowLeftIcon className="size-4" />
         Back
       </Button>
@@ -46,7 +46,7 @@ const PermissionDenied = ({
       protocol === 'ENSv2' ? (
         <>
           You don't have the required{' '}
-          <code className="text-entity-base bg-muted px-1 py-0.5 rounded">
+          <code className="rounded bg-muted px-1 py-0.5 text-entity-base">
             ROLE_SET_RESOLVER
           </code>{' '}
           permission to change the resolver for <strong>{name}</strong>. Please

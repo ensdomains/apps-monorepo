@@ -131,7 +131,7 @@ function RouteComponent() {
             Address Resolution
           </PageHeading>
         </div>
-        <InputGroup className="bg-background rounded-sm">
+        <InputGroup className="rounded-sm bg-background">
           <InputGroupInput
             id={searchNamesId}
             className="w-full"
@@ -144,13 +144,13 @@ function RouteComponent() {
         </InputGroup>
         {table.getState().globalFilter &&
           (query.hasNextPage || loaded.length > data.length) && (
-            <p className="text-p text-muted-foreground">
+            <p className="text-muted-foreground text-p">
               Searching the {data.length} names loaded so far. More or All
               searches the rest.
             </p>
           )}
         {isEthereumOnly && (
-          <p className="text-p text-muted-foreground">
+          <p className="text-muted-foreground text-p">
             One of these names stores this address under more networks than can
             be listed, so only Ethereum address records are matched.
           </p>

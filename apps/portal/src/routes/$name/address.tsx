@@ -206,7 +206,7 @@ function RouteComponent() {
             Address Resolution
           </PageHeading>
         </div>
-        <InputGroup className="bg-background rounded-sm">
+        <InputGroup className="rounded-sm bg-background">
           <InputGroupInput
             id={searchNamesId}
             className="w-full"

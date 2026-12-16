@@ -245,8 +245,8 @@ function RouteComponent() {
         </div>
       </div>
 
-      <div className="flex gap-2 items-start max-w-3xl">
-        <Info className="w-8 h-8 text-muted-foreground shrink-0" />
+      <div className="flex max-w-3xl items-start gap-2">
+        <Info className="h-8 w-8 shrink-0 text-muted-foreground" />
         <p className="text-muted-foreground text-p">
           A fuse is a permission or perk that can be granted/revoked on a name.
           As the name implies, once the fuse is "burned", it cannot be unburned.{' '}
@@ -263,16 +263,16 @@ function RouteComponent() {
       </div>
 
       {hasBurnedFuses && expiry && expiryLabel && (
-        <div className="border border-border rounded-sm p-6 flex gap-4 items-center">
-          <p className="font-medium whitespace-nowrap">Fuse expiry</p>
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-entity-base truncate">{expiryLabel}</span>
+        <div className="flex items-center gap-4 rounded-sm border border-border p-6">
+          <p className="whitespace-nowrap font-medium">Fuse expiry</p>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="truncate text-entity-base">{expiryLabel}</span>
             <CopyableRecord value={expiry.toString()} />
           </div>
         </div>
       )}
 
-      <div className="border border-border rounded-sm overflow-hidden [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+      <div className="overflow-hidden rounded-sm border border-border [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
         <DataTable columns={columns} data={data} />
       </div>
     </div>
@@ -302,7 +302,7 @@ const columns: ColumnDef<FuseRow>[] = [
           <CopyButton value={key} />
           <Tooltip>
             <TooltipTrigger>
-              <Info className="w-5 h-5 text-muted-foreground cursor-help" />
+              <Info className="h-5 w-5 cursor-help text-muted-foreground" />
             </TooltipTrigger>
             <TooltipContent className="max-w-xs">
               <p>{description}</p>
@@ -351,7 +351,7 @@ const columns: ColumnDef<FuseRow>[] = [
         <Badge
           variant="outline"
           className={cn(
-            'text-small border-transparent',
+            'border-transparent text-small',
             isBurnt
               ? 'bg-warning-fill text-warning-text'
               : 'bg-default-fill text-default-text',
@@ -372,7 +372,7 @@ const V2NameMessage = () => (
     description={
       <>
         <p>Fuses are only available for wrapped ENSv1 names.</p>
-        <p className="text-p mt-2">
+        <p className="mt-2 text-p">
           This name is not wrapped or is not an ENSv1 name.
         </p>
       </>

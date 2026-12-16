@@ -18,7 +18,7 @@ const RegisterPage = () => {
     <>
       <TopNav />
       <main className="w-full min-w-0">
-        <PageContainer className="min-h-screen flex flex-col pt-4">
+        <PageContainer className="flex min-h-screen flex-col pt-4">
           {name ? (
             <>
               {isAddressLikeName(name) && <AddressLikeNameNotice />}

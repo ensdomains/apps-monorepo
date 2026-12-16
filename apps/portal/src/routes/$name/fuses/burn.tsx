@@ -229,21 +229,21 @@ function RouteComponent() {
 
   return (
     <>
-      <div className="flex flex-col items-center w-full">
-        <div className="flex flex-col gap-6 max-w-2xl w-full">
+      <div className="flex w-full flex-col items-center">
+        <div className="flex w-full max-w-2xl flex-col gap-6">
           <Link
             to="/$name/fuses"
             params={{ name }}
-            className="flex items-center gap-1 text-muted-foreground hover:text-muted-foreground text-base font-medium"
+            className="flex items-center gap-1 font-medium text-base text-muted-foreground hover:text-muted-foreground"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="h-4 w-4" />
             Back
           </Link>
 
           <PageHeading parent={{ type: 'name', name }}>Burn fuses</PageHeading>
 
-          <div className="bg-muted rounded-sm p-6 flex gap-4 items-start">
-            <AlertTriangle className="w-8 h-8 shrink-0" />
+          <div className="flex items-start gap-4 rounded-sm bg-muted p-6">
+            <AlertTriangle className="h-8 w-8 shrink-0" />
             <p className="text-foreground">
               Burning fuses will make permanent changes to your name.
               <br />
@@ -254,9 +254,9 @@ function RouteComponent() {
 
           <div className="flex flex-col gap-1">
             <span className="font-medium">Fuse expiry</span>
-            <div className="flex items-center h-10 px-2 border border-border rounded bg-background">
+            <div className="flex h-10 items-center rounded border border-border bg-background px-2">
               <span className="flex-1 text-base">{expiryLabel ?? 'N/A'}</span>
-              <Calendar className="w-4 h-4 text-muted-foreground" />
+              <Calendar className="h-4 w-4 text-muted-foreground" />
             </div>
           </div>
 
@@ -269,7 +269,7 @@ function RouteComponent() {
                 const isSelected = selectedChildFuses.has(fuseKey)
 
                 return (
-                  <div key={fuseKey} className="flex gap-2 items-center">
+                  <div key={fuseKey} className="flex items-center gap-2">
                     <Checkbox
                       checked={isSelected || burnt}
                       disabled={!canSelect}
@@ -294,9 +294,9 @@ function RouteComponent() {
             variant="default"
             onClick={handleBurn}
             disabled={!hasChanges || !walletClient || isCannotBurnFusesBurnt}
-            className="flex items-center justify-center gap-2 h-10 w-fit"
+            className="flex h-10 w-fit items-center justify-center gap-2"
           >
-            <CheckCircle className="w-5 h-5" />
+            <CheckCircle className="h-5 w-5" />
             {isPending ? 'Burning fuses...' : 'Save changes'}
           </Button>
         </div>
@@ -346,7 +346,7 @@ const V2NameMessage = () => (
     description={
       <>
         <p>Fuses are not available for ENSv2 names.</p>
-        <p className="text-quartz-900/60 text-p mt-2">
+        <p className="mt-2 text-p text-quartz-900/60">
           Only ENSv1 names have fuses.
         </p>
       </>
@@ -376,7 +376,7 @@ const ExpiredNameMessage = ({
             This name has expired. The Name Wrapper rejects every owner change
             on an expired name, so burning fuses would fail on-chain.
           </p>
-          <p className="text-quartz-900/60 text-p mt-2">
+          <p className="mt-2 text-p text-quartz-900/60">
             {isInGrace
               ? 'Renew the name to burn fuses again.'
               : 'This name is no longer registered.'}
@@ -394,7 +394,7 @@ const NotOwnerMessage = () => (
     description={
       <>
         <p>You are not the owner of this name.</p>
-        <p className="text-quartz-900/60 text-p mt-2">
+        <p className="mt-2 text-p text-quartz-900/60">
           Only the owner can burn fuses on this name.
         </p>
       </>

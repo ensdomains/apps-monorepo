@@ -51,10 +51,10 @@ const EventData = ({ event, txHash, logShares }: EventDataProps) => {
 
   return (
     <div>
-      <div className="w-full flex items-center justify-between">
-        <h4 className="text-caps leading-none text-foreground">Data</h4>
+      <div className="flex w-full items-center justify-between">
+        <h4 className="text-caps text-foreground leading-none">Data</h4>
 
-        <div className="flex items-center gap-3 mb-4">
+        <div className="mb-4 flex items-center gap-3">
           <Label htmlFor="showDecoded">
             {showDecoded ? 'Decoded' : 'Encoded'}
           </Label>
@@ -66,8 +66,8 @@ const EventData = ({ event, txHash, logShares }: EventDataProps) => {
       </div>
 
       {showDecoded ? (
-        <div className="border rounded-sm overflow-auto">
-          <Table className="[&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+        <div className="overflow-auto rounded-sm border">
+          <Table className="[&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">#</TableHead>
@@ -100,24 +100,24 @@ const EventData = ({ event, txHash, logShares }: EventDataProps) => {
           </Table>
         </div>
       ) : (
-        <div className="bg-muted p-4 rounded-sm">
+        <div className="rounded-sm bg-muted p-4">
           {eventLog ? (
             <div className="space-y-4">
               {logShares > 1 && (
-                <p className="text-small text-muted-foreground">
+                <p className="text-muted-foreground text-small">
                   The same log as {logShares - 1} other{' '}
                   {logShares === 2 ? 'event' : 'events'} in this transaction:
                   the indexer reads several events from it.
                 </p>
               )}
               <div>
-                <p className="text-small font-medium text-muted-foreground mb-2">
+                <p className="mb-2 font-medium text-muted-foreground text-small">
                   Data:
                 </p>
                 <CopyableRecord
                   value={eventLog.data}
                   displayValue={
-                    <p className="text-smallmono break-all text-foreground">
+                    <p className="break-all text-foreground text-smallmono">
                       {eventLog.data}
                     </p>
                   }
@@ -125,7 +125,7 @@ const EventData = ({ event, txHash, logShares }: EventDataProps) => {
               </div>
               {eventLog.topics.length > 0 && (
                 <div>
-                  <p className="text-small font-medium text-muted-foreground mb-2">
+                  <p className="mb-2 font-medium text-muted-foreground text-small">
                     Topics:
                   </p>
                   <div className="space-y-2">
@@ -134,7 +134,7 @@ const EventData = ({ event, txHash, logShares }: EventDataProps) => {
                         key={topic}
                         value={topic}
                         displayValue={
-                          <p className="text-smallmono break-all text-foreground">
+                          <p className="break-all text-foreground text-smallmono">
                             [{i}]: {topic}
                           </p>
                         }
@@ -145,7 +145,7 @@ const EventData = ({ event, txHash, logShares }: EventDataProps) => {
               )}
             </div>
           ) : (
-            <p className="text-small text-muted-foreground">
+            <p className="text-muted-foreground text-small">
               Encoded data not available. Transaction receipt may still be
               loading.
             </p>
@@ -167,7 +167,7 @@ export const TransactionEvents = ({
 }: TransactionEventsProps) => {
   if (events.length === 0) {
     return (
-      <div className="text-muted-foreground text-center py-6">
+      <div className="py-6 text-center text-muted-foreground">
         No events found
       </div>
     )
@@ -179,13 +179,13 @@ export const TransactionEvents = ({
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-caps leading-none text-foreground">
+      <h3 className="text-caps text-foreground leading-none">
         {events.length} events
       </h3>
-      <div className="border rounded-sm overflow-hidden">
+      <div className="overflow-hidden rounded-sm border">
         <Tabs defaultValue={firstEventId} className="w-full">
           <div className="overflow-x-auto">
-            <TabsList className="w-full justify-start rounded-none p-0 inline-flex">
+            <TabsList className="inline-flex w-full justify-start rounded-none p-0">
               {events.map((event, index) => (
                 <TabsTrigger
                   // biome-ignore lint/suspicious/noArrayIndexKey: the index is part of the tab's stable value (multiple events can share an id within one transaction) and mirrors the value prop used for tab matching
@@ -210,12 +210,12 @@ export const TransactionEvents = ({
               className="p-6"
             >
               <div className="flex flex-col gap-8">
-                <div className="flex flex-col gap-4 w-full">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center sm:justify-between gap-2 w-full">
+                <div className="flex w-full flex-col gap-4">
+                  <div className="flex w-full flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <CopyableRecord
                       value={event.type}
                       displayValue={
-                        <h3 className="text-h3 leading-7 font-medium">
+                        <h3 className="font-medium text-h3 leading-7">
                           {event.type}
                         </h3>
                       }
@@ -242,7 +242,7 @@ export const TransactionEvents = ({
                             {truncateAddress(txHash, 10, 8, '...')}
                           </span>
                         }
-                        className="text-base flex-1 min-w-0"
+                        className="min-w-0 flex-1 text-base"
                       />
                     </InfoRow>
                     <InfoRow label="Event">

@@ -89,19 +89,19 @@ const TokenInfoCard = ({
       </HeaderInfoRow>
 
       <HeaderInfoRow label="Token ID">
-        <div className="flex items-center gap-4 justify-between w-full ">
-          <div className="flex-1 min-w-0">
+        <div className="flex w-full items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <EntityBadge type="content" variant="default" copyValue={tokenId}>
-              <span className="truncate max-w-[30vw] sm:max-w-167.5">
+              <span className="max-w-[30vw] truncate sm:max-w-167.5">
                 {tokenId}
               </span>
             </EntityBadge>
           </div>
           <Sheet>
             <SheetTrigger asChild>
-              <Button variant="default" size="sm" className="gap-1 shrink-0">
+              <Button variant="default" size="sm" className="shrink-0 gap-1">
                 <ArrowRightFromLineIcon className="size-4" />
-                <span className="text-small font-medium">More</span>
+                <span className="font-medium text-small">More</span>
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-full p-0">
@@ -114,7 +114,7 @@ const TokenInfoCard = ({
                   </SheetHeader>
                   <div className="sm:**:data-[slot=info-row]:h-10">
                     <InfoRow label="Hash">
-                      <div className="min-w-0 w-full">
+                      <div className="w-full min-w-0">
                         <EntityBadge
                           type="content"
                           variant="default"
@@ -127,7 +127,7 @@ const TokenInfoCard = ({
                     </InfoRow>
 
                     <InfoRow label="HEX">
-                      <div className="min-w-0 w-full">
+                      <div className="w-full min-w-0">
                         <EntityBadge
                           type="content"
                           variant="default"
@@ -140,19 +140,19 @@ const TokenInfoCard = ({
                     </InfoRow>
 
                     <InfoRow label="Last changed">
-                      <span className="text-entity-base ">—</span>
+                      <span className="text-entity-base">—</span>
                     </InfoRow>
                   </div>
 
-                  <div className="bg-muted rounded-lg p-3 flex gap-2 items-start">
-                    <InfoIcon className="size-6 text-muted-foreground shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 rounded-lg bg-muted p-3">
+                    <InfoIcon className="mt-0.5 size-6 shrink-0 text-muted-foreground" />
                     <p className="text-p">
                       The Token ID will change anytime the roles are updated.
                     </p>
                   </div>
 
                   <div>
-                    <h3 className="text-caps leading-none text-foreground mb-4">
+                    <h3 className="mb-4 text-caps text-foreground leading-none">
                       History
                     </h3>
                     <Table>
@@ -168,7 +168,7 @@ const TokenInfoCard = ({
                         <TableRow>
                           <TableCell
                             colSpan={4}
-                            className="text-center py-8 text-muted-foreground"
+                            className="py-8 text-center text-muted-foreground"
                           >
                             No history available
                           </TableCell>
@@ -327,13 +327,13 @@ function RouteComponent() {
         className="[&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0 sm:[&_[data-slot=info-row]]:h-10"
       >
         <InfoRow label="Input">
-          <div className="flex flex-row gap-1 flex-wrap items-center">
+          <div className="flex flex-row flex-wrap items-center gap-1">
             {parts.map((label, idx) => (
               <div
                 key={String.fromCodePoint(...label.input)}
                 className="contents"
               >
-                <span className="px-2 py-1 font-mono border border-border rounded">
+                <span className="rounded border border-border px-2 py-1 font-mono">
                   {String.fromCodePoint(...label.input)}
                 </span>
                 {idx < parts.length - 1 && <span className="mx-0.5">.</span>}
@@ -343,13 +343,13 @@ function RouteComponent() {
         </InfoRow>
 
         <InfoRow label="Normalization">
-          <div className="flex flex-row gap-2 items-center flex-wrap">
+          <div className="flex flex-row flex-wrap items-center gap-2">
             <span className="text-entity-base">
               {hasEmoji ? `${encoding} + Emoji` : encoding}
             </span>
             <div
               className={cn(
-                'px-2 py-1 rounded-full flex flex-row items-center gap-1',
+                'flex flex-row items-center gap-1 rounded-full px-2 py-1',
                 normalized ? 'bg-peridot-100' : 'bg-garnet-100',
               )}
             >
@@ -360,7 +360,7 @@ function RouteComponent() {
               )}
               <span
                 className={cn(
-                  'text-small font-medium',
+                  'font-medium text-small',
                   normalized ? 'text-peridot-900' : 'text-garnet-900',
                 )}
               >
@@ -377,7 +377,7 @@ function RouteComponent() {
               variant="default"
               copyValue={escapeUnicode(name)}
             >
-              <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+              <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                 {escapeUnicode(name)}
               </span>
             </EntityBadge>
@@ -387,7 +387,7 @@ function RouteComponent() {
         <InfoRow label="ASCII">
           <div>
             <EntityBadge type="content" variant="default" copyValue={ascii}>
-              <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+              <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                 {ascii}
               </span>
             </EntityBadge>
@@ -397,7 +397,7 @@ function RouteComponent() {
         <InfoRow label="DNS encoded">
           <div>
             <EntityBadge type="content" variant="default" copyValue={dnsEncode}>
-              <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+              <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                 {dnsEncode}
               </span>
             </EntityBadge>
@@ -407,7 +407,7 @@ function RouteComponent() {
         <InfoRow label="Namehash">
           <div>
             <EntityBadge type="content" variant="default" copyValue={hash}>
-              <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+              <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                 {hash}
               </span>
             </EntityBadge>
@@ -416,9 +416,9 @@ function RouteComponent() {
       </InfoCard>
 
       {labels[0] ? (
-        <div className="rounded-sm bg-background overflow-hidden [&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0 sm:[&_[data-slot=info-row]]:h-10">
+        <div className="overflow-hidden rounded-sm bg-background [&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0 sm:[&_[data-slot=info-row]]:h-10">
           <div className="py-3">
-            <span className="text-caps leading-none text-foreground">
+            <span className="text-caps text-foreground leading-none">
               Labels
             </span>
           </div>
@@ -448,7 +448,7 @@ function RouteComponent() {
                         variant="default"
                         copyValue={escapeUnicode(label)}
                       >
-                        <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+                        <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                           {escapeUnicode(label)}
                         </span>
                       </EntityBadge>
@@ -456,7 +456,7 @@ function RouteComponent() {
                   </InfoRow>
 
                   <InfoRow label="Normalization">
-                    <span className="text-base ">{part.type as string}</span>
+                    <span className="text-base">{part.type as string}</span>
                   </InfoRow>
 
                   <InfoRow label="Bytes">
@@ -466,7 +466,7 @@ function RouteComponent() {
                         variant="default"
                         copyValue={String(labelBytes)}
                       >
-                        <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+                        <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                           {labelBytes}
                         </span>
                       </EntityBadge>
@@ -480,7 +480,7 @@ function RouteComponent() {
                         variant="default"
                         copyValue={String(labelChars)}
                       >
-                        <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+                        <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                           {labelChars}
                         </span>
                       </EntityBadge>
@@ -494,7 +494,7 @@ function RouteComponent() {
                         variant="default"
                         copyValue={labelhash(label)}
                       >
-                        <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+                        <span className="max-w-[30vw] truncate sm:max-w-[670px]">
                           {labelhash(label)}
                         </span>
                       </EntityBadge>

@@ -64,7 +64,7 @@ export const TableDateRangeFilter = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80">
         <div className="p-4">
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4 flex items-center justify-between">
             <h3 className="text-h3">Filter by date</h3>
             <Button variant="ghost" size="icon" onClick={() => setOpen(false)}>
               <XIcon className="h-4 w-4 font-bold" />
@@ -73,7 +73,7 @@ export const TableDateRangeFilter = ({
 
           <DateRangeFilterFields dateRange={dateRange} onChange={onChange} />
 
-          <div className="mt-4 pt-4 flex gap-2">
+          <div className="mt-4 flex gap-2 pt-4">
             <Button
               variant="outline"
               size="sm"
