@@ -60,14 +60,19 @@
   },
   "overrides": [
     {
-      // As in the root settings: rules fail in source code only; in tests, mocks and stories they warn.
+      // As in the root settings: rules fail in source code only; in tests, their helpers and fixtures, mocks and stories they warn.
       "includes": [
         "**/*.test.*",
         "**/*.spec.*",
         "**/*.stories.tsx",
         "**/*.mock.ts",
         "**/*.mocks.ts",
-        "**/MOCK.ts"
+        "**/MOCK.ts",
+        "**/test-utils/**",
+        "**/test-utils.tsx",
+        "**/_fixtures/**",
+        "**/*.fixture.ts",
+        "**/*.test-d.ts"
       ],
       "linter": {
         "rules": {
