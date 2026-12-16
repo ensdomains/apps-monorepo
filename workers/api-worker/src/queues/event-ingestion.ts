@@ -1,10 +1,9 @@
 import {
-  type ChannelData,
   channelSupportsNotification,
   type PersonalNotificationKind,
 } from '@ens-apps/shared-schema/notifications'
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
-import { and, asc, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm'
 import { err, fromPromise, ok, type Result } from 'neverthrow'
 import * as v from 'valibot'
 import {
@@ -16,7 +15,7 @@ import {
 import type { DeliveryStatus } from '#core/database/schema/notifications.js'
 import {
   insertQueuedDeliveries,
-  isPushSubscriptionActive,
+  pushExpirationAheadSql,
 } from '#services/delivery/channel.js'
 import { getExpiryStageRank } from '#services/expiry-discovery/stages.js'
 import type { BaseDeliveryJob } from '#types/delivery.js'
@@ -177,13 +176,6 @@ const deliveryIdentity = (delivery: {
   readonly notificationId: string
   readonly channelId: string
 }): string => JSON.stringify([delivery.notificationId, delivery.channelId])
-
-const isActiveVerifiedChannel = (
-  channel: VerifiedChannel,
-  now: number,
-): boolean =>
-  channel.channel !== 'push' ||
-  isPushSubscriptionActive(channel.data as ChannelData['push'] | null, now)
 
 const getNotificationDeliveryFanout = ResultFn(function* (ctx: {
   readonly notification: ReconciledNotification
@@ -368,6 +360,9 @@ const reconcileNotifications = ResultFn(async function* (ctx: {
   return ok(reconciledNotifications)
 })
 
+// Far above any real channel; a larger row is skipped so one page's read stays bounded.
+export const MAX_CHANNEL_FIELD_BYTES = 4096
+
 const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
   readonly db: Database
   readonly notifications: readonly ReconciledNotification[]
@@ -375,10 +370,17 @@ const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
   const userIds = Array.from(
     new Set(ctx.notifications.map((notification) => notification.user_id)),
   )
+  // Verified, unexpired channels of bounded size.
   const channelsQuery = ctx.db.query.userChannels.findMany({
     where: and(
       inArray(TABLE.userChannels.user_id, userIds),
       eq(TABLE.userChannels.status, 'verified'),
+      or(
+        ne(TABLE.userChannels.channel, 'push'),
+        pushExpirationAheadSql(Date.now()),
+      ),
+      sql`octet_length(coalesce(${TABLE.userChannels.target}, '')) <= ${MAX_CHANNEL_FIELD_BYTES}`,
+      sql`octet_length(coalesce(${TABLE.userChannels.data}::text, '')) <= ${MAX_CHANNEL_FIELD_BYTES}`,
     ),
     columns: {
       id: true,
@@ -399,14 +401,7 @@ const deriveDesiredDeliveries = ResultFn(async function* (ctx: {
   const [channels, settingsRows] = yield* intoDbResult(
     ctx.db.batch([channelsQuery, settingsQuery]),
   )
-  const now = Date.now()
-  const activeChannels = channels.filter((channel) =>
-    isActiveVerifiedChannel(channel, now),
-  )
-  const channelsByUserId = Map.groupBy(
-    activeChannels,
-    (channel) => channel.user_id,
-  )
+  const channelsByUserId = Map.groupBy(channels, (channel) => channel.user_id)
   const settingsByUserId = new Map(
     settingsRows.map((settings) => [settings.user_id, settings]),
   )
