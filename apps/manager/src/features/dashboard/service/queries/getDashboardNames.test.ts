@@ -20,7 +20,6 @@ import { getDashboardNameVisibility } from '../../dashboardNameVisibility'
 import {
   DASHBOARD_CHUNK_SIZE,
   type DashboardNamesQuery,
-  GetDashboardNamesError,
   getDashboardGraceNames,
   getDashboardNamesInfiniteQueryOptions,
   getDashboardOwnedNames,
@@ -521,8 +520,6 @@ describe('getDashboardOwnedNames', () => {
 
     const result = await getDashboardOwnedNames(readNames, [EOA])
 
-    expect(result.isErr() && result.error).toBeInstanceOf(
-      GetDashboardNamesError,
-    )
+    expect(result.isErr() && result.error._tag).toBe('GetDashboardNamesError')
   })
 })
