@@ -85,7 +85,6 @@ test.describe
     test('should show premium pricing for a recently expired name', async ({
       connectedPage: page,
       makeName,
-      time,
     }) => {
       test.setTimeout(180_000)
 
@@ -134,7 +133,6 @@ test.describe
     test('should load registration page for a 1-day-expired name', async ({
       connectedPage: page,
       makeName,
-      time,
     }) => {
       test.setTimeout(180_000)
 
@@ -166,7 +164,6 @@ test.describe
     test('should show a low premium for a name expired 18 days ago', async ({
       connectedPage: page,
       makeName,
-      time,
     }) => {
       test.setTimeout(180_000)
 
@@ -197,7 +194,6 @@ test.describe
     test('should show no premium for a name expired past the 21-day window', async ({
       connectedPage: page,
       makeName,
-      time,
     }) => {
       test.setTimeout(180_000)
 
