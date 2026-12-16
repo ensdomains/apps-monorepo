@@ -43,6 +43,7 @@ import {
   testClient,
   walletClient,
 } from '../helpers/anvil-client.js'
+import type { User } from '../helpers/portal-auth.js'
 import { V1_PUBLIC_RESOLVER } from './makeV1Name.js'
 import type { Time } from './time.js'
 
@@ -138,13 +139,13 @@ export type NameConfig = {
    * connected wallet should own the name (e.g. to see grace-period banners
    * on your own profile / dashboard).
    */
-  owner?: string
+  owner?: User
 }
 
 type Dependencies = {
   accounts: {
-    getAddress: (user?: any) => Address
-    getPrivateKey: (user?: any) => Hash
+    getAddress: (user?: User) => Address
+    getPrivateKey: (user?: User) => Hash
   }
   time: Pick<Time, 'sync'>
 }
@@ -158,10 +159,6 @@ async function waitForTx(hash: Hash) {
 
 function resolveLabel(config: NameConfig, timestamp: number) {
   return config.exactLabel ? config.label : `${config.label}-${timestamp}`
-}
-
-function sleep(ms: number) {
-  return new Promise<void>((r) => setTimeout(r, ms))
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +335,7 @@ export function createMakeName({ accounts, time }: Dependencies) {
     if (hasRecords) {
       const ownerClient = createWalletClient({
         account: ownerAccount,
-        chain: walletClient.chain!,
+        chain: walletClient.chain,
         transport: http(process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'),
       })
       await waitForTx(

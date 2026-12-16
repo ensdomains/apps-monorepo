@@ -400,7 +400,7 @@ export function createMakeV2Name(deps: MakeV2NameDependencies = {}) {
     if (records.length > 0) {
       const ownerClient = createWalletClient({
         account: ownerAccount,
-        chain: walletClient.chain!,
+        chain: walletClient.chain,
         transport: http(process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'),
       })
       await waitForTx(

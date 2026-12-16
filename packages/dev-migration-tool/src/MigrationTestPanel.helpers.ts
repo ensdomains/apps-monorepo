@@ -1074,6 +1074,7 @@ export function writeStoredNames(names: ActiveName[]): void {
     // No domain attribute → defaults to the current host (localhost), shared
     // across ports. SameSite=Lax keeps it same-site only.
     const value = encodeURIComponent(JSON.stringify(names))
+    // biome-ignore lint/suspicious/noDocumentCookie: Dev-only panel; the names must be stored before the redirect that follows, and cookieStore.set is async.
     document.cookie = `${NAMES_COOKIE_NAME}=${value}; path=/; max-age=${NAMES_COOKIE_MAX_AGE}; SameSite=Lax`
   } catch {
     /* storage disabled */
