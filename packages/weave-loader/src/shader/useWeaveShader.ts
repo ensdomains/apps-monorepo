@@ -351,8 +351,7 @@ export function useWeaveShader(
   fragmentSource: string,
   options: WeaveShaderOptions = {},
 ): WeaveShaderResult {
-  const o = { ...WEAVE_DEFAULTS, ...options } as typeof WEAVE_DEFAULTS &
-    WeaveShaderOptions
+  const o = { ...WEAVE_DEFAULTS, ...options } as WeaveSettings
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)

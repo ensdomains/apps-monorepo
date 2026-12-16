@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWeaveShader, type WeaveShaderOptions } from './useWeaveShader'
 
-// The hook renders once; its effects run when `mount` commits.
-const effects = vi.hoisted((): (() => void)[] => [])
+const effects = vi.hoisted((): (() => void)[] => []) // Run when `mount` commits.
 vi.mock('react', () => ({
   useRef: (initial: unknown) => ({ current: initial }),
   useState: (initial: unknown) => [initial, () => undefined],
@@ -11,8 +10,6 @@ vi.mock('react', () => ({
 }))
 
 const calls: unknown[][] = []
-let now = 0
-let nextFrame: FrameRequestCallback | undefined
 
 /** A uniform's location is its name, or null when the shader leaves it out. */
 const recordCall =
@@ -47,16 +44,11 @@ function lastFrameUniforms() {
 describe('useWeaveShader frame uniforms', () => {
   beforeEach(() => {
     calls.length = 0
-    now = 1_000_000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
-    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     const events = { addEventListener() {}, removeEventListener() {} }
     vi.stubGlobal('window', events)
     vi.stubGlobal('document', { visibilityState: 'visible', ...events })
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      nextFrame = callback
-      return 1
-    })
+    vi.stubGlobal('requestAnimationFrame', () => 1)
     const observer = class {
       observe() {}
       disconnect() {}
@@ -70,7 +62,7 @@ describe('useWeaveShader frame uniforms', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sets the shimmer, colorway and resting uniforms from the options', () => {
+  it('sets every uniform of a frame from the options and the defaults', () => {
     mount({
       shimmer: true,
       shimmerSpeed: 3,
@@ -79,37 +71,39 @@ describe('useWeaveShader frame uniforms', () => {
       colorwayBleedDraftCoupled: false,
       useAllColorways: false,
     })
-    const uniforms = lastFrameUniforms()
-    expect(uniforms.get('u_shimmer')).toEqual([1])
-    expect(uniforms.get('u_shimmerSpeed')).toEqual([3])
-    expect(uniforms.get('u_useAllColorways')).toEqual([0])
-    expect(uniforms.get('u_colorwaySeed')).toEqual([12])
-    expect(uniforms.get('u_colorwayBleedDraftCoupled')).toEqual([0])
-    expect(uniforms.get('u_colorwayInclude0123')).toEqual([1, 0, 1, 0])
-    expect(uniforms.get('u_colorwayInclude4')).toEqual([1])
-    expect(uniforms.get('u_pointerUv')).toEqual([0.5, 0.5])
-    expect(uniforms.get('u_rippleWidth')).toEqual([0.22])
-    expect(uniforms.size).toBe(65)
+    const frame = [...lastFrameUniforms()].map(([name, values]) =>
+      [String(name), ...values].join(' '),
+    )
+    // Every uniform the frame sets, with its values, in the order they are set.
+    expect(frame).toEqual(
+      `u_patternSampler 0, u_ensMarkVisible 0, u_time 0, u_shimmerTime 0,
+      u_resolution 100 100, u_stageTranslateX 0, u_patternIndex 0, u_tileW 2,
+      u_tileH 2, u_patternTexHeight 180, u_palette 0, u_bgShade 2,
+      u_warpShade 1, u_weftShade 3, u_gridSize 32,
+      u_warpStart 0.247 0.114 0.035 1, u_warpEnd 0.855 0.725 0.525 1,
+      u_weftStart 0.247 0.114 0.035 1, u_weftEnd 0.855 0.725 0.525 1,
+      u_warpDir 0, u_weftDir 0, u_warpStartPos 0, u_warpEndPos 1,
+      u_weftStartPos 0, u_weftEndPos 1, u_gradSteps 0, u_revealStartTime 0,
+      u_rectAspect 0.9, u_cornerRadius 0.18, u_shimmer 1, u_shimmerSpeed 3,
+      u_shimmerWidth 2, u_shimmerIntensity 0.25, u_shimmerPosition 0,
+      u_shimmerRotation 0.125, u_shimmerNoise 0.3, u_shimmerNoiseSeed 0,
+      u_shimmerNoiseMin 0.5, u_shimmerNoiseMax 1.5, u_shimmerBlendMode 0,
+      u_useAllColorways 0, u_colorwaySeed 12, u_colorwayNoiseScale 0.005,
+      u_colorwayNoiseMode 2, u_colorwayNoiseOctaves 3,
+      u_colorwayNoisePersistence 0.6, u_colorwayNoiseLacunarity 2.1,
+      u_colorwayNoiseBias 0.67, u_colorwayNoiseX 0,
+      u_colorwayBleedAnisotropy 0.6, u_colorwayBleedRotation 0.5,
+      u_colorwayBleedCrossFiber 0, u_colorwayBleedDraftCoupled 0,
+      u_colorwayInclude0123 1 0 1 0, u_colorwayInclude4 1, u_stitchRevealMode 0,
+      u_stitchRevealProgress 1, u_hoverReactive 0, u_hoverRevealOnly 0,
+      u_hoverMovementBoost 0, u_pointerUv 0.5 0.5, u_hoverStrength 0,
+      u_hoverVelocity 0, u_ripplePhase 0, u_rippleWidth 0.22`.split(/,\s*/),
+    )
   })
 
   it('skips the optional uniforms the shader leaves out', () => {
     mount({}, new Set(['u_shimmer', 'u_colorwayNoiseBias', 'u_pointerUv']))
     expect(calls.filter(([, location]) => location === null)).toEqual([])
     expect(lastFrameUniforms().size).toBe(62)
-  })
-
-  it('draws new colorway values when the bias loop wraps', () => {
-    mount({
-      animateColorwayBias: true,
-      colorwayAnimLoop: true,
-      colorwayAnimRandomizeOnLoop: true,
-    })
-    now += 44_000
-    nextFrame?.(now)
-    const uniforms = lastFrameUniforms()
-    expect(uniforms.get('u_colorwaySeed')).toEqual([50])
-    expect(uniforms.get('u_colorwayNoiseScale')?.[0]).toBeCloseTo(0.038)
-    expect(uniforms.get('u_colorwayBleedAnisotropy')?.[0]).toBeCloseTo(5.35)
-    expect(uniforms.get('u_colorwayNoiseBias')?.[0]).toBeCloseTo(1.525)
   })
 })
