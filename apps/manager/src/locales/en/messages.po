@@ -3489,6 +3489,7 @@ msgstr "Swaps up to {0} ETH"
 #: src/features/bulk-renew/components/RenewingStep.tsx
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 #: src/features/migration/components/GameStep.tsx
+#: src/features/migration/components/MigrationSuccessDialog.tsx
 #: src/features/navigation/Header/account/WalletSection.tsx
 #: src/features/notifications/RequireBackendAuth.tsx
 #: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx

@@ -9,6 +9,7 @@ import {
 import { MSymbol } from '@/components/ui/material-symbol'
 import { GrainOverlay } from '@/features/migration/components/GrainOverlay'
 import { cn } from '@/lib/utils'
+import { useIsWalletPromptOpen } from '@/lib/wallet/walletPrompt'
 import { MigrationPrimaryButton } from './MigrationPrimaryButton'
 import {
   shouldHideCommemorativeNftDialog,
@@ -175,6 +176,7 @@ const StatusContent = ({
   MigrationSuccessDialogProps,
   'context' | 'migratedNameCount' | 'open'
 >) => {
+  const isWalletPromptOpen = useIsWalletPromptOpen()
   const [artworkStatus, setArtworkStatus] =
     useState<CommemorativeNftArtworkStatus>('loading')
   if (state.status === 'error' && !state.card) {
@@ -259,7 +261,11 @@ const StatusContent = ({
             <MigrationPrimaryButton disabled onClick={onMint}>
               <span className="flex items-center gap-2">
                 <span className="size-3 animate-spin rounded-full border border-current border-t-transparent motion-reduce:animate-none" />
-                <Trans>Minting…</Trans>
+                {isWalletPromptOpen ? (
+                  <Trans>Switch over to your wallet to confirm</Trans>
+                ) : (
+                  <Trans>Minting…</Trans>
+                )}
               </span>
             </MigrationPrimaryButton>
             <p

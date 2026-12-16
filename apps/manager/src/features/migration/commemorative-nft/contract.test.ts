@@ -13,6 +13,7 @@ import {
 import { waitForTransactionReceipt } from 'viem/actions'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
+import { walletPromptStore } from '@/lib/wallet/walletPrompt'
 import {
   createSafeExecutionPublicClient,
   SAFE_WALLET_CONNECTOR,
@@ -163,6 +164,29 @@ describe('commemorative NFT contract', () => {
       }),
     )
   })
+  it('reports the wallet open only while it holds the claim transaction', async () => {
+    const seen: number[] = []
+    writeContractMock.mockImplementationOnce(async () => {
+      seen.push(walletPromptStore.get().context.open)
+      return hash
+    })
+    ensureWalletChainMock.mockImplementationOnce(async () => {
+      seen.push(walletPromptStore.get().context.open)
+    })
+
+    await claimCommemorativeNft({
+      wagmiConfig,
+      chainId: 11155111,
+      ownerAddress,
+      walletAddress: ownerAddress,
+      proof,
+    })
+
+    // Closed while the chain is checked, open during the send, closed after.
+    expect(seen).toEqual([0, 1])
+    expect(walletPromptStore.get().context.open).toBe(0)
+  })
+
   it('treats a declined chain switch as a cancelled mint', async () => {
     ensureWalletChainMock.mockRejectedValueOnce(
       new UserRejectedRequestError(new Error('User rejected the request.')),
