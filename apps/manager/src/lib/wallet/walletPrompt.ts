@@ -25,8 +25,7 @@ const SIGNING_METHODS: ReadonlySet<string> = new Set([
   'eth_signTypedData_v4',
 ])
 
-export const isSigningMethod = (method: string): boolean =>
-  SIGNING_METHODS.has(method)
+const isSigningMethod = (method: string): boolean => SIGNING_METHODS.has(method)
 
 /** How many signing requests the connected wallet holds right now. */
 export const walletPromptStore = createStore({
