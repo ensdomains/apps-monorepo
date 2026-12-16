@@ -17,21 +17,21 @@ const DataBlockCardBase = forwardRef<
     ref={ref}
     {...props}
     className={cn(
-      'group flex h-20 max-w-[300px] items-center gap-3 p-4 rounded-lg bg-background border border-secondary hover:bg-sidebar transition-colors',
+      'group flex h-20 max-w-[300px] items-center gap-3 rounded-lg border border-secondary bg-background p-4 transition-colors hover:bg-sidebar',
       className,
     )}
   >
-    <div className="flex-1 flex items-center justify-between min-w-0 gap-2">
-      <div className="flex items-center gap-2 text-muted-foreground min-w-0">
+    <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
         <Icon className="size-4 shrink-0" />
-        <span className="text-base truncate">{label}</span>
+        <span className="truncate text-base">{label}</span>
       </div>
-      <span className="text-h3 leading-7 font-medium text-foreground shrink-0">
+      <span className="shrink-0 font-medium text-foreground text-h3 leading-7">
         {value}
       </span>
     </div>
-    <div className="flex items-center justify-center w-6 h-11.75 rounded-xs bg-sidebar group-hover:bg-card shrink-0 transition-colors">
-      <ChevronRight className="size-4 text-muted-foreground/40 group-hover:text-muted-foreground transition-colors" />
+    <div className="flex h-11.75 w-6 shrink-0 items-center justify-center rounded-xs bg-sidebar transition-colors group-hover:bg-card">
+      <ChevronRight className="size-4 text-muted-foreground/40 transition-colors group-hover:text-muted-foreground" />
     </div>
   </a>
 ))
@@ -46,7 +46,7 @@ export const DataBlockCardError = ({
   icon: React.ComponentType<SVGProps<SVGSVGElement> & { className?: string }>
   message: string
 }) => (
-  <div className="flex h-20 max-w-[300px] items-center gap-2 p-4 rounded-lg bg-background border border-secondary text-muted-foreground">
+  <div className="flex h-20 max-w-[300px] items-center gap-2 rounded-lg border border-secondary bg-background p-4 text-muted-foreground">
     <Icon className="size-4 shrink-0" />
     <span className="text-p">{message}</span>
   </div>
@@ -61,7 +61,7 @@ export const BlockCard = ({
 }) => (
   <div
     className={cn(
-      'flex items-center gap-4 p-4 rounded-lg bg-background border border-secondary w-full min-h-20',
+      'flex min-h-20 w-full items-center gap-4 rounded-lg border border-secondary bg-background p-4',
       className,
     )}
   >

@@ -71,8 +71,8 @@ export const TransactionModal = ({
     >
       <DialogContent
         className={cn(
-          'sm:max-w-[420px] max-h-[85vh] overflow-x-hidden overflow-y-auto space-y-3 transition-all duration-150 pt-10',
-          transactionModalContentState.type === 'info' && 'p-0 gap-0',
+          'max-h-[85vh] space-y-3 overflow-y-auto overflow-x-hidden pt-10 transition-all duration-150 sm:max-w-[420px]',
+          transactionModalContentState.type === 'info' && 'gap-0 p-0',
         )}
         showCloseButton={transactionModalContentState.type !== 'info'}
       >

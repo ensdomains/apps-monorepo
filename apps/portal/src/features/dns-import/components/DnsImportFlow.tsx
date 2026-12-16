@@ -100,8 +100,8 @@ export const DnsImportFlow = ({
   }
 
   return (
-    <div className="w-full max-w-xl mx-auto flex flex-col gap-6 pt-6">
-      <h1 className="font-serif text-h1 font-medium leading-none">{name}</h1>
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-6">
+      <h1 className="font-medium font-serif text-h1 leading-none">{name}</h1>
       {match(search.step)
         .with('start', () => (
           <SelectImportType

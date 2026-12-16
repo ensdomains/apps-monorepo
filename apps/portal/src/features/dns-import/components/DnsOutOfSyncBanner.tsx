@@ -16,9 +16,9 @@ export const DnsOutOfSyncBanner = ({
   readonly onRefresh: () => void
   readonly isRefreshing: boolean
 }) => (
-  <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-6 rounded-sm bg-message-warning-fill text-message-warning-text">
+  <div className="flex flex-col gap-4 rounded-sm bg-message-warning-fill p-6 text-message-warning-text sm:flex-row sm:items-center">
     <CircleAlert className="size-6 shrink-0 self-start" strokeWidth={1.5} />
-    <div className="flex flex-col gap-1 flex-1">
+    <div className="flex flex-1 flex-col gap-1">
       <AlertTitle>DNS record is out of sync</AlertTitle>
       <p className="text-p">
         The domain {name} currently designates a different Ethereum address than

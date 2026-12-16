@@ -16,7 +16,7 @@ const RegisterLink = ({ name }: { name: string }) => (
     <a
       href={`/register?name=${encodeURIComponent(ensureEthSuffix(name))}`}
       rel="noopener noreferrer"
-      className="ml-auto shrink-0 rounded-md px-2 py-0.5 text-small font-medium text-primary hover:bg-primary/10 transition-colors"
+      className="ml-auto shrink-0 rounded-md px-2 py-0.5 font-medium text-primary text-small transition-colors hover:bg-primary/10"
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
@@ -58,7 +58,7 @@ const AvatarPlaceholder = ({ isLoading = false }: { isLoading?: boolean }) => (
     className={cn(
       'shrink-0 rounded-sm',
       isLoading
-        ? 'bg-muted animate-pulse'
+        ? 'animate-pulse bg-muted'
         : '[background:var(--avatar-placeholder-gradient)]',
     )}
     style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
@@ -75,7 +75,7 @@ const SectionLegend = ({
   <>
     <legend
       className={cn(
-        'px-2 pt-2 pb-2 text-small font-medium text-muted-foreground',
+        'px-2 pt-2 pb-2 font-medium text-muted-foreground text-small',
         className,
       )}
     >
@@ -139,7 +139,7 @@ export const SearchResultsList = ({
       <div className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="font-medium">{label}</span>
         {description && (
-          <span className="text-small text-muted-foreground">
+          <span className="text-muted-foreground text-small">
             {description}
           </span>
         )}
@@ -149,7 +149,7 @@ export const SearchResultsList = ({
 
   const rowClassName = (isActive: boolean) =>
     cn(
-      'w-full flex flex-row items-center gap-3 rounded-sm px-2 py-1.5 text-left text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'flex w-full flex-row items-center gap-3 rounded-sm px-2 py-1.5 text-left text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       variant === 'listbox' &&
         (isActive
           ? 'bg-accent text-accent-foreground'
@@ -224,7 +224,7 @@ export const SearchResultsList = ({
             })}
           </CommandGroup>
         ) : (
-          <fieldset className="border-0 p-0 m-0 min-w-0">
+          <fieldset className="m-0 min-w-0 border-0 p-0">
             <SectionLegend>Suggestions</SectionLegend>
             {suggestions.map((suggestion, i) => {
               const idx = suggestionsStartIdx + i
@@ -278,7 +278,7 @@ export const SearchResultsList = ({
                   disabled={nameNotFound}
                   className={cn(
                     rowClassName(idx === activeIndex),
-                    nameNotFound && 'opacity-50 cursor-default',
+                    nameNotFound && 'cursor-default opacity-50',
                   )}
                   onClick={() => onSelect(suggestion.id)}
                 >
@@ -318,7 +318,7 @@ export const SearchResultsList = ({
             ))}
           </CommandGroup>
         ) : (
-          <fieldset className="border-0 p-0 m-0 min-w-0">
+          <fieldset className="m-0 min-w-0 border-0 p-0">
             <SectionLegend>Names you own</SectionLegend>
             {ownedNamesFiltered.map((d, i) => {
               const idx = ownedStartIdx + i

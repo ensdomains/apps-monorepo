@@ -1,4 +1,5 @@
 import { Hourglass } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { useWaitRemaining } from '../hooks/useWaitRemaining'
 
 type TransactionWaitCountdownProps = {
@@ -24,10 +25,10 @@ export const TransactionWaitCountdown = ({
   const seconds = Math.ceil(remainingMs / 1000)
   return (
     <span
-      className={
-        'inline-flex items-center gap-1 text-small text-muted-foreground ' +
-        (className ?? '')
-      }
+      className={cn(
+        'inline-flex items-center gap-1 text-muted-foreground text-small',
+        className,
+      )}
     >
       <Hourglass className="size-3 animate-spin" />
       Ready in {seconds}s

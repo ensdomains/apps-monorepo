@@ -108,7 +108,7 @@ export const EnsV2InfoMessage = () => {
                 key={title}
                 className="flex flex-col gap-1 rounded-md border border-lapis-400 px-4 py-3 sm:flex-row sm:justify-between sm:gap-4"
               >
-                <span className="text-base font-medium">{title}</span>
+                <span className="font-medium text-base">{title}</span>
                 <span className="text-p sm:text-right">{description}</span>
               </li>
             ))}

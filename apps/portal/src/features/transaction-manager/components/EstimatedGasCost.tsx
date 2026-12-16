@@ -28,7 +28,7 @@ const EstimateHint = ({
   readonly tip: string
 }) => (
   <Tooltip>
-    <TooltipTrigger className="inline-flex items-center gap-1 text-muted-foreground cursor-help">
+    <TooltipTrigger className="inline-flex cursor-help items-center gap-1 text-muted-foreground">
       <Icon className="size-3.5 shrink-0" />
       {label}
     </TooltipTrigger>

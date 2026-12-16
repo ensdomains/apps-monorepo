@@ -15,9 +15,9 @@ export const SyncManagerBanner = ({ name }: { readonly name: string }) => {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-6 rounded-sm bg-message-warning-fill text-message-warning-text">
+      <div className="flex flex-col gap-4 rounded-sm bg-message-warning-fill p-6 text-message-warning-text sm:flex-row sm:items-center">
         <CircleAlert className="size-6 shrink-0" strokeWidth={1.5} />
-        <p className="text-p flex-1">
+        <p className="flex-1 text-p">
           You cannot make changes to this name because you are the DNS Owner,
           but not the Manager. Sync Manager to Owner to fix this and make
           changes.
@@ -33,7 +33,7 @@ export const SyncManagerBanner = ({ name }: { readonly name: string }) => {
       </div>
       {prepareError && (
         <>
-          <p className="text-p text-message-danger-text">
+          <p className="text-message-danger-text text-p">
             Could not prepare the sync — the DNS record may have changed.
             Refresh and try again.
           </p>

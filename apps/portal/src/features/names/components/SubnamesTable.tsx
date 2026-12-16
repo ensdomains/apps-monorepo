@@ -107,7 +107,7 @@ const BlockedActionHint = ({
 }) => (
   <Tooltip>
     <TooltipTrigger
-      className="inline-flex size-8 shrink-0 items-center justify-center text-muted-foreground/50 cursor-not-allowed"
+      className="inline-flex size-8 shrink-0 cursor-not-allowed items-center justify-center text-muted-foreground/50"
       aria-label={`${label}: ${reason}`}
     >
       {children}
@@ -445,7 +445,7 @@ export const SubnamesTable = ({
     <AddressHighlightProvider>
       <header
         className={cn(
-          'bg-background flex flex-col gap-4 sticky z-20',
+          'sticky z-20 flex flex-col gap-4 bg-background',
           STICKY_BELOW_MOBILE_HEADER_CLASS,
         )}
       >
@@ -466,7 +466,7 @@ export const SubnamesTable = ({
             >
               <X className="size-6" />
             </button>
-            <span className="text-base text-muted-foreground flex-1">
+            <span className="flex-1 text-base text-muted-foreground">
               {selectedCount} selected
             </span>
             {onClearSelected && deletableSelected.length > 0 && (
@@ -483,7 +483,7 @@ export const SubnamesTable = ({
           </div>
         )}
         {subnames.length > 0 && (
-          <InputGroup className="bg-background rounded-sm">
+          <InputGroup className="rounded-sm bg-background">
             <InputGroupInput
               className="w-full"
               placeholder="Search..."
@@ -496,7 +496,7 @@ export const SubnamesTable = ({
           </InputGroup>
         )}
         {onLoadMore && globalFilter && (
-          <p className="text-p text-muted-foreground">
+          <p className="text-muted-foreground text-p">
             Searching the {subnames.length} subnames loaded so far. Load more to
             search the rest.
           </p>
@@ -522,16 +522,16 @@ export const SubnamesTable = ({
               <React.Fragment key={row.id}>
                 <div
                   className={cn(
-                    'border-b border-border px-6 py-4 flex flex-col gap-3',
-                    isPendingTx && 'opacity-50 pointer-events-none',
+                    'flex flex-col gap-3 border-border border-b px-6 py-4',
+                    isPendingTx && 'pointer-events-none opacity-50',
                   )}
                 >
                   {isPendingTx && (
-                    <span className="text-small text-muted-foreground">
+                    <span className="text-muted-foreground text-small">
                       Deleting…
                     </span>
                   )}
-                  <div className="flex flex-row gap-2 items-center">
+                  <div className="flex flex-row items-center gap-2">
                     {onDeleteSubname && row.getCanSelect() && (
                       <Checkbox
                         checked={row.getIsSelected()}
@@ -558,7 +558,7 @@ export const SubnamesTable = ({
                       />
                     </div>
                   </div>
-                  <div className="flex flex-row gap-2 items-center">
+                  <div className="flex flex-row items-center gap-2">
                     <span className="text-base text-muted-foreground">
                       Owner:
                     </span>
@@ -567,7 +567,7 @@ export const SubnamesTable = ({
                     </EntityBadge>
                   </div>
                   {hasExpiration && (
-                    <div className="flex flex-row gap-2 items-center">
+                    <div className="flex flex-row items-center gap-2">
                       <span className="text-base text-muted-foreground">
                         Expiration:
                       </span>
@@ -579,7 +579,7 @@ export const SubnamesTable = ({
                   )}
                 </div>
                 {isPendingDelete && (
-                  <div className="border-b border-border bg-muted px-6 py-3">
+                  <div className="border-border border-b bg-muted px-6 py-3">
                     <div className="flex items-center justify-between">
                       <span className="font-medium">
                         Remove {row.getValue<string>('name')}?
@@ -651,7 +651,7 @@ export const SubnamesTable = ({
                     <TableRow
                       data-state={row.getIsSelected() && 'selected'}
                       className={cn(
-                        isPendingTx && 'opacity-50 pointer-events-none',
+                        isPendingTx && 'pointer-events-none opacity-50',
                       )}
                     >
                       {row.getVisibleCells().map((cell) => (

@@ -278,7 +278,7 @@ export const HomeSearchInput = ({
             className={cn(
               isHero
                 ? 'h-13.5 w-full rounded-md border-neutral-3 pr-2 pl-0.75 shadow-none hover:border-neutral-4 has-[input:focus]:border-neutral-5'
-                : 'bg-sidebar-accent dark:bg-sidebar-accent rounded-sm max-w-3xl w-full',
+                : 'w-full max-w-3xl rounded-sm bg-sidebar-accent dark:bg-sidebar-accent',
               className,
             )}
             onClick={(e) => e.preventDefault()}
@@ -313,7 +313,7 @@ export const HomeSearchInput = ({
             {isHero && !searchValue && (
               <span
                 aria-hidden
-                className="pointer-events-none absolute left-11 top-1/2 hidden -translate-y-1/2 text-base text-foreground group-focus-within/input-group:hidden sm:block"
+                className="pointer-events-none absolute top-1/2 left-11 hidden -translate-y-1/2 text-base text-foreground group-focus-within/input-group:hidden sm:block"
               >
                 Search for a <EntityBadge variant="name">name</EntityBadge>,{' '}
                 <EntityBadge variant="address">wallet</EntityBadge>, or{' '}
@@ -325,8 +325,8 @@ export const HomeSearchInput = ({
                 className={cn(
                   'pointer-events-none select-none items-center gap-1',
                   isHero
-                    ? 'flex font-sans text-base font-normal text-neutral-5'
-                    : 'hidden h-5 rounded border px-1.5 text-smallmono font-medium text-muted-foreground sm:flex',
+                    ? 'flex font-normal font-sans text-base text-neutral-5'
+                    : 'hidden h-5 rounded border px-1.5 font-medium text-muted-foreground text-smallmono sm:flex',
                 )}
               >
                 <span className="translate-y-px">
@@ -339,7 +339,7 @@ export const HomeSearchInput = ({
         <PopoverContent
           align="start"
           className={cn(
-            'p-1 max-h-[min(60vh,400px)] overflow-y-auto max-w-[min(28rem,calc(100vw-1rem))]',
+            'max-h-[min(60vh,400px)] max-w-[min(28rem,calc(100vw-1rem))] overflow-y-auto p-1',
             // min-width beats max-width below the minimum, so the cap repeats inside it
             hasAnySection
               ? 'w-max min-w-[min(max(var(--radix-popover-trigger-width),20rem),calc(100vw-1rem))]'
@@ -350,7 +350,7 @@ export const HomeSearchInput = ({
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
           {searchNotice && (
-            <div className="px-3 py-2 text-p text-message-warning-text">
+            <div className="px-3 py-2 text-message-warning-text text-p">
               {searchNotice}
             </div>
           )}

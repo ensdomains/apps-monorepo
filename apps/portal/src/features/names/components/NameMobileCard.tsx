@@ -48,9 +48,9 @@ export const NameMobileCard = ({
     recordCount !== undefined || subdomainCount !== undefined
 
   return (
-    <div className="flex flex-col gap-2 px-6 py-4 bg-background border-b border-border last:border-b-0">
+    <div className="flex flex-col gap-2 border-border border-b bg-background px-6 py-4 last:border-b-0">
       {/* Name row with checkbox, avatar and copy */}
-      <div className="flex flex-row gap-3 items-center">
+      <div className="flex flex-row items-center gap-3">
         {showCheckbox && (
           <Checkbox
             checked={isSelected}
@@ -72,7 +72,7 @@ export const NameMobileCard = ({
       </div>
 
       {/* Expiry section */}
-      <div className="text-base font-medium text-muted-foreground">
+      <div className="font-medium text-base text-muted-foreground">
         {expiryLabel}
       </div>
       <div className="text-base">
@@ -102,7 +102,7 @@ export const NameMobileCard = ({
       {/* Roles section (for names page) */}
       {hasRoles && (
         <>
-          <div className="text-base font-medium text-muted-foreground">
+          <div className="font-medium text-base text-muted-foreground">
             Roles
           </div>
           <RelationBadges relations={relations} roleCount={roleCount} />

@@ -31,7 +31,7 @@ export const columns: ColumnDef<ReverseResolutionResult>[] = [
 
       return (
         <div className="flex flex-row items-center gap-2">
-          {icon && <img src={icon} alt={label} className="w-5 h-5" />}
+          {icon && <img src={icon} alt={label} className="h-5 w-5" />}
           <span className={isDefault ? 'font-medium' : ''}>{label}</span>
         </div>
       )
@@ -106,18 +106,18 @@ export const columns: ColumnDef<ReverseResolutionResult>[] = [
             {defaultForwardMatch ? (
               <>
                 <Badge variant="outline" className="text-small">
-                  <CheckCircle2 className="w-4 h-4" />
+                  <CheckCircle2 className="h-4 w-4" />
                   <span>True</span>
                 </Badge>
                 <Badge variant="outline" className="text-small">
-                  <SquareUser className="w-4 h-4" />
+                  <SquareUser className="h-4 w-4" />
                   <span>Primary name</span>
                 </Badge>
               </>
             ) : (
               <>
                 <Badge variant="outline" className="text-small">
-                  <XCircle className="w-4 h-4" />
+                  <XCircle className="h-4 w-4" />
                   <span>False</span>
                 </Badge>
                 <Badge variant="secondary" className="text-small">
@@ -136,7 +136,7 @@ export const columns: ColumnDef<ReverseResolutionResult>[] = [
         return (
           <div className="flex flex-row items-center gap-2 text-muted-foreground">
             <Badge variant="outline" className="text-small">
-              <XCircle className="w-4 h-4" />
+              <XCircle className="h-4 w-4" />
               <span>False</span>
             </Badge>
           </div>
@@ -148,17 +148,17 @@ export const columns: ColumnDef<ReverseResolutionResult>[] = [
           {forwardMatch ? (
             <>
               <Badge variant="outline" className="text-small">
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="h-4 w-4" />
                 <span>True</span>
               </Badge>
               <Badge variant="outline" className="text-small">
-                <SquareUser className="w-4 h-4" />
+                <SquareUser className="h-4 w-4" />
                 <span>Primary name</span>
               </Badge>
             </>
           ) : (
             <Badge variant="outline" className="text-small">
-              <XCircle className="w-4 h-4" />
+              <XCircle className="h-4 w-4" />
               <span>False</span>
             </Badge>
           )}

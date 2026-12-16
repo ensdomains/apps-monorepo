@@ -46,7 +46,7 @@ const Expiry = (
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:w-1/2">
       <span
         className={cn(
-          'shrink-0 whitespace-nowrap text-entity-name font-normal',
+          'shrink-0 whitespace-nowrap font-normal text-entity-name',
           isWarning
             ? 'inline-flex h-6.25 items-center gap-1 rounded-xs bg-message-warning-fill px-2 text-message-warning-text'
             : 'text-neutral-7',
@@ -60,7 +60,7 @@ const Expiry = (
           .otherwise(() => `Expires in ${duration}`)}
       </span>{' '}
       {resolving.type === 'parent' && resolving.name && (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-entity-name font-normal text-neutral-7">
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-normal text-entity-name text-neutral-7">
           with{' '}
           <EntityBadge
             variant="name"
@@ -91,7 +91,7 @@ export const YourNames = ({ address }: { readonly address: Address }) => {
   return (
     <div className="flex flex-col gap-6 rounded-md border border-neutral-3 px-6 pt-6 pb-3">
       <div className="flex flex-col-reverse gap-6 sm:flex-row sm:items-center">
-        <h2 className="text-caps flex-1 text-neutral-9">Your names</h2>
+        <h2 className="flex-1 text-caps text-neutral-9">Your names</h2>
         <div className="flex items-center justify-between gap-3">
           <SettingsMenu
             side="bottom"
@@ -113,7 +113,7 @@ export const YourNames = ({ address }: { readonly address: Address }) => {
               name ? (
                 <li
                   key={name}
-                  className="flex flex-col items-start gap-4 border-t border-neutral-3 py-3 sm:flex-row sm:items-center"
+                  className="flex flex-col items-start gap-4 border-neutral-3 border-t py-3 sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0 sm:w-1/2">
                     <EntityBadge variant="name" name={name} showAvatar compact>
@@ -125,12 +125,12 @@ export const YourNames = ({ address }: { readonly address: Address }) => {
               ) : null,
             )}
           </ul>
-          <ListLoader {...loader} className="border-t border-neutral-3 py-3" />
+          <ListLoader {...loader} className="border-neutral-3 border-t py-3" />
         </div>
       )}
       {namesQuery.isPending && <LoadingSpinner title="Loading your names" />}
       {namesQuery.isSuccess && names.length === 0 && (
-        <p className="border-t border-neutral-3 py-3 text-p text-neutral-7">
+        <p className="border-neutral-3 border-t py-3 text-neutral-7 text-p">
           No names yet
         </p>
       )}

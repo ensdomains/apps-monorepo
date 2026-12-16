@@ -116,7 +116,7 @@ export const TransactionStateContent = ({
             <div
               key={transaction.id}
               className={cn(
-                'flex flex-start gap-4 border border-border rounded-sm p-3.5',
+                'flex flex-start gap-4 rounded-sm border border-border p-3.5',
                 isPending && 'opacity-60',
               )}
             >
@@ -132,12 +132,12 @@ export const TransactionStateContent = ({
                     <XCircle className="size-4 text-danger-text" />
                   ))
                   .otherwise(() => (
-                    <Hourglass className="size-4 text-muted-foreground animate-spin" />
+                    <Hourglass className="size-4 animate-spin text-muted-foreground" />
                   ))}
               </div>
-              <div className="space-y-2 flex-1 min-w-0">
+              <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-p font-medium whitespace-normal leading-snug wrap-anywhere min-w-0">
+                  <h3 className="wrap-anywhere min-w-0 whitespace-normal font-medium text-p leading-snug">
                     <NameWrapText text={transaction.transactionName} />
                   </h3>
                   {blockExplorerTxUrl && (

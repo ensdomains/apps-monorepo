@@ -59,7 +59,7 @@ const FilterSection = ({
   readonly children: ReactNode
 }) => (
   <details className="group/filter">
-    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-small text-neutral-8 [&::-webkit-details-marker]:hidden">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-neutral-8 text-small [&::-webkit-details-marker]:hidden">
       {label}
       <span className="flex min-w-0 items-center gap-1 text-neutral-7">
         <span className="max-w-40 truncate">{summary}</span>
@@ -112,7 +112,7 @@ const NameFilterSection = ({
             onChange={(event) => setSearch(event.target.value)}
           />
           {v2RolesState !== 'ready' && (
-            <p role="status" className="text-small text-neutral-7">
+            <p role="status" className="text-neutral-7 text-small">
               {v2RolesState === 'loading'
                 ? 'Loading ENSv2 roles…'
                 : 'ENSv2 roles are unavailable. V1 relationships can still be filtered.'}
@@ -122,7 +122,7 @@ const NameFilterSection = ({
       )}
       {groups.map((group) => (
         <fieldset key={group.title} className="space-y-2">
-          <legend className="mb-2 text-small text-neutral-7">
+          <legend className="mb-2 text-neutral-7 text-small">
             {group.title}
           </legend>
           {group.options.map((option) => {
@@ -148,7 +148,7 @@ const NameFilterSection = ({
                 </Label>
                 <span
                   id={`${optionId}-count`}
-                  className="ml-auto px-1 text-entity-base tabular-nums text-neutral-7"
+                  className="ml-auto px-1 text-entity-base text-neutral-7 tabular-nums"
                 >
                   {count === undefined ? (
                     <>
@@ -214,7 +214,7 @@ export const NamesFilters = ({
         <PopoverContent
           align="end"
           aria-label="Name filters"
-          className="w-80 max-w-[calc(100vw-2rem)] max-h-(--radix-popover-content-available-height) flex flex-col overflow-hidden p-0"
+          className="flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0"
         >
           <div className="flex shrink-0 items-center justify-between px-4 py-3">
             <h3 className="text-h3 text-neutral-8">Filters</h3>
@@ -235,7 +235,7 @@ export const NamesFilters = ({
             </div>
           </div>
           <div className="min-h-0 overflow-y-auto px-4">
-            <div className="divide-y divide-neutral-2 border-t border-neutral-2">
+            <div className="divide-y divide-neutral-2 border-neutral-2 border-t">
               {nameFilterConfig.map((filter) => (
                 <NameFilterSection
                   key={filter.key}
@@ -257,7 +257,7 @@ export const NamesFilters = ({
       {v2RolesState !== 'ready' && hasV2Selection && (
         <p
           role="status"
-          className="basis-full text-small text-muted-foreground"
+          className="basis-full text-muted-foreground text-small"
         >
           {v2RolesState === 'loading'
             ? 'Loading ENSv2 role matches…'

@@ -35,13 +35,13 @@ const OutcomeRow = ({
       status={isUnreached ? 'skip' : OUTCOME_STATUS[outcome.status]}
       className="mt-0.5"
     />
-    <div className="flex flex-col min-w-0">
+    <div className="flex min-w-0 flex-col">
       <span className="text-entity-base">{label}</span>
       {isUnreached ? (
         <span className="text-base text-muted-foreground">Not reached</span>
       ) : (
         outcome.status !== 'pass' && (
-          <span className="text-p text-muted-foreground wrap-break-word">
+          <span className="wrap-break-word text-muted-foreground text-p">
             {outcome.message}
           </span>
         )
@@ -87,7 +87,7 @@ const OracleResults = ({
           <StatusIcon status="fail" className="mt-0.5" />
           <div className="flex flex-col">
             <span className="text-entity-base">{incompleteAt}</span>
-            <span className="text-p text-muted-foreground">
+            <span className="text-muted-foreground text-p">
               Nothing signed to submit — the proof stops here.
             </span>
           </div>
@@ -126,7 +126,7 @@ export const DnssecOracleSection = ({
   <section className="flex flex-col gap-4">
     <div className="flex flex-col gap-1">
       <h2 className="text-caps leading-none">ENS DNSSEC oracle</h2>
-      <p className="text-p text-muted-foreground">
+      <p className="text-muted-foreground text-p">
         The same proof an import submits, replayed against the onchain oracle
         one link at a time. Read-only — nothing is sent.
       </p>

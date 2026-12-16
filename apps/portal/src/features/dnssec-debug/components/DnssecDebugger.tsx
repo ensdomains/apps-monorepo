@@ -58,7 +58,7 @@ const Toolbar = ({
       Re-run
     </Button>
     {checkedAt !== undefined && (
-      <span className="text-p text-muted-foreground">
+      <span className="text-muted-foreground text-p">
         Checked {formatUtc(checkedAt)}. Resolvers may serve cached answers for
         up to their TTL.
       </span>
@@ -86,7 +86,7 @@ export const DnssecDebugger = ({
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
         <PageHeading parent={{ type: 'name', name }}>DNSSEC</PageHeading>
-        <p className="text-p text-muted-foreground">
+        <p className="text-muted-foreground text-p">
           Every link in the chain of trust ENS relies on to verify {name}, from
           the DNS root down to its ENS records.
         </p>

@@ -129,11 +129,11 @@ export const NameList = ({ address, limit }: NameListProps) => {
       )}
 
       {showAssigned && (
-        <section className="flex flex-col gap-2 border-t border-border pt-6 mt-6">
-          <h3 className="text-base font-medium">
+        <section className="mt-6 flex flex-col gap-2 border-border border-t pt-6">
+          <h3 className="font-medium text-base">
             {`Names assigned to this address (${assigned.length})`}
           </h3>
-          <p className="text-p text-muted-foreground">
+          <p className="text-muted-foreground text-p">
             Anyone who owns a name can point a subname at any address. These
             were granted by someone else's name, not acquired by this address.
           </p>
@@ -167,7 +167,7 @@ export const NameList = ({ address, limit }: NameListProps) => {
         <Link
           to="/addr/$addr/names"
           params={{ addr: address }}
-          className="flex items-center justify-center gap-1 border-t border-border p-4 text-base font-medium text-muted-foreground hover:text-foreground transition-colors"
+          className="flex items-center justify-center gap-1 border-border border-t p-4 font-medium text-base text-muted-foreground transition-colors hover:text-foreground"
         >
           <GripHorizontal className="size-4" />
           Go to full list ({allData.length})

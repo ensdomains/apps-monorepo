@@ -105,9 +105,9 @@ const ReverseNameField = ({
     isSwitchingChain
 
   return (
-    <div className="flex-1 flex flex-col gap-2">
+    <div className="flex flex-1 flex-col gap-2">
       {displayName ? (
-        <div className="flex items-center gap-2 mb-2">
+        <div className="mb-2 flex items-center gap-2">
           <span className="font-mono">{displayName}</span>
           {isInheritingDefault && (
             <Badge variant="outline" className="text-small">
@@ -119,7 +119,7 @@ const ReverseNameField = ({
         isDefaultRow && <span className="text-muted-foreground">null</span>
       )}
       {isDefaultRow ? (
-        <p className="text-p text-muted-foreground">
+        <p className="text-muted-foreground text-p">
           The default reverse name is set through the name's Address Resolution
           page.
         </p>
@@ -486,8 +486,8 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
           className="bg-background p-0"
         >
           <div className="h-full overflow-y-auto">
-            <div className="p-6 flex flex-col gap-6">
-              <div className="text-muted-foreground text-center py-12">
+            <div className="flex flex-col gap-6 p-6">
+              <div className="py-12 text-center text-muted-foreground">
                 No resolution selected
               </div>
             </div>
@@ -731,9 +731,9 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
         className="bg-background p-0"
       >
         <div className="h-full overflow-y-auto">
-          <div className="p-6 flex flex-col gap-6 [&_[data-slot=info-row]]:px-0">
+          <div className="flex flex-col gap-6 p-6 [&_[data-slot=info-row]]:px-0">
             <SheetHeader className="p-0">
-              <div className="flex flex-row justify-between items-center">
+              <div className="flex flex-row items-center justify-between">
                 <SheetTitle className="font-sans text-h2">
                   {label} resolution
                 </SheetTitle>
@@ -767,8 +767,8 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
 
             {/* Banner */}
             {isPrimaryName && displayName && (
-              <div className="flex items-center gap-3 bg-success-fill text-success-text p-4 rounded-md">
-                <CheckCircle2 className="w-6 h-6 shrink-0" />
+              <div className="flex items-center gap-3 rounded-md bg-success-fill p-4 text-success-text">
+                <CheckCircle2 className="h-6 w-6 shrink-0" />
                 <span className="font-medium">
                   This is the primary name on {label}
                 </span>
@@ -776,8 +776,8 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
             )}
 
             {!isPrimaryName && displayName && (
-              <div className="flex items-center gap-3 bg-danger-fill text-danger-text p-4 rounded-md">
-                <XCircle className="w-6 h-6 shrink-0" />
+              <div className="flex items-center gap-3 rounded-md bg-danger-fill p-4 text-danger-text">
+                <XCircle className="h-6 w-6 shrink-0" />
                 <span className="text-p">
                   {mismatchReason({
                     displayName,
@@ -795,7 +795,7 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
             <div className="flex flex-col gap-6">
               <InfoRow label="Network">
                 <div className="flex items-center gap-2">
-                  {icon && <img src={icon} alt={label} className="w-5 h-5" />}
+                  {icon && <img src={icon} alt={label} className="h-5 w-5" />}
                   <span>{label}</span>
                 </div>
               </InfoRow>
@@ -818,15 +818,15 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
               </InfoRow>
 
               <InfoRow label="Primary name">
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex flex-wrap items-center gap-2">
                   {isPrimaryName ? (
                     <Badge variant="outline" className="text-small">
-                      <CheckCircle2 className="w-4 h-4" />
+                      <CheckCircle2 className="h-4 w-4" />
                       <span>True</span>
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="text-small">
-                      <XCircle className="w-4 h-4" />
+                      <XCircle className="h-4 w-4" />
                       <span>False</span>
                     </Badge>
                   )}
@@ -834,7 +834,7 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
                     <EntityBadge variant="address" address={address}>
                       {truncateAddress(address, 5, 4, '...')}
                     </EntityBadge>
-                    <ArrowLeftRight className="w-5 h-5" />
+                    <ArrowLeftRight className="h-5 w-5" />
                     {displayName && (
                       <EntityBadge variant="name" name={displayName} showAvatar>
                         {displayName}

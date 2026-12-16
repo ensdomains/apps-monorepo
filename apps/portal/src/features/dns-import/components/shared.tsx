@@ -11,8 +11,8 @@ export const StepHeadingCard = ({
   readonly title: string
   readonly description: ReactNode
 }) => (
-  <div className="rounded-xl bg-neutral-2 p-6 flex flex-col gap-3">
-    <h2 className="font-serif text-3xl font-normal leading-none tracking-[-0.02em]">
+  <div className="flex flex-col gap-3 rounded-xl bg-neutral-2 p-6">
+    <h2 className="font-normal font-serif text-3xl leading-none tracking-[-0.02em]">
       {title}
     </h2>
     <div className="text-p">{description}</div>
@@ -27,10 +27,10 @@ export const StepSuccessCard = ({
   readonly title: string
   readonly description: ReactNode
 }) => (
-  <div className="rounded-xl bg-message-success-fill text-message-success-text p-6 flex items-start gap-3">
-    <CheckCircle2 className="size-6 shrink-0 mt-0.5" strokeWidth={1.5} />
+  <div className="flex items-start gap-3 rounded-xl bg-message-success-fill p-6 text-message-success-text">
+    <CheckCircle2 className="mt-0.5 size-6 shrink-0" strokeWidth={1.5} />
     <div className="flex flex-col gap-2">
-      <h2 className="font-serif text-3xl font-normal leading-none tracking-[-0.02em]">
+      <h2 className="font-normal font-serif text-3xl leading-none tracking-[-0.02em]">
         {title}
       </h2>
       <div className="text-p">{description}</div>
@@ -46,10 +46,10 @@ export const StepDangerCard = ({
   readonly title: string
   readonly description: ReactNode
 }) => (
-  <div className="rounded-xl bg-message-danger-fill text-message-danger-text p-6 flex items-start gap-3">
-    <TriangleAlert className="size-6 shrink-0 mt-0.5" strokeWidth={1.5} />
+  <div className="flex items-start gap-3 rounded-xl bg-message-danger-fill p-6 text-message-danger-text">
+    <TriangleAlert className="mt-0.5 size-6 shrink-0" strokeWidth={1.5} />
     <div className="flex flex-col gap-2">
-      <h2 className="font-serif text-3xl font-normal leading-none tracking-[-0.02em]">
+      <h2 className="font-normal font-serif text-3xl leading-none tracking-[-0.02em]">
         {title}
       </h2>
       <div className="text-p">{description}</div>

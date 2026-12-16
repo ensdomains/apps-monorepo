@@ -28,8 +28,8 @@ export const RecentActivityTable = () => {
   const events = data?.pages.flatMap((page) => page.events) ?? []
 
   return (
-    <div className="flex flex-col w-full">
-      <div className="flex gap-2 h-12 items-center border-b border-border shrink-0">
+    <div className="flex w-full flex-col">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-border border-b">
         <span className="text-caps">Recent Activity</span>
       </div>
       {match({
@@ -70,7 +70,7 @@ export const RecentActivityTable = () => {
               <div
                 // biome-ignore lint/suspicious/noArrayIndexKey: one tx can emit identical events
                 key={`${txHash}-${event.type}-${index}`}
-                className="flex flex-col sm:flex-row sm:gap-6 sm:items-center sm:py-2 border-b border-border last:border-b-0"
+                className="flex flex-col border-border border-b last:border-b-0 sm:flex-row sm:items-center sm:gap-6 sm:py-2"
               >
                 {/* Desktop: sm:contents spreads these into the parent flex. */}
                 <div className="flex items-center justify-between pt-3 pb-1 sm:contents">
@@ -90,12 +90,12 @@ export const RecentActivityTable = () => {
                         <BlockExplorerTxLink txHash={txHash} inline />
                       ))}
                   </div>
-                  <span className="sm:order-1 text-smallmono sm:text-entity-base text-muted-foreground sm:w-24 sm:shrink-0 tabular-nums">
+                  <span className="text-muted-foreground text-smallmono tabular-nums sm:order-1 sm:w-24 sm:shrink-0 sm:text-entity-base">
                     {formatRelativeTime(event.timestamp)}
                   </span>
                 </div>
 
-                <div className="sm:order-3 flex flex-wrap items-center gap-1 pb-3 sm:pb-0 sm:flex-nowrap sm:flex-1 sm:gap-2 sm:justify-end sm:min-w-0">
+                <div className="flex flex-wrap items-center gap-1 pb-3 sm:order-3 sm:min-w-0 sm:flex-1 sm:flex-nowrap sm:justify-end sm:gap-2 sm:pb-0">
                   <span className="text-base text-muted-foreground sm:truncate">
                     {text}
                   </span>
@@ -119,7 +119,7 @@ export const RecentActivityTable = () => {
           }),
         )}
       {isFetchNextPageError && (
-        <p role="alert" className="py-2.5 text-p text-neutral-7">
+        <p role="alert" className="py-2.5 text-neutral-7 text-p">
           Couldn’t load more events.
         </p>
       )}

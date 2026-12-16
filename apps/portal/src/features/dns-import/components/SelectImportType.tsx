@@ -38,7 +38,7 @@ export const SelectImportType = ({
   readonly onBegin: () => void
 }) => (
   <div className="flex flex-col gap-6">
-    <div className="rounded-xl border p-6 flex flex-col gap-5">
+    <div className="flex flex-col gap-5 rounded-xl border p-6">
       <p className="text-p">
         Choose how to import <strong className="font-medium">{name}</strong>.
         Both routes involve turning on DNSSEC and adding a TXT record at your
@@ -53,7 +53,7 @@ export const SelectImportType = ({
           <div key={option.value} className="flex flex-col gap-5">
             <label
               htmlFor={`dns-import-type-${option.value}`}
-              className="flex items-start gap-3 cursor-pointer"
+              className="flex cursor-pointer items-start gap-3"
             >
               <RadioGroupItem
                 id={`dns-import-type-${option.value}`}
@@ -62,15 +62,15 @@ export const SelectImportType = ({
               />
               <div className="flex flex-col gap-1">
                 <span className="font-medium">{option.title}</span>
-                <span className="text-p text-muted-foreground">
+                <span className="text-muted-foreground text-p">
                   {option.description}
                 </span>
               </div>
             </label>
             {option.notice && type === option.value && (
-              <div className="flex items-start gap-2 rounded-sm bg-message-warning-fill p-3 text-p text-message-warning-text">
+              <div className="flex items-start gap-2 rounded-sm bg-message-warning-fill p-3 text-message-warning-text text-p">
                 <TriangleAlert
-                  className="size-4 shrink-0 mt-0.5"
+                  className="mt-0.5 size-4 shrink-0"
                   strokeWidth={1.5}
                 />
                 <span>{option.notice}</span>

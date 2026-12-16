@@ -85,7 +85,7 @@ export const TransactionsOverviewContent = ({
           />
         ))
         .otherwise(() => null)}
-      <div className="space-y-2 min-w-0">
+      <div className="min-w-0 space-y-2">
         {transactions.map((transaction) => {
           const activeTxSnapshot = activeTransactionsMap
             .get(transaction.id)
@@ -107,8 +107,8 @@ export const TransactionsOverviewContent = ({
               role="button"
               tabIndex={0}
               className={cn(
-                'flex flex-col gap-4 p-4 rounded-sm border min-w-0',
-                'border-border text-foreground cursor-pointer',
+                'flex min-w-0 flex-col gap-4 rounded-sm border p-4',
+                'cursor-pointer border-border text-foreground',
               )}
               onClick={() =>
                 setTransactionModalContentState({
@@ -126,10 +126,10 @@ export const TransactionsOverviewContent = ({
                 }
               }}
             >
-              <div className="flex flex-col gap-2 min-w-0">
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <h4 className="text-base font-medium text-foreground truncate">
+              <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <h4 className="truncate font-medium text-base text-foreground">
                       {transaction.title}
                     </h4>
                     {shouldShowWaitCountdown(
@@ -143,14 +143,14 @@ export const TransactionsOverviewContent = ({
                     {match(status)
                       .with(undefined, () => (
                         <Badge variant="ghost" className="font-normal">
-                          <PlayCircle className="size-3 mr-0.5" /> Not Started
+                          <PlayCircle className="mr-0.5 size-3" /> Not Started
                         </Badge>
                       ))
                       .with('success', () =>
                         blockExplorerTxUrl ? (
                           <Badge
                             variant="success"
-                            className="font-normal cursor-pointer hover:opacity-90"
+                            className="cursor-pointer font-normal hover:opacity-90"
                             asChild
                           >
                             <a
@@ -161,24 +161,24 @@ export const TransactionsOverviewContent = ({
                               onKeyDown={(e) => e.stopPropagation()}
                               className="inline-flex"
                             >
-                              <CheckCircle2 className="size-3 mr-0.5" /> Done
+                              <CheckCircle2 className="mr-0.5 size-3" /> Done
                               <ExternalLink className="size-3" />
                             </a>
                           </Badge>
                         ) : (
                           <Badge variant="success" className="font-normal">
-                            <CheckCircle2 className="size-3 mr-0.5" /> Done
+                            <CheckCircle2 className="mr-0.5 size-3" /> Done
                           </Badge>
                         ),
                       )
                       .with('error', () => (
                         <Badge variant="destructive" className="font-normal">
-                          <XCircle className="size-3 mr-0.5" /> Failed
+                          <XCircle className="mr-0.5 size-3" /> Failed
                         </Badge>
                       ))
                       .otherwise(() => (
                         <Badge variant="warning" className="font-normal">
-                          <PlayCircle className="size-3 mr-0.5" /> In Progress
+                          <PlayCircle className="mr-0.5 size-3" /> In Progress
                         </Badge>
                       ))}
                   </div>
@@ -198,14 +198,14 @@ export const TransactionsOverviewContent = ({
                     <ArrowRight className="size-4" />
                   </Button>
                 </div>
-                <dl className="grid grid-cols-2 gap-1 place-items-start">
+                <dl className="grid grid-cols-2 place-items-start gap-1">
                   {transaction.details?.map(({ label, value }) => (
                     <Fragment key={label}>
-                      <dt className="text-p font-medium">{label}</dt>
-                      <dd className="text-p font-mono break-all">{value}</dd>
+                      <dt className="font-medium text-p">{label}</dt>
+                      <dd className="break-all font-mono text-p">{value}</dd>
                     </Fragment>
                   ))}
-                  <dt className="text-p font-medium">
+                  <dt className="font-medium text-p">
                     {status === 'success' ? 'Actual Cost' : 'Est. Cost'}
                   </dt>
                   <dd className="text-p">
@@ -221,7 +221,7 @@ export const TransactionsOverviewContent = ({
         })}
       </div>
       <Button
-        className="w-full mb-0"
+        className="mb-0 w-full"
         variant="default"
         onClick={() => {
           if (transactionStatus === 'success' && !hasNextTransaction) {

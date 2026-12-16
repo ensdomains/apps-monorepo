@@ -45,7 +45,7 @@ const TERMS: readonly { readonly term: string; readonly meaning: string }[] = [
 
 export const DnssecGlossary = () => (
   <Collapsible className="group/glossary rounded-xl border p-6">
-    <CollapsibleTrigger className="flex w-full items-center gap-2 text-left font-medium cursor-pointer">
+    <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 text-left font-medium">
       <ChevronRight className="size-4 transition-transform group-data-[state=open]/glossary:rotate-90" />
       What do these checks mean?
     </CollapsibleTrigger>
@@ -53,8 +53,8 @@ export const DnssecGlossary = () => (
       <dl className="mt-4 flex flex-col gap-3">
         {TERMS.map(({ term, meaning }) => (
           <div key={term} className="flex flex-col gap-0.5">
-            <dt className="text-base font-medium">{term}</dt>
-            <dd className="text-p text-muted-foreground">{meaning}</dd>
+            <dt className="font-medium text-base">{term}</dt>
+            <dd className="text-muted-foreground text-p">{meaning}</dd>
           </div>
         ))}
       </dl>

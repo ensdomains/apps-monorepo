@@ -43,14 +43,14 @@ export const TransactionFlowProgressBar = ({
   return (
     <div
       className={cn(
-        'relative flex justify-between gap-1 rounded-full w-full h-8 p-1 items-center overflow-hidden',
+        'relative flex h-8 w-full items-center justify-between gap-1 overflow-hidden rounded-full p-1',
         'bg-accent',
         allSuccess && 'text-success-text',
       )}
     >
       <div
         className={cn(
-          'absolute inset-y-0 left-0 rounded-full transition-all duration-300 h-full',
+          'absolute inset-y-0 left-0 h-full rounded-full transition-all duration-300',
           fillColor,
         )}
         style={{ width: progressWidth }}

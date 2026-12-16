@@ -21,12 +21,12 @@ export const TransactionInfoContent = ({
 }: TransactionInfoContentProps) => {
   return (
     <>
-      <DialogHeader className="py-3 border-b mb-0">
-        <DialogTitle className="flex items-center gap-1 text-base font-medium">
+      <DialogHeader className="mb-0 border-b py-3">
+        <DialogTitle className="flex items-center gap-1 font-medium text-base">
           <Button
             variant="ghost"
             size="sm"
-            className="text-small gap-1"
+            className="gap-1 text-small"
             onClick={() =>
               setTransactionModalContentState({ type: 'overview' })
             }
@@ -37,14 +37,14 @@ export const TransactionInfoContent = ({
         </DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-4">
-        <div className="flex p-4 border-b items-start gap-2 rounded-sm">
-          <ArrowRight className="size-5 mt-0.5" />
-          <div className="space-y-0.5 min-w-0">
-            <h3 className="text-p font-medium whitespace-normal leading-snug wrap-anywhere">
+        <div className="flex items-start gap-2 rounded-sm border-b p-4">
+          <ArrowRight className="mt-0.5 size-5" />
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="wrap-anywhere whitespace-normal font-medium text-p leading-snug">
               <NameWrapText text={transaction.transactionName} />
             </h3>
             {transaction.details?.map(({ label, value }) => (
-              <p key={label} className="text-smallmono break-all">
+              <p key={label} className="break-all text-smallmono">
                 {label}: {value}
               </p>
             ))}
@@ -55,7 +55,7 @@ export const TransactionInfoContent = ({
               : <EstimatedGasCost actor={actor} intent={transaction.intent} />
             </p>
             {transaction.steps && transaction.steps.length > 0 && (
-              <ul className="flex flex-col gap-1 pb-4 text-p mt-3">
+              <ul className="mt-3 flex flex-col gap-1 pb-4 text-p">
                 {transaction.steps.map((step) => (
                   <li key={step} className="flex items-center gap-1.5">
                     <ArrowRight className="size-3 shrink-0" />

@@ -56,14 +56,14 @@ export const DnssecSummary = ({ name, verdict }: DnssecSummaryProps) => {
   return (
     <section
       aria-live="polite"
-      className={cn('rounded-xl p-6 flex items-start gap-3', TONE_CLASS[tone])}
+      className={cn('flex items-start gap-3 rounded-xl p-6', TONE_CLASS[tone])}
     >
-      <Icon className="size-6 shrink-0 mt-0.5" strokeWidth={1.5} />
-      <div className="flex flex-col gap-3 min-w-0">
-        <h2 className="font-serif text-3xl font-normal leading-none tracking-[-0.02em] wrap-break-word">
+      <Icon className="mt-0.5 size-6 shrink-0" strokeWidth={1.5} />
+      <div className="flex min-w-0 flex-col gap-3">
+        <h2 className="wrap-break-word font-normal font-serif text-3xl leading-none tracking-[-0.02em]">
           {title}
         </h2>
-        <p className="text-p wrap-break-word">{description}</p>
+        <p className="wrap-break-word text-p">{description}</p>
         {needsRegistrarHelp(verdict) && (
           <SupportLinkList
             title="Registrar guides for enabling DNSSEC:"
