@@ -72,7 +72,7 @@ Also check:
 
 ## Creating or editing a Linear ticket
 
-Follow the latest `ens-linear-tickets` skill from the ens-labs-wiki (onboarding clones it to `~/ens/ens-labs-wiki`):
+Follow the latest `ens-linear-tickets` skill from the ens-labs-wiki (the local clone that `CLAUDE.md` requires):
 
 1. `git -C <wiki> fetch origin main`. On a clean `main` checkout, `git -C <wiki> pull --ff-only`. Do not reset, stash, or switch branches.
 2. If `skills/ens-linear-tickets/` differs from `origin/main`, read it with `git show`, not the local copy.
