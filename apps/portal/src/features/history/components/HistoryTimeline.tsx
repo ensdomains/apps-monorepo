@@ -134,7 +134,7 @@ export const HistoryTimelineView = ({
 
   // Rendered by both branches: a failed source with nothing to show is exactly
   // when "No history yet" would otherwise pass unavailable history off as none.
-  const disclosures = model.partial ? (
+  const disclosures = model.isPartial ? (
     <p className="text-sm text-muted-foreground">
       The indexer is behind. Only the latest on-chain registration is shown.
     </p>

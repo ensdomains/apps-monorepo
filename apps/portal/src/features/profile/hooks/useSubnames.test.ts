@@ -10,6 +10,7 @@ import {
   getSubnamesCount,
   getSubnamesCountQueryOptions,
   getSubnamesQueryKey,
+  toChainSubnames,
 } from './useSubnames'
 
 vi.mock('@/lib/bigname', () => ({
@@ -44,6 +45,43 @@ vi.mock('viem/actions', async (original) => ({
 }))
 
 const OWNER = '0x1234567890abcdef1234567890abcdef12345678'
+
+describe('toChainSubnames', () => {
+  const child = (label: string, status = 2) => ({
+    hash: labelhash(label),
+    label,
+    state: { status, latestOwner: OWNER, expiry: 1850000000n } as const,
+  })
+
+  it('sorts registered children by name and excludes released labels even with a previous owner', () => {
+    const page = toChainSubnames('test.eth', [
+      child('zebra'),
+      child('released', 0),
+      child('alpha'),
+    ])
+    expect(page.totalCount).toBe(2)
+    expect(page.subnames.map(({ name }) => name)).toEqual([
+      'alpha.test.eth',
+      'zebra.test.eth',
+    ])
+  })
+
+  it.each([
+    ['', 'secret'],
+    ['wrong', 'secret'],
+    ['nested.label', 'nested.label'],
+  ])(
+    'uses the encoded hash for an unverified label "%s"',
+    (label, original) => {
+      const entry = child(original)
+      const page = toChainSubnames('test.eth', [{ ...entry, label }])
+      expect(page.subnames[0]).toMatchObject({
+        name: `[${entry.hash.slice(2)}].test.eth`,
+        labelName: null,
+      })
+    },
+  )
+})
 
 const row = (label: string, overrides: Partial<Subname> = {}): Subname => ({
   name: `${label}.test.eth`,

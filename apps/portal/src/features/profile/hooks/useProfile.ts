@@ -92,7 +92,7 @@ const getRecordKeys = (name: string, signal?: AbortSignal) =>
     { signal },
   )
     .map(({ data }) => ({
-      stale: false,
+      isStale: false,
       ...parseRecordKeys([
         ...(data.inventory ?? NO_KEYS).known_keys,
         ...(data.inventory ?? NO_KEYS).unsupported_keys,
@@ -104,7 +104,7 @@ const getRecordKeys = (name: string, signal?: AbortSignal) =>
         ? okAsync({
             ...parseRecordKeys([]),
             indexedResolver: undefined,
-            stale: error.code === 'stale',
+            isStale: error.code === 'stale',
           })
         : errAsync(new GetProfileError({ cause: error })),
     )
@@ -260,7 +260,7 @@ export const getProfile = ResultFn(async function* (
 
   const records = yield* getRecords(request)
   if (records.resolverAddress && records.resolverAddress !== zeroAddress) {
-    const extra = keys.stale
+    const extra = keys.isStale
       ? getStaleRecordKeys(name, records.resolverAddress, signal)
       : getWildcardRecordKeys({
           name,
