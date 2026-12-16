@@ -58,7 +58,7 @@ export const getTldData = ResultFn(async function* ({ tld }) {
     (e) => new GetTldDataError({ cause: e as Error }),
   )
 
-  const owner = state.latestOwner !== zeroAddress ? state.latestOwner : null
+  const owner = state.latestOwner === zeroAddress ? null : state.latestOwner
 
   return ok({
     owner,

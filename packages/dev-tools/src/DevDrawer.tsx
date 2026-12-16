@@ -414,8 +414,8 @@ function DevDrawerInner() {
           ref={panelRef}
           onTransitionEnd={(event) => {
             if (event.propertyName !== 'transform') return
-            if (!shown) setRendered(false)
-            else setSettled(true)
+            if (shown) setSettled(true)
+            else setRendered(false)
           }}
           style={{
             ...(isSidebar ? sidebarPanelStyle : panelStyle),

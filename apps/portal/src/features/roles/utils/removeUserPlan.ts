@@ -126,17 +126,17 @@ export const buildRemoveUserPlan = ({
     )
   )
 
-  const transferRoleHold: TransferRoleHold | null = !currentRoles.includes(
+  const transferRoleHold: TransferRoleHold | null = currentRoles.includes(
     TRANSFER_ROLE,
   )
-    ? null
-    : isLastTransferAdmin
+    ? isLastTransferAdmin
       ? 'last-holder'
-      : !isOwnerRow
-        ? null
-        : ownerAddress
+      : isOwnerRow
+        ? ownerAddress
           ? 'owner'
           : 'owner-unknown'
+        : null
+    : null
 
   const frozen = new Set<Role>(transferRoleHold ? [TRANSFER_ROLE] : [])
 

@@ -77,7 +77,7 @@ const createMockTableData = (
   transactionID,
   blockNumber: 12345,
   timestamp: options.timestamp,
-  from: options.from !== undefined ? options.from : ('0x123' as `0x${string}`),
+  from: options.from === undefined ? ('0x123' as `0x${string}`) : options.from,
   network: options.network,
   events: Array.from({ length: options.eventCount ?? 1 }, (_, i) =>
     createMockEvent(`event${i}`, 'Transfer'),

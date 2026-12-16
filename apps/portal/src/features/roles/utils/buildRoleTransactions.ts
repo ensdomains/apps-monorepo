@@ -118,9 +118,9 @@ export function buildRoleTransactions(
       },
       onStart: () => runDescriptor(descriptor),
       onDone:
-        nextDescriptor !== undefined
-          ? () => runDescriptor(nextDescriptor)
-          : handleDone,
+        nextDescriptor === undefined
+          ? handleDone
+          : () => runDescriptor(nextDescriptor),
     }
   })
 }

@@ -10,9 +10,9 @@ export function escapeUnicode(name: string) {
     .map((tok) => {
       const cps =
         (tok as ValidToken).cps ||
-        ((tok as DisallowedToken).cp !== undefined
-          ? [(tok as DisallowedToken).cp]
-          : [])
+        ((tok as DisallowedToken).cp === undefined
+          ? []
+          : [(tok as DisallowedToken).cp])
       return cps
         .map((cp) => {
           if (cp > 0x7f) {

@@ -682,13 +682,13 @@ function buildUserPaidRequest(params: {
       ...(params.ownerIntentLimits
         ? { ownerIntentLimits: params.ownerIntentLimits }
         : {}),
-      ...(params.deliveredUsdc !== undefined
-        ? {
+      ...(params.deliveredUsdc === undefined
+        ? {}
+        : {
             tokenRequests: [
               { address: paymentToken, amount: params.deliveredUsdc },
             ],
-          }
-        : {}),
+          }),
       ...(params.incomingUsdc !== undefined && params.incomingUsdc > 0n
         ? {
             auxiliaryFunds: {

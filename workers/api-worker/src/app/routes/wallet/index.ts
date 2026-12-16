@@ -238,11 +238,7 @@ export default createApp()
           try {
             // Fail-closed: a bigname error throws and skips the drip.
             const ownsV1Names = await hasV1Names(address, c.env)
-            if (!ownsV1Names) {
-              logger.debug('Address owns no v1 names, skipping drip', {
-                address,
-              })
-            } else {
+            if (ownsV1Names) {
               const value = MIGRATION_GAS_ETH_TARGET - ethBalance
               const dripTxHash = await walletClient.sendTransaction({
                 to: address,
@@ -258,6 +254,10 @@ export default createApp()
               })
               logger.debug('Migration-gas ETH drip confirmed', {
                 dripTxHash,
+                address,
+              })
+            } else {
+              logger.debug('Address owns no v1 names, skipping drip', {
                 address,
               })
             }

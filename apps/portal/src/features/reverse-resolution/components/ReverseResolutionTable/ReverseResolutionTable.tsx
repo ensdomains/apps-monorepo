@@ -34,22 +34,22 @@ export const ReverseResolutionTable = ({
   const [open, setOpen] = useState(false)
 
   const clickedRow =
-    selectedCoinType != null
-      ? (table
+    selectedCoinType == null
+      ? null
+      : (table
           .getRowModel()
           .rows.find((r) => r.original.coinType === selectedCoinType) ?? null)
-      : null
 
   const setClickedRow = (
     value: React.SetStateAction<Row<ReverseResolutionResult> | null>,
   ) => {
     setSelectedCoinType((prev) => {
       const prevRow =
-        prev != null
-          ? (table
+        prev == null
+          ? null
+          : (table
               .getRowModel()
               .rows.find((r) => r.original.coinType === prev) ?? null)
-          : null
 
       const newRow = typeof value === 'function' ? value(prevRow) : value
 

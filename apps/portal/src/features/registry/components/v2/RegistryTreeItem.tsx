@@ -129,7 +129,7 @@ export const RegistryTreeItem = ({
         }
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-start md:gap-2 gap-0">
-          {!isRoot ? (
+          {isRoot ? null : (
             <div className="flex min-w-0 flex-row items-center justify-start gap-2">
               <RegistryTreePathIcon />
               <EntityBadge
@@ -142,7 +142,7 @@ export const RegistryTreeItem = ({
                 {label}
               </EntityBadge>
             </div>
-          ) : null}
+          )}
 
           {isRegistryConfigured ? (
             <RegistryContractRow
@@ -171,7 +171,7 @@ export const RegistryTreeItem = ({
           />
         ) : null}
 
-        {!isMobile ? emptyState : null}
+        {isMobile ? null : emptyState}
       </div>
       {isMobile ? emptyState : null}
     </Fragment>

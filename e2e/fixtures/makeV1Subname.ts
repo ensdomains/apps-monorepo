@@ -184,7 +184,7 @@ export async function makeV1Subname(config: V1SubnameConfig): Promise<string> {
   // and its owner as 0 too once PARENT_CANNOT_CONTROL was burnt.
   if (actualExpiry <= now) {
     const wantOwner =
-      (fuses & PARENT_CANNOT_CONTROL) !== 0 ? zeroAddress : ownerAddress
+      (fuses & PARENT_CANNOT_CONTROL) === 0 ? ownerAddress : zeroAddress
     if (
       actualOwner.toLowerCase() !== wantOwner.toLowerCase() ||
       actualFuses !== 0

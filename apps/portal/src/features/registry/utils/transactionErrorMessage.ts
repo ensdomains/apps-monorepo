@@ -22,7 +22,7 @@ const trimErrorDetails = (message: string): string => {
   ]
   const trimmed = markers.reduce((current, marker) => {
     const index = current.indexOf(marker)
-    return index !== -1 ? current.slice(0, index).trim() : current
+    return index === -1 ? current : current.slice(0, index).trim()
   }, message)
 
   return trimmed

@@ -77,8 +77,8 @@ export function forwardAddress(
   if (own) return { address: own, addressSource: 'record' }
 
   const fallback =
-    l2ChainId != null
-      ? (addressByCoinType.get(DEFAULT_EVM_COIN_TYPE) ?? null)
-      : null
+    l2ChainId == null
+      ? null
+      : (addressByCoinType.get(DEFAULT_EVM_COIN_TYPE) ?? null)
   return { address: fallback, addressSource: fallback ? 'default' : null }
 }

@@ -144,13 +144,13 @@ const checkSubname = ResultFn(async function* (
     {
       labelName,
       wrapping:
-        owner.ownershipLevel !== 'nameWrapper'
-          ? { isWrapped: false }
-          : wrapped && {
+        owner.ownershipLevel === 'nameWrapper'
+          ? wrapped && {
               isWrapped: true,
               parentCannotControl: wrapped.fuses.parent.PARENT_CANNOT_CONTROL,
               isLocked: wrapped.fuses.child.CANNOT_UNWRAP,
-            },
+            }
+          : { isWrapped: false },
       subnameCount,
       holder: owner.owner ?? null,
       isInOldRegistry: !hasRegistryRecord,

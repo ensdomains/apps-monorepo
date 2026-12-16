@@ -34,7 +34,7 @@ export function toEoaCustomIntent(params: {
       data: params.data,
       value: params.value ?? 0n,
       chainId: params.chainId,
-      ...(params.gas != null ? { gas: params.gas } : {}),
+      ...(params.gas == null ? {} : { gas: params.gas }),
     },
   }
 }

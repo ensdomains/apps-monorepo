@@ -227,9 +227,9 @@ async function getReverseMatchForNetwork(
 ): Promise<ReverseMatchResult> {
   const [outcome, directName] = await Promise.all([
     getUrReverseOutcome(client, network.address, network.coinType),
-    network.l2ChainId != null
-      ? getDirectL2ReverseName(network.l2ChainId, network.address)
-      : Promise.resolve(null),
+    network.l2ChainId == null
+      ? Promise.resolve(null)
+      : getDirectL2ReverseName(network.l2ChainId, network.address),
   ])
 
   if (outcome.type === 'name' && namesEqual(outcome.name, name)) {

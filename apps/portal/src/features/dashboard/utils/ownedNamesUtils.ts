@@ -70,5 +70,5 @@ export function filterAndSortOwnedNames(
   })
 
   const { max } = options
-  return max !== undefined ? sorted.slice(0, max) : sorted
+  return max === undefined ? sorted : sorted.slice(0, max)
 }

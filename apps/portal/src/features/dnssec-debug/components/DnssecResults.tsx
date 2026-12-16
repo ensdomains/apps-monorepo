@@ -58,9 +58,9 @@ export const DnssecResults = ({ name, report }: DnssecResultsProps) => {
     : null
   const oracleState: OracleState = oracleQuery.data
     ? { status: 'checked', result: oracleQuery.data }
-    : oracleErrorMessage !== null
-      ? { status: 'unavailable', message: oracleErrorMessage }
-      : { status: 'not-checked' }
+    : oracleErrorMessage === null
+      ? { status: 'not-checked' }
+      : { status: 'unavailable', message: oracleErrorMessage }
   const verdict = deriveVerdict(report, oracleState)
   useTrackDnssecDebugResult({
     name,

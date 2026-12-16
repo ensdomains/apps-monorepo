@@ -159,19 +159,19 @@ const startHcaRegistration = (overrides: {
       ownerAddress: WALLET,
       publicClient: { chain: sepolia } as unknown as PublicClient,
       hcaSessionEnable: overrides.hcaSessionEnable ?? SESSION_ENABLE,
-      ...(overrides.hcaBudget !== undefined
-        ? { hcaBudget: overrides.hcaBudget }
-        : {}),
-      ...(overrides.displayedWalletDebit !== undefined
-        ? { displayedWalletDebit: overrides.displayedWalletDebit }
-        : {}),
+      ...(overrides.hcaBudget === undefined
+        ? {}
+        : { hcaBudget: overrides.hcaBudget }),
+      ...(overrides.displayedWalletDebit === undefined
+        ? {}
+        : { displayedWalletDebit: overrides.displayedWalletDebit }),
       ...(overrides.fetchIntentStatus
         ? { fetchIntentStatus: overrides.fetchIntentStatus }
         : {}),
       ...(overrides.l2Funding ? { l2Funding: overrides.l2Funding } : {}),
-      ...(overrides.displayedL2Charge !== undefined
-        ? { displayedL2Charge: overrides.displayedL2Charge }
-        : {}),
+      ...(overrides.displayedL2Charge === undefined
+        ? {}
+        : { displayedL2Charge: overrides.displayedL2Charge }),
       unsettledL2Bridge: overrides.unsettledL2Bridge,
       ...(overrides.ethFunding ? { ethFunding: overrides.ethFunding } : {}),
       ...(overrides.pendingEthSwap

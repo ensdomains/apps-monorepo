@@ -367,9 +367,9 @@ const ResolutionDetails = ({
   // `null`/`undefined` = nothing to check / still loading — no banner.
   const status = reverseMatch ?? null
   const lagEstimate =
-    row.l2ChainId != null
-      ? L1_VERIFICATION_LAG_ESTIMATES[row.l2ChainId]
-      : undefined
+    row.l2ChainId == null
+      ? undefined
+      : L1_VERIFICATION_LAG_ESTIMATES[row.l2ChainId]
   // Setting the primary name only makes sense for a genuine mismatch:
   // `pending` means the write already landed on the L2 and just awaits proof,
   // and `unverifiable` means the L1 verification path is down — a new write

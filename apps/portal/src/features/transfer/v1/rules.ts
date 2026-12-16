@@ -118,11 +118,11 @@ const gateAsParent = (
           () => cannot('emancipated'),
         )
         .with({ kind: 'v1-wrapped' }, () =>
-          !parent.isWrapped
-            ? cannot('wrapper-mismatch')
-            : ancestorRegistration === 'gracePeriod'
+          parent.isWrapped
+            ? ancestorRegistration === 'gracePeriod'
               ? ({ reason: 'ancestor-grace' } as const)
-              : ({ reason: 'ok', subject, actor: 'parent' } as const),
+              : ({ reason: 'ok', subject, actor: 'parent' } as const)
+            : cannot('wrapper-mismatch'),
         )
         // The registry has no notion of expiry, so a grace-period ancestor
         // doesn't stop this write — but see `V1Notices` for the warning.

@@ -54,14 +54,14 @@ export const useCanExtend = ({
       ? Number(v1ExpiryQuery.data.expiry)
       : null
   const expiryDate =
-    expirySeconds !== null ? new Date(expirySeconds * 1000) : undefined
+    expirySeconds === null ? undefined : new Date(expirySeconds * 1000)
   const graceEndSeconds = isV2
     ? (v2DataQuery.data?.graceEnd ?? null)
     : v1ExpiryQuery.data?.expiry
       ? Number(v1ExpiryQuery.data.expiry) + v1ExpiryQuery.data.gracePeriod
       : null
   const graceEndDate =
-    graceEndSeconds !== null ? new Date(graceEndSeconds * 1000) : null
+    graceEndSeconds === null ? null : new Date(graceEndSeconds * 1000)
 
   const selectedName: SelectedName = { name, isV2, expiryDate, graceEndDate }
 

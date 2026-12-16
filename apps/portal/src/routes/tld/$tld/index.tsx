@@ -25,11 +25,11 @@ export const Route = createFileRoute('/tld/$tld/')({
   component: TldOverview,
   notFoundComponent: () => <NotFoundMessage />,
   loader: ({ params }) =>
-    params.tld !== 'eth'
-      ? queryClient.prefetchQuery(
+    params.tld === 'eth'
+      ? undefined
+      : queryClient.prefetchQuery(
           getDnsSecEnabledQueryOptions({ tld: params.tld }),
-        )
-      : undefined,
+        ),
 })
 
 /** Chevron-less counter card: the TLD subpages these would link to are not
@@ -80,14 +80,14 @@ const TldRegistryRow = ({
   registryAddress: GetTldDataReturnType['registryAddress']
 }) => (
   <InfoRow icon={HubIcon} label="Registry">
-    {registryAddress !== zeroAddress ? (
-      <EntityBadge variant="contract" address={registryAddress}>
-        {truncateAddress(registryAddress, 6, 4, '...')}
-      </EntityBadge>
-    ) : (
+    {registryAddress === zeroAddress ? (
       <span className="text-base text-muted-foreground">
         No registry deployed
       </span>
+    ) : (
+      <EntityBadge variant="contract" address={registryAddress}>
+        {truncateAddress(registryAddress, 6, 4, '...')}
+      </EntityBadge>
     )}
   </InfoRow>
 )

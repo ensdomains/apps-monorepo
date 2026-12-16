@@ -251,13 +251,13 @@ const TokenV2Name = ({
   if (isLoading) return <LoadingMessage />
 
   const hex =
-    tokenId != null
-      ? (`0x${tokenId.toString(16).padStart(64, '0')}` as Hex)
-      : labelhash(label)
+    tokenId == null
+      ? labelhash(label)
+      : (`0x${tokenId.toString(16).padStart(64, '0')}` as Hex)
   const tokenIdStr =
-    tokenId != null
-      ? tokenId.toString(10)
-      : BigInt(labelhash(label)).toString(10)
+    tokenId == null
+      ? BigInt(labelhash(label)).toString(10)
+      : tokenId.toString(10)
 
   return (
     <TokenInfoCard

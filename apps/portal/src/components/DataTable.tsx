@@ -70,9 +70,9 @@ export const DataTable = <TData, TValue>({
                 <TableHead
                   key={header.id}
                   style={
-                    header.column.columnDef.meta?.width != null
-                      ? { width: header.column.columnDef.meta.width }
-                      : undefined
+                    header.column.columnDef.meta?.width == null
+                      ? undefined
+                      : { width: header.column.columnDef.meta.width }
                   }
                 >
                   {header.isPlaceholder

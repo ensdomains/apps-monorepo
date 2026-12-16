@@ -163,11 +163,11 @@ const useTimelineModel = (
     // Exact once every page is in. Before that, bigname's row count over the
     // page's filters, an upper bound: it counts a registration's merged twin.
     // A client-side filter makes that bound meaningless, so none is shown.
-    totalCount: !hasNextPage
-      ? loadedCount
-      : eventFilter
+    totalCount: hasNextPage
+      ? eventFilter
         ? undefined
-        : pages.at(-1)?.totalCount,
+        : pages.at(-1)?.totalCount
+      : loadedCount,
     totalIsUpperBound: hasNextPage,
     hasMore: hasNextPage || allActions.length > actions.length,
     // Widen the window first; the network page is only worth fetching once it

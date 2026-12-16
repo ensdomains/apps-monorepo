@@ -190,9 +190,9 @@ const fundingBounds = (context: RegistrationContext): PermitValueBounds => ({
         ),
       }
     : {}),
-  ...(context.displayedWalletDebit !== undefined
-    ? { displayedValue: context.displayedWalletDebit }
-    : {}),
+  ...(context.displayedWalletDebit === undefined
+    ? {}
+    : { displayedValue: context.displayedWalletDebit }),
 })
 
 /**

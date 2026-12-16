@@ -19,7 +19,12 @@ const RegisterPage = () => {
       <TopNav />
       <main className="w-full min-w-0">
         <PageContainer className="min-h-screen flex flex-col pt-4">
-          {!name ? (
+          {name ? (
+            <>
+              {isAddressLikeName(name) && <AddressLikeNameNotice />}
+              <RegisterName key={name} name={name} />
+            </>
+          ) : (
             <MessageCard
               icon={<LanguagesIcon className="size-6" strokeWidth={1.5} />}
               title="Search for a name to register"
@@ -33,11 +38,6 @@ const RegisterPage = () => {
                 </div>
               }
             />
-          ) : (
-            <>
-              {isAddressLikeName(name) && <AddressLikeNameNotice />}
-              <RegisterName key={name} name={name} />
-            </>
           )}
         </PageContainer>
       </main>

@@ -608,7 +608,7 @@ test.describe('HCA registration budget (WEB-1506)', () => {
       // A later registration: the resolver exists. Any code reads as deployed.
       await testClient.setCode({
         address: resolver,
-        bytecode: originalCode !== '0x' ? originalCode : '0xfe',
+        bytecode: originalCode === '0x' ? '0xfe' : originalCode,
       })
       seen = quotes.length
       await openTokenPicker(page, label)

@@ -34,11 +34,11 @@ export const AddressResolutionTable = ({
   // snapshot (mirrors ReverseResolutionTable).
   const [selectedCoinType, setSelectedCoinType] = useState<number | null>(null)
   const clickedRow =
-    selectedCoinType != null
-      ? (table
+    selectedCoinType == null
+      ? null
+      : (table
           .getRowModel()
           .rows.find((r) => r.original.coinType === selectedCoinType) ?? null)
-      : null
 
   const setClickedRow: Dispatch<
     SetStateAction<Row<AddressResolutionRow> | null>

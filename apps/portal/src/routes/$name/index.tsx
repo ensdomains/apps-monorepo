@@ -73,9 +73,9 @@ export const Route = createFileRoute('/$name/')({
     const tld = getTLD(params.name)
     return Promise.all([
       queryClient.prefetchQuery(getProfileQueryOptions({ name: params.name })),
-      ...(tld !== 'eth'
-        ? [queryClient.prefetchQuery(getDnsSecEnabledQueryOptions({ tld }))]
-        : []),
+      ...(tld === 'eth'
+        ? []
+        : [queryClient.prefetchQuery(getDnsSecEnabledQueryOptions({ tld }))]),
     ])
   },
 })

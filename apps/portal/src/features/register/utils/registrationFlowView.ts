@@ -23,7 +23,7 @@ export const getRegistrationFlowViewEvents = (
         isAddress(current.identity, { strict: false })))
   const isSameFlow = previous?.flowId === current.flowId && isSameVisitor
   return [
-    ...(!isSameFlow ? ENTRY_EVENTS : []),
+    ...(isSameFlow ? [] : ENTRY_EVENTS),
     ...(current.hasPayment && (!isSameFlow || !previous?.hasPayment)
       ? (['registration:payment_view'] as const)
       : []),

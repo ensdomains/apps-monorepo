@@ -46,9 +46,6 @@
             "functions": ["cn", "cva", "clsx"]
           }
         }
-      },
-      "style": {
-        "noNegationElse": "error"
       }
     }
   },
@@ -84,9 +81,6 @@
                 "functions": ["cn", "cva", "clsx"]
               }
             }
-          },
-          "style": {
-            "noNegationElse": "warn"
           }
         }
       }

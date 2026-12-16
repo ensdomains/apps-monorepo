@@ -77,9 +77,8 @@ const callsStatus = (
   chainId: toHex(sepolia.id),
   atomic: true,
   status,
-  receipts: !hasReceipts
-    ? []
-    : [
+  receipts: hasReceipts
+    ? [
         {
           logs: [],
           status: receiptStatus,
@@ -88,7 +87,8 @@ const callsStatus = (
           gasUsed: '0x5208',
           transactionHash: TX_HASH,
         },
-      ],
+      ]
+    : [],
 })
 
 afterEach(() => {
