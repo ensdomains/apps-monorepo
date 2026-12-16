@@ -7,7 +7,6 @@
  * manager as the sender and as the recipient.
  */
 
-import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import type { Page } from '@playwright/test'
 import type { Address } from 'viem'
 

@@ -77,10 +77,10 @@ export const EditProfilePreviewActions = ({
           .with('publishing', () => <Trans>Publishing…</Trans>)
           .with('idle', () => (
             <>
-              <span className="xl:hidden">
+              <span className="lg:hidden">
                 <Trans>Publish</Trans>
               </span>
-              <span className="hidden xl:inline">
+              <span className="hidden lg:inline">
                 <Trans>Publish changes</Trans>
               </span>
             </>
