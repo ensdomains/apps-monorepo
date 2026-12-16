@@ -86,7 +86,7 @@ describe('HistoryTimelineView', () => {
     render(
       <HistoryTimelineView
         model={model({
-          partial: true,
+          isPartial: true,
           actions: [action('a', 'registered', 1)],
         })}
       />,

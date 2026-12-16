@@ -29,7 +29,7 @@ export class GetTimelineEventPageError extends TaggedError(
 
 /** One page of a cursor-paginated event feed, whichever route produced it. */
 export type TimelinePage = {
-  readonly partial?: boolean
+  readonly isPartial?: boolean
   readonly events: readonly TimelineEvent[]
   readonly endCursor: string | null
   readonly hasNextPage: boolean
@@ -191,7 +191,7 @@ export const fetchNameHistoryPage = ({
                 return errAsync(error)
               const { log, timestamp, address } = event
               return okAsync<TimelinePage, GetTimelineEventPageError>({
-                partial: true,
+                isPartial: true,
                 endCursor: null,
                 hasNextPage: false,
                 totalCount: undefined,

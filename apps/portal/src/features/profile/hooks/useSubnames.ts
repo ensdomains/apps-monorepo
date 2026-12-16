@@ -175,6 +175,49 @@ const toSubname =
     ]
   }
 
+type ChainSubname = {
+  readonly hash: Hex
+  readonly label: string
+  readonly state: {
+    readonly status: number
+    readonly latestOwner: Address
+    readonly expiry: bigint
+  }
+}
+
+export const toChainSubnames = (
+  parent: string,
+  rows: readonly ChainSubname[],
+): SubnamesPage => {
+  const subnames = rows
+    .flatMap(({ hash, label, state }): Subname[] => {
+      if (
+        V2_LABEL_STATUSES[state.status] !== 'registered' ||
+        state.latestOwner === zeroAddress
+      )
+        return []
+      const labelName =
+        label.length > 0 && !label.includes('.') && labelhash(label) === hash
+          ? label
+          : null
+      return [
+        {
+          name: `${labelName ?? encodeLabelhash(hash)}.${parent}`,
+          labelName,
+          labelhash: hash,
+          owner: checksumAddress(state.latestOwner),
+          protocol: 'v2',
+          v1Wrapping: null,
+          isInOldRegistry: false,
+          subnameCount: undefined,
+          expiryDate: toValidDate(toDate(String(state.expiry))),
+        },
+      ]
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return { subnames, totalCount: subnames.length, nextCursor: null }
+}
+
 // Logs identify candidates only: transfers, releases and expiry change their current state.
 const readChainSubnames = async (
   client: Client<Transport, EnsChain>,
@@ -182,9 +225,8 @@ const readChainSubnames = async (
   signal?: AbortSignal,
 ): Promise<SubnamesPage | null> => {
   const [address] = await getNameRegistries(client, { name })
-  const empty = { subnames: [], nextCursor: null, totalCount: 0 }
   if (!address) return null
-  if (address === zeroAddress) return empty
+  if (address === zeroAddress) return toChainSubnames(name, [])
   const labels = new Map<Hex, string>()
   for await (const range of v2LogRanges(client, signal)) {
     const logs = await getLogs(client, {
@@ -202,39 +244,17 @@ const readChainSubnames = async (
   signal?.throwIfAborted()
   const read = getAction(client, readContract, 'readContract')
   const rows = await Promise.all(
-    Array.from(labels, async ([hash, label]): Promise<Subname | null> => {
+    Array.from(labels, async ([hash, label]) => {
       const state = await read({
         address,
         abi: permissionedRegistryGetStateSnippet,
         functionName: 'getState',
         args: [BigInt(hash)],
       })
-      if (
-        V2_LABEL_STATUSES[state.status] !== 'registered' ||
-        state.latestOwner === zeroAddress
-      )
-        return null
-      const labelName =
-        label && !label.includes('.') && labelhash(label) === hash
-          ? label
-          : null
-      return {
-        name: `${labelName ?? encodeLabelhash(hash)}.${name}`,
-        labelName,
-        labelhash: hash,
-        owner: checksumAddress(state.latestOwner),
-        protocol: 'v2',
-        v1Wrapping: null,
-        isInOldRegistry: false,
-        subnameCount: undefined,
-        expiryDate: toValidDate(toDate(String(state.expiry))),
-      }
+      return { hash, label, state }
     }),
   )
-  const subnames = rows
-    .filter((row) => row !== null)
-    .sort((a, b) => a.name.localeCompare(b.name))
-  return { subnames, totalCount: subnames.length, nextCursor: null }
+  return toChainSubnames(name, rows)
 }
 
 const readSubnames = (

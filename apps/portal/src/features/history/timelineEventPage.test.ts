@@ -99,7 +99,7 @@ describe('fetchNameHistoryPage', () => {
     expect(logs).toHaveBeenCalled()
     expect(result).toMatchObject({
       value: {
-        partial: true,
+        isPartial: true,
         events: [
           {
             type: 'registration',

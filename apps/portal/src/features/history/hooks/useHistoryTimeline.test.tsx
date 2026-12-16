@@ -71,6 +71,14 @@ const renderFeed = (pages: readonly TimelinePage[]) => {
 }
 
 describe('useTimelinePagesModel', () => {
+  it('does not count the last partial page as a complete history', async () => {
+    const { result } = renderFeed([{ ...page(events(1)), isPartial: true }])
+
+    await waitFor(() => expect(result.current.actions).toHaveLength(1))
+    expect(result.current.isPartial).toBe(true)
+    expect(result.current.totalCount).toBeUndefined()
+  })
+
   it('windows a fully-loaded feed that is still too long to render', async () => {
     // The case the network cannot page: everything is in hand and the list is
     // still too long to render.

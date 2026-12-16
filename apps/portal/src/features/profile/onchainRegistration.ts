@@ -66,8 +66,8 @@ export async function readChainDates(
   signal?: AbortSignal,
 ) {
   const owner = await resolveEnsOwner(client, name)
-  const secondLevel = name.endsWith('.eth') && name.split('.').length === 2
-  const grace = secondLevel
+  const isSecondLevel = name.endsWith('.eth') && name.split('.').length === 2
+  const grace = isSecondLevel
     ? BigInt(V2_GRACE_PERIOD_DAYS * SECONDS_PER_DAY)
     : 0n
   if (owner?.protocolVersion === 'ENSv2') {
@@ -79,7 +79,7 @@ export async function readChainDates(
     )
     return dates(expiry, grace, registration.unwrapOr(null)?.timestamp)
   }
-  if (secondLevel && !owner) {
+  if (isSecondLevel && !owner) {
     const expired = await getExpiredV2Token(client, name)
     if (expired) return dates(expired.expiry, grace)
   }
