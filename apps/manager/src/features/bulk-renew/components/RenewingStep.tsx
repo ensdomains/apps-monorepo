@@ -20,7 +20,7 @@ export const RenewingStep = ({
   /** The account's balance taken off the names, as confirmed. */
   readonly existingBalance?: number
   readonly statuses: Readonly<Record<string, RowStatus>>
-  /** True only while the wallet holds a signature for this run. */
+  /** True while the connected wallet holds a signing request. */
   readonly isAwaitingWallet?: boolean
 }) => {
   const count = rows.length
