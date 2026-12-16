@@ -1,9 +1,19 @@
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { Link, useHydrated } from '@tanstack/react-router'
 import type { Address } from 'viem'
 import { NameCopyButton } from '@/components/atoms/NameCopyButton/NameCopyButton'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import { useTickingNowMs } from '@/hooks/useTickingNowMs'
 import { cn, truncateAddress } from '@/lib/utils'
-import { formatProfileDetailDate } from './ProfileView.helpers'
+import { actionTooltipClassName } from './ProfileAction.styles'
+import {
+  formatProfileDetailDate,
+  formatProfileTimeLeft,
+} from './ProfileView.helpers'
 
 /**
  * Owner, parent (subnames only), registration, expiry and grace end under the
@@ -43,10 +53,10 @@ export const ProfileNameBadgeRow = ({
   readonly trailing: React.ReactNode
 }) => (
   // Full width so the badge cap below resolves against the page, not the badge itself
-  <div className="flex w-full items-center justify-center gap-1 xl:justify-start">
-    {/* Mirrors the size-8 trailing slot to centre the badge below xl; only this spacer shrinks, and the badge cap leaves room for the button and gaps */}
-    <div aria-hidden className="h-8 w-8 min-w-0 shrink xl:hidden" />
-    <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 xl:max-w-[calc(100%-2.25rem)]">
+  <div className="flex w-full items-center justify-center gap-1 lg:justify-start">
+    {/* Mirrors the size-8 trailing slot to centre the badge below lg; only this spacer shrinks, and the badge cap leaves room for the button and gaps */}
+    <div aria-hidden className="h-8 w-8 min-w-0 shrink lg:hidden" />
+    <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 lg:max-w-[calc(100%-2.25rem)]">
       {badge}
     </div>
     {trailing}
@@ -93,6 +103,32 @@ const ProfileDetail = ({
   </div>
 )
 
+// A button so keyboard users can open the tooltip
+const expiryTriggerClassName =
+  'cursor-default rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ens-lapis-500 focus-visible:ring-inset'
+
+const ProfileExpiryValue = ({
+  date,
+  formattedDate,
+  timeLeft,
+}: {
+  readonly date: Date
+  readonly formattedDate: string
+  readonly timeLeft: string
+}) => (
+  <Tooltip>
+    <TooltipTrigger className={expiryTriggerClassName} type="button">
+      <time dateTime={date.toISOString()}>
+        {formattedDate}
+        <span className="sr-only">, {timeLeft}</span>
+      </time>
+    </TooltipTrigger>
+    <TooltipContent className={actionTooltipClassName}>
+      {timeLeft}
+    </TooltipContent>
+  </Tooltip>
+)
+
 export const ProfileDetails = ({
   expiryDate,
   graceEndDate,
@@ -101,7 +137,9 @@ export const ProfileDetails = ({
   parentName,
   registrationDate,
 }: ProfileDetailsProps) => {
-  const timeZone = useHydrated() ? 'local' : 'utc'
+  const { i18n } = useLingui()
+  const isHydrated = useHydrated()
+  const timeZone = isHydrated ? 'local' : 'utc'
   const registrationDetailDate = registrationDate
     ? new Date(registrationDate * 1000)
     : undefined
@@ -111,9 +149,14 @@ export const ProfileDetails = ({
   )
   const formattedExpiryDate = formatProfileDetailDate(expiryDate, timeZone)
   const formattedGraceEndDate = formatProfileDetailDate(graceEndDate, timeZone)
+  // Viewer's clock, so client-only; ticks at the smallest unit shown
+  const now = new Date(useTickingNowMs(60_000, isHydrated))
+  const expiryTimeLeft = isHydrated
+    ? formatProfileTimeLeft(expiryDate, now, i18n.locale)
+    : undefined
 
   return (
-    <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-center gap-x-7 gap-y-4 xl:flex-nowrap xl:justify-start">
+    <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-center gap-x-7 gap-y-4 lg:flex-nowrap lg:justify-start">
       {owner ? (
         <ProfileDetail
           label={<Trans>Owner</Trans>}
@@ -153,7 +196,17 @@ export const ProfileDetails = ({
         <div className="flex shrink-0 items-start gap-7">
           <ProfileDetail
             label={<Trans>Expires</Trans>}
-            value={formattedExpiryDate}
+            value={
+              expiryDate && expiryTimeLeft ? (
+                <ProfileExpiryValue
+                  date={expiryDate}
+                  formattedDate={formattedExpiryDate}
+                  timeLeft={expiryTimeLeft}
+                />
+              ) : (
+                formattedExpiryDate
+              )
+            }
           />
           {formattedGraceEndDate ? (
             <ProfileDetail

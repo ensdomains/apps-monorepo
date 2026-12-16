@@ -32,7 +32,7 @@
   "linter": {
     "rules": {
       "complexity": {
-        "noForEach": "warn",
+        "noForEach": "error",
         "noUselessFragments": "error"
       },
       "correctness": {

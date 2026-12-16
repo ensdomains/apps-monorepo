@@ -32,7 +32,7 @@ const ProfileOffer = ({
   readonly onOpen: () => void
 }) => (
   // Match the surrounding profile sections' quarter-pixel border to keep content aligned.
-  <section className="border-[0.25px] border-transparent bg-transparent px-5 py-6 xl:px-8 xl:pt-8 xl:pb-6">
+  <section className="border-[0.25px] border-transparent bg-transparent px-5 py-6 lg:px-8 lg:pt-8 lg:pb-6">
     <div className="flex items-center justify-between gap-3">
       <h2 className="font-sans text-base text-ens-quartz-900 leading-normal">
         <Trans>ENSv2 commemorative NFT</Trans>
@@ -61,7 +61,7 @@ const ProfileOffer = ({
       // The 110-degree wash follows the horizontal offer layout; these pale pink stops have no matching theme tokens.
       <div className="relative mt-4 overflow-hidden rounded-xl border border-ens-pink/20 bg-[linear-gradient(110deg,#fff5f8,#ffe0ec)] p-5">
         <div className="absolute -top-10 -right-8 size-28 rounded-full bg-white/50 blur-2xl" />
-        <div className="relative flex flex-col items-start gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="relative flex flex-col items-start gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/75 text-ens-garnet-500">
               {/* Keep the sparkle at 22px within the 40px disc; the standard 20px/24px steps change its visual balance. */}

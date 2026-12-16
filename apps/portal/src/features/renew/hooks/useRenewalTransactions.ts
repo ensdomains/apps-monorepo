@@ -10,7 +10,6 @@ import {
 import { createAnalyticsFlowId } from '@ens-apps/utils/posthog/flowId'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
-import { getWalletClient } from '@wagmi/core/actions'
 import { useRef, useState } from 'react'
 import { match, P } from 'ts-pattern'
 import type { Address, PublicClient } from 'viem'
@@ -27,6 +26,7 @@ import {
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import {
@@ -491,7 +491,7 @@ export const useRenewalTransactions = ({
   const getRuntime = async (): Promise<RenewalRuntime | null> => {
     if (!connection.address || !publicClient) return null
 
-    const walletClient = await getWalletClient(config, {
+    const walletClient = await getAppWalletClient(config, {
       account: connection.address,
     })
 

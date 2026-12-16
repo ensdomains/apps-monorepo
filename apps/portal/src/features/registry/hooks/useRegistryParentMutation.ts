@@ -1,13 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import type { RefObject } from 'react'
 import { type Address, zeroAddress } from 'viem'
-import { usePublicClient, useWalletClient } from 'wagmi'
+import { usePublicClient } from 'wagmi'
 import {
   registryParentLabel,
   setRegistryParent,
 } from '@/features/registry/helpers/setRegistryParent'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import type { Transaction } from '@/features/transaction-manager/types'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 
 interface UseRegistryParentMutationParams {
@@ -30,7 +31,7 @@ export const useRegistryParentMutation = ({
   deployedRegistryRef,
   next,
 }: UseRegistryParentMutationParams) => {
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
   const label = registryParentLabel(name)
 
