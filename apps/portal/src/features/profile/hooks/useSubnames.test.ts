@@ -30,6 +30,18 @@ vi.mock('@/lib/wagmi/helpers', () => ({
 vi.mock('@ensdomains/ensjs/public/v1', () => ({
   getOwner: mockEnsjsGetOwner,
 }))
+const { registries, logs } = vi.hoisted(() => ({
+  registries: vi.fn(),
+  logs: vi.fn(),
+}))
+vi.mock('@ensdomains/ensjs/public/v2', () => ({
+  getNameRegistries: registries,
+}))
+vi.mock('viem/actions', async (original) => ({
+  ...(await original<typeof import('viem/actions')>()),
+  getBlockNumber: async () => 12288000n,
+  getLogs: logs,
+}))
 
 const OWNER = '0x1234567890abcdef1234567890abcdef12345678'
 
@@ -279,6 +291,30 @@ describe('getSubnamePagesQueryOptions', () => {
   const options = getSubnamePagesQueryOptions({
     name: 'test.eth',
     protocolVersion: 'ENSv2',
+  })
+
+  it('counts current registrations once after stale retries, excluding released labels', async () => {
+    vi.mocked(bigname.subnames).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    registries.mockResolvedValue([OWNER])
+    const child = (label: string) => ({
+      args: { label, labelHash: labelhash(label) },
+    })
+    logs.mockResolvedValue([child('one'), child('one'), child('old')])
+    mockReadContract.mockImplementation(async ({ args }) => ({
+      status: args[0] === BigInt(labelhash('one')) ? 2 : 0,
+      latestOwner: OWNER,
+      expiry: 1850000000n,
+    }))
+    const data = await new QueryClient().fetchInfiniteQuery({
+      ...options,
+      retry: false,
+    })
+    expect(data.pages[0]).toMatchObject({
+      totalCount: 1,
+      subnames: [{ name: 'one.test.eth', protocol: 'v2' }],
+    })
   })
 
   it('loads one page with the name’s total', async () => {

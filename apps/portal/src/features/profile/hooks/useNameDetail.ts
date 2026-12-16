@@ -3,10 +3,13 @@ import type { IndexerReadError } from '@ens-apps/indexer/reads'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
+import { errAsync, fromPromise } from 'neverthrow'
 import { bigname } from '@/lib/bigname'
+import { safeGetClient } from '@/lib/wagmi/helpers'
+import { readChainDates } from '../onchainRegistration'
 
 class GetNameDetailError extends TaggedError('GetNameDetailError')<{
-  cause: IndexerReadError
+  cause: unknown
 }> {}
 
 type GetNameDetailParameters = { readonly name: string }
@@ -24,11 +27,20 @@ export const readIndexedNameDetail = (
     { signal },
   )
 
-/** A name's indexed detail, or null when bigname has not indexed it. */
+/** A stale snapshot can supply dates from the chain, but no indexed resolution diagnosis. */
 const getNameDetail = (query: GetNameDetailParameters, signal?: AbortSignal) =>
-  readIndexedNameDetail(query, signal).mapErr(
-    (cause) => new GetNameDetailError({ cause }),
-  )
+  readIndexedNameDetail(query, signal)
+    .orElse((error) =>
+      error.kind === 'stale' && !signal?.aborted
+        ? safeGetClient().asyncAndThen((client) =>
+            fromPromise(
+              readChainDates(client, query.name, signal),
+              (cause) => cause,
+            ),
+          )
+        : errAsync(error),
+    )
+    .mapErr((cause) => new GetNameDetailError({ cause }))
 
 export const nameDetailQueryKey = createQueryKey<
   'name-detail',

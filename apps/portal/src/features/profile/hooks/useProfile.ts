@@ -1,5 +1,10 @@
 import type { BignameError } from '@ens-apps/indexer/bigname'
-import { parseRecordKey, type RecordInventory } from '@ens-apps/indexer/bigname'
+import {
+  isStale,
+  parseRecordKey,
+  type RecordInventory,
+  retryStale,
+} from '@ens-apps/indexer/bigname'
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
@@ -10,6 +15,7 @@ import { match } from 'ts-pattern'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
 import { bigname } from '@/lib/bigname'
+import { v2LogRanges } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
 import { getRecords } from './useRecords'
@@ -74,10 +80,19 @@ const unique = <T>(values: readonly T[]): T[] => Array.from(new Set(values))
 // bigname lists the keys a resolver has set, across both eras; the values are
 // read on-chain. A key it cannot serve is still read, and a name it has not
 // indexed reads only the defaults.
-const getRecordKeys = (name: string) =>
-  bigname
-    .nameRecords(name, { namespace: 'ens', include: ['inventory'] })
+const getRecordKeys = (name: string, signal?: AbortSignal) =>
+  retryStale(
+    (requestSignal) => {
+      const query = { namespace: 'ens', include: ['inventory'] } as const
+      return signal
+        ? bigname.nameRecords(name, query, { signal: requestSignal })
+        : bigname.nameRecords(name, query)
+    },
+    isStale,
+    { signal },
+  )
     .map(({ data }) => ({
+      stale: false,
       ...parseRecordKeys([
         ...(data.inventory ?? NO_KEYS).known_keys,
         ...(data.inventory ?? NO_KEYS).unsupported_keys,
@@ -85,10 +100,11 @@ const getRecordKeys = (name: string) =>
       indexedResolver: (data.resolver?.address ?? null) as Address | null,
     }))
     .orElse((error) =>
-      error.code === 'not_found'
+      error.code === 'not_found' || (isStale(error) && !signal?.aborted)
         ? okAsync({
             ...parseRecordKeys([]),
             indexedResolver: undefined,
+            stale: error.code === 'stale',
           })
         : errAsync(new GetProfileError({ cause: error })),
     )
@@ -114,6 +130,39 @@ export const isUnindexedResolver = ({
 
 const NO_RECORD_KEYS = parseRecordKeys([])
 
+const readStaleKeys = async (
+  client: Parameters<typeof getResolverRecordKeys>[0],
+  name: string,
+  resolverAddress: Address,
+  signal?: AbortSignal,
+) => {
+  const keys: string[] = []
+  for await (const range of v2LogRanges(client, signal)) {
+    const result = await fromPromise(
+      getResolverRecordKeys(client, { name, resolverAddress, ...range }),
+      (cause) => cause,
+    )
+    if (result.isErr()) break
+    keys.push(...result.value.texts.map((key) => `text:${key}`))
+    keys.push(...result.value.coinTypes.map((coin) => `addr:${coin}`))
+  }
+  return parseRecordKeys(unique(keys))
+}
+
+const getStaleRecordKeys = (
+  name: string,
+  resolver: Address,
+  signal?: AbortSignal,
+) =>
+  safeGetClient()
+    .asyncAndThen((client) =>
+      fromPromise(
+        readStaleKeys(client, name, resolver, signal),
+        (cause) => cause,
+      ),
+    )
+    .orElse(() => okAsync(NO_RECORD_KEYS))
+
 /** The keys read from the resolver's own logs, for when bigname can't answer. */
 const getRecordKeysOnChain = (name: string, resolver: Address) =>
   safeGetClient()
@@ -136,26 +185,41 @@ const getWildcardRecordKeys = ({
   name,
   indexedResolver,
   answeringResolver,
+  signal,
 }: {
   readonly name: string
   readonly indexedResolver: Address | null | undefined
   readonly answeringResolver: Address | undefined
+  readonly signal?: AbortSignal
 }) =>
   answeringResolver &&
   isUnindexedResolver({ indexedResolver, answeringResolver })
-    ? bigname
-        .resolverRecords(envConfig.chain.id, answeringResolver.toLowerCase(), {
-          name,
-          values: false,
-          include: ['inventory'],
-        })
+    ? retryStale(
+        () =>
+          bigname.resolverRecords(
+            envConfig.chain.id,
+            answeringResolver.toLowerCase(),
+            {
+              name,
+              values: false,
+              include: ['inventory'],
+            },
+          ),
+        isStale,
+        { signal },
+      )
         .map(({ data }) =>
           parseRecordKeys([
             ...(data.inventory ?? NO_KEYS).known_keys,
             ...(data.inventory ?? NO_KEYS).unsupported_keys,
           ]),
         )
-        .orElse(() => getRecordKeysOnChain(name, answeringResolver))
+        .orElse((error) => {
+          if (signal?.aborted) return okAsync(NO_RECORD_KEYS)
+          return isStale(error)
+            ? getStaleRecordKeys(name, answeringResolver, signal)
+            : getRecordKeysOnChain(name, answeringResolver)
+        })
     : okAsync(NO_RECORD_KEYS)
 
 /** The request with the extra keys added, or `undefined` when they add none. */
@@ -179,10 +243,11 @@ const withExtraKeys = <
     : { ...request, texts, coins }
 }
 
-export const getProfile = ResultFn(async function* ({
-  name,
-}: GetProfileParameters) {
-  const keys = yield* getRecordKeys(name)
+export const getProfile = ResultFn(async function* (
+  { name }: GetProfileParameters,
+  signal?: AbortSignal,
+) {
+  const keys = yield* getRecordKeys(name, signal)
 
   const request = {
     name,
@@ -195,14 +260,15 @@ export const getProfile = ResultFn(async function* ({
 
   const records = yield* getRecords(request)
   if (records.resolverAddress && records.resolverAddress !== zeroAddress) {
-    const wildcardRequest = withExtraKeys(
-      request,
-      yield* getWildcardRecordKeys({
-        name,
-        indexedResolver: keys.indexedResolver,
-        answeringResolver: records.resolverAddress,
-      }),
-    )
+    const extra = keys.stale
+      ? getStaleRecordKeys(name, records.resolverAddress, signal)
+      : getWildcardRecordKeys({
+          name,
+          signal,
+          indexedResolver: keys.indexedResolver,
+          answeringResolver: records.resolverAddress,
+        })
+    const wildcardRequest = withExtraKeys(request, yield* extra)
     if (!wildcardRequest) return ok({ records })
     // Through resolution: an ENSv2 resolver answers only `resolve()`.
     const wildcardRecords = yield* getRecords(wildcardRequest).orElse(() =>
@@ -236,5 +302,5 @@ export const profileQueryKey = createQueryKey<'profile', GetProfileParameters>(
 export const getProfileQueryOptions = ({ name }: GetProfileParameters) =>
   resultQueryOptions({
     queryKey: profileQueryKey({ name }),
-    queryFn: ({ queryKey: [, params] }) => getProfile(params),
+    queryFn: ({ queryKey: [, params], signal }) => getProfile(params, signal),
   })
