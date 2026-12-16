@@ -21,16 +21,16 @@ export const ProfileBannerLoading = ({
 }: {
   readonly shouldReduceMotion: boolean
 }) => (
-  <div className="relative h-74 w-full xl:h-90.25">
+  <div className="relative h-74 w-full lg:h-90.25">
     <div className="absolute inset-0 overflow-hidden">
       <img
         alt=""
         aria-hidden="true"
-        className="absolute top-14 h-60 w-full object-cover xl:top-0 xl:h-130"
+        className="absolute top-14 h-60 w-full object-cover lg:top-0 lg:h-130"
         src={loadingHeaderCoverUrl}
       />
       {!shouldReduceMotion && (
-        <div className="pointer-events-none absolute top-14 h-60 w-full animate-shimmer bg-linear-to-r from-transparent via-white/30 to-transparent xl:top-0 xl:h-130" />
+        <div className="pointer-events-none absolute top-14 h-60 w-full animate-shimmer bg-linear-to-r from-transparent via-white/30 to-transparent lg:top-0 lg:h-130" />
       )}
     </div>
     <div className="mask-[linear-gradient(to_bottom,transparent_0%,transparent_54%,black_78%,black_100%)] pointer-events-none absolute inset-x-0 -bottom-10 h-62.5 bg-[linear-gradient(to_bottom,rgba(252,251,251,0)_0%,rgba(252,251,251,0)_40%,rgba(252,251,251,0.72)_72%,#FCFBFB_100%)] backdrop-blur-sm" />
@@ -148,53 +148,53 @@ export const ProfileHeaderLoading = ({
   readonly shouldReduceMotion: boolean
 }) => (
   <motion.div
-    className="relative min-h-130.75 rounded-none bg-transparent pt-15.5 shadow-none xl:min-h-0 xl:space-y-[21.7px] xl:px-8 xl:pt-0"
+    className="relative min-h-130.75 rounded-none bg-transparent pt-15.5 shadow-none lg:min-h-0 lg:space-y-[21.7px] lg:px-8 lg:pt-0"
     {...getMotionProps(shouldReduceMotion)}
   >
     <NeutralAvatarLoading
-      className="absolute -top-33 left-1/2 size-45.5 -translate-x-1/2 rounded-[18.889px] bg-ens-quartz-100 shadow-[0_4px_16px_rgba(0,0,0,0.12)] xl:hidden"
+      className="absolute -top-33 left-1/2 size-45.5 -translate-x-1/2 rounded-[18.889px] bg-ens-quartz-100 shadow-[0_4px_16px_rgba(0,0,0,0.12)] lg:hidden"
       shouldReduceMotion={shouldReduceMotion}
     />
-    <div className="flex flex-col items-center xl:block xl:space-y-3.25">
+    <div className="flex flex-col items-center lg:block lg:space-y-3.25">
       <ProfileNameBadgeLoading
         name={name}
         shouldReduceMotion={shouldReduceMotion}
       />
-      <div className="mt-8 flex w-full items-start justify-between gap-4 px-5 xl:mt-0 xl:px-0">
-        <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-between gap-5 xl:flex-nowrap xl:justify-start">
+      <div className="mt-8 flex w-full items-start justify-between gap-4 px-5 lg:mt-0 lg:px-0">
+        <div className="flex min-w-0 flex-1 flex-row flex-wrap items-start justify-between gap-5 lg:flex-nowrap lg:justify-start">
           <ProfileDetailLoading
             hasCopy
             iconGapClassName="gap-0.5"
             label="Owner"
             shouldReduceMotion={shouldReduceMotion}
             symbol="key_vertical"
-            valueWidth="w-15 xl:w-21"
+            valueWidth="w-15 lg:w-21"
           />
           <ProfileDetailLoading
             label="Registered"
             shouldReduceMotion={shouldReduceMotion}
             symbol="calendar_clock"
-            valueWidth="w-14 xl:w-28"
+            valueWidth="w-14 lg:w-28"
           />
           <ProfileDetailLoading
             label="Expires"
             shouldReduceMotion={shouldReduceMotion}
             symbol="history"
-            valueWidth="w-14 xl:w-28"
+            valueWidth="w-14 lg:w-28"
           />
         </div>
         <ProfileDesktopActionsLoading shouldReduceMotion={shouldReduceMotion} />
       </div>
-      <div className="mt-6 w-[calc(100%-40px)] border-ens-quartz-200 border-t xl:hidden" />
+      <div className="mt-6 w-[calc(100%-40px)] border-ens-quartz-200 border-t lg:hidden" />
     </div>
 
-    <div className="mt-29 flex flex-col gap-6 px-5 xl:mt-0 xl:flex-row xl:items-stretch xl:px-0">
+    <div className="mt-29 flex flex-col gap-6 px-5 lg:mt-0 lg:flex-row lg:items-stretch lg:px-0">
       <NeutralAvatarLoading
-        className="hidden shrink-0 xl:block"
+        className="hidden shrink-0 lg:block"
         shouldReduceMotion={shouldReduceMotion}
       />
-      <Card className="min-h-0 w-full flex-1 rounded-none border-0 bg-transparent p-0 shadow-none xl:min-h-45.5 xl:rounded-xl xl:border-[0.5px] xl:bg-white xl:p-6 xl:shadow-temp-card">
-        <div className="grid w-full gap-8 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start xl:justify-between xl:gap-8">
+      <Card className="min-h-0 w-full flex-1 rounded-none border-0 bg-transparent p-0 shadow-none lg:min-h-45.5 lg:rounded-xl lg:border-[0.5px] lg:bg-white lg:p-6 lg:shadow-temp-card">
+        <div className="grid w-full gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:justify-between lg:gap-8">
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-3">
               <SkeletonBlock
@@ -202,7 +202,7 @@ export const ProfileHeaderLoading = ({
                 shouldReduceMotion={shouldReduceMotion}
               />
               <SkeletonBlock
-                className="h-4 w-28 xl:hidden"
+                className="h-4 w-28 lg:hidden"
                 shouldReduceMotion={shouldReduceMotion}
               />
             </div>
@@ -221,7 +221,7 @@ export const ProfileHeaderLoading = ({
               />
             </div>
           </div>
-          <div className="flex min-w-0 flex-row-reverse items-start justify-between gap-4 xl:flex-col xl:gap-1.5 xl:justify-self-end">
+          <div className="flex min-w-0 flex-row-reverse items-start justify-between gap-4 lg:flex-col lg:gap-1.5 lg:justify-self-end">
             <div className="flex min-w-0 flex-col gap-1.5">
               {['timezone', 'language'].map((id) => (
                 <div className="flex min-w-0 items-center gap-1" key={id}>

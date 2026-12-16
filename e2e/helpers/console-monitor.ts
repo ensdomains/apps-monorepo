@@ -137,7 +137,7 @@ export function createConsoleMonitor(
 
   return {
     getStates: () => [...states],
-    getLastState: () => (states.length > 0 ? states[states.length - 1]! : null),
+    getLastState: () => states.at(-1) ?? null,
 
     getTransactionLines: () => [...transactionLines],
 
