@@ -145,6 +145,7 @@ describe('useWeaveShader frame uniforms', () => {
     const uniforms = lastFrameUniforms()
     expect(uniforms.get('u_warpStart')).toEqual(PALETTE_RGBA[2]?.[1])
     expect(uniforms.get('u_warpEnd')).toEqual(PALETTE_RGBA[2]?.[1])
+    expect(uniforms.get('u_weftStart')).toEqual(PALETTE_RGBA[2]?.[0])
     expect(uniforms.get('u_weftEnd')).toEqual(PALETTE_RGBA[2]?.[3])
   })
 
@@ -155,22 +156,69 @@ describe('useWeaveShader frame uniforms', () => {
     runFrame(500)
     expect(lastFrameUniforms().get('u_revealStartTime')).toEqual([2.5])
     render({ pattern: 1, animated: false })
-    react.effects.at(-1)?.()
+    react.effects.at(-1)?.() // The hook's last effect: it redraws a still weave.
     react.effects.length = 0
     expect(lastFrameUniforms().get('u_revealStartTime')).toEqual([2.5 - 10_000])
   })
 
-  it('draws new colorway values when the bias loop wraps', () => {
+  it('shows a skipped weave-in as finished, and does not restart it', () => {
+    mount({ pattern: 0, skipWeaveInReveal: true })
+    runFrame(2000)
+    render({ pattern: 1, skipWeaveInReveal: true })
+    runFrame(500)
+    expect(lastFrameUniforms().get('u_revealStartTime')).toEqual([2.5 - 10_000])
+    render({ pattern: 1 })
+    runFrame(500)
+    expect(lastFrameUniforms().get('u_revealStartTime')).toEqual([0])
+  })
+
+  it('draws the last pattern for an index past the end', () => {
+    mount({ pattern: 99 })
+    const uniforms = lastFrameUniforms()
+    expect([uniforms.get('u_tileW'), uniforms.get('u_tileH')]).toEqual([
+      [4],
+      [10],
+    ])
+  })
+
+  it('draws new colorway values when the colour loop starts over', () => {
     mount({
       animateColorwayBias: true,
+      animateColorwayNoiseX: true,
       colorwayAnimLoop: true,
       colorwayAnimRandomizeOnLoop: true,
+      colorwayNoiseX: 100,
     })
-    runFrame(44_000)
+    runFrame(44_500)
     const uniforms = lastFrameUniforms()
     expect(uniforms.get('u_colorwaySeed')).toEqual([50])
     expect(uniforms.get('u_colorwayNoiseScale')?.[0]).toBeCloseTo(0.038)
     expect(uniforms.get('u_colorwayBleedAnisotropy')?.[0]).toBeCloseTo(5.35)
     expect(uniforms.get('u_colorwayNoiseBias')?.[0]).toBeCloseTo(1.525)
+    expect(uniforms.get('u_colorwayNoiseX')?.[0]).toBeCloseTo(0)
+    // A second later the loop runs on: the bias moves, nothing new is drawn.
+    runFrame(1000)
+    const later = lastFrameUniforms()
+    expect(later.get('u_colorwayNoiseBias')?.[0]).toBeCloseTo(1.612)
+    expect(Math.random).toHaveBeenCalledTimes(5)
+  })
+
+  it.each([
+    ['the bias play off', { animateColorwayBias: false }, 5, 50, 0.67],
+    ['looping off', { colorwayAnimLoop: false }, 0, 78.2, 0.713],
+    ['randomizing off', { colorwayAnimRandomizeOnLoop: false }, 0, 78.2, 0.67],
+  ])('follows the colour loop with %s', (_, options, draws, seed, bias) => {
+    mount({
+      animateColorwayBias: true,
+      animateColorwayNoiseX: true,
+      colorwayAnimLoop: true,
+      colorwayAnimRandomizeOnLoop: true,
+      ...options,
+    })
+    runFrame(44_500)
+    const uniforms = lastFrameUniforms()
+    expect(Math.random).toHaveBeenCalledTimes(draws)
+    expect(uniforms.get('u_colorwaySeed')).toEqual([seed])
+    expect(uniforms.get('u_colorwayNoiseBias')?.[0]).toBeCloseTo(bias)
   })
 })
