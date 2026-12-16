@@ -3491,6 +3491,7 @@ msgid "Swaps up to {0} ETH"
 msgstr ""
 
 #: src/components/HcaFundingApprovalDialog.tsx
+#: src/features/bulk-renew/components/RenewingStep.tsx
 #: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
 #: src/features/migration/components/GameStep.tsx
 #: src/features/navigation/Header/account/WalletSection.tsx
