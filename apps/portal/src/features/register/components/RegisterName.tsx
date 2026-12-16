@@ -72,6 +72,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     wallet: address,
     code: walletResolverCode,
     isRunActive: hasActiveRun,
+    isChoiceResolved: resolver.runResolverChoice !== undefined,
   })
 
   const resume = useRegistrationResume({

@@ -65,6 +65,7 @@ describe('useInheritedResolverSummary', () => {
           wallet: TEST_ACCOUNTS.alice,
           code: deployed,
           isRunActive: false,
+          isChoiceResolved: true,
         }),
       { wrapper },
     )
@@ -136,6 +137,7 @@ describe('useInheritedResolverSummary', () => {
           wallet: TEST_ACCOUNTS.alice,
           code: deployed,
           isRunActive: false,
+          isChoiceResolved: true,
         }),
       {
         wrapper: ({ children }: { readonly children: ReactNode }) => (
@@ -185,6 +187,7 @@ describe('useInheritedResolverSummary', () => {
           wallet: TEST_ACCOUNTS.alice,
           code: deployed,
           isRunActive: false,
+          isChoiceResolved: true,
         }),
       {
         wrapper: ({ children }: { readonly children: ReactNode }) => (
@@ -202,10 +205,25 @@ describe('useInheritedResolverSummary', () => {
   })
 
   it.each([
-    ['no wallet is connected', { wallet: undefined, isRunActive: false }],
+    [
+      'no wallet is connected',
+      { wallet: undefined, isRunActive: false, isChoiceResolved: true },
+    ],
     [
       'a registration run is active',
-      { wallet: TEST_ACCOUNTS.alice, isRunActive: true },
+      {
+        wallet: TEST_ACCOUNTS.alice,
+        isRunActive: true,
+        isChoiceResolved: true,
+      },
+    ],
+    [
+      'a picked resolver is still checked or refused',
+      {
+        wallet: TEST_ACCOUNTS.alice,
+        isRunActive: false,
+        isChoiceResolved: false,
+      },
     ],
   ])('shows nothing while %s', (_, props) => {
     const { result } = renderHook(
