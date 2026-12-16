@@ -55,29 +55,29 @@ const normalizeContentHash = (
 const MAX_RESOLVER_SPLIT_DEPTH = 1
 const MAX_CONCURRENT_PROFILE_READS = 64
 
-type HeldProfileRecords = Pick<
+type ShownProfileRecords = Pick<
   ProfileRecordsResult,
   'texts' | 'coins' | 'resolverAddress'
 >
 
 // Viewing/editing commonly used fields remains possible while the index
 // is unavailable. Resolver replacement performs a separate warned import.
-const getRecordKeys = (name: string, held?: HeldProfileRecords) => {
-  const heldTextKeys = held?.texts.map(({ key }) => key) ?? []
-  const heldCoins = held?.coins.map(({ coinType }) => coinType) ?? []
+const getRecordKeys = (name: string, shown?: ShownProfileRecords) => {
+  const shownTextKeys = shown?.texts.map(({ key }) => key) ?? []
+  const shownCoins = shown?.coins.map(({ coinType }) => coinType) ?? []
   return bigname
     .nameRecords(name, { namespace: 'ens', include: ['inventory'] })
     .map(({ data }) =>
-      selectProfileRecordKeys(data.inventory, heldTextKeys, heldCoins),
+      selectProfileRecordKeys(data.inventory, shownTextKeys, shownCoins),
     )
     .orElse(() =>
-      okAsync(selectProfileRecordKeys(undefined, heldTextKeys, heldCoins)),
+      okAsync(selectProfileRecordKeys(undefined, shownTextKeys, shownCoins)),
     )
 }
 
 export const getProfileRecords = ResultFn(async function* (
   name: string,
-  shown?: HeldProfileRecords,
+  shown?: ShownProfileRecords,
 ) {
   const debugProfiles = isMaybeDebugName(name)
     ? await loadDebugProfiles?.()

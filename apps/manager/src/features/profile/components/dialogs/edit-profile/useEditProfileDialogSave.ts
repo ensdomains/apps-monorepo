@@ -25,7 +25,6 @@ import {
 } from '@/features/profile/service/profileImageUpload'
 import { withSavedCustomTexts } from '@/features/profile/service/profileRecordKeys'
 import { profileRecordsQuery } from '@/features/profile/service/profileRecords'
-import { getConfirmedRecords } from '@/features/profile/service/profileRecordTransactions'
 import type {
   ResolverCopySource,
   ResolverImport,
@@ -323,7 +322,6 @@ export const useEditProfileDialogSave = ({
   const saveRecordsMutation = useMutation({
     ...getSaveRecordsMutationOptions(),
     onSuccess: async (_data, variables) => {
-      // The write is confirmed: show what it left on chain, and hold it against reads that have not caught up.
       await holdConfirmedRecordWrite({
         queryClient,
         name: variables.name,
@@ -332,7 +330,7 @@ export const useEditProfileDialogSave = ({
         resolverAddress: variables.resolverAddress,
         snapshot: toConfirmedProfileRecordsResult(
           variables.currentRecords,
-          getConfirmedRecords(variables.before, variables.after),
+          variables.before,
         ),
       })
       dialogActor.send({

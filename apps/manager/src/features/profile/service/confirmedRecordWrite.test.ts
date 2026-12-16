@@ -40,4 +40,69 @@ describe('holdConfirmedRecordWrite', () => {
     expect(after?.coins).toEqual([{ coinType: 60, value: WRITTEN }])
     expect(after?.pending?.coins).toEqual([{ coinType: 60, value: WRITTEN }])
   })
+
+  const records = (
+    texts: Readonly<Record<string, string>>,
+    coins: Readonly<Record<number, string>> = {},
+    contentHash?: string,
+  ) => ({
+    texts: Object.entries(texts).map(([key, value]) => ({ key, value })),
+    coins: Object.entries(coins).map(([coinType, value]) => ({
+      coinType: Number(coinType),
+      value,
+    })),
+    contentHash,
+  })
+
+  it.each([
+    {
+      state: 'whitespace clears a text',
+      before: records({ description: 'Old bio', url: 'https://a.com' }),
+      after: records({ description: '   ', url: 'https://a.com' }),
+      texts: { url: 'https://a.com' },
+    },
+    {
+      state: 'a changed text is written trimmed',
+      before: records({ description: 'Old bio' }),
+      after: records({ description: '  New bio ', 'com.instagram': ' ig ' }),
+      texts: { description: 'New bio', 'com.instagram': 'ig' },
+    },
+    {
+      state: 'a text equal after trimming keeps the chain value',
+      before: records({ description: 'Bio ' }),
+      after: records({ description: 'Bio' }),
+      texts: { description: 'Bio ' },
+    },
+  ])('with no cached read, $state', async ({ before, after, texts }) => {
+    const queryClient = new QueryClient()
+    const { queryKey } = profileRecordsQuery('alice.eth')
+    await holdConfirmedRecordWrite({
+      queryClient,
+      name: 'alice.eth',
+      before,
+      after,
+      resolverAddress: RESOLVER,
+      snapshot: { ...before, resolverAddress: RESOLVER },
+    })
+    expect(queryClient.getQueryData(queryKey)?.texts).toEqual(
+      Object.entries(texts).map(([key, value]) => ({ key, value })),
+    )
+  })
+
+  it('with no cached read, drops a cleared coin and content hash', async () => {
+    const queryClient = new QueryClient()
+    const { queryKey } = profileRecordsQuery('alice.eth')
+    const before = records({}, { 60: '0x1', 0: 'bc1q' }, 'ipfs://a')
+    await holdConfirmedRecordWrite({
+      queryClient,
+      name: 'alice.eth',
+      before,
+      after: records({}, { 60: '0x1', 0: ' ' }, ' '),
+      resolverAddress: RESOLVER,
+      snapshot: { ...before, resolverAddress: RESOLVER },
+    })
+    const result = queryClient.getQueryData(queryKey)
+    expect(result?.coins.map(({ coinType }) => coinType)).toEqual([60])
+    expect(result).not.toHaveProperty('contentHash', 'ipfs://a')
+  })
 })

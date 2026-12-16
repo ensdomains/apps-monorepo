@@ -5,9 +5,7 @@ import {
   type ProfileRecordsResult,
   profileRecordsQuery,
 } from './profileRecords'
-import { getRecordWrites } from './profileRecordTransactions'
-
-type RecordValues = Parameters<typeof getRecordWrites>[0]
+import { getRecordWrites, type RecordValues } from './profileRecordTransactions'
 
 /** Every confirmed record write goes through here, so no earlier save's hold can put an older value back over it. */
 export const holdConfirmedRecordWrite = async ({

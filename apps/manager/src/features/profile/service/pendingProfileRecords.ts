@@ -1,6 +1,7 @@
 import { getCoderFromCoin } from '@ensdomains/ensjs/utils'
 import { fromThrowable } from 'neverthrow'
 import { type Address, isAddressEqual } from 'viem'
+import type { RecordValues } from './profileRecordTransactions'
 
 // Covers an RPC that answers from a block before the save's receipt; bigname's lag is covered by the held keys.
 export const PENDING_RECORDS_HOLD_MS = 60_000
@@ -27,13 +28,7 @@ type RecordWrites = Pick<
   'texts' | 'coins' | 'contentHash' | 'abi'
 >
 
-// A read that names another resolver ends the hold; one that names none is a node that has not caught up.
-const isOtherResolver = (
-  held: Address | undefined,
-  read: Address | undefined,
-): boolean => Boolean(read && !(held && isAddressEqual(held, read)))
-
-const isSameResolver = (
+export const isSameResolver = (
   a: Address | undefined,
   b: Address | undefined,
 ): boolean => Boolean(a && b && isAddressEqual(a, b))
@@ -45,16 +40,7 @@ const toDecodedForm = (coinType: number, value: string): string =>
     return coder.encode(coder.decode(value))
   })().unwrapOr(value)
 
-type ReadRecords = {
-  readonly texts: readonly { readonly key: string; readonly value: string }[]
-  readonly coins: readonly {
-    readonly coinType: number
-    readonly value: string
-  }[]
-  readonly contentHash?: string
-  readonly abi?: string
-  readonly resolverAddress?: Address
-}
+type ReadRecords = RecordValues & { readonly resolverAddress?: Address }
 
 const holdValue = (
   written: string | null | undefined,
@@ -82,7 +68,9 @@ export const holdPendingRecords = <T extends ReadRecords>(
   if (
     !pending ||
     now >= pending.until ||
-    isOtherResolver(pending.resolverAddress, read.resolverAddress)
+    // A read that names another resolver ends the hold; one that names none is a node that has not caught up.
+    (read.resolverAddress &&
+      !isSameResolver(pending.resolverAddress, read.resolverAddress))
   )
     return read
   const readTexts = new Map(read.texts.map(({ key, value }) => [key, value]))
@@ -177,7 +165,7 @@ export const mergePendingWrites = ({
   }
 }
 
-/** The cached records after any confirmed record write: its writes merged into the hold and applied to the cached read, or to the editor snapshot when no read from that resolver is cached. */
+/** `snapshot` is used only when no read from this resolver is cached. */
 export const recordsAfterWrite = <T extends ReadRecords>({
   previous,
   snapshot,

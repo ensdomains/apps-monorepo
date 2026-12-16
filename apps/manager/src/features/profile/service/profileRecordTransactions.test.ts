@@ -8,7 +8,6 @@ import {
 } from '@/features/profile/utils/transformRecords'
 import {
   buildRecordsUpdateCalls,
-  getConfirmedRecords,
   getRecordWrites,
 } from './profileRecordTransactions'
 
@@ -197,50 +196,6 @@ describe('buildRecordsUpdateCalls', () => {
       toFunctionSelector('setText(bytes32,string,string)'),
       toFunctionSelector('setAddr(bytes32,uint256,bytes)'),
     ])
-  })
-})
-
-describe('getConfirmedRecords', () => {
-  const records = (
-    texts: Readonly<Record<string, string>>,
-    coins: Readonly<Record<number, string>> = {},
-    contentHash?: string,
-  ) => ({
-    texts: Object.entries(texts).map(([key, value]) => ({ key, value })),
-    coins: Object.entries(coins).map(([coinType, value]) => ({
-      coinType: Number(coinType),
-      value,
-    })),
-    contentHash,
-  })
-
-  it.each([
-    {
-      state: 'whitespace clears a text',
-      before: records({ description: 'Old bio', url: 'https://a.com' }),
-      after: records({ description: '   ', url: 'https://a.com' }),
-      confirmed: records({ url: 'https://a.com' }),
-    },
-    {
-      state: 'a changed text is written trimmed',
-      before: records({ description: 'Old bio' }),
-      after: records({ description: '  New bio ', 'com.instagram': ' ig ' }),
-      confirmed: records({ description: 'New bio', 'com.instagram': 'ig' }),
-    },
-    {
-      state: 'a text equal after trimming keeps the chain value',
-      before: records({ description: 'Bio ' }),
-      after: records({ description: 'Bio' }),
-      confirmed: records({ description: 'Bio ' }),
-    },
-    {
-      state: 'a cleared coin and content hash are dropped',
-      before: records({}, { 60: '0x1', 0: 'bc1q' }, 'ipfs://a'),
-      after: records({}, { 60: '0x1', 0: ' ' }, ' '),
-      confirmed: records({}, { 60: '0x1' }),
-    },
-  ])('$state', ({ before, after, confirmed }) => {
-    expect(getConfirmedRecords(before, after)).toEqual(confirmed)
   })
 })
 

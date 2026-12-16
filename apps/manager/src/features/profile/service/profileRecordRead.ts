@@ -1,12 +1,7 @@
 import { fromThrowable } from 'neverthrow'
 import { match } from 'ts-pattern'
-import {
-  type Address,
-  decodeErrorResult,
-  type Hex,
-  isAddressEqual,
-  parseAbi,
-} from 'viem'
+import { type Address, decodeErrorResult, type Hex, parseAbi } from 'viem'
+import { isSameResolver } from './pendingProfileRecords'
 
 const NAME_REJECTION_ABI = parseAbi([
   'error HttpError(uint16 status, string message)',
@@ -89,10 +84,9 @@ export const selectReadRecords = ({
   readonly decodeText: (data: Hex) => string | null
   readonly decodeCoin: (coin: number, data: Hex) => CoinRecord | null
 }) => {
-  const isSameResolver = Boolean(
-    shown?.resolverAddress &&
-      resolution?.resolverAddress &&
-      isAddressEqual(shown.resolverAddress, resolution.resolverAddress),
+  const readFromShownResolver = isSameResolver(
+    shown?.resolverAddress,
+    resolution?.resolverAddress,
   )
   const textReads = texts.map((key, index) =>
     selectRecordFromRead({
@@ -102,7 +96,7 @@ export const selectReadRecords = ({
         return value ? { key, value } : null
       },
       shown: shown?.texts.find((text) => text.key === key),
-      isSameResolver,
+      isSameResolver: readFromShownResolver,
     }),
   )
   const coinReads = coins.map((coin, index) =>
@@ -110,7 +104,7 @@ export const selectReadRecords = ({
       item: resolution?.resolvedData[texts.length + index],
       decode: (data) => decodeCoin(coin, data),
       shown: shown?.coins.find(({ coinType }) => coinType === coin),
-      isSameResolver,
+      isSameResolver: readFromShownResolver,
     }),
   )
   return {

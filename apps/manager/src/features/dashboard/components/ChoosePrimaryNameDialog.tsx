@@ -1,12 +1,7 @@
 import { HcaFundingDeclinedError } from '@ens-apps/transaction-manager'
 import { $qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { Trans, useLingui } from '@lingui/react/macro'
-import {
-  type QueryClient,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -345,16 +340,15 @@ const useUpdateEthAddressMutation = ({
   account,
   chainId,
   connector,
-  queryClient,
   selectedName,
 }: {
   readonly account: SmartAccountContextValue
   readonly chainId: number
   readonly connector: Connector | undefined
-  readonly queryClient: QueryClient
   readonly selectedName: string | null
-}) =>
-  useMutation({
+}) => {
+  const queryClient = useQueryClient()
+  return useMutation({
     mutationFn: async ({
       resolverAddress,
       existingEthAddress,
@@ -397,7 +391,6 @@ const useUpdateEthAddressMutation = ({
       })
       return write
     },
-    // An address the profile editor saved moments ago may still be held; this write replaces it.
     onSuccess: async (write) => {
       if (write) await holdConfirmedRecordWrite({ queryClient, ...write })
     },
@@ -405,6 +398,7 @@ const useUpdateEthAddressMutation = ({
       console.error('Failed to set ETH address record:', error)
     },
   })
+}
 
 /**
  * Set up a resolver this wallet can write to, then seed the ETH address.
@@ -536,7 +530,6 @@ export const ChoosePrimaryNameDialog = ({
     account,
     chainId,
     connector,
-    queryClient,
     selectedName,
   })
   const setupResolverMutation = useSetupResolverMutation({

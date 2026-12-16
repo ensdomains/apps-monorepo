@@ -7,6 +7,7 @@ import type {
   StaticRecordKey,
 } from '../data/records/types'
 import type { ProfileRecordsResult } from '../service/profileRecords'
+import type { RecordValues } from '../service/profileRecordTransactions'
 import type { LinkItem, ProfileRecords } from '../types'
 import {
   isAgentRegistrationKey,
@@ -222,12 +223,7 @@ export const transformToServiceFormat = (
 /** The profile read's result after a confirmed write left `confirmed` on chain. */
 export const toConfirmedProfileRecordsResult = (
   records: ProfileRecords,
-  confirmed: Readonly<{
-    texts: readonly TextRecordInput[]
-    coins: readonly AddressRecordInput[]
-    contentHash?: string
-    abi?: string
-  }>,
+  confirmed: RecordValues,
 ): ProfileRecordsResult => {
   // The save never writes agent-registration records, so they stay on chain.
   const agentTexts = records.agentRegistrations
