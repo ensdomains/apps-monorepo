@@ -4,7 +4,7 @@ pnpm monorepo: apps in `apps/`, shared code in `packages/` (used by every app), 
 
 ## ENS Labs wiki
 - Expected as a local clone at `~/ens/ens-labs-wiki`, where onboarding puts it. Another folder is fine where your own instructions name it.
-- Check that the clone is there. If it is not, say so before anything else, then go on with the task without guessing what the wiki says. Onboarding is described in `operations/agent-onboarding.md` of the `ensdomains/ens-labs-wiki` repository.
+- Check that the clone is there. If it is not, say so before anything else, then go on with the task without guessing what the wiki says. Tell the person how to fix it: clone it there, or, when it is somewhere else, run `mkdir -p ~/ens && ln -s <full path of your clone> ~/ens/ens-labs-wiki` once. Give this advice; do not create the link yourself. Onboarding is described in `operations/agent-onboarding.md` of the `ensdomains/ens-labs-wiki` repository.
 - Do not load the wiki. Open only the pages that a rule, a skill or the task refers to, by their path in the clone.
 - For how ENS works (the protocol, the apps, the services), look in the wiki: open `INDEX.md`, then only the pages you need, usually under `knowledge/`.
 
