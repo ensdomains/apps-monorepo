@@ -2069,7 +2069,10 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
     readonly submitFundingAndCommit?: ReturnType<typeof vi.fn>
     readonly l2Funding?: L2FundingSource
     readonly ethFunding?: EthFunding
+    readonly unsettledL2Bridge?: UnsettledL2Bridge
+    readonly awaitL2Bridge?: ReturnType<typeof vi.fn>
   }) => {
+    const awaitL2Bridge = overrides.awaitL2Bridge ?? vi.fn(async () => 'landed')
     const validateCommitment = vi.fn(async () => {
       throw new Error('Commitment timestamp not recorded')
     })
@@ -2092,6 +2095,7 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
           signFundingPermit: fromPromise(signFundingPermit) as never,
           submitFundingAndCommit: fromPromise(submitFundingAndCommit) as never,
           submitL2Bridge: fromPromise(submitL2Bridge) as never,
+          awaitL2Bridge: fromPromise(awaitL2Bridge) as never,
           swapEthForUsdc: fromPromise(swapEthForUsdc) as never,
           pollTransactionStatus: fromPromise(
             () => new Promise(() => {}),
@@ -2118,6 +2122,9 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
         commitmentTxId: 'tx-old-commit',
         ...(overrides.l2Funding ? { l2FundingChainId: 84532 } : {}),
         ...(overrides.ethFunding ? { ethFunding: overrides.ethFunding } : {}),
+        ...(overrides.unsettledL2Bridge
+          ? { unsettledL2Bridge: overrides.unsettledL2Bridge }
+          : {}),
       },
       deps: {
         signer: { type: 'rhinestone' } as Signer,
@@ -2133,6 +2140,7 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
       signFundingPermit,
       submitFundingAndCommit,
       submitL2Bridge,
+      awaitL2Bridge,
       swapEthForUsdc,
     }
   }
@@ -2171,6 +2179,29 @@ describe('registrationMachine — retry after a resumed commit check fails', () 
       run.actor.stop()
     },
   )
+
+  it('settles an unsettled L2 bridge when the balance read fails on retry', async () => {
+    const run = resumeIntoFailedCommitCheck({
+      readHcaUsdcBalance: vi.fn(async () => {
+        throw new Error('rpc down')
+      }),
+      l2Funding: { chain: { id: 84532 } } as L2FundingSource,
+      unsettledL2Bridge: {
+        intentId: 9n,
+        claimableUntil: 0,
+        fundsHcaTo: BUDGET,
+      },
+    })
+    await failThenRetry(run)
+
+    await waitFor(run.actor, (s) => s.matches('submittingSetupBundle'))
+
+    expect(run.awaitL2Bridge.mock.calls[0][0].input.intentId).toBe(9n)
+    expect(run.submitL2Bridge).not.toHaveBeenCalled()
+    expect(run.signFundingPermit).not.toHaveBeenCalled()
+    expect(run.actor.getSnapshot().context.unsettledL2Bridge).toBeUndefined()
+    run.actor.stop()
+  })
 
   it.each([BUDGET, BUDGET + 1n])(
     'skips the permit when the re-read balance %s covers the re-quoted budget',

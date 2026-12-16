@@ -1517,6 +1517,12 @@ export const registrationMachine = setup({
         // An L2 bridge is sized the same way.
         onError: [
           {
+            // Only waits on a bridge already paid, so it never over-asks.
+            guard: 'hasUnsettledL2Bridge',
+            target: 'awaitingL2Bridge',
+            actions: assign({ hcaUsdcBalance: () => 0n }),
+          },
+          {
             // A commit already landed, so the HCA likely still holds the
             // register leg's funds: stop for Retry instead of over-asking.
             guard: 'holdsCommitment',
@@ -1525,11 +1531,6 @@ export const registrationMachine = setup({
               error: ({ event }) => event.error as Error,
               retryTarget: () => 'signingFundingPermit' as const,
             }),
-          },
-          {
-            guard: 'hasUnsettledL2Bridge',
-            target: 'awaitingL2Bridge',
-            actions: assign({ hcaUsdcBalance: () => 0n }),
           },
           {
             guard: 'isL2Funded',
