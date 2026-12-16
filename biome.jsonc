@@ -61,7 +61,7 @@
         "noNonNullAssertion": "warn"
       },
       "a11y": {
-        "noLabelWithoutControl": "warn",
+        "noLabelWithoutControl": "error",
         "noStaticElementInteractions": "warn",
         "useButtonType": "warn",
         "useKeyWithClickEvents": "warn"
@@ -71,12 +71,12 @@
         "noExcessiveCognitiveComplexity": "warn"
       },
       "correctness": {
-        "noNestedComponentDefinitions": "warn"
+        "noNestedComponentDefinitions": "error"
       },
       "nursery": {
         // Flags dependencies that have leaner/native alternatives
         // (e18e replacement data). e.g. dotenv -> Node's --env-file.
-        "noRestrictedDependencies": "warn"
+        "noRestrictedDependencies": "error"
       }
     }
   },
@@ -112,6 +112,35 @@
         "rules": {
           "correctness": {
             "noEmptyPattern": "off"
+          }
+        }
+      }
+    },
+    {
+      // Tools for our design reviews: an overlay for preview builds and its
+      // server, deployed only for those reviews. Neither reaches users, so
+      // they are formatted but not linted.
+      "includes": ["packages/dqa-server/**", "packages/dev-dqa-overlay/**"],
+      "linter": {
+        "enabled": false
+      }
+    },
+    {
+      // The styleguide exempts tests, mocks and stories from complexity limits;
+      // e2e/** holds the end-to-end tests with their fixtures and helpers.
+      "includes": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "e2e/**",
+        "**/*.stories.tsx",
+        "**/*.mock.ts",
+        "**/*.mocks.ts",
+        "**/MOCK.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off"
           }
         }
       }
