@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   COLORWAY_BIAS_ANIM,
+  type ColorwayAnimSlot,
   randomColorwayLoopValues,
   resolveAnimatedColorwayBias,
   resolveAnimatedColorwayNoiseX,
@@ -197,6 +198,147 @@ function createProgram(
   return program
 }
 
+type WeaveSettings = typeof WEAVE_DEFAULTS & WeaveShaderOptions
+
+interface ColorwayRuntime {
+  seed: number
+  noiseScale: number
+  bleedAnisotropy: number
+}
+
+const toUniformFlag = (value: boolean | undefined) => (value ? 1 : 0)
+
+const maskBit = (mask: number, bit: number) => (mask & bit ? 1 : 0)
+
+/** The shaders leave some uniforms out; a missing one is skipped. */
+function setOptionalFloat(
+  gl: WebGLRenderingContext,
+  location: WebGLUniformLocation | null,
+  value: number,
+) {
+  if (location) gl.uniform1f(location, value)
+}
+
+function applyShimmerUniforms(
+  gl: WebGLRenderingContext,
+  uniforms: UniformLocs,
+  settings: WeaveSettings,
+) {
+  setOptionalFloat(gl, uniforms.shimmer, toUniformFlag(settings.shimmer))
+  setOptionalFloat(gl, uniforms.shimmerSpeed, settings.shimmerSpeed)
+  setOptionalFloat(gl, uniforms.shimmerWidth, settings.shimmerWidth)
+  setOptionalFloat(gl, uniforms.shimmerIntensity, settings.shimmerIntensity)
+  setOptionalFloat(gl, uniforms.shimmerPosition, settings.shimmerPosition)
+  setOptionalFloat(gl, uniforms.shimmerRotation, settings.shimmerRotation)
+  setOptionalFloat(gl, uniforms.shimmerNoise, settings.shimmerNoise)
+  setOptionalFloat(gl, uniforms.shimmerNoiseSeed, settings.shimmerNoiseSeed)
+  setOptionalFloat(gl, uniforms.shimmerNoiseMin, settings.shimmerNoiseMin)
+  setOptionalFloat(gl, uniforms.shimmerNoiseMax, settings.shimmerNoiseMax)
+  setOptionalFloat(gl, uniforms.shimmerBlendMode, settings.shimmerBlendMode)
+}
+
+/** Reads the clock for the bias and noise X play loops. */
+function applyColorwayUniforms(
+  gl: WebGLRenderingContext,
+  uniforms: UniformLocs,
+  settings: WeaveSettings,
+  runtime: ColorwayRuntime,
+  biasAnimation: ColorwayAnimSlot,
+  noiseXAnimation: ColorwayAnimSlot,
+) {
+  const randomized = settings.colorwayAnimRandomizeOnLoop
+  const seed = randomized ? runtime.seed : settings.colorwaySeed
+  const noiseScale = randomized
+    ? runtime.noiseScale
+    : settings.colorwayNoiseScale
+  setOptionalFloat(gl, uniforms.colorwaySeed, seed)
+  setOptionalFloat(gl, uniforms.colorwayNoiseScale, noiseScale)
+  setOptionalFloat(gl, uniforms.colorwayNoiseMode, settings.colorwayNoiseMode)
+  setOptionalFloat(
+    gl,
+    uniforms.colorwayNoiseOctaves,
+    settings.colorwayNoiseOctaves,
+  )
+  setOptionalFloat(
+    gl,
+    uniforms.colorwayNoisePersistence,
+    settings.colorwayNoisePersistence,
+  )
+  setOptionalFloat(
+    gl,
+    uniforms.colorwayNoiseLacunarity,
+    settings.colorwayNoiseLacunarity,
+  )
+  if (uniforms.colorwayNoiseBias) {
+    const bias = resolveAnimatedColorwayBias(
+      biasAnimation.enabled && settings.useAllColorways,
+      Date.now() - biasAnimation.startMs,
+      biasAnimation.origin,
+    )
+    gl.uniform1f(uniforms.colorwayNoiseBias, bias)
+  }
+  if (uniforms.colorwayNoiseX) {
+    const noiseX = resolveAnimatedColorwayNoiseX(
+      noiseXAnimation.enabled && settings.useAllColorways,
+      Date.now() - noiseXAnimation.startMs,
+      noiseXAnimation.origin,
+    )
+    gl.uniform1f(uniforms.colorwayNoiseX, noiseX)
+  }
+  const bleedAnisotropy = randomized
+    ? runtime.bleedAnisotropy
+    : settings.colorwayBleedAnisotropy
+  setOptionalFloat(gl, uniforms.colorwayBleedAnisotropy, bleedAnisotropy)
+  setOptionalFloat(
+    gl,
+    uniforms.colorwayBleedRotation,
+    settings.colorwayBleedRotation,
+  )
+  setOptionalFloat(
+    gl,
+    uniforms.colorwayBleedCrossFiber,
+    settings.colorwayBleedCrossFiber,
+  )
+  const draftCoupled = toUniformFlag(settings.colorwayBleedDraftCoupled)
+  setOptionalFloat(gl, uniforms.colorwayBleedDraftCoupled, draftCoupled)
+  applyColorwayIncludeMask(gl, uniforms, settings.colorwayIncludeMask)
+}
+
+function applyColorwayIncludeMask(
+  gl: WebGLRenderingContext,
+  uniforms: UniformLocs,
+  includeMask: number,
+) {
+  const mask = Math.max(0, Math.min(31, Math.floor(includeMask)))
+  if (uniforms.colorwayInclude0123) {
+    gl.uniform4f(
+      uniforms.colorwayInclude0123,
+      maskBit(mask, 1),
+      maskBit(mask, 2),
+      maskBit(mask, 4),
+      maskBit(mask, 8),
+    )
+  }
+  setOptionalFloat(gl, uniforms.colorwayInclude4, maskBit(mask, 16))
+}
+
+/** Stitch reveal and hover ripple are not driven here; they stay at rest. */
+function applyRestingEffectUniforms(
+  gl: WebGLRenderingContext,
+  uniforms: UniformLocs,
+) {
+  setOptionalFloat(gl, uniforms.stitchRevealMode, 0)
+  setOptionalFloat(gl, uniforms.stitchRevealProgress, 1)
+  setOptionalFloat(gl, uniforms.hoverReactive, 0)
+  setOptionalFloat(gl, uniforms.hoverRevealOnly, 0)
+  setOptionalFloat(gl, uniforms.hoverMovementBoost, 0)
+  if (uniforms.pointerUv) gl.uniform2f(uniforms.pointerUv, 0.5, 0.5)
+  setOptionalFloat(gl, uniforms.hoverStrength, 0)
+  setOptionalFloat(gl, uniforms.hoverVelocity, 0)
+  setOptionalFloat(gl, uniforms.ripplePhase, 0)
+  setOptionalFloat(gl, uniforms.rippleWidth, 0.22)
+}
+
 export interface WeaveShaderResult {
   canvasRef: React.RefObject<HTMLCanvasElement | null>
   containerRef: React.RefObject<HTMLDivElement | null>
@@ -209,8 +351,7 @@ export function useWeaveShader(
   fragmentSource: string,
   options: WeaveShaderOptions = {},
 ): WeaveShaderResult {
-  const o = { ...WEAVE_DEFAULTS, ...options } as typeof WEAVE_DEFAULTS &
-    WeaveShaderOptions
+  const o = { ...WEAVE_DEFAULTS, ...options } as WeaveSettings
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -362,14 +503,12 @@ export function useWeaveShader(
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, patternTexture)
       gl.uniform1i(uniformLocs.patternSampler, 0)
-      if (uniformLocs.ensMarkVisible)
-        gl.uniform1f(uniformLocs.ensMarkVisible, 0)
+      setOptionalFloat(gl, uniformLocs.ensMarkVisible, 0)
 
       gl.uniform1f(uniformLocs.time, time)
-      if (uniformLocs.shimmerTime) gl.uniform1f(uniformLocs.shimmerTime, time)
+      setOptionalFloat(gl, uniformLocs.shimmerTime, time)
       gl.uniform2f(uniformLocs.resolution, canvas.width, canvas.height)
-      if (uniformLocs.stageTranslateX)
-        gl.uniform1f(uniformLocs.stageTranslateX, 0)
+      setOptionalFloat(gl, uniformLocs.stageTranslateX, 0)
       gl.uniform1f(uniformLocs.patternIndex, pi)
       gl.uniform1f(uniformLocs.tileW, tileW)
       gl.uniform1f(uniformLocs.tileH, tileH)
@@ -444,31 +583,9 @@ export function useWeaveShader(
       gl.uniform1f(uniformLocs.rectAspect, s.rectAspect)
       gl.uniform1f(uniformLocs.cornerRadius, s.cornerRadius)
 
-      if (uniformLocs.shimmer)
-        gl.uniform1f(uniformLocs.shimmer, s.shimmer ? 1 : 0)
-      if (uniformLocs.shimmerSpeed)
-        gl.uniform1f(uniformLocs.shimmerSpeed, s.shimmerSpeed)
-      if (uniformLocs.shimmerWidth)
-        gl.uniform1f(uniformLocs.shimmerWidth, s.shimmerWidth)
-      if (uniformLocs.shimmerIntensity)
-        gl.uniform1f(uniformLocs.shimmerIntensity, s.shimmerIntensity)
-      if (uniformLocs.shimmerPosition)
-        gl.uniform1f(uniformLocs.shimmerPosition, s.shimmerPosition)
-      if (uniformLocs.shimmerRotation)
-        gl.uniform1f(uniformLocs.shimmerRotation, s.shimmerRotation)
-      if (uniformLocs.shimmerNoise)
-        gl.uniform1f(uniformLocs.shimmerNoise, s.shimmerNoise)
-      if (uniformLocs.shimmerNoiseSeed)
-        gl.uniform1f(uniformLocs.shimmerNoiseSeed, s.shimmerNoiseSeed)
-      if (uniformLocs.shimmerNoiseMin)
-        gl.uniform1f(uniformLocs.shimmerNoiseMin, s.shimmerNoiseMin)
-      if (uniformLocs.shimmerNoiseMax)
-        gl.uniform1f(uniformLocs.shimmerNoiseMax, s.shimmerNoiseMax)
-      if (uniformLocs.shimmerBlendMode)
-        gl.uniform1f(uniformLocs.shimmerBlendMode, s.shimmerBlendMode)
-
-      if (uniformLocs.useAllColorways)
-        gl.uniform1f(uniformLocs.useAllColorways, s.useAllColorways ? 1 : 0)
+      applyShimmerUniforms(gl, uniformLocs, s)
+      const allColorways = toUniformFlag(s.useAllColorways)
+      setOptionalFloat(gl, uniformLocs.useAllColorways, allColorways)
 
       const colorwayRuntime = colorwayRuntimeRef.current
       const anyColorwayAnim =
@@ -500,99 +617,16 @@ export function useWeaveShader(
         }
       }
 
-      if (uniformLocs.colorwaySeed) {
-        gl.uniform1f(
-          uniformLocs.colorwaySeed,
-          s.colorwayAnimRandomizeOnLoop ? colorwayRuntime.seed : s.colorwaySeed,
-        )
-      }
-      if (uniformLocs.colorwayNoiseScale) {
-        gl.uniform1f(
-          uniformLocs.colorwayNoiseScale,
-          s.colorwayAnimRandomizeOnLoop
-            ? colorwayRuntime.noiseScale
-            : s.colorwayNoiseScale,
-        )
-      }
-      if (uniformLocs.colorwayNoiseMode)
-        gl.uniform1f(uniformLocs.colorwayNoiseMode, s.colorwayNoiseMode)
-      if (uniformLocs.colorwayNoiseOctaves)
-        gl.uniform1f(uniformLocs.colorwayNoiseOctaves, s.colorwayNoiseOctaves)
-      if (uniformLocs.colorwayNoisePersistence)
-        gl.uniform1f(
-          uniformLocs.colorwayNoisePersistence,
-          s.colorwayNoisePersistence,
-        )
-      if (uniformLocs.colorwayNoiseLacunarity)
-        gl.uniform1f(
-          uniformLocs.colorwayNoiseLacunarity,
-          s.colorwayNoiseLacunarity,
-        )
-      if (uniformLocs.colorwayNoiseBias) {
-        const biasAnim = colorwayBiasAnimRef.current
-        const bias = resolveAnimatedColorwayBias(
-          biasAnim.enabled && s.useAllColorways,
-          Date.now() - biasAnim.startMs,
-          biasAnim.origin,
-        )
-        gl.uniform1f(uniformLocs.colorwayNoiseBias, bias)
-      }
-      if (uniformLocs.colorwayNoiseX) {
-        const noiseXAnim = colorwayNoiseXAnimRef.current
-        const noiseX = resolveAnimatedColorwayNoiseX(
-          noiseXAnim.enabled && s.useAllColorways,
-          Date.now() - noiseXAnim.startMs,
-          noiseXAnim.origin,
-        )
-        gl.uniform1f(uniformLocs.colorwayNoiseX, noiseX)
-      }
-      if (uniformLocs.colorwayBleedAnisotropy)
-        gl.uniform1f(
-          uniformLocs.colorwayBleedAnisotropy,
-          s.colorwayAnimRandomizeOnLoop
-            ? colorwayRuntime.bleedAnisotropy
-            : s.colorwayBleedAnisotropy,
-        )
-      if (uniformLocs.colorwayBleedRotation)
-        gl.uniform1f(uniformLocs.colorwayBleedRotation, s.colorwayBleedRotation)
-      if (uniformLocs.colorwayBleedCrossFiber)
-        gl.uniform1f(
-          uniformLocs.colorwayBleedCrossFiber,
-          s.colorwayBleedCrossFiber,
-        )
-      if (uniformLocs.colorwayBleedDraftCoupled)
-        gl.uniform1f(
-          uniformLocs.colorwayBleedDraftCoupled,
-          s.colorwayBleedDraftCoupled ? 1 : 0,
-        )
-      const cm = Math.max(0, Math.min(31, Math.floor(s.colorwayIncludeMask)))
-      if (uniformLocs.colorwayInclude0123) {
-        gl.uniform4f(
-          uniformLocs.colorwayInclude0123,
-          cm & 1 ? 1 : 0,
-          cm & 2 ? 1 : 0,
-          cm & 4 ? 1 : 0,
-          cm & 8 ? 1 : 0,
-        )
-      }
-      if (uniformLocs.colorwayInclude4)
-        gl.uniform1f(uniformLocs.colorwayInclude4, cm & 16 ? 1 : 0)
+      applyColorwayUniforms(
+        gl,
+        uniformLocs,
+        s,
+        colorwayRuntime,
+        colorwayBiasAnimRef.current,
+        colorwayNoiseXAnimRef.current,
+      )
 
-      if (uniformLocs.stitchRevealMode)
-        gl.uniform1f(uniformLocs.stitchRevealMode, 0)
-      if (uniformLocs.stitchRevealProgress)
-        gl.uniform1f(uniformLocs.stitchRevealProgress, 1)
-
-      if (uniformLocs.hoverReactive) gl.uniform1f(uniformLocs.hoverReactive, 0)
-      if (uniformLocs.hoverRevealOnly)
-        gl.uniform1f(uniformLocs.hoverRevealOnly, 0)
-      if (uniformLocs.hoverMovementBoost)
-        gl.uniform1f(uniformLocs.hoverMovementBoost, 0)
-      if (uniformLocs.pointerUv) gl.uniform2f(uniformLocs.pointerUv, 0.5, 0.5)
-      if (uniformLocs.hoverStrength) gl.uniform1f(uniformLocs.hoverStrength, 0)
-      if (uniformLocs.hoverVelocity) gl.uniform1f(uniformLocs.hoverVelocity, 0)
-      if (uniformLocs.ripplePhase) gl.uniform1f(uniformLocs.ripplePhase, 0)
-      if (uniformLocs.rippleWidth) gl.uniform1f(uniformLocs.rippleWidth, 0.22)
+      applyRestingEffectUniforms(gl, uniformLocs)
 
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
