@@ -125,6 +125,11 @@ vi.mock('@/features/renew/components/ExtendNameButton', () => ({
     readonly protocolVersion: string
   }) => <div data-testid="renew-button">{protocolVersion}</div>,
 }))
+// Its eligibility is covered in primaryNamePlan.test.ts.
+vi.mock(
+  '@/features/reverse-resolution/components/SetPrimaryNameButton',
+  () => ({ SetPrimaryNameButton: () => null }),
+)
 
 // The row's own V1-vs-V2 behaviour is covered in NameOwnerRow.test.tsx.
 vi.mock('@/features/ownership/components/NameOwnerRow', () => ({
