@@ -918,3 +918,263 @@ test.describe('WEB-2322: ENSv2 roles from the real index', () => {
     ).toBeVisible({ timeout: 30_000 })
   })
 })
+
+// WEB-2010 (#1880). Each My Names row now shows how many names the connected
+// accounts own below it, at any depth, as a pill: a skeleton while it loads,
+// "Subname count unavailable" if the read fails, nothing at zero. bigname has
+// no such count, so the app reads every name the wallet and its smart account
+// own (`relation=owner`, 200 a page) and counts by label ancestry. The unit
+// tests cover the counting and the pill states; these reach the real bigname
+// requests from both accounts, its cursor past 200 names, the pill on each
+// rendered row, a manager-only child and a lookalike name, one subname listed
+// under both protocols and both accounts, the list's version chip and pages,
+// a held and a failed read, and the row at phone width.
+test.describe('WEB-2010: My Names counts the subnames you own', () => {
+  test.beforeEach(({ mockBigname }) => {
+    test.skip(!mockBigname.enabled, 'Names here exist only in the mock')
+  })
+
+  test.afterEach(({ mockBigname }) => {
+    for (const name of added.splice(0)) mockBigname.removeName(name)
+  })
+
+  /** One connected account's read of every name it owns. */
+  const isCountRead = (url: URL) =>
+    /\/v1\/addresses\/[^/]+\/names$/.test(url.pathname) &&
+    url.searchParams.get('relation') === 'owner' &&
+    url.searchParams.get('page_size') === '200'
+
+  /** Exactly the row for `name`: the one holding its options button. */
+  const nameRow = (page: Page, name: string) =>
+    page
+      .locator('main')
+      .getByRole('button', { name: `More options for ${name}`, exact: true })
+      .locator(
+        'xpath=ancestor::div[count(.//button[starts-with(@aria-label,"More options for")])=1][last()]',
+      )
+
+  const countPill = (row: ReturnType<typeof nameRow>) =>
+    row.getByText(/^\d+ subnames?$/)
+
+  test('a row counts the names you own below it at any depth, not ones you only manage or that only look alike', {
+    tag: ['@smoke'],
+  }, async ({ connectedPage: page, mockBigname, accounts }) => {
+    const prefix = uniquePrefix('sc')
+    const owner = accounts.getAddress('user')
+    const parent = `${prefix}.eth`
+    const child = `a.${parent}`
+    const grandchild = `b.${child}`
+    // A text match on ".<parent>" would count this one too.
+    const lookalike = `d.x${parent}`
+    for (const name of [parent, child, grandchild, lookalike])
+      addName(mockBigname, { name, owner })
+    // bigname lists it for the wallet, but not as its owner.
+    addName(mockBigname, { name: `c.${parent}`, owner, relations: ['manager'] })
+
+    await searchDashboard(page, prefix)
+    await expectListed(page, [parent, child, grandchild, lookalike])
+
+    await expect(countPill(nameRow(page, parent))).toHaveText('2 subnames', {
+      timeout: 20_000,
+    })
+    await expect(countPill(nameRow(page, child))).toHaveText('1 subname')
+    // The counts above are in, so these rows read zero, which shows nothing.
+    for (const name of [grandchild, lookalike]) {
+      await expect(nameRow(page, name).getByText('Owner')).toBeVisible()
+      await expect(nameRow(page, name).getByText(/subname/)).toHaveCount(0)
+    }
+  })
+
+  test('a subname held by the wallet and its smart account, under both protocols, counts once', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const prefix = uniquePrefix('scd')
+    const wallet = accounts.getAddress('user')
+    const smartAccount = await hcaOf(wallet)
+    const parent = `${prefix}.eth`
+    const migrated = `a.${parent}`
+    const reads: string[] = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (isCountRead(url)) reads.push(url.pathname.split('/')[3].toLowerCase())
+    })
+    addName(mockBigname, { name: parent, owner: wallet })
+    // Migrated to the smart account: ENSv1 still lists the wallet.
+    addName(mockBigname, { name: migrated, owner: wallet, protocol: 'v1' })
+    addName(mockBigname, {
+      name: migrated,
+      owner: smartAccount,
+      relations: ['owner'],
+    })
+    addName(mockBigname, {
+      name: `b.${parent}`,
+      owner: smartAccount,
+      relations: ['owner'],
+    })
+
+    await searchDashboard(page, prefix)
+    await expectListed(page, [parent])
+    // 2 here; a sum over the three listings reads 3, the wallet alone 1.
+    await expect(countPill(nameRow(page, parent))).toHaveText('2 subnames', {
+      timeout: 20_000,
+    })
+    expect(new Set(reads)).toEqual(
+      new Set([wallet.toLowerCase(), smartAccount.toLowerCase()]),
+    )
+  })
+
+  test('the count reads past bigname’s first 200 names and ignores the list’s pages and version chip', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    test.slow()
+    const prefix = uniquePrefix('scp')
+    const owner = accounts.getAddress('user')
+    const parent = `${prefix}.eth`
+    // Upgraded to ENSv2; its subnames are still ENSv1 names.
+    addName(mockBigname, { name: parent, owner, protocol: 'v1' })
+    addName(mockBigname, { name: parent, owner })
+    const SUBNAMES = 205
+    for (let index = 0; index < SUBNAMES; index += 1)
+      addName(mockBigname, {
+        name: `z${String(index).padStart(3, '0')}.${parent}`,
+        owner,
+        protocol: 'v1',
+      })
+    const cursors: (string | null)[] = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (isCountRead(url)) cursors.push(url.searchParams.get('cursor'))
+    })
+
+    await searchDashboard(page, prefix)
+    await expectListed(page, [parent])
+    const row = nameRow(page, parent)
+    await expect(countPill(row)).toHaveText(`${SUBNAMES} subnames`, {
+      timeout: 20_000,
+    })
+    // The wallet's names took a second page, so the count followed the cursor.
+    expect(cursors).toContain('200')
+    await expect(
+      page.getByText(`Showing 1-25 of ${SUBNAMES + 1}`),
+    ).toBeVisible()
+
+    // ENSv2 lists the parent alone; the count still sees its ENSv1 subnames.
+    await page.getByRole('button', { name: /^V2/ }).click()
+    await expect(page.getByText(/^z\d{3}\./)).toHaveCount(0)
+    await expect(countPill(row)).toHaveText(`${SUBNAMES} subnames`)
+  })
+
+  test('rows hold a skeleton while the count loads, then show it', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const prefix = uniquePrefix('scl')
+    const owner = accounts.getAddress('user')
+    const parent = `${prefix}.eth`
+    const leaf = `a.${parent}`
+    addName(mockBigname, { name: parent, owner })
+    addName(mockBigname, { name: leaf, owner })
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    // Added after the fixture's mock, so it sees these reads first.
+    await page.route(isCountRead, async (route) => {
+      await released
+      await route.fallback()
+    })
+
+    await searchDashboard(page, prefix)
+    await expectListed(page, [parent, leaf])
+    for (const name of [parent, leaf]) {
+      const row = nameRow(page, name)
+      await expect(row.getByText('Owner')).toBeVisible()
+      // Loading is not zero: even the leaf holds the pill's place.
+      await expect(row.getByText('Counting subnames')).toBeAttached()
+      await expect(countPill(row)).toHaveCount(0)
+    }
+
+    release()
+    await expect(countPill(nameRow(page, parent))).toHaveText('1 subname', {
+      timeout: 20_000,
+    })
+    await expect(page.getByText('Counting subnames')).toHaveCount(0)
+    await expect(nameRow(page, leaf).getByText(/subname/)).toHaveCount(0)
+  })
+
+  test('a failed count read marks every row unavailable, never zero, and leaves the names listed', async ({
+    connectedPage: page,
+    mockBigname,
+    accounts,
+  }) => {
+    const prefix = uniquePrefix('scf')
+    const owner = accounts.getAddress('user')
+    const parent = `${prefix}.eth`
+    const leaf = `a.${parent}`
+    addName(mockBigname, { name: parent, owner })
+    addName(mockBigname, { name: leaf, owner })
+    let failedReads = 0
+    await page.route(isCountRead, async (route) => {
+      failedReads += 1
+      await route.fulfill({
+        status: 500,
+        json: { error: { code: 'internal', message: 'down', details: {} } },
+      })
+    })
+
+    await searchDashboard(page, prefix)
+    await expectListed(page, [parent, leaf])
+    for (const name of [parent, leaf]) {
+      const row = nameRow(page, name)
+      await expect(row.getByText('Subname count unavailable')).toBeVisible({
+        timeout: 60_000,
+      })
+      await expect(countPill(row)).toHaveCount(0)
+    }
+    expect(failedReads).toBeGreaterThan(0)
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+    test('the count pill fits beside the role pills without sideways scroll', async ({
+      connectedPage: page,
+      mockBigname,
+      accounts,
+    }) => {
+      const prefix = uniquePrefix('scm')
+      const owner = accounts.getAddress('user')
+      const parent = `${prefix}.eth`
+      addName(mockBigname, {
+        name: parent,
+        owner,
+        relations: V2_OWNER_RELATIONS,
+        heldPowers: OWNER_POWERS,
+      })
+      for (const label of ['a', 'b', 'c'])
+        addName(mockBigname, { name: `${label}.${parent}`, owner })
+
+      await searchDashboard(page, prefix)
+      await expectListed(page, [parent])
+      const row = nameRow(page, parent)
+      await expect(
+        row.getByRole('button', { name: `${OWNER_POWERS.length} Roles` }),
+      ).toBeVisible({ timeout: 20_000 })
+      const count = countPill(row)
+      await expect(count).toHaveText('3 subnames', { timeout: 20_000 })
+      await count.scrollIntoViewIfNeeded()
+      // Whole, not clipped or pushed past the right edge.
+      await expect(count).toBeInViewport({ ratio: 1 })
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true)
+    })
+  })
+})
