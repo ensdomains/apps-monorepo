@@ -1,6 +1,9 @@
 import { match } from 'ts-pattern'
 import type { Address } from 'viem'
-import type { ResolverPermissionHolder } from '@/features/resolver/helpers/resolverPermissionHolders'
+import {
+  grantScopeLine,
+  type ResolverPermissionHolder,
+} from '@/features/resolver/helpers/resolverPermissionHolders'
 import { RoleAccountBadge } from '@/features/roles/components/RoleAccountBadge'
 
 /** Each account with a role on a resolver, and what its roles allow. */
@@ -22,7 +25,7 @@ export const ResolverPermissionHolderList = ({
         </div>
         {holder.grants.map((grant) => (
           <p key={grant.id} className="text-sm wrap-anywhere">
-            {grant.isRoot ? 'On every name' : `On ${grant.scope}`}:{' '}
+            {grantScopeLine(grant)}:{' '}
             {match(grant.access)
               .with({ type: 'full' }, () => 'Full control')
               .with({ type: 'all-records' }, ({ also }) =>

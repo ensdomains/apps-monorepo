@@ -9,6 +9,7 @@ import {
   type ResolverRole,
   resolverAdminRoleOf,
   resolverPermissions,
+  UNREADABLE_RESOURCE_LABEL,
 } from '@/lib/roles/resolverRoles'
 
 /** What one grant lets its holder do: everything, every record, or the listed permissions. */
@@ -109,6 +110,21 @@ export const grantAccessOf = (
     .otherwise(() => listedAccessOf(roles))
 }
 
+/**
+ * Where a grant applies. A scoped grant is one record key (`text "avatar"`) on
+ * every name, never fewer names, so it is worded that way.
+ */
+export const grantScopeLine = (
+  grant: Pick<ResolverPermissionGrant, 'isRoot' | 'scope'>,
+): string =>
+  match(grant)
+    .with({ isRoot: true }, () => 'On every name')
+    .with(
+      { scope: UNREADABLE_RESOURCE_LABEL },
+      () => 'A scope that could not be read, on every name',
+    )
+    .otherwise(({ scope }) => `The ${scope} record, on every name`)
+
 const isEmptyGrant = (access: ResolverGrantAccess): boolean =>
   access.type === 'listed' && access.permissions.length === 0
 
@@ -119,7 +135,10 @@ const toHolders = (
   const byAccount = new Map<string, ResolverPermissionGrant[]>()
   const labels = buildResourceLabels(overview.namedResources)
   for (const group of groupRolesByAccount(overview.roles, labels)) {
-    const access = grantAccessOf(group.decodedRoles)
+    // Only a resolver-wide grant can be full control or every record; a scoped one is listed.
+    const access = group.isRoot
+      ? grantAccessOf(group.decodedRoles)
+      : listedAccessOf(group.decodedRoles)
     if (isEmptyGrant(access)) continue
     const grants = byAccount.get(group.account) ?? []
     byAccount.set(group.account, [

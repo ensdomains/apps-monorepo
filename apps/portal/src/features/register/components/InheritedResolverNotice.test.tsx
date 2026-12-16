@@ -125,7 +125,9 @@ describe('InheritedResolverNotice', () => {
     expect(bob).toHaveTextContent('On every name: Set Address, Set Text')
     expect(bob).not.toHaveTextContent('You')
     expect(you).toHaveTextContent('You')
-    expect(you).toHaveTextContent('On text "avatar": Set Text')
+    expect(you).toHaveTextContent(
+      'The text "avatar" record, on every name: Set Text',
+    )
   })
 
   it('does not warn when only the wallet holds permissions', () => {

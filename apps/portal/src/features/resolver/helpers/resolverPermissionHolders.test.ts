@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ResolverOverview } from '@/features/resolver/hooks/useResolverOverview'
 import {
+  computeResolverResource,
   encodeResolverRoleBitmap,
   type ResolverRole,
   resolverAdminRoleOf,
@@ -9,6 +10,7 @@ import {
 import { TEST_ACCOUNTS } from '@/test-utils/wagmi.mock'
 import {
   grantAccessOf,
+  grantScopeLine,
   summarizeResolverHolders,
 } from './resolverPermissionHolders'
 
@@ -138,5 +140,58 @@ describe('grantAccessOf', () => {
       type: 'listed',
       permissions: ['Set Text', 'Set Address (admin)'],
     })
+  })
+})
+
+describe('grantScopeLine', () => {
+  it.each([
+    [
+      'a resolver-wide grant',
+      { isRoot: true, scope: 'All names' },
+      'On every name',
+    ],
+    [
+      'a grant on one record key',
+      { isRoot: false, scope: 'text "avatar"' },
+      'The text "avatar" record, on every name',
+    ],
+    [
+      'a grant whose scope cannot be read',
+      { isRoot: false, scope: 'Unreadable scope' },
+      'A scope that could not be read, on every name',
+    ],
+  ] as const)('words %s', (_, grant, line) => {
+    expect(grantScopeLine(grant)).toBe(line)
+  })
+})
+
+describe('summarizeResolverHolders, scoped grants', () => {
+  it('lists every role of a scoped grant instead of calling it full control', () => {
+    const avatar = computeResolverResource({ kind: 'text', key: 'avatar' })
+    const userRoles: readonly ResolverRole[] = resolverPermissions.map(
+      ({ key }) => key,
+    )
+    const every = [...userRoles, ...userRoles.map(resolverAdminRoleOf)]
+    const summary = summarizeResolverHolders(
+      {
+        ...overview('full'),
+        roles: [
+          {
+            account: TEST_ACCOUNTS.bob,
+            resource: avatar.toString(),
+            roleBitmap: encodeResolverRoleBitmap(every).toString(),
+            blockNumber: 1,
+            transactionHash: null,
+            timestamp: null,
+            name: null,
+          },
+        ],
+      },
+      undefined,
+    )
+
+    expect(
+      summary.kind === 'listed' && summary.holders[0]?.grants[0]?.access.type,
+    ).toBe('listed')
   })
 })
