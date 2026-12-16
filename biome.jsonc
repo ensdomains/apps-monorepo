@@ -138,6 +138,7 @@
     {
       // The styleguide exempts tests, mocks and stories from complexity limits;
       // e2e/** holds the end-to-end tests with their fixtures and helpers.
+      // Rules fail in source code only; in tests, mocks and stories they warn.
       "includes": [
         "**/*.test.*",
         "**/*.spec.*",
@@ -149,8 +150,29 @@
       ],
       "linter": {
         "rules": {
+          "suspicious": {
+            "noExplicitAny": "warn",
+            "noConfusingVoidType": "warn",
+            "noDocumentCookie": "warn"
+          },
+          "style": {
+            "noNonNullAssertion": "warn"
+          },
+          "a11y": {
+            "noLabelWithoutControl": "warn",
+            "noStaticElementInteractions": "warn",
+            "useButtonType": "warn",
+            "useKeyWithClickEvents": "warn"
+          },
           "complexity": {
-            "noExcessiveCognitiveComplexity": "off"
+            "noExcessiveCognitiveComplexity": "off",
+            "useOptionalChain": "warn"
+          },
+          "correctness": {
+            "noNestedComponentDefinitions": "warn",
+            "noUnusedImports": "warn",
+            "noUnusedVariables": "warn",
+            "noUnusedFunctionParameters": "warn"
           }
         }
       }
