@@ -24,7 +24,7 @@ const recordKeyClassName = cn(
 const recordValueClassName = cn(
   profileFieldValueClassName,
   // Slightly tighter than shared field values so multi-line records don't look sparse.
-  'wrap-anywhere line-clamp-3 whitespace-normal leading-[18px] xl:leading-5',
+  'wrap-anywhere line-clamp-3 whitespace-normal leading-[18px] lg:leading-5',
 )
 
 // The value is only ever rendered as text: a custom record is never turned into a link.
@@ -53,7 +53,7 @@ export const ProfileOtherRecordsSection = ({
 
   return (
     <ProfileCard title={<Trans>Other records</Trans>}>
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:gap-6">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-6">
         {otherRecords.map((record) => (
           <OtherRecordCard
             key={`${record.key}-${record.value}`}
