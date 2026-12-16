@@ -50,10 +50,10 @@ export const EditProfilePreviewActions = ({
         <Trans>Publishing…</Trans>
       ) : (
         <>
-          <span className="xl:hidden">
+          <span className="lg:hidden">
             <Trans>Publish</Trans>
           </span>
-          <span className="hidden xl:inline">
+          <span className="hidden lg:inline">
             <Trans>Publish changes</Trans>
           </span>
         </>

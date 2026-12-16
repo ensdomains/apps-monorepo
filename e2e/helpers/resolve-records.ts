@@ -127,13 +127,13 @@ export async function expectRecordsResolve(
     mkdirSync(directory, { recursive: true })
     appendFileSync(
       join(directory, 'record-readbacks.jsonl'),
-      JSON.stringify({
+      `${JSON.stringify({
         name,
         test: test.info().title,
         at: new Date().toISOString(),
         block: String(await publicClient.getBlockNumber({ cacheTime: 0 })),
         records: readBack,
-      }) + '\n',
+      })}\n`,
     )
   }
   for (const { what, want, got } of readBack)

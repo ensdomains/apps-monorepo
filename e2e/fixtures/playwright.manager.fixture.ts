@@ -132,7 +132,10 @@ export function createAccounts(addressIndexOffset = 0): PortalAccounts {
       const { getHdKey } = mnemonicToAccount(DEFAULT_MNEMONIC, {
         addressIndex: addressIndexOffset + index,
       })
-      const pk = bytesToHex(getHdKey().privateKey!) as Hash
+      const { privateKey } = getHdKey()
+      if (!privateKey)
+        throw new Error(`No private key at index ${addressIndexOffset + index}`)
+      const pk = bytesToHex(privateKey) as Hash
       const account = privateKeyToAccount(pk, { nonceManager })
       return {
         accountList: [...acc.accountList, account],
