@@ -7,7 +7,7 @@ import type { ForwardName } from './ForwardNamesTable/columns'
 
 export const ForwardNameDetails = ({ name, coinTypes }: ForwardName) => {
   return (
-    <div className="flex flex-col p-6 gap-6 [&_[data-slot=info-row]]:px-0">
+    <div className="flex flex-col gap-6 p-6 [&_[data-slot=info-row]]:px-0">
       <h2 className="font-sans text-h2">{name}</h2>
       <div className="flex flex-col">
         <InfoRow label="Name">

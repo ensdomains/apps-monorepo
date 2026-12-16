@@ -56,7 +56,7 @@ const ChangeManagerForm = ({
   const manager = address && !isResolving && !issue ? address : null
 
   return (
-    <div className="flex flex-col gap-6 max-w-2xl w-full">
+    <div className="flex w-full max-w-2xl flex-col gap-6">
       {gate.authority === 'controller' ? (
         <Alert variant="warning">
           <AlertTriangle className="size-4" />
@@ -86,7 +86,7 @@ const ChangeManagerForm = ({
           className="h-9"
           resolvedContent={match({ issue, address })
             .with({ issue: P.nonNullable }, ({ issue }) => (
-              <p className="text-p mt-1.5 text-destructive">
+              <p className="mt-1.5 text-destructive text-p">
                 {CANDIDATE_ISSUE_MESSAGES[issue]}
               </p>
             ))
@@ -101,7 +101,7 @@ const ChangeManagerForm = ({
         variant="default"
         onClick={() => manager && onConfirm(manager)}
         disabled={!manager}
-        className="flex items-center justify-center gap-2 w-fit"
+        className="flex w-fit items-center justify-center gap-2"
       >
         Change manager
       </Button>
@@ -145,7 +145,7 @@ export const ChangeManager = ({
       <MessageCard
         icon={<AlertTriangle className="size-8" />}
         title="Couldn’t check this name"
-        className="max-w-none mx-0 my-0"
+        className="mx-0 my-0 max-w-none"
         description={
           <p>
             We couldn’t read how this name is held, so we can’t tell who may
@@ -177,7 +177,7 @@ export const ChangeManager = ({
           <MessageCard
             icon={<ShieldX className="size-8" />}
             title="You can’t change this name’s manager"
-            className="max-w-none mx-0 my-0"
+            className="mx-0 my-0 max-w-none"
             description={
               <p>
                 Only the owner or the manager of an unwrapped .eth name can

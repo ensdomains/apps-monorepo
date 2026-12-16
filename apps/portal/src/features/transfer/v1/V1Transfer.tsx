@@ -17,7 +17,7 @@ const Name = ({ children }: { readonly children: ReactNode }) => (
 )
 
 const Muted = ({ children }: { readonly children: ReactNode }) => (
-  <p className="text-quartz-900/60 text-p mt-2">{children}</p>
+  <p className="mt-2 text-p text-quartz-900/60">{children}</p>
 )
 
 /**
@@ -223,7 +223,7 @@ export const V1Transfer = ({
             <p>
               Your wallet is this name’s manager: it controls the records and
               subnames. The owner, who holds the name itself, is{' '}
-              <span className="font-mono break-all">{registrant}</span>.
+              <span className="break-all font-mono">{registrant}</span>.
             </p>
             <Muted>
               Only the owner can transfer it. Moving the manager role alone

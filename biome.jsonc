@@ -91,7 +91,14 @@
       "nursery": {
         // Flags dependencies that have leaner/native alternatives
         // (e18e replacement data). e.g. dotenv -> Node's --env-file.
-        "noRestrictedDependencies": "error"
+        "noRestrictedDependencies": "error",
+        "useSortedClasses": {
+          "fix": "safe",
+          "level": "error",
+          "options": {
+            "functions": ["cn", "cva", "clsx"]
+          }
+        }
       }
     }
   },
@@ -189,6 +196,15 @@
             "noUnusedImports": "warn",
             "noUnusedVariables": "warn",
             "noUnusedFunctionParameters": "warn"
+          },
+          "nursery": {
+            "useSortedClasses": {
+              "fix": "safe",
+              "level": "warn",
+              "options": {
+                "functions": ["cn", "cva", "clsx"]
+              }
+            }
           }
         }
       }

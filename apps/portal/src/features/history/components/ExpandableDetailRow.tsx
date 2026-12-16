@@ -39,7 +39,7 @@ export const ExpandableDetailRow = ({
             aria-hidden
           />
         </span>
-        <div className="grid min-w-0 flex-1 grid-cols-1 gap-y-1.5 @2xl/timeline:grid-cols-[minmax(0,1fr)_auto] @2xl/timeline:items-center @2xl/timeline:gap-x-3 @2xl/timeline:gap-y-0">
+        <div className="grid min-w-0 flex-1 @2xl/timeline:grid-cols-[minmax(0,1fr)_auto] grid-cols-1 @2xl/timeline:items-center @2xl/timeline:gap-x-3 @2xl/timeline:gap-y-0 gap-y-1.5">
           <div
             className={cn(
               'flex min-w-0 flex-wrap items-center gap-2',
@@ -49,7 +49,7 @@ export const ExpandableDetailRow = ({
             {left}
           </div>
           {right != null && (
-            <div className="justify-self-start whitespace-nowrap @2xl/timeline:justify-self-end">
+            <div className="justify-self-start @2xl/timeline:justify-self-end whitespace-nowrap">
               {right}
             </div>
           )}

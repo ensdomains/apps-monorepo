@@ -141,7 +141,7 @@ const ParentWarningAlert = ({
   // rewrites itself is worse than one that arrives a beat late.
   if (isLoading) return null
 
-  const parent = <span className="font-medium inline-block">{parentName}</span>
+  const parent = <span className="inline-block font-medium">{parentName}</span>
 
   // Unknown, not absent — the reads failed, so the powers stay unlisted and the
   // sender is told the check itself didn't complete.
@@ -401,7 +401,7 @@ export const SendNameForm = ({
   }
 
   return (
-    <div className="flex flex-col gap-6 max-w-2xl w-full">
+    <div className="flex w-full max-w-2xl flex-col gap-6">
       <Alert variant="warning">
         <AlertTriangle className="size-4" />
         <AlertDescription>
@@ -475,7 +475,7 @@ export const SendNameForm = ({
         variant="default"
         onClick={runTransfer}
         disabled={!canStart}
-        className="flex items-center justify-center gap-2 w-fit"
+        className="flex w-fit items-center justify-center gap-2"
       >
         {isPreparing ? 'Preparing…' : 'Transfer name'}
       </Button>
@@ -571,7 +571,7 @@ const RegistryDetachConsent = ({
             </p>
             <label
               htmlFor="transfer-detach-registry-ack"
-              className="flex items-start gap-2 cursor-pointer"
+              className="flex cursor-pointer items-start gap-2"
             >
               <Checkbox
                 id="transfer-detach-registry-ack"
@@ -613,13 +613,13 @@ const RecordAheadOfMoveAlert = ({
         <p>
           The transfer didn’t go through, so you still own this name — but its
           ETH address was already changed and now points to{' '}
-          <span className="font-mono break-all">{recipient}</span>.
+          <span className="break-all font-mono">{recipient}</span>.
         </p>
         {previousEthAddress ? (
           <>
             <p>
               Restore it to{' '}
-              <span className="font-mono break-all">{previousEthAddress}</span>,
+              <span className="break-all font-mono">{previousEthAddress}</span>,
               or try the transfer again.
             </p>
             <Button
@@ -694,7 +694,7 @@ const TransferDetachOptions = ({
               }`}
             >
               <span className="flex flex-col">
-                <span className="text-foreground font-medium">
+                <span className="font-medium text-foreground">
                   {option.label}
                 </span>
                 <span className="text-muted-foreground text-p">
@@ -819,12 +819,12 @@ const RecipientResolvedContent = ({
 }) =>
   match({ recipient, isSelf, isZeroAddress })
     .with({ isSelf: true }, () => (
-      <p className="text-p mt-1.5 text-destructive">
+      <p className="mt-1.5 text-destructive text-p">
         The recipient already owns this name.
       </p>
     ))
     .with({ isZeroAddress: true }, () => (
-      <p className="text-p mt-1.5 text-destructive">
+      <p className="mt-1.5 text-destructive text-p">
         Can’t transfer to the zero address.
       </p>
     ))
@@ -839,9 +839,9 @@ export const RecipientPreview = ({ address }: { address: Address }) => {
   )
 
   return (
-    <div className="flex bg-muted items-center gap-3 rounded-sm p-2.5">
+    <div className="flex items-center gap-3 rounded-sm bg-muted p-2.5">
       {isLoading ? (
-        <Skeleton className="size-12 rounded-sm shrink-0" />
+        <Skeleton className="size-12 shrink-0 rounded-sm" />
       ) : (
         <NameAvatar
           name={primaryName ?? address}
@@ -850,7 +850,7 @@ export const RecipientPreview = ({ address }: { address: Address }) => {
           rounded="rounded-sm"
         />
       )}
-      <div className="flex flex-col gap-1 min-w-0">
+      <div className="flex min-w-0 flex-col gap-1">
         {match(primaryName)
           .with(P.string.minLength(1), (value) => (
             <CopyableRecord value={value} textClassName="text-foreground" />

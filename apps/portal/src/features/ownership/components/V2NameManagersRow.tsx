@@ -71,14 +71,14 @@ export const V2NameManagersRow = ({
   // the gap this row exists to close, so say the check didn't land.
   if (readIdError || error)
     return row(
-      <span className="text-p text-muted-foreground">
+      <span className="text-muted-foreground text-p">
         Couldn’t check who else holds permissions on this name
       </span>,
     )
 
   if (!data)
     return row(
-      <span className="text-p text-muted-foreground">
+      <span className="text-muted-foreground text-p">
         No permissions data for this name
       </span>,
     )
@@ -89,7 +89,7 @@ export const V2NameManagersRow = ({
 
   if (holders.length === 0 && !data.isVerified)
     return row(
-      <span className="text-p text-muted-foreground">
+      <span className="text-muted-foreground text-p">
         Couldn’t check who else holds permissions on this name
       </span>,
     )

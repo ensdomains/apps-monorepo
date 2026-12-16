@@ -90,17 +90,17 @@ export const DecodedParams = ({ event }: { event: TimelineEvent }) => {
   return (
     <div
       className={cn(
-        'w-full min-w-0 contain-[inline-size]',
+        'contain-[inline-size] w-full min-w-0',
         entityBadgeLeadingPadScope,
       )}
     >
       <table className="w-full table-fixed border-separate border-spacing-y-2 text-p">
         <thead>
-          <tr className="text-left text-smallcaps text-muted-foreground">
-            <th className="w-36 py-1.5 pr-3 font-medium @2xl/timeline:w-40">
+          <tr className="text-left text-muted-foreground text-smallcaps">
+            <th className="@2xl/timeline:w-40 w-36 py-1.5 pr-3 font-medium">
               Parameter
             </th>
-            <th className="w-22 py-1.5 pr-3 font-medium @2xl/timeline:w-30">
+            <th className="@2xl/timeline:w-30 w-22 py-1.5 pr-3 font-medium">
               Type
             </th>
             <th className="py-1.5 font-medium">Decoded</th>
@@ -140,7 +140,7 @@ const MetaRow = ({
   children: React.ReactNode
 }) => (
   <div className="flex items-center gap-3 py-1 text-muted-foreground">
-    <span className="w-28 shrink-0 text-p @2xl/timeline:w-34">{label}</span>
+    <span className="@2xl/timeline:w-34 w-28 shrink-0 text-p">{label}</span>
     <div className={cn('min-w-0 flex-1', entityBadgeLeadingPadScope)}>
       {children}
     </div>

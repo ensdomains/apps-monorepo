@@ -19,7 +19,7 @@ export const MigrateForRolesMessage = ({
 }) => (
   <Alert
     variant={canMigrate ? 'default' : 'neutral'}
-    className="max-w-xl mx-auto gap-y-2 p-5"
+    className="mx-auto max-w-xl gap-y-2 p-5"
   >
     {canMigrate ? <CircleAlert /> : <Info />}
     <AlertTitle>Fuses not available</AlertTitle>

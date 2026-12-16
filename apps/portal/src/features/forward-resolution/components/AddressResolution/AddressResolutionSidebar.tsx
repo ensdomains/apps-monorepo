@@ -92,7 +92,7 @@ const Banner = ({
 }) => (
   <div
     className={cn(
-      'flex items-center justify-between gap-3 p-4 rounded-md',
+      'flex items-center justify-between gap-3 rounded-md p-4',
       match(status)
         .with('verified', () => 'bg-success-fill text-success-text')
         .with('pending', () => 'bg-accent-fill text-accent-text')
@@ -123,12 +123,12 @@ const Banner = ({
         .with('unverifiable', () => (
           <>
             <TriangleAlert className="size-6 shrink-0" />
-            <div className="flex flex-col gap-1 min-w-0">
+            <div className="flex min-w-0 flex-col gap-1">
               <span className="text-p">
                 Can't verify reverse resolution on {label} right now
               </span>
               {errorDetail && (
-                <code className="text-smallmono opacity-80 break-all">
+                <code className="break-all text-smallmono opacity-80">
                   {errorDetail}
                 </code>
               )}
@@ -160,7 +160,7 @@ const CoinTypeRow = ({
 }) => (
   <InfoRow label="Coin Type">
     <div className="flex items-center gap-2">
-      {icon && <img src={icon} alt={label} className="w-5 h-5" />}
+      {icon && <img src={icon} alt={label} className="h-5 w-5" />}
       <span>
         {coinType} {coinNetworkName(coinType, label)}
       </span>
@@ -192,9 +192,9 @@ const AddressField = ({
   onSave: () => void
 }) => (
   <InfoRow label="Address">
-    <div className="flex-1 flex flex-col gap-2">
+    <div className="flex flex-1 flex-col gap-2">
       {addressSource === 'default' && (
-        <span className="text-p text-muted-foreground">
+        <span className="text-muted-foreground text-p">
           No record is set for this network — showing the ENSIP-19 default (
           <code className="font-mono">0x80000000</code>).
         </span>
@@ -238,7 +238,7 @@ const AddressField = ({
             </Button>
           </div>
           {error && (
-            <span className="text-small text-danger-text">{error}</span>
+            <span className="text-danger-text text-small">{error}</span>
           )}
         </>
       )}
@@ -260,11 +260,11 @@ const PrimaryNameRow = ({
   label: string
 }) => (
   <InfoRow label="Primary name">
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex flex-wrap items-center gap-2">
       <Badge
         variant="outline"
         className={cn(
-          'text-small border-transparent',
+          'border-transparent text-small',
           match(status)
             .with('verified', () => 'bg-success-fill text-success-text')
             .with('pending', () => 'bg-accent-fill text-accent-text')
@@ -298,7 +298,7 @@ const PrimaryNameRow = ({
             <span className="text-muted-foreground">null</span>
           )}
           <ArrowLeftRight className="size-4" />
-          {icon && <img src={icon} alt={label} className="w-5 h-5" />}
+          {icon && <img src={icon} alt={label} className="h-5 w-5" />}
           <CopyableRecord
             value={address}
             truncate
@@ -378,7 +378,7 @@ const ResolutionDetails = ({
   const offerSetPrimary = status === 'mismatch' && canSetPrimaryName
 
   return (
-    <div className="p-6 flex flex-col gap-6 [&_[data-slot=info-row]]:px-0">
+    <div className="flex flex-col gap-6 p-6 [&_[data-slot=info-row]]:px-0">
       <SheetHeader className="p-0">
         <SheetTitle className="font-sans text-h2">
           {label} resolution
@@ -397,7 +397,7 @@ const ResolutionDetails = ({
                 type="button"
                 variant="link"
                 size="sm"
-                className="h-auto p-0 text-primary font-medium shrink-0"
+                className="h-auto shrink-0 p-0 font-medium text-primary"
                 disabled={isSettingPrimaryName}
                 onClick={onSetPrimaryName}
               >
@@ -768,7 +768,7 @@ export const AddressResolutionSidebar: FC<
               onSetPrimaryName={editor.onSetPrimaryName}
             />
           ) : (
-            <div className="p-6 text-muted-foreground text-center py-12">
+            <div className="p-6 py-12 text-center text-muted-foreground">
               No resolution selected
             </div>
           )}

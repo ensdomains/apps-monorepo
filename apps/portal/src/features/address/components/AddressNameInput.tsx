@@ -54,14 +54,14 @@ export const AddressNameInput = ({
       />
       {match(status)
         .with('resolving', () => (
-          <p className="text-p mt-1.5 text-muted-foreground">
+          <p className="mt-1.5 text-muted-foreground text-p">
             Resolving address…
           </p>
         ))
         .with('resolved', () => {
           if (resolvedContent !== undefined) return resolvedContent
           return address ? (
-            <p className="text-p mt-1.5 text-muted-foreground">
+            <p className="mt-1.5 text-muted-foreground text-p">
               {isRawAddress
                 ? `Using address: ${truncateAddress(address, 6, 4)}`
                 : `Resolved: ${truncateAddress(address, 6, 4)}`}
@@ -69,17 +69,17 @@ export const AddressNameInput = ({
           ) : null
         })
         .with('unresolved', () => (
-          <p className="text-p mt-1.5 text-danger">
+          <p className="mt-1.5 text-danger text-p">
             Could not resolve an address for “{value.trim()}”
           </p>
         ))
         .with('error', () => (
-          <p className="text-p mt-1.5 text-danger">
+          <p className="mt-1.5 text-danger text-p">
             Something went wrong resolving this address. Please try again.
           </p>
         ))
         .with('invalid', () => (
-          <p className="text-p mt-1.5 text-danger">
+          <p className="mt-1.5 text-danger text-p">
             Enter a valid ENS name or address
           </p>
         ))
@@ -87,7 +87,7 @@ export const AddressNameInput = ({
         .with('empty', () => null)
         .exhaustive()}
       {isAddressLike && (
-        <p className="text-p mt-1.5 text-warning-text">
+        <p className="mt-1.5 text-p text-warning-text">
           {ADDRESS_LIKE_NAME_NOTE}
         </p>
       )}

@@ -107,14 +107,14 @@ export const columns: ColumnDef<AddressResolutionRow>[] = [
         <div className="flex items-center gap-2">
           <span
             className={cn(
-              'text-entity-base max-w-[400px] block truncate',
+              'block max-w-[400px] truncate text-entity-base',
               isFallback && 'text-muted-foreground',
             )}
           >
             {address}
           </span>
           {isFallback && (
-            <Badge variant="outline" className="text-small shrink-0">
+            <Badge variant="outline" className="shrink-0 text-small">
               Default fallback
             </Badge>
           )}
@@ -152,7 +152,7 @@ export const columns: ColumnDef<AddressResolutionRow>[] = [
         <div className="flex flex-row items-center gap-2">
           <Badge
             variant="outline"
-            className={cn('text-small border-transparent', className)}
+            className={cn('border-transparent text-small', className)}
           >
             <Icon className="size-4" />
             <span>{label}</span>

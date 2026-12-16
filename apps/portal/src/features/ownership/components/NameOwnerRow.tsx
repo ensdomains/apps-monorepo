@@ -23,7 +23,7 @@ import type { ProtocolVersion } from '@/utils/types'
  */
 const DnsOwnerLabel = () => (
   <Tooltip>
-    <TooltipTrigger className="inline-flex items-center gap-1 cursor-help text-base">
+    <TooltipTrigger className="inline-flex cursor-help items-center gap-1 text-base">
       DNS owner
       <CircleHelp className="size-3.5 shrink-0 text-neutral-7" />
     </TooltipTrigger>
@@ -63,7 +63,7 @@ const DnsOwnerRow = ({
   if (!dnsOwner)
     return (
       <InfoRow icon={ShieldPersonIcon} label={<DnsOwnerLabel />}>
-        <span className="text-p text-muted-foreground">
+        <span className="text-muted-foreground text-p">
           Could not read the domain's <code>_ens</code> record
         </span>
       </InfoRow>

@@ -69,11 +69,11 @@ export const ActionSummaryRow = ({
     </div>
   )
   const counts = (
-    <div className="flex items-center gap-2 whitespace-nowrap @2xl/timeline:gap-3">
+    <div className="flex items-center @2xl/timeline:gap-3 gap-2 whitespace-nowrap">
       <EntityBadge variant="default" className="gap-1">
         {eventCount}
         <span className="@2xl/timeline:hidden"> evt</span>
-        <span className="hidden @2xl/timeline:inline">
+        <span className="@2xl/timeline:inline hidden">
           {` ${eventCount === 1 ? 'event' : 'events'}`}
         </span>
       </EntityBadge>
@@ -102,11 +102,11 @@ export const ActionSummaryRow = ({
         </div>
       }
     >
-      <div className="flex gap-2 py-2 @2xl/timeline:hidden">
+      <div className="flex @2xl/timeline:hidden gap-2 py-2">
         {iconBadge}
-        <div className="flex min-w-0 flex-1 flex-col gap-4 @2xl/timeline:gap-1">
+        <div className="flex min-w-0 flex-1 flex-col @2xl/timeline:gap-1 gap-4">
           <div className="flex items-center gap-2">
-            <span className="text-smallmono text-muted-foreground">
+            <span className="text-muted-foreground text-smallmono">
               {dateLabel}
             </span>
             <div className="ml-auto">{counts}</div>
@@ -117,9 +117,9 @@ export const ActionSummaryRow = ({
 
       {/* First column is `--label-x` less the gap, so the frame's label column
           and this grid cannot drift apart. */}
-      <div className="hidden min-w-0 grid-cols-[calc(var(--label-x)-0.75rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 @2xl/timeline:grid">
+      <div className="@2xl/timeline:grid hidden min-w-0 grid-cols-[calc(var(--label-x)-0.75rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
         <div className="flex items-center gap-5">
-          <span className="w-30 shrink-0 text-right text-smallmono text-muted-foreground">
+          <span className="w-30 shrink-0 text-right text-muted-foreground text-smallmono">
             {desktopDateLabel}
           </span>
           {iconBadge}

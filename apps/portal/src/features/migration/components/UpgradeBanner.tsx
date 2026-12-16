@@ -67,15 +67,15 @@ export const UpgradeBanner = ({
     <div className="@container/upgrade-banner">
       <Alert
         variant="default"
-        className="flex flex-col gap-3 p-5 @4xl/upgrade-banner:flex-row @4xl/upgrade-banner:items-center @4xl/upgrade-banner:gap-10"
+        className="flex @4xl/upgrade-banner:flex-row flex-col @4xl/upgrade-banner:items-center @4xl/upgrade-banner:gap-10 gap-3 p-5"
       >
-        <div className="flex shrink-0 items-start gap-4 flex-col sm:flex-row sm:items-center">
+        <div className="flex shrink-0 flex-col items-start gap-4 sm:flex-row sm:items-center">
           <CircleAlert className="size-6 shrink-0" />
-          <p className="whitespace-nowrap text-3xl font-normal leading-none tracking-[-0.02em] font-serif">
+          <p className="whitespace-nowrap font-normal font-serif text-3xl leading-none tracking-[-0.02em]">
             Upgrade to ENSv2
           </p>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-4 justify-end @4xl/upgrade-banner:flex-row @4xl/upgrade-banner:items-center @4xl/upgrade-banner:gap-10">
+        <div className="flex min-w-0 flex-1 @4xl/upgrade-banner:flex-row flex-col items-start @4xl/upgrade-banner:items-center justify-end @4xl/upgrade-banner:gap-10 gap-4">
           <p className="min-w-0 text-p">
             {describeUpgrade({ isWrapped, impact })}
           </p>

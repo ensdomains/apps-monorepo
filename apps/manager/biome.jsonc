@@ -37,15 +37,6 @@
           "level": "error"
         },
         "noUnusedVariables": "error"
-      },
-      "nursery": {
-        "useSortedClasses": {
-          "fix": "safe",
-          "level": "error",
-          "options": {
-            "functions": ["cn", "cva", "clsx"]
-          }
-        }
       }
     }
   },
@@ -71,15 +62,6 @@
             "noUnusedImports": {
               "fix": "safe",
               "level": "warn"
-            }
-          },
-          "nursery": {
-            "useSortedClasses": {
-              "fix": "safe",
-              "level": "warn",
-              "options": {
-                "functions": ["cn", "cva", "clsx"]
-              }
             }
           }
         }

@@ -19,7 +19,7 @@ interface AccountBadgeProps {
 export const FullOnDesktop = ({ value }: { value: string }) => (
   <>
     <span className="@2xl/timeline:hidden">{truncateAddress(value)}</span>
-    <span className="hidden @2xl/timeline:inline">{value}</span>
+    <span className="@2xl/timeline:inline hidden">{value}</span>
   </>
 )
 
