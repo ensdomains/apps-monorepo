@@ -4,13 +4,18 @@ import {
   retryStale,
   secondsToTimestamp,
 } from '@ens-apps/indexer/bigname'
-import type { NameDetail } from '@ens-apps/indexer/reads'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
+import { errAsync, fromPromise } from 'neverthrow'
 import type { Hash } from 'viem'
 import { bigname } from '@/lib/bigname'
+import { safeGetClient } from '@/lib/wagmi/helpers'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
+import {
+  latestRegistration,
+  type RegistrationDetail,
+} from '../onchainRegistration'
 import { getNameDetailQueryOptions } from './useNameDetail'
 
 type GetRegistrationDataParameters = { readonly name: string }
@@ -20,7 +25,7 @@ const toSeconds = (date: Date | null | undefined): number | null =>
 
 // An expiry bigname cannot serve as a date, such as a name that never
 // expires, comes back as null.
-const toRegistrationData = (detail: NameDetail | null) => ({
+const toRegistrationData = (detail: RegistrationDetail | null) => ({
   createdAt: toSeconds(detail?.createdAt),
   registeredAt: toSeconds(detail?.registeredAt),
   expiry: toSeconds(detail?.expiresAt),
@@ -70,6 +75,23 @@ const readRegistrationTx = (
     { signal },
   )
     .map(({ data }): Hash | null => data[0]?.transaction_hash ?? null)
+    .orElse((error) =>
+      isStale(error) && !signal.aborted
+        ? safeGetClient()
+            .asyncAndThen((client) =>
+              fromPromise(
+                latestRegistration(client, normalizeOrLower(name), signal),
+                () => error,
+              ),
+            )
+            .map((event) =>
+              event?.timestamp === BigInt(registeredAt)
+                ? event.log.transactionHash
+                : null,
+            )
+            .mapErr(() => error)
+        : errAsync(error),
+    )
     .mapErr((cause) => new GetRegistrationTxError({ cause }))
 
 /**

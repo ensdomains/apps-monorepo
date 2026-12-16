@@ -2,6 +2,7 @@ import { BignameError } from '@ens-apps/indexer/bigname'
 import { getRecordKeys } from '@ensdomains/ensjs/public/v2'
 import { errAsync, okAsync } from 'neverthrow'
 import type { Address } from 'viem'
+import { getBlockNumber } from 'viem/actions'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
 import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
@@ -14,6 +15,10 @@ vi.mock('@/lib/bigname', () => ({
   bigname: { nameRecords: vi.fn(), resolverRecords: vi.fn() },
 }))
 vi.mock('./useRecords', () => ({ getRecords: vi.fn() }))
+vi.mock('viem/actions', async (original) => ({
+  ...(await original<typeof import('viem/actions')>()),
+  getBlockNumber: vi.fn(),
+}))
 vi.mock('@ensdomains/ensjs/public/v2', () => ({ getRecordKeys: vi.fn() }))
 vi.mock('@/utils/ens/resolveEnsOwner', () => ({
   resolveV2EthOwner: vi.fn(),
@@ -197,8 +202,53 @@ describe('isUnindexedResolver', () => {
 })
 
 describe('getProfile with a resolver bigname does not attribute', () => {
+  it.each(['name', 'resolver'])(
+    'discovers non-default keys when the %s snapshot is stale',
+    async (source) => {
+      const stale = errAsync<never, BignameError>(
+        new BignameError({ code: 'stale', message: 'snapshot unavailable' }),
+      )
+      inventory([])
+      if (source === 'name')
+        vi.mocked(bigname.nameRecords).mockReturnValue(stale)
+      else vi.mocked(bigname.resolverRecords).mockReturnValue(stale)
+      vi.mocked(getBlockNumber).mockResolvedValue(12_344_228n)
+      vi.mocked(getRecords).mockReturnValue(
+        okAsync({
+          resolverAddress: PARENT_RESOLVER,
+          texts: [],
+          coins: [],
+          contentHash: null,
+          abi: null,
+        }),
+      )
+      vi.mocked(getRecordKeys)
+        .mockResolvedValueOnce({ texts: ['test'], coinTypes: [60n] })
+        .mockRejectedValueOnce(new Error('pruned'))
+
+      await getProfile({ name: 'coinbasey.eth' })
+
+      const read =
+        source === 'name' ? bigname.nameRecords : bigname.resolverRecords
+      expect(vi.mocked(read).mock.calls.length).toBeGreaterThan(1)
+      expect(getRecordKeys).toHaveBeenNthCalledWith(
+        1,
+        expect.anything(),
+        expect.objectContaining({
+          fromBlock: 12_342_229n,
+          toBlock: 12_344_228n,
+        }),
+      )
+      expect(requested()?.coins).toContain(60)
+      expect(vi.mocked(getRecords).mock.calls[1]?.[0]?.texts).toContain('test')
+      if (source === 'name')
+        expect(bigname.resolverRecords).not.toHaveBeenCalled()
+    },
+  )
+
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getRecordKeys).mockReset()
   })
 
   it('reads the keys the answering resolver holds for the name', async () => {

@@ -33,6 +33,7 @@ export type TimelineQueryError = GetTimelineEventPageError
 
 /** What every timeline surface renders from, whichever feed is behind it. */
 export type HistoryTimelineModel = {
+  readonly partial?: boolean
   readonly actions: readonly Action[]
   /** The Event chip's options: the types this surface may show. */
   readonly eventTypes: readonly EventType[]
@@ -154,6 +155,7 @@ const useTimelineModel = (
   const windowed = takeEvents(allActions, shown)
   const actions = windowed.slice(0, limit)
   const loadedCount = countEvents(allActions)
+  const partial = pages.some((page) => page.partial)
 
   return {
     ...disclosure,
@@ -163,11 +165,14 @@ const useTimelineModel = (
     // Exact once every page is in. Before that, bigname's row count over the
     // page's filters, an upper bound: it counts a registration's merged twin.
     // A client-side filter makes that bound meaningless, so none is shown.
-    totalCount: !hasNextPage
-      ? loadedCount
-      : eventFilter
-        ? undefined
-        : pages.at(-1)?.totalCount,
+    partial,
+    totalCount: partial
+      ? undefined
+      : !hasNextPage
+        ? loadedCount
+        : eventFilter
+          ? undefined
+          : pages.at(-1)?.totalCount,
     totalIsUpperBound: hasNextPage,
     hasMore: hasNextPage || allActions.length > actions.length,
     // Widen the window first; the network page is only worth fetching once it

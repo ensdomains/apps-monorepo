@@ -134,11 +134,17 @@ export const HistoryTimelineView = ({
 
   // Rendered by both branches: a failed source with nothing to show is exactly
   // when "No history yet" would otherwise pass unavailable history off as none.
-  const disclosures = sourcesError && (
-    <ErrorMessage
-      compact
-      description="Couldn't load this name's first event, so it may be missing below."
-    />
+  const disclosures = model.partial ? (
+    <p className="text-sm text-muted-foreground">
+      The indexer is behind. Only the latest on-chain registration is shown.
+    </p>
+  ) : (
+    sourcesError && (
+      <ErrorMessage
+        compact
+        description="Couldn't load this name's first event, so it may be missing below."
+      />
+    )
   )
 
   // Still offer the break with no rows: a page whose boundary trim empties it

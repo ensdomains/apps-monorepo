@@ -1,9 +1,23 @@
-import type { NameHistoryRow } from '@ens-apps/indexer/bigname'
+import { BignameError, type NameHistoryRow } from '@ens-apps/indexer/bigname'
 import { okAsync, ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getNameHistory = vi.fn()
 const listEvents = vi.fn()
+const { logs } = vi.hoisted(() => ({ logs: vi.fn() }))
+vi.mock('viem/actions', async (original) => ({
+  ...(await original<typeof import('viem/actions')>()),
+  getBlockNumber: async () => 12344228n,
+  getLogs: logs,
+  getBlock: async () => ({ timestamp: 1797337140n }),
+}))
+vi.mock('@ensdomains/ensjs/public/v2', async (original) => ({
+  ...(await original<typeof import('@ensdomains/ensjs/public/v2')>()),
+  getNameRegistries: async () => [
+    null,
+    '0x1111111111111111111111111111111111111111',
+  ],
+}))
 vi.mock('@/lib/bigname', () => ({
   bigname: {
     nameHistory: (...args: unknown[]) =>
@@ -52,6 +66,51 @@ const page = (data: NameHistoryRow[], over = {}) => ({
 })
 
 describe('fetchNameHistoryPage', () => {
+  it('does not pin the latest registration as the oldest event when the anchor is stale', async () => {
+    getNameHistory.mockRejectedValue(
+      new BignameError({ code: 'stale', message: 'behind' }),
+    )
+    logs.mockResolvedValue([
+      { blockNumber: 12344000n, logIndex: 3, transactionHash: '0xabc' },
+    ])
+    const result = await fetchNameHistoryPage({
+      name: 'alice.eth',
+      order: 'asc',
+    })
+    expect(result.isErr()).toBe(true)
+  })
+  it('recovers a partial registration timeline after stale retries', async () => {
+    getNameHistory.mockRejectedValue(
+      new BignameError({ code: 'stale', message: 'no snapshot' }),
+    )
+    logs.mockImplementation(async (_client, { fromBlock, toBlock }) =>
+      fromBlock <= 12344000n && toBlock >= 12344000n
+        ? [
+            {
+              blockNumber: 12344000n,
+              logIndex: 3,
+              transactionHash: '0xabc',
+              args: { label: 'alice' },
+            },
+          ]
+        : [],
+    )
+    const result = await fetchNameHistoryPage({ name: 'alice.eth' })
+    expect(logs).toHaveBeenCalled()
+    expect(result).toMatchObject({
+      value: {
+        partial: true,
+        events: [
+          {
+            type: 'registration',
+            name: 'alice.eth',
+            timestamp: 1797337140,
+            transactionHash: '0xabc',
+          },
+        ],
+      },
+    })
+  })
   beforeEach(() => {
     getNameHistory.mockReset()
     getNameHistory.mockResolvedValue(page([row()]))

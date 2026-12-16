@@ -82,6 +82,21 @@ const model = (
 })
 
 describe('HistoryTimelineView', () => {
+  it('discloses that the recovered registration is only part of the history', () => {
+    render(
+      <HistoryTimelineView
+        model={model({
+          partial: true,
+          actions: [action('a', 'registered', 1)],
+        })}
+      />,
+    )
+    expect(rowCount()).toBe(1)
+    expect(
+      screen.getByText(/only the latest on-chain registration/i),
+    ).toBeTruthy()
+  })
+
   it('keeps a matched transaction whole rather than narrowing it', () => {
     const register: Action = {
       ...action('r', 'registered', 5),
