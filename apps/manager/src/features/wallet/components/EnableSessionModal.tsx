@@ -35,12 +35,12 @@ export const EnableSessionModal = ({
   isAwaitingSignature = false,
   hasError = false,
 }: EnableSessionModalProps) => {
-  const status: 'idle' | 'preparing' | 'signing' | 'error' = (() => {
-    if (isEnabling && isAwaitingSignature) return 'signing'
-    if (isEnabling) return 'preparing'
-    if (hasError) return 'error'
-    return 'idle'
-  })()
+  const status = match({ isEnabling, isAwaitingSignature, hasError })
+    .returnType<'idle' | 'preparing' | 'signing' | 'error'>()
+    .with({ isEnabling: true, isAwaitingSignature: true }, () => 'signing')
+    .with({ isEnabling: true }, () => 'preparing')
+    .with({ hasError: true }, () => 'error')
+    .otherwise(() => 'idle')
 
   const handleEnable = async () => {
     if (isEnabling) return
