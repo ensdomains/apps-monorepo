@@ -76,7 +76,7 @@ export const RemoveUserConfirmDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       {/* Height follows the viewport so long warnings and enlarged text remain scrollable. */}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto p-4 wrap-anywhere sm:p-6 [&>*]:min-w-0">
+      <DialogContent className="wrap-anywhere max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto p-4 sm:p-6 [&>*]:min-w-0">
         <DialogHeader className="pt-4">
           <DialogTitle>Remove user</DialogTitle>
           <DialogDescription>

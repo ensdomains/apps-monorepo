@@ -39,9 +39,9 @@ export const NameAvatar = ({
       <div
         style={sizeStyle}
         className={cn(
-          'bg-muted animate-pulse',
+          'animate-pulse bg-muted',
           rounded,
-          'shrink-0 w-(--width) h-(--height)',
+          'h-(--height) w-(--width) shrink-0',
         )}
       />
     )
@@ -55,7 +55,7 @@ export const NameAvatar = ({
         alt="avatar"
         style={sizeStyle}
         className={cn(
-          'shrink-0 w-(--width) h-(--height) object-cover',
+          'h-(--height) w-(--width) shrink-0 object-cover',
           rounded,
         )}
         height={height}
@@ -72,7 +72,7 @@ export const NameAvatar = ({
       className={cn(
         '[background:var(--avatar-placeholder-gradient)]',
         rounded,
-        'relative overflow-hidden shrink-0 w-(--width) h-(--height)',
+        'relative h-(--height) w-(--width) shrink-0 overflow-hidden',
       )}
     >
       {isLarge && (
@@ -88,7 +88,7 @@ export const NameAvatar = ({
             }}
           />
           <span
-            className="absolute text-white font-bold leading-none truncate"
+            className="absolute truncate font-bold text-white leading-none"
             style={{
               bottom: '10%',
               left: '10%',

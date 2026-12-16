@@ -41,15 +41,15 @@ export const ParentName = ({
 
   return (
     <BlockCard className="gap-3">
-      <div className="flex-1 flex items-center justify-between min-w-0 gap-2">
-        <div className="flex items-center gap-2 text-muted-foreground min-w-0">
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
           <NameAvatar
             width="20px"
             height="20px"
             name={parent}
             rounded="rounded-sm"
           />
-          <span className="text-base truncate">Parent</span>
+          <span className="truncate text-base">Parent</span>
         </div>
         <EntityBadge variant="name" name={parent}>
           {parent}

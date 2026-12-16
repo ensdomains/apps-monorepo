@@ -43,12 +43,12 @@ export const ResolverCard = ({
   return (
     <div
       className={cn(
-        'h-21.5 px-6 flex flex-row rounded-sm gap-6 items-center border border-border hover:bg-muted w-full',
+        'flex h-21.5 w-full flex-row items-center gap-6 rounded-sm border border-border px-6 hover:bg-muted',
       )}
     >
       <button
         type="button"
-        className="flex items-center gap-6 text-left cursor-pointer"
+        className="flex cursor-pointer items-center gap-6 text-left"
         onClick={() => navigate({ to: '/$name/resolver', params: { name } })}
       >
         <ResolverIcon className="size-8 shrink-0 text-neutral-7" />

@@ -83,8 +83,8 @@ const RolePermissionList = ({
 }) => (
   <div
     className={cn(
-      'border border-border rounded-sm overflow-hidden transition-colors',
-      disabled && 'opacity-50 pointer-events-none',
+      'overflow-hidden rounded-sm border border-border transition-colors',
+      disabled && 'pointer-events-none opacity-50',
     )}
     aria-invalid={isInvalid}
   >
@@ -94,19 +94,19 @@ const RolePermissionList = ({
         <div
           key={permission.key}
           className={cn(
-            'flex items-center justify-between px-6 py-4 gap-4',
-            index !== 0 && 'border-t border-border',
+            'flex items-center justify-between gap-4 px-6 py-4',
+            index !== 0 && 'border-border border-t',
             !canGrant && 'text-muted-foreground',
           )}
         >
-          <div className="flex flex-col gap-1 flex-1 min-w-64">
+          <div className="flex min-w-64 flex-1 flex-col gap-1">
             <div className="font-medium">{permission.title}</div>
-            <div className="text-p text-muted-foreground">
+            <div className="text-muted-foreground text-p">
               {permission.description}
             </div>
           </div>
-          <div className="flex items-center gap-4 flex-1 min-w-64 justify-end">
-            <div className="flex items-center gap-2 min-w-24">
+          <div className="flex min-w-64 flex-1 items-center justify-end gap-4">
+            <div className="flex min-w-24 items-center gap-2">
               <Checkbox
                 id={`add-${permission.key}-manager`}
                 checked={selectedRoles.has(permission.key)}
@@ -117,16 +117,16 @@ const RolePermissionList = ({
               />
               <Label
                 htmlFor={`add-${permission.key}-manager`}
-                className="font-medium cursor-pointer"
+                className="cursor-pointer font-medium"
               >
                 User
               </Label>
             </div>
-            <div className="flex items-center gap-2 min-w-24">
+            <div className="flex min-w-24 items-center gap-2">
               <Checkbox id={`add-${permission.key}-admin`} disabled />
               <Label
                 htmlFor={`add-${permission.key}-admin`}
-                className="font-medium cursor-pointer"
+                className="cursor-pointer font-medium"
               >
                 Admin
               </Label>
@@ -318,14 +318,14 @@ export const ResolverAddUserSheet = ({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="bg-background p-0">
         <div className="h-full overflow-y-auto">
-          <div className="p-6 flex flex-col gap-6 h-full">
+          <div className="flex h-full flex-col gap-6 p-6">
             <SheetHeader className="p-0">
               <SheetTitle className="font-sans text-h2">Add user</SheetTitle>
             </SheetHeader>
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-6 flex-1"
+              className="flex flex-1 flex-col gap-6"
             >
               <Field data-invalid={isInvalid}>
                 <AddressNameInput
@@ -337,7 +337,7 @@ export const ResolverAddUserSheet = ({
                   onChange={handleInputChange}
                   resolution={resolution}
                   disabled={isPending || isSuccess}
-                  className="h-12 bg-background border"
+                  className="h-12 border bg-background"
                 />
               </Field>
 
@@ -362,10 +362,10 @@ export const ResolverAddUserSheet = ({
                       />
                       <Label
                         htmlFor={`scope-${option.value}`}
-                        className="flex flex-col gap-0.5 cursor-pointer font-normal"
+                        className="flex cursor-pointer flex-col gap-0.5 font-normal"
                       >
                         <span className="font-medium">{option.label}</span>
-                        <span className="text-p text-muted-foreground">
+                        <span className="text-muted-foreground text-p">
                           {option.hint}
                         </span>
                       </Label>
@@ -384,7 +384,7 @@ export const ResolverAddUserSheet = ({
                       setFormError(null)
                     }}
                     disabled={isPending || isSuccess}
-                    className="h-12 bg-background border font-mono"
+                    className="h-12 border bg-background font-mono"
                   />
                 )}
                 {setterScope && canGrantSetter === false && (
@@ -417,7 +417,7 @@ export const ResolverAddUserSheet = ({
                   )}
                 </Field>
               ) : (
-                <p className="text-p text-muted-foreground">
+                <p className="text-muted-foreground text-p">
                   Grants{' '}
                   <span className="font-medium text-foreground">
                     {scopeKind === 'text' ? 'Set Text' : 'Set Address'}

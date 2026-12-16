@@ -90,7 +90,7 @@ export const columns: ColumnDef<NameRecord>[] = [
           address={address}
           copyValue={value}
         >
-          <span className="truncate max-w-[30vw] sm:max-w-[670px]">
+          <span className="max-w-[30vw] truncate sm:max-w-[670px]">
             {value}
           </span>
         </EntityBadge>

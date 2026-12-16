@@ -16,8 +16,8 @@ export const GraceBanner = ({ graceEndDate, canExtend }: GraceBannerProps) => {
     : `The grace period for this name ends on ${formattedDate}. After this date, it will become available for registration.`
 
   return (
-    <div className="flex items-start gap-3 p-6 self-stretch rounded-sm bg-message-danger-fill">
-      <AssuredWorkloadIcon className="size-6 shrink-0 text-message-danger-text mt-0.5" />
+    <div className="flex items-start gap-3 self-stretch rounded-sm bg-message-danger-fill p-6">
+      <AssuredWorkloadIcon className="mt-0.5 size-6 shrink-0 text-message-danger-text" />
       <div className="flex flex-col gap-1">
         <span
           className="font-[350] leading-none tracking-[-0.6px]"
@@ -28,7 +28,7 @@ export const GraceBanner = ({ graceEndDate, canExtend }: GraceBannerProps) => {
         >
           This name has expired
         </span>
-        <p className="text-p text-message-danger-text">{description}</p>
+        <p className="text-message-danger-text text-p">{description}</p>
       </div>
     </div>
   )

@@ -37,7 +37,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="X"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'org.telegram':
@@ -47,7 +47,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="Telegram"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'com.discord':
@@ -57,7 +57,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="Discord"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'com.github':
@@ -67,7 +67,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="GitHub"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'com.instagram':
@@ -77,7 +77,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="Instagram"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'com.linkedin':
@@ -87,7 +87,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="LinkedIn"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'xyz.farcaster':
@@ -97,7 +97,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="Farcaster"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'com.reddit':
@@ -107,7 +107,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="Reddit"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     case 'com.youtube':
@@ -117,7 +117,7 @@ const Icon = ({ record }: { record: SocialRecordType }) => {
           alt="YouTube"
           height={16}
           width={16}
-          className="rounded-xs h-[16px] w-[16px]"
+          className="h-[16px] w-[16px] rounded-xs"
         />
       )
     default:
@@ -131,7 +131,7 @@ export const SocialRecord = ({ record }: { record: SocialRecordType }) => {
     <span>
       <ExternalLink
         href={`https://${baseUrls[record.key]}/${record.value}`}
-        className="decoration-dotted decoration-2 underline flex flex-row gap-1 items-center wrap-anywhere hover:text-muted-foreground"
+        className="wrap-anywhere flex flex-row items-center gap-1 underline decoration-2 decoration-dotted hover:text-muted-foreground"
       >
         <Icon record={record} /> {record.value}
       </ExternalLink>

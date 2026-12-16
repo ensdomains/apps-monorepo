@@ -91,7 +91,7 @@ const ExpiresRow = ({
     .with({ type: 'parent' }, ({ date, name }) => (
       <InfoRow icon={ClockIcon} label="Expires">
         <span className="flex flex-wrap items-center gap-x-1.5">
-          <span className="font-semi-mono whitespace-nowrap">
+          <span className="whitespace-nowrap font-semi-mono">
             {formatUnixDateTimeLocal(Math.floor(date.getTime() / 1000))}
           </span>{' '}
           <ExpiresWith name={name} />

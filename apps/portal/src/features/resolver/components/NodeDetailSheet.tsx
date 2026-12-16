@@ -61,7 +61,7 @@ const NodeRolesSection = ({
 }: Pick<NodeDetailSheetProps, 'roles' | 'rolesStatus'> & {
   readonly name: string
 }) => (
-  <section className="p-6 flex flex-col gap-4">
+  <section className="flex flex-col gap-4 p-6">
     <div className="flex items-center justify-between">
       <h3 className="text-caps leading-none">Roles</h3>
       <Button variant="default" size="sm" asChild>
@@ -89,7 +89,7 @@ const NodeRolesSection = ({
       ))
       .with({ hasRoles: false }, () => null)
       .otherwise(() => (
-        <div className="border border-border rounded-sm overflow-hidden [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+        <div className="overflow-hidden rounded-sm border border-border [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
           <Table>
             <TableHeader>
               <TableRow>
@@ -151,10 +151,10 @@ export const NodeDetailSheet = ({
       {children}
       <SheetContent
         side={isMobile ? 'bottom' : 'right'}
-        className="bg-background p-0 flex flex-col h-dvh"
+        className="flex h-dvh flex-col bg-background p-0"
       >
-        <div className="p-6 pb-0 shrink-0">
-          <SheetHeader className="p-0 flex flex-row items-center justify-between">
+        <div className="shrink-0 p-6 pb-0">
+          <SheetHeader className="flex flex-row items-center justify-between p-0">
             <SheetTitle className="font-sans text-h2">
               {node?.name ?? 'Node Details'}
             </SheetTitle>
@@ -172,11 +172,11 @@ export const NodeDetailSheet = ({
           {node ? (
             <div className="flex flex-col gap-0">
               {isInactive && (
-                <div className="mx-6 mt-6 flex flex-col items-center justify-center gap-4 self-stretch rounded-sm bg-garnet-100 p-6 text-p text-garnet-900">
+                <div className="mx-6 mt-6 flex flex-col items-center justify-center gap-4 self-stretch rounded-sm bg-garnet-100 p-6 text-garnet-900 text-p">
                   This node is inactive. The records and roles are read only.
                 </div>
               )}
-              <section className="p-6 pb-0 flex flex-col gap-4">
+              <section className="flex flex-col gap-4 p-6 pb-0">
                 <div className="flex items-center justify-between">
                   <h3 className="text-caps leading-none">Records</h3>
                   <Button variant="default" size="sm" asChild>
@@ -204,7 +204,7 @@ export const NodeDetailSheet = ({
                     description="No records set for this node."
                   />
                 ) : (
-                  <div className="border border-border rounded-sm overflow-hidden [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+                  <div className="overflow-hidden rounded-sm border border-border [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
                     <DataTable columns={sidebarRecordColumns} data={records} />
                   </div>
                 )}
@@ -217,7 +217,7 @@ export const NodeDetailSheet = ({
               />
             </div>
           ) : (
-            <div className="text-muted-foreground text-center py-12">
+            <div className="py-12 text-center text-muted-foreground">
               No node selected
             </div>
           )}

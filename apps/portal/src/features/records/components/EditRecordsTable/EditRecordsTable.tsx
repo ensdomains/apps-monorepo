@@ -86,7 +86,7 @@ const EditableValueCell = memo(function EditableValueCell({
       <Input
         value={record.value}
         readOnly={!onUpdate}
-        className={`font-mono bg-muted ${
+        className={`bg-muted font-mono ${
           error
             ? 'border-destructive focus-visible:ring-destructive/50'
             : 'border-border'
@@ -95,7 +95,7 @@ const EditableValueCell = memo(function EditableValueCell({
           onUpdate?.(record, e.target.value)
         }}
       />
-      {error && <span className="text-small text-danger-text">{error}</span>}
+      {error && <span className="text-danger-text text-small">{error}</span>}
     </div>
   )
 })
@@ -241,7 +241,7 @@ export const EditRecordsTable = ({
         id: 'actions',
         header: () => null,
         cell: ({ row }) => (
-          <div className="flex items-center gap-1 justify-end">
+          <div className="flex items-center justify-end gap-1">
             {onUploadImage &&
               canEditRecord(editableTypes, row.original) &&
               canUploadImage?.(row.original) && (
@@ -317,8 +317,8 @@ export const EditRecordsTable = ({
   return (
     <>
       {selectedRowCount > 0 && (
-        <div className="flex flex-row items-center justify-between gap-4 px-4 sm:px-6 py-3 border-b border-border">
-          <div className="flex flex-row items-center gap-2 shrink-0">
+        <div className="flex flex-row items-center justify-between gap-4 border-border border-b px-4 py-3 sm:px-6">
+          <div className="flex shrink-0 flex-row items-center gap-2">
             <button
               type="button"
               className="cursor-pointer"
@@ -383,7 +383,7 @@ export const EditRecordsTable = ({
                     <TableRow>
                       <TableCell
                         colSpan={editColumns.length}
-                        className="px-4 sm:px-6 py-3"
+                        className="px-4 py-3 sm:px-6"
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-medium">

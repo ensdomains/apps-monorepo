@@ -154,7 +154,7 @@ export const ResolverRolesTable = ({
       )}
       {unknownScopes.length > 0 && (
         <>
-          <p className="text-p text-muted-foreground mb-4">
+          <p className="mb-4 text-muted-foreground text-p">
             Some role scopes are unavailable. These grants cannot be edited, and
             accounts with these grants cannot be removed.
           </p>

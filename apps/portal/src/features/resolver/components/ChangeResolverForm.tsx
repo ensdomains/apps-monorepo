@@ -77,7 +77,7 @@ const CustomResolverAddressInput = ({
         onBlur={() => setIsTouched(true)}
       />
       {error ? (
-        <p id={errorId} className="text-p mt-1.5 text-destructive">
+        <p id={errorId} className="mt-1.5 text-destructive text-p">
           {error}
         </p>
       ) : null}
@@ -260,9 +260,9 @@ export const ChangeResolverForm = ({
     .otherwise(() => 'Save changes')
 
   return (
-    <div className="flex flex-col gap-6 p-4 w-full lg:max-w-2xl xl:max-w-5xl mx-auto">
+    <div className="mx-auto flex w-full flex-col gap-6 p-4 lg:max-w-2xl xl:max-w-5xl">
       <Link to="/$name/resolver" params={{ name }}>
-        <Button variant="ghost" className="flex items-center gap-2 -ml-2">
+        <Button variant="ghost" className="-ml-2 flex items-center gap-2">
           <ArrowLeftIcon className="size-4" />
           Back
         </Button>
@@ -271,7 +271,7 @@ export const ChangeResolverForm = ({
       <PageHeading parent={{ type: 'name', name }}>Change resolver</PageHeading>
 
       {isV1 ? (
-        <p className="text-p text-muted-foreground">
+        <p className="text-muted-foreground text-p">
           <strong>{name}</strong> is an ENSv1 name, so it takes any resolver
           address. Deploying a permissioned resolver is a V2 feature and is not
           offered here.
@@ -330,7 +330,7 @@ export const ChangeResolverForm = ({
                   onChange={(event) =>
                     setSelectedExistingResolver(event.target.value)
                   }
-                  className="h-9 w-full appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-9 w-full cursor-pointer appearance-none rounded-sm border border-input bg-background px-3 pr-8 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={
                     isLoadingExistingResolvers || existingResolvers.length === 0
                   }
@@ -348,7 +348,7 @@ export const ChangeResolverForm = ({
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground" />
               </div>
             </div>
           )}

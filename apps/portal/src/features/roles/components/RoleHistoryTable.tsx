@@ -73,14 +73,14 @@ const RoleDiff = ({ entry }: { readonly entry: RoleHistoryEntry }) => {
         </Badge>
       ))}
       {added.length === 0 && removed.length === 0 && (
-        <span className="text-muted-foreground text-base">No change</span>
+        <span className="text-base text-muted-foreground">No change</span>
       )}
     </div>
   )
 }
 
 const RoleCountChange = ({ entry }: { readonly entry: RoleHistoryEntry }) => (
-  <div className="flex items-center gap-2 text-small text-muted-foreground">
+  <div className="flex items-center gap-2 text-muted-foreground text-small">
     <span>{entry.oldRoles.length} roles</span>
     <ArrowRight className="size-3" />
     <span>{entry.newRoles.length} roles</span>
@@ -97,7 +97,7 @@ const MoreButton = ({ onClick }: { readonly onClick: () => void }) => (
     }}
   >
     <ArrowRightFromLineIcon className="h-4 w-4" />
-    <span className="text-base font-medium">More</span>
+    <span className="font-medium text-base">More</span>
   </Button>
 )
 
@@ -108,27 +108,27 @@ const RoleHistoryMobileCard = ({
   readonly entry: RoleHistoryEntry
   readonly onMoreClick: () => void
 }) => (
-  <div className="flex flex-col gap-2 px-6 py-4 bg-background border-b border-border">
+  <div className="flex flex-col gap-2 border-border border-b bg-background px-6 py-4">
     <div className="flex justify-end">
       <MoreButton onClick={onMoreClick} />
     </div>
 
-    <div className="text-base font-medium">Date</div>
-    <div className="text-p text-muted-foreground">
+    <div className="font-medium text-base">Date</div>
+    <div className="text-muted-foreground text-p">
       {formatTimestamp(entry.timestamp)}
     </div>
 
-    <div className="text-base font-medium">Account</div>
+    <div className="font-medium text-base">Account</div>
     <div className="text-p">
       <AddressDisplay address={entry.account} />
     </div>
 
-    <div className="text-base font-medium">Changes</div>
+    <div className="font-medium text-base">Changes</div>
     <div className="text-p">
       <RoleDiff entry={entry} />
     </div>
 
-    <div className="text-base font-medium">Roles</div>
+    <div className="font-medium text-base">Roles</div>
     <div className="text-p">
       <RoleCountChange entry={entry} />
     </div>
@@ -187,7 +187,7 @@ export const RoleHistoryTable = ({
       setOpen={setSidebarOpen}
     >
       {/* Mobile view - card layout */}
-      <div className="md:hidden border rounded-sm overflow-hidden">
+      <div className="overflow-hidden rounded-sm border md:hidden">
         {data.map((entry) => (
           <RoleHistoryMobileCard
             key={`${entry.transactionHash}-${entry.account}`}
@@ -198,7 +198,7 @@ export const RoleHistoryTable = ({
       </div>
 
       {/* Desktop view - table layout */}
-      <div className="hidden md:block border rounded-sm overflow-auto">
+      <div className="hidden overflow-auto rounded-sm border md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -212,19 +212,19 @@ export const RoleHistoryTable = ({
           <TableBody>
             {data.map((entry) => (
               <TableRow key={`${entry.transactionHash}-${entry.account}`}>
-                <TableCell className="px-4 sm:px-6 h-10 py-1 text-base text-muted-foreground">
+                <TableCell className="h-10 px-4 py-1 text-base text-muted-foreground sm:px-6">
                   {formatTimestamp(entry.timestamp)}
                 </TableCell>
-                <TableCell className="px-4 sm:px-6 h-10 py-1">
+                <TableCell className="h-10 px-4 py-1 sm:px-6">
                   <AddressDisplay address={entry.account} />
                 </TableCell>
-                <TableCell className="px-4 sm:px-6 h-10 py-1">
+                <TableCell className="h-10 px-4 py-1 sm:px-6">
                   <RoleDiff entry={entry} />
                 </TableCell>
-                <TableCell className="px-4 sm:px-6 h-10 py-1">
+                <TableCell className="h-10 px-4 py-1 sm:px-6">
                   <RoleCountChange entry={entry} />
                 </TableCell>
-                <TableCell className="px-4 sm:px-6 h-10 py-1">
+                <TableCell className="h-10 px-4 py-1 sm:px-6">
                   <div className="flex justify-end">
                     <MoreButton onClick={() => handleMoreClick(entry)} />
                   </div>

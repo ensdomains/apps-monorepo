@@ -27,17 +27,17 @@ export const InfoRow = ({
 }: InfoRowProps) => (
   <div
     className={cn(
-      'flex flex-col gap-4 max-sm:not-first:mt-4 sm:h-10 sm:flex-row sm:items-center text-default-text',
+      'flex flex-col gap-4 text-default-text max-sm:not-first:mt-4 sm:h-10 sm:flex-row sm:items-center',
       className,
     )}
   >
     <div className="flex items-center gap-4 max-sm:h-6">
       {Icon ? <Icon className="size-4 shrink-0 text-neutral-7" /> : null}
-      <span className="text-base w-28 shrink-0 whitespace-nowrap">{label}</span>
+      <span className="w-28 shrink-0 whitespace-nowrap text-base">{label}</span>
     </div>
     <div
       className={cn(
-        'min-w-0 sm:pl-0 max-sm:flex max-sm:min-h-6 max-sm:items-center',
+        'min-w-0 max-sm:flex max-sm:min-h-6 max-sm:items-center sm:pl-0',
         Icon && 'pl-8',
       )}
     >

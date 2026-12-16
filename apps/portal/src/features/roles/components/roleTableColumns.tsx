@@ -74,7 +74,7 @@ export const UserCell = ({ account }: { readonly account: Address }) => (
 )
 
 export const GreenCheck = () => (
-  <Check className="size-5 text-success-text bg-success-fill rounded-full p-1" />
+  <Check className="size-5 rounded-full bg-success-fill p-1 text-success-text" />
 )
 
 export const GrayDot = () => (
@@ -97,7 +97,7 @@ export const buildRoleColumns = <T,>(
       <div className="flex flex-col gap-0.5 pt-1.5 text-muted-foreground">
         {getEntries(row.original).map((entry) => (
           <span
-            className="font-mono pb-2 leading-5 h-5 box-content"
+            className="box-content h-5 pb-2 font-mono leading-5"
             key={entry.label}
           >
             {entry.label}
@@ -114,7 +114,7 @@ export const buildRoleColumns = <T,>(
       <div className="flex flex-col items-center gap-0.5 pt-1.5">
         {getEntries(row.original).map((entry) => (
           <div
-            className="h-5 pb-2 box-content flex items-center"
+            className="box-content flex h-5 items-center pb-2"
             key={entry.label}
           >
             <PermissionMark isHeld={entry.hasAdmin} />
@@ -131,7 +131,7 @@ export const buildRoleColumns = <T,>(
       <div className="flex flex-col items-center gap-0.5 pt-1.5">
         {getEntries(row.original).map((entry) => (
           <div
-            className="h-5 pb-2 box-content flex items-center"
+            className="box-content flex h-5 items-center pb-2"
             key={entry.label}
           >
             <PermissionMark isHeld={entry.hasUser} />
@@ -164,7 +164,7 @@ export const buildEditActionColumn = <T,>(
     <Button
       variant="secondary"
       aria-label="Edit user roles"
-      className="absolute inset-0 h-auto w-8 rounded-sm p-0 my-4 flex items-center justify-center"
+      className="absolute inset-0 my-4 flex h-auto w-8 items-center justify-center rounded-sm p-0"
       onClick={() => onEdit(row)}
     >
       <PanelRight className="size-4 text-muted-foreground" />
@@ -176,10 +176,10 @@ export const buildEditActionColumn = <T,>(
  *  last-cell overrides that let the edit button fill its cell. */
 export const rolesTableClassName = (hasActions: boolean) =>
   cn(
-    '[&_td]:align-top [&_.overflow-x-auto]:overflow-visible [&_tbody_tr:hover]:bg-transparent',
+    '[&_.overflow-x-auto]:overflow-visible [&_tbody_tr:hover]:bg-transparent [&_td]:align-top',
     // `:not(:first-child)` keeps the colSpan empty-state cell ("No results.")
     // out of the action-cell overrides — it's the only cell in its row, so it
     // is a :last-child too and would otherwise lose its padding.
     hasActions &&
-      '[&_td:last-child:not(:first-child)]:p-0 [&_td:last-child:not(:first-child)]:w-12 [&_td:last-child:not(:first-child)]:relative',
+      '[&_td:last-child:not(:first-child)]:relative [&_td:last-child:not(:first-child)]:w-12 [&_td:last-child:not(:first-child)]:p-0',
   )

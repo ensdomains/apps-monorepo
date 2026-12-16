@@ -25,9 +25,9 @@ export const RecordSidebar: FC<
       {children}
       <SheetContent
         side={isMobile ? 'bottom' : 'right'}
-        className="bg-background p-0 flex flex-col h-dvh"
+        className="flex h-dvh flex-col bg-background p-0"
       >
-        <div className="p-6 pb-0 shrink-0">
+        <div className="shrink-0 p-6 pb-0">
           <SheetHeader className="p-0">
             <SheetTitle className="font-sans text-h2 capitalize">
               {row?.original.type} record
@@ -39,7 +39,7 @@ export const RecordSidebar: FC<
           {row ? (
             <RecordDetails record={row.original} name={name} />
           ) : (
-            <div className="text-muted-foreground text-center py-12">
+            <div className="py-12 text-center text-muted-foreground">
               No record selected
             </div>
           )}

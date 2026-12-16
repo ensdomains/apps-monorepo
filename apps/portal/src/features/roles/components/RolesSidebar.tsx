@@ -218,10 +218,10 @@ export const RolesSidebar = <
           className="bg-background p-0"
         >
           <div className="h-full overflow-y-auto">
-            <div className="p-6 flex flex-col gap-6 h-full">
-              <SheetHeader className="p-0 flex flex-row items-center justify-between gap-4">
+            <div className="flex h-full flex-col gap-6 p-6">
+              <SheetHeader className="flex flex-row items-center justify-between gap-4 p-0">
                 {selectedAccount ? (
-                  <SheetTitle className="font-sans text-h2 flex items-center gap-1">
+                  <SheetTitle className="flex items-center gap-1 font-sans text-h2">
                     {truncateAddress(selectedAccount, 6, 4)}
                     <CopyButton value={selectedAccount} />
                   </SheetTitle>
@@ -244,7 +244,7 @@ export const RolesSidebar = <
               {row ? (
                 <div className="flex flex-col gap-6">
                   {/* Permissions Section */}
-                  <div className="border border-border rounded-sm overflow-hidden">
+                  <div className="overflow-hidden rounded-sm border border-border">
                     {permissions.map((permission, index) => {
                       const roleKey = permission.key
                       const canSetRole = canCallerSetManagerRole(
@@ -261,21 +261,21 @@ export const RolesSidebar = <
                         <div
                           key={permission.key}
                           className={cn(
-                            'flex items-center justify-between px-6 py-4 gap-4',
-                            index !== 0 && 'border-t border-border',
+                            'flex items-center justify-between gap-4 px-6 py-4',
+                            index !== 0 && 'border-border border-t',
                             !canSetRole && 'text-muted-foreground',
                           )}
                         >
-                          <div className="flex flex-col gap-1 flex-1 min-w-64">
+                          <div className="flex min-w-64 flex-1 flex-col gap-1">
                             <div className="font-medium">
                               {permission.title}
                             </div>
-                            <div className="text-p text-muted-foreground">
+                            <div className="text-muted-foreground text-p">
                               {permission.description}
                             </div>
                           </div>
-                          <div className="flex items-center gap-4 flex-1 min-w-64 justify-end">
-                            <div className="flex items-center gap-2 min-w-24">
+                          <div className="flex min-w-64 flex-1 items-center justify-end gap-4">
+                            <div className="flex min-w-24 items-center gap-2">
                               <Checkbox
                                 id={`${permission.key}-manager`}
                                 checked={rolePerms.manager}
@@ -291,7 +291,7 @@ export const RolesSidebar = <
                               <Label
                                 htmlFor={`${permission.key}-manager`}
                                 className={cn(
-                                  'font-medium cursor-pointer',
+                                  'cursor-pointer font-medium',
                                   canSetRole
                                     ? 'text-foreground'
                                     : 'text-muted-foreground',
@@ -300,7 +300,7 @@ export const RolesSidebar = <
                                 User
                               </Label>
                             </div>
-                            <div className="flex items-center gap-2 min-w-24">
+                            <div className="flex min-w-24 items-center gap-2">
                               <Checkbox
                                 id={`${permission.key}-admin`}
                                 checked={rolePerms.admin}
@@ -309,7 +309,7 @@ export const RolesSidebar = <
                               <Label
                                 htmlFor={`${permission.key}-admin`}
                                 className={cn(
-                                  'font-medium cursor-pointer',
+                                  'cursor-pointer font-medium',
                                   canManageRoles
                                     ? 'text-foreground'
                                     : 'text-muted-foreground',
@@ -345,14 +345,14 @@ export const RolesSidebar = <
                   </div>
 
                   {/* History Section */}
-                  <div className="flex flex-col gap-4 mt-5">
-                    <div className="flex flex-wrap justify-between items-center gap-4">
-                      <h3 className="text-h2 font-medium leading-snug">
+                  <div className="mt-5 flex flex-col gap-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <h3 className="font-medium text-h2 leading-snug">
                         History
                       </h3>
                     </div>
 
-                    <div className="border border-border rounded-sm overflow-hidden p-0 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+                    <div className="overflow-hidden rounded-sm border border-border p-0 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
                       <RoleHistoryTable
                         name={name}
                         registryAddress={registryAddress}
@@ -362,7 +362,7 @@ export const RolesSidebar = <
                   </div>
                 </div>
               ) : (
-                <div className="text-muted-foreground text-center py-12">
+                <div className="py-12 text-center text-muted-foreground">
                   No role selected
                 </div>
               )}

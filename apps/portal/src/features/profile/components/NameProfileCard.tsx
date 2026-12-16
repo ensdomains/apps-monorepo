@@ -96,14 +96,14 @@ export const NameProfileCard = ({
   return (
     <div
       className={
-        stacked ? 'flex flex-col gap-4' : 'flex flex-col sm:flex-row gap-6'
+        stacked ? 'flex flex-col gap-4' : 'flex flex-col gap-6 sm:flex-row'
       }
     >
       <NameAvatar name={name} />
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-0.5">
           {!stacked && (
-            <h2 className="text-h2 max-w-full wrap-anywhere">
+            <h2 className="wrap-anywhere max-w-full text-h2">
               {linked ? (
                 <Link to="/$name" params={{ name }} className="hover:underline">
                   {labels.join('.')}.

@@ -48,10 +48,10 @@ export const PendingChangesBar = ({
   // Syncing state (after transaction, waiting for indexer)
   if (isSyncing) {
     return (
-      <div className="sticky bottom-6 flex justify-center px-6 pointer-events-none">
-        <div className="bg-card border border-border rounded-sm shadow-lg px-4 py-2 flex items-center gap-4 pointer-events-auto">
+      <div className="pointer-events-none sticky bottom-6 flex justify-center px-6">
+        <div className="pointer-events-auto flex items-center gap-4 rounded-sm border border-border bg-card px-4 py-2 shadow-lg">
           <RefreshCw className="size-4 animate-spin" />
-          <span className="text-p text-muted-foreground">
+          <span className="text-muted-foreground text-p">
             Syncing changes... This may take a few seconds.
           </span>
         </div>
@@ -62,21 +62,21 @@ export const PendingChangesBar = ({
   // Error state - show error with retry option
   if (errorMessage) {
     return (
-      <div className="sticky bottom-6 flex justify-center px-6 pointer-events-none">
-        <div className="bg-danger-fill border border-destructive/40 rounded-sm shadow-lg px-4 py-2 flex items-center gap-4 pointer-events-auto">
-          <AlertCircle className="size-4 text-destructive shrink-0" />
-          <span className="text-p text-danger-text">{errorMessage}</span>
+      <div className="pointer-events-none sticky bottom-6 flex justify-center px-6">
+        <div className="pointer-events-auto flex items-center gap-4 rounded-sm border border-destructive/40 bg-danger-fill px-4 py-2 shadow-lg">
+          <AlertCircle className="size-4 shrink-0 text-destructive" />
+          <span className="text-danger-text text-p">{errorMessage}</span>
           {onDismissError && (
             <Button
               variant="outline"
               size="sm"
               onClick={onDismissError}
-              className="rounded-sm shrink-0"
+              className="shrink-0 rounded-sm"
             >
               Dismiss
             </Button>
           )}
-          <Button size="sm" onClick={onSave} className="rounded-sm shrink-0">
+          <Button size="sm" onClick={onSave} className="shrink-0 rounded-sm">
             Retry
           </Button>
         </div>
@@ -85,20 +85,20 @@ export const PendingChangesBar = ({
   }
 
   return (
-    <div className="sticky bottom-6 flex justify-center px-6 pointer-events-none">
-      <div className="bg-card border border-border rounded-sm shadow-lg px-4 py-2 flex items-center gap-4 pointer-events-auto">
+    <div className="pointer-events-none sticky bottom-6 flex justify-center px-6">
+      <div className="pointer-events-auto flex items-center gap-4 rounded-sm border border-border bg-card px-4 py-2 shadow-lg">
         <span className="text-base text-muted-foreground">
           <span className="font-medium">{updatesCount} </span>
           {updatesCount === 1 ? 'update' : 'updates'}
         </span>
         {hasValidationErrors && (
-          <span className="text-p text-danger-text flex items-center gap-1">
+          <span className="flex items-center gap-1 text-danger-text text-p">
             <AlertCircle className="size-3" />
             Fix validation errors to save
           </span>
         )}
         {hasDisallowedChanges && (
-          <span className="text-p text-danger-text flex items-center gap-1">
+          <span className="flex items-center gap-1 text-danger-text text-p">
             <AlertCircle className="size-3" />
             Your wallet can no longer save some of these changes
           </span>
@@ -110,23 +110,23 @@ export const PendingChangesBar = ({
           disabled={isSaving}
         >
           Discard
-          <X className="size-4 ml-1" />
+          <X className="ml-1 size-4" />
         </Button>
         <Button disabled={isBlocked} onClick={onSave} className="rounded-sm">
           {isSaving ? (
             <>
               {saveButtonLabel}
-              <Loader2 className="size-4 ml-1 animate-spin" />
+              <Loader2 className="ml-1 size-4 animate-spin" />
             </>
           ) : isSwitchingChain ? (
             <>
               {saveButtonLabel}
-              <Loader2 className="size-4 ml-1 animate-spin" />
+              <Loader2 className="ml-1 size-4 animate-spin" />
             </>
           ) : (
             <>
               {saveButtonLabel}
-              <Save className="size-4 ml-1" />
+              <Save className="ml-1 size-4" />
             </>
           )}
         </Button>

@@ -42,10 +42,10 @@ export const RegistryCard = ({
     <Link
       to="/$name/registry"
       params={{ name }}
-      className="h-21.5 px-6 flex flex-row rounded-sm gap-6 items-center border border-border hover:bg-muted"
+      className="flex h-21.5 flex-row items-center gap-6 rounded-sm border border-border px-6 hover:bg-muted"
     >
       <HubIcon className="size-8 shrink-0 text-neutral-7" />
-      <div className="flex-1 flex flex-col gap-1">
+      <div className="flex flex-1 flex-col gap-1">
         <span className="text-base text-muted-foreground">Subregistry</span>
         {registryAddress ? (
           <RegistryLocation name={name} registryAddress={registryAddress} />

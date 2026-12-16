@@ -93,7 +93,7 @@ const EditPermissionList = ({
   readonly canGrant: boolean
   readonly disabled: boolean
 }) => (
-  <div className="border border-border rounded-sm overflow-hidden">
+  <div className="overflow-hidden rounded-sm border border-border">
     {resolverPermissions.map((permission, index) => {
       const rolePerms = editedPermissions.get(permission.key) || {
         admin: false,
@@ -107,18 +107,18 @@ const EditPermissionList = ({
         <div
           key={permission.key}
           className={cn(
-            'flex items-center justify-between px-6 py-4 gap-4',
-            index !== 0 && 'border-t border-border',
+            'flex items-center justify-between gap-4 px-6 py-4',
+            index !== 0 && 'border-border border-t',
           )}
         >
-          <div className="flex flex-col gap-1 flex-1 min-w-64">
+          <div className="flex min-w-64 flex-1 flex-col gap-1">
             <div className="font-medium">{permission.title}</div>
-            <div className="text-p text-muted-foreground">
+            <div className="text-muted-foreground text-p">
               {permission.description}
             </div>
           </div>
-          <div className="flex items-center gap-4 flex-1 min-w-64 justify-end">
-            <div className="flex items-center gap-2 min-w-24">
+          <div className="flex min-w-64 flex-1 items-center justify-end gap-4">
+            <div className="flex min-w-24 items-center gap-2">
               <Checkbox
                 id={`${permission.key}-manager`}
                 checked={rolePerms.manager}
@@ -132,14 +132,14 @@ const EditPermissionList = ({
               <Label
                 htmlFor={`${permission.key}-manager`}
                 className={cn(
-                  'font-medium cursor-pointer',
+                  'cursor-pointer font-medium',
                   canSetRole ? 'text-foreground' : 'text-muted-foreground',
                 )}
               >
                 User
               </Label>
             </div>
-            <div className="flex items-center gap-2 min-w-24">
+            <div className="flex min-w-24 items-center gap-2">
               <Checkbox
                 id={`${permission.key}-admin`}
                 checked={rolePerms.admin}
@@ -148,7 +148,7 @@ const EditPermissionList = ({
               <Label
                 htmlFor={`${permission.key}-admin`}
                 className={cn(
-                  'font-medium cursor-pointer',
+                  'cursor-pointer font-medium',
                   canManageRoles ? 'text-foreground' : 'text-muted-foreground',
                 )}
               >
@@ -170,7 +170,7 @@ const RoleScopeSummary = ({
   readonly group: AccountRoleGroup
   readonly otherScopeCount: number
 }) => (
-  <p className="text-p text-muted-foreground">
+  <p className="text-muted-foreground text-p">
     {group.isRoot
       ? 'Global roles (all names)'
       : `Roles scoped to ${group.resourceLabel}. Scoped roles can be revoked here; grant new ones from Add user.`}
@@ -493,9 +493,9 @@ export const ResolverRolesSidebar = ({
         className="bg-background p-0"
       >
         <div className="h-full overflow-y-auto">
-          <div className="p-6 flex flex-col gap-6 h-full">
-            <SheetHeader className="p-0 flex flex-row items-center justify-between gap-4">
-              <SheetTitle className="font-sans text-h2 flex items-center gap-1">
+          <div className="flex h-full flex-col gap-6 p-6">
+            <SheetHeader className="flex flex-row items-center justify-between gap-4 p-0">
+              <SheetTitle className="flex items-center gap-1 font-sans text-h2">
                 {selectedAccount
                   ? truncateAddress(selectedAccount, 6, 4)
                   : 'Role Details'}
@@ -554,7 +554,7 @@ export const ResolverRolesSidebar = ({
                   </Alert>
                 )}
 
-                <div className={cn(isSelf && 'opacity-50 pointer-events-none')}>
+                <div className={cn(isSelf && 'pointer-events-none opacity-50')}>
                   <EditPermissionList
                     editedPermissions={editedPermissions}
                     onChange={handlePermissionChange}
@@ -583,7 +583,7 @@ export const ResolverRolesSidebar = ({
                 )}
               </div>
             ) : (
-              <div className="text-muted-foreground text-center py-12">
+              <div className="py-12 text-center text-muted-foreground">
                 No role selected
               </div>
             )}

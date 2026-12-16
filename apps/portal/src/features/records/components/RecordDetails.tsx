@@ -203,9 +203,9 @@ const HistoryView = ({ name, record }: HistoryViewProps) => {
   const events = data ?? []
 
   return (
-    <div className="rounded-sm bg-background overflow-hidden">
+    <div className="overflow-hidden rounded-sm bg-background">
       <div className="pb-3">
-        <span className="text-caps leading-none text-foreground">History</span>
+        <span className="text-caps text-foreground leading-none">History</span>
       </div>
       <div>
         {events.length === 0 ? (
@@ -228,7 +228,7 @@ interface RecordDetailsProps {
 
 export const RecordDetails = ({ record, name }: RecordDetailsProps) => {
   return (
-    <div className="p-6 flex flex-col gap-6 [&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0">
+    <div className="flex flex-col gap-6 p-6 [&_[data-slot=info-card-title]]:px-0 [&_[data-slot=info-row]]:px-0">
       <RecordDetailsView record={record} />
       <ResolverView name={name} />
       <HistoryView {...{ name, record }} />

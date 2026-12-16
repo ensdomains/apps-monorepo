@@ -139,14 +139,14 @@ export const RolesAddUserSheet = ({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="bg-background p-0">
         <div className="h-full overflow-y-auto">
-          <div className="p-6 flex flex-col gap-6 h-full">
+          <div className="flex h-full flex-col gap-6 p-6">
             <SheetHeader className="p-0">
               <SheetTitle className="font-sans text-h2">Add user</SheetTitle>
             </SheetHeader>
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-col gap-6 flex-1"
+              className="flex flex-1 flex-col gap-6"
             >
               <Field>
                 <AddressNameInput
@@ -159,16 +159,16 @@ export const RolesAddUserSheet = ({
                   onChange={setUserInput}
                   resolution={resolution}
                   disabled={isPending || isSuccess}
-                  className="h-12 bg-background border"
+                  className="h-12 border bg-background"
                 />
               </Field>
 
               <Field>
                 <div
                   className={cn(
-                    'border border-border rounded-sm overflow-hidden transition-colors',
+                    'overflow-hidden rounded-sm border border-border transition-colors',
                     (isPending || isSuccess) &&
-                      'opacity-50 pointer-events-none',
+                      'pointer-events-none opacity-50',
                   )}
                 >
                   {permissions.map((permission, index) => {
@@ -185,8 +185,8 @@ export const RolesAddUserSheet = ({
                       <div
                         key={permission.key}
                         className={cn(
-                          'flex items-center justify-between px-6 py-4 gap-4',
-                          index !== 0 && 'border-t border-border',
+                          'flex items-center justify-between gap-4 px-6 py-4',
+                          index !== 0 && 'border-border border-t',
                           isManagerRoleDisabled && 'text-muted-foreground',
                         )}
                         title={
@@ -195,14 +195,14 @@ export const RolesAddUserSheet = ({
                             : `Your account does not hold ${adminRole} on this name and cannot grant this role.`
                         }
                       >
-                        <div className="flex flex-col gap-1 flex-1 min-w-64">
+                        <div className="flex min-w-64 flex-1 flex-col gap-1">
                           <div className="font-medium">{permission.title}</div>
-                          <div className="text-p text-muted-foreground">
+                          <div className="text-muted-foreground text-p">
                             {permission.description}
                           </div>
                         </div>
-                        <div className="flex items-center gap-4 flex-1 min-w-64 justify-end">
-                          <div className="flex items-center gap-2 min-w-24">
+                        <div className="flex min-w-64 flex-1 items-center justify-end gap-4">
+                          <div className="flex min-w-24 items-center gap-2">
                             <Checkbox
                               id={`add-${permission.key}-manager`}
                               checked={selectedRoles.has(managerRole)}
@@ -213,12 +213,12 @@ export const RolesAddUserSheet = ({
                             />
                             <Label
                               htmlFor={`add-${permission.key}-manager`}
-                              className="font-medium cursor-pointer"
+                              className="cursor-pointer font-medium"
                             >
                               User
                             </Label>
                           </div>
-                          <div className="flex items-center gap-2 min-w-24">
+                          <div className="flex min-w-24 items-center gap-2">
                             <Checkbox
                               id={`add-${permission.key}-admin`}
                               checked={selectedRoles.has(adminRole)}
@@ -226,7 +226,7 @@ export const RolesAddUserSheet = ({
                             />
                             <Label
                               htmlFor={`add-${permission.key}-admin`}
-                              className="font-medium cursor-pointer"
+                              className="cursor-pointer font-medium"
                             >
                               Admin
                             </Label>

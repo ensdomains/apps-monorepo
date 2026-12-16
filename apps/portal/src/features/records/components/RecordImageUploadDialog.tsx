@@ -147,7 +147,7 @@ const ImageDropZone = ({
       <Button variant="outline" onClick={() => inputRef.current?.click()}>
         Choose image
       </Button>
-      <p className="text-p text-muted-foreground">or drag one here</p>
+      <p className="text-muted-foreground text-p">or drag one here</p>
       <input
         ref={inputRef}
         type="file"
@@ -232,7 +232,7 @@ const ImageCropArea = ({
           type="button"
           aria-label="Reposition image. Drag it, or use the arrow keys."
           className={cn(
-            'relative block w-full touch-none select-none overflow-hidden rounded-sm border border-border bg-muted outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-3',
+            'relative block w-full touch-none select-none overflow-hidden rounded-sm border border-border bg-muted outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
             isPending ? 'cursor-wait' : 'cursor-grab active:cursor-grabbing',
           )}
           style={{
@@ -393,14 +393,14 @@ export const RecordImageUploadDialog = ({
             onFile={(file) => dispatch({ type: 'fileChosen', file })}
           />
         )}
-        <p className="text-p text-muted-foreground">{copy.note}</p>
+        <p className="text-muted-foreground text-p">{copy.note}</p>
         {mode === 'replace' && hasConflictingDraft && (
-          <p className="text-p text-muted-foreground">
+          <p className="text-muted-foreground text-p">
             Replacing this image will clear the pending edit to this record.
           </p>
         )}
         {state.error ? (
-          <p role="alert" className="text-p text-danger-text">
+          <p role="alert" className="text-danger-text text-p">
             {state.error}
           </p>
         ) : null}

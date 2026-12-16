@@ -46,7 +46,7 @@ export const AddressRecordHistory = ({
   }
 
   return (
-    <div className="flex flex-col gap-4 min-w-0">
+    <div className="flex min-w-0 flex-col gap-4">
       <HistorySectionHeader action={action} />
       <EventsDataTable
         enableTransactionCount={false}

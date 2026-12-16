@@ -38,7 +38,7 @@ export const AddRecordButton = ({
         </Button>
       </TooltipTrigger>
       {isUnavailable && (
-        <TooltipContent className="max-w-64 wrap-anywhere">
+        <TooltipContent className="wrap-anywhere max-w-64">
           {disabledReason}
         </TooltipContent>
       )}

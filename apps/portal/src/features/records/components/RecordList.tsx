@@ -94,7 +94,7 @@ export const RecordList = ({
           )}
         </div>
         {recordCount > 0 && (
-          <InputGroup className="bg-background rounded-sm">
+          <InputGroup className="rounded-sm bg-background">
             <InputGroupInput
               id={searchRecordsId}
               className="w-full"
