@@ -36,6 +36,7 @@ type Report = {
     readonly path: string
     readonly rule: string
     readonly severity: string
+    readonly message: string
   }>
   readonly errors: ReadonlyArray<string>
   readonly untyped: unknown
@@ -245,5 +246,26 @@ describe('errors in source code, warnings in test kinds', () => {
       }),
     )
     expect(status).toBe(1)
+  })
+})
+
+describe('guidance in the messages', () => {
+  it('tells a nested ternary to use match from ts-pattern', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'src/size.ts':
+        "export const size = (n: number) => (n > 2 ? 'big' : n > 1 ? 'mid' : 'small')\n",
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        rule: 'lint/style/noNestedTernary',
+        message: expect.stringContaining('use match from ts-pattern'),
+      }),
+    )
   })
 })

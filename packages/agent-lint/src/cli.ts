@@ -12,6 +12,7 @@ import { type CheckerRun, runBiome } from './biome.ts'
 import { runEslint } from './eslint.ts'
 import { countKey, selectNew, toolPathKey } from './filter.ts'
 import { changedFiles, fileAt, repoRoot, resolveBase } from './git.ts'
+import { withGuidance } from './guidance.ts'
 import { biomeBin } from './paths.ts'
 import { withPrerequisites } from './prerequisites.ts'
 import { formatReport, summarizeUntyped } from './report.ts'
@@ -130,7 +131,7 @@ const main = async (): Promise<number> => {
       copies.paths,
     ),
   })
-  const findings = rate(selected)
+  const findings = rate(selected).map(withGuidance)
   const errors = [
     ...head.errors,
     ...atBase.errors,

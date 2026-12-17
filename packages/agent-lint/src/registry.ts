@@ -72,7 +72,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   ),
   rule(
     'lint/style/noNestedTernary',
-    'No nested ternaries; use a lookup, early returns or ts-pattern.',
+    'No nested ternaries: three or more branches use `match` from ts-pattern; two branches may be a ternary.',
     {
       wiki: [
         'typescript/README.md › Explicit data flow and branching',

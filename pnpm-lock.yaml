@@ -923,6 +923,9 @@ importers:
       neverthrow:
         specifier: ^8.2.0
         version: 8.2.0
+      ts-pattern:
+        specifier: ^5.9.2
+        version: 5.9.2
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

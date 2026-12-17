@@ -1,4 +1,9 @@
-import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
+import {
+  AST_NODE_TYPES,
+  ESLintUtils,
+  type TSESTree,
+} from '@typescript-eslint/utils'
+import { match, P } from 'ts-pattern'
 import ts from 'typescript'
 import { createRule } from './create.ts'
 
@@ -21,42 +26,52 @@ const isNotAnAmount = (name: string | undefined): boolean =>
   name !== undefined && (TIME_OR_COUNT.test(name) || TIME_WORD.test(name))
 
 /** The last name in `a.b.c`, `a?.b`, `a ?? b`, `a.b()` or `a!`: the thing the value is called. */
-const lastName = (node: TSESTree.Node): string | undefined => {
-  switch (node.type) {
-    case 'Identifier':
-      return node.name
-    case 'MemberExpression':
-      return node.property.type === 'Identifier'
-        ? node.property.name
-        : undefined
-    case 'CallExpression':
-      return lastName(node.callee)
-    case 'LogicalExpression':
-      return lastName(node.left)
-    case 'ChainExpression':
-    case 'TSNonNullExpression':
-    case 'TSAsExpression':
-      return lastName(node.expression)
-    default:
-      return undefined
-  }
-}
+const lastName = (node: TSESTree.Node): string | undefined =>
+  match(node)
+    .with({ type: AST_NODE_TYPES.Identifier }, (identifier) => identifier.name)
+    .with({ type: AST_NODE_TYPES.MemberExpression }, (member) =>
+      member.property.type === 'Identifier' ? member.property.name : undefined,
+    )
+    .with({ type: AST_NODE_TYPES.CallExpression }, (call) =>
+      lastName(call.callee),
+    )
+    .with({ type: AST_NODE_TYPES.LogicalExpression }, (logical) =>
+      lastName(logical.left),
+    )
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.ChainExpression,
+          AST_NODE_TYPES.TSNonNullExpression,
+          AST_NODE_TYPES.TSAsExpression,
+        ),
+      },
+      (wrapper) => lastName(wrapper.expression),
+    )
+    .otherwise(() => undefined)
 
 /** The function a `return` leaves, by name: its own, or the variable it is assigned to. */
 const returnedFrom = (node: TSESTree.Node): string | undefined => {
   const parent = node.parent
   if (parent === undefined) return undefined
-  switch (parent.type) {
-    case 'FunctionDeclaration':
-      return parent.id?.name
-    case 'FunctionExpression':
-    case 'ArrowFunctionExpression':
-      return parent.parent?.type === 'VariableDeclarator'
-        ? lastName(parent.parent.id)
-        : undefined
-    default:
-      return returnedFrom(parent)
-  }
+  return match(parent)
+    .with(
+      { type: AST_NODE_TYPES.FunctionDeclaration },
+      (declaration) => declaration.id?.name,
+    )
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.FunctionExpression,
+          AST_NODE_TYPES.ArrowFunctionExpression,
+        ),
+      },
+      (expression) =>
+        expression.parent.type === 'VariableDeclarator'
+          ? lastName(expression.parent.id)
+          : undefined,
+    )
+    .otherwise(() => returnedFrom(parent))
 }
 
 /**
@@ -66,24 +81,27 @@ const returnedFrom = (node: TSESTree.Node): string | undefined => {
 const receiverName = (node: TSESTree.Node): string | undefined => {
   const parent = node.parent
   if (parent === undefined) return undefined
-  switch (parent.type) {
-    case 'VariableDeclarator':
-      return parent.init === node ? lastName(parent.id) : undefined
-    case 'Property':
-      return parent.value === node && !parent.computed
-        ? lastName(parent.key)
-        : undefined
-    case 'ConditionalExpression':
-      return parent.test === node ? undefined : receiverName(parent)
-    case 'CallExpression':
-      return parent.arguments.some((argument) => argument === node)
-        ? lastName(parent.callee)
-        : undefined
-    case 'ReturnStatement':
-      return returnedFrom(parent)
-    default:
-      return undefined
-  }
+  return match(parent)
+    .with({ type: AST_NODE_TYPES.VariableDeclarator }, (declarator) =>
+      declarator.init === node ? lastName(declarator.id) : undefined,
+    )
+    .with({ type: AST_NODE_TYPES.Property }, (property) =>
+      property.value === node && !property.computed
+        ? lastName(property.key)
+        : undefined,
+    )
+    .with({ type: AST_NODE_TYPES.ConditionalExpression }, (conditional) =>
+      conditional.test === node ? undefined : receiverName(conditional),
+    )
+    .with({ type: AST_NODE_TYPES.CallExpression }, (call) =>
+      call.arguments.some((argument) => argument === node)
+        ? lastName(call.callee)
+        : undefined,
+    )
+    .with({ type: AST_NODE_TYPES.ReturnStatement }, (statement) =>
+      returnedFrom(statement),
+    )
+    .otherwise(() => undefined)
 }
 
 const isThousand = (node: TSESTree.Node): boolean =>
