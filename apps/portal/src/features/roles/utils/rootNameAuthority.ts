@@ -7,8 +7,11 @@ import type { RootRoleHolder } from '@/features/roles/hooks/useRegistryRootRoleH
  * A role held at `ROOT_RESOURCE` applies to every resource in the registry,
  * because `EnhancedAccessControl` ORs an account's root roles with its
  * per-resource ones. Only the powers below act on a name; the rest of the root
- * set (registrar, register-reserved, set-parent, set-uri, can-name, upgrade)
- * governs the registry itself and says nothing about who can touch this name.
+ * set (registrar, register-reserved, set-parent, set-uri, can-name) governs the
+ * registry itself and says nothing about who can touch this name.
+ *
+ * Upgrade counts until the registry is emancipated, which limits it to approved code.
+ * Callers skip this list once the chain says the registry is emancipated.
  *
  * Each power counts the regular role or its `_ADMIN` variant. Holding the admin
  * variant at root is the same authority in practice: it authorises granting the
@@ -34,6 +37,7 @@ const NAME_AUTHORITY: readonly {
   { power: 'ROLE_UNREGISTER', admin: 'ROLE_UNREGISTER_ADMIN' },
   { power: 'ROLE_SET_RESOLVER', admin: 'ROLE_SET_RESOLVER_ADMIN' },
   { power: 'ROLE_SET_SUBREGISTRY', admin: 'ROLE_SET_SUBREGISTRY_ADMIN' },
+  { power: 'ROLE_UPGRADE', admin: 'ROLE_UPGRADE_ADMIN' },
 ]
 
 export type RootAuthorityHolder = {
