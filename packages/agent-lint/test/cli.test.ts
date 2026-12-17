@@ -678,7 +678,7 @@ describe('only what the change added counts', () => {
 
   it('counts a new restricted call on another line of the hunk, where the old line lost its own', () => {
     const RESTRICTED = 'lint/nursery/noJsRestrictedProperties'
-    const before = (opening: ReadonlyArray<string>) =>
+    const baseWith = (opening: ReadonlyArray<string>) =>
       [
         'declare const ok: boolean',
         'declare const work: Promise<number>',
@@ -694,13 +694,13 @@ describe('only what the change added counts', () => {
         '',
       ].join('\n')
     const { root, base } = commitRepo({
-      'src/run.ts': before([
+      'src/run.ts': baseWith([
         '  if (ok) {',
         '    return ResultAsync.fromPromise(',
       ]),
     })
     write(root, {
-      'src/run.ts': before([
+      'src/run.ts': baseWith([
         '  if (ok) { console.info(ResultAsync.fromPromise(Promise.resolve(1), toError))',
         '    return fromPromise(',
       ]),

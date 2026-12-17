@@ -130,13 +130,13 @@ export const flaggedText = (
   if (first === undefined || last === undefined) return undefined
   const tool = d.tool ?? 'eslint'
   const lastUnits = unitsOf(last, tool)
-  const fits =
+  const isInLine =
     d.column >= 1 &&
     d.column - 1 <= unitsOf(first, tool).length &&
     d.endColumn >= 1 &&
     d.endColumn - 1 <= lastUnits.length &&
     (d.endLine > d.line || d.endColumn >= d.column)
-  if (!fits) return undefined
+  if (!isInLine) return undefined
   const end = lastUnits.slice(0, d.endColumn - 1).join('')
   return maskIdentifiers(
     [...lines.slice(d.line - 1, d.endLine - 1), end].join('\n'),
