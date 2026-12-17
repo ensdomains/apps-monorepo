@@ -53,6 +53,23 @@ describe('pendingL2Bridge', () => {
     expect(readPendingL2Bridge(1, HCA)).toBeUndefined()
   })
 
+  it('keeps where the bridge holds the payment, and drops a malformed one', () => {
+    const escrow = {
+      chainId: 8453,
+      portal: '0xec000769a73b70e16f361a442292500b3bcf4a85',
+      intentHash: `0x${'ab'.repeat(32)}`,
+      refundableAt: 1_800_000_000_000,
+    } as const
+    savePendingL2Bridge(1, HCA, { ...bridge(7n), escrow })
+    savePendingL2Bridge(1, OTHER_HCA, {
+      ...bridge(8n),
+      escrow: { ...escrow, portal: '0x12' },
+    })
+
+    expect(readPendingL2Bridge(1, HCA)).toEqual({ ...bridge(7n), escrow })
+    expect(readPendingL2Bridge(1, OTHER_HCA)).toEqual(bridge(8n))
+  })
+
   it('saves a sent bridge and drops it once it settles', () => {
     const { actor, emit } = fakeActor({
       chainId: 11155111,

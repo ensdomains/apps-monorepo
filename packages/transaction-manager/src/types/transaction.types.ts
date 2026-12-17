@@ -1,4 +1,4 @@
-import type { RefundCaps } from '@ens-apps/smart-account'
+import type { L2BridgeEscrow, RefundCaps } from '@ens-apps/smart-account'
 import type { ChainSessionConfig, TokenRequest } from '@rhinestone/sdk'
 
 /**
@@ -107,8 +107,12 @@ export interface RhinestoneIntentParams {
    * server-side) never resolves the submitting actor, so a resolved-value
    * channel would lose exactly the ids that matter. Failures are swallowed by
    * the transport — a broken observer must not break the submission.
+   * `escrow` comes with an L2 payment whose bridge holds it before delivery.
    */
-  readonly onIntentSubmitted?: (intentId: bigint) => void
+  readonly onIntentSubmitted?: (
+    intentId: bigint,
+    escrow?: L2BridgeEscrow,
+  ) => void
   /**
    * Balances that will land DURING this intent and so are invisible to the
    * orchestrator when it plans, keyed by chain then token.
