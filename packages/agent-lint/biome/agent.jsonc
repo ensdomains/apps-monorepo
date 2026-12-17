@@ -504,7 +504,9 @@
       }
     },
     {
-      // Test-like files: these rules make tests harder to write, not better.
+      // Test-like files. agent-lint reports the rules it switches on there as
+      // warnings, which do not fail the run (src/severity.ts). These rules are
+      // off there: they make tests harder to write, not better.
       "includes": [
         "**/*.test.*",
         "**/*.spec.*",
@@ -519,11 +521,6 @@
       ],
       "linter": {
         "rules": {
-          "a11y": {
-            "noLabelWithoutControl": "off",
-            "noStaticElementInteractions": "off",
-            "useKeyWithClickEvents": "off"
-          },
           "complexity": { "noExcessiveCognitiveComplexity": "off" },
           "correctness": { "noUnsafeOptionalChaining": "off" },
           "nursery": { "noJsRestrictedProperties": "off" },

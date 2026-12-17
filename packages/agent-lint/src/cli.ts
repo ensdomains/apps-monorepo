@@ -16,13 +16,16 @@ import { biomeBin } from './paths.ts'
 import { withPrerequisites } from './prerequisites.ts'
 import { formatReport, summarizeUntyped } from './report.ts'
 import { runtimeBiomeConfig } from './runtimeConfig.ts'
+import { exitCode, rate } from './severity.ts'
 import { checkText } from './text.ts'
 import { runStrictTsc } from './tsc.ts'
 import type { BaseCounts, ChangedFile } from './types.ts'
 
 const USAGE = `Usage: agent-lint [--repo <dir>] [--base <ref>] [--json]
 
-Checks the lines a change adds or modifies against the agent rules.
+Checks the lines a change adds or modifies against the agent rules. A finding
+in source code is an error and fails the run (exit 1); one in tests, mocks,
+stories and their helpers is a warning and does not.
   --repo  the checkout to check (default: the current directory)
   --base  the branch or commit the change is measured from (default: origin/main);
           the check starts where HEAD split from it
@@ -110,7 +113,7 @@ const main = async (): Promise<number> => {
   ])
 
   const exists = (path: string): boolean => existsSync(join(root, path))
-  const findings = selectNew({
+  const selected = selectNew({
     diagnostics: withPrerequisites(
       [
         ...head.diagnostics,
@@ -127,6 +130,7 @@ const main = async (): Promise<number> => {
       copies.paths,
     ),
   })
+  const findings = rate(selected)
   const errors = [
     ...head.errors,
     ...atBase.errors,
@@ -139,8 +143,7 @@ const main = async (): Promise<number> => {
       ? `${JSON.stringify({ ...summary, untyped: summarizeUntyped(eslint.untyped) }, null, 2)}\n`
       : `${formatReport({ ...summary, untyped: eslint.untyped })}\n`,
   )
-  if (errors.length > 0) return 2
-  return findings.length > 0 ? 1 : 0
+  return exitCode({ findings, errors })
 }
 
 process.exitCode = await main()

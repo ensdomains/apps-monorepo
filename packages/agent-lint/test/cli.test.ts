@@ -35,6 +35,7 @@ type Report = {
   readonly findings: ReadonlyArray<{
     readonly path: string
     readonly rule: string
+    readonly severity: string
   }>
   readonly errors: ReadonlyArray<string>
   readonly untyped: unknown
@@ -52,8 +53,11 @@ const commitRepo = (
   return { root, base: git(root, ['rev-parse', 'HEAD']) }
 }
 
-/** Runs the command on `root`, measuring the working tree from `base`. */
-const runCli = (root: string, base: string): Report => {
+/** Runs the command on `root`, measuring the working tree from `base`, with its exit code. */
+const runCliWithStatus = (
+  root: string,
+  base: string,
+): { readonly report: Report; readonly status: number | null } => {
   const run = spawnSync(
     process.execPath,
     [
@@ -69,8 +73,12 @@ const runCli = (root: string, base: string): Report => {
     { encoding: 'utf8' },
   )
   const report: Report = JSON.parse(run.stdout)
-  return report
+  return { report, status: run.status }
 }
+
+/** Runs the command on `root`, measuring the working tree from `base`. */
+const runCli = (root: string, base: string): Report =>
+  runCliWithStatus(root, base).report
 
 describe('agent-lint command', () => {
   it('lints a file outside every tsconfig without types, and prints their count and folders', () => {
@@ -177,5 +185,65 @@ describe('agent/no-throw and the invariant helper', () => {
     expect(report.errors).toEqual([])
     expect(report.untyped).toEqual({ count: 0, folders: [], files: [] })
     expect(report.findings).toEqual([])
+  })
+})
+
+describe('errors in source code, warnings in test kinds', () => {
+  const TSCONFIG = JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+    },
+    include: ['src'],
+  })
+  const LOOSE = 'export const loose: any = 1\n'
+
+  it('warns for a rule broken in a test and exits 0 when the change adds only warnings', () => {
+    const { root, base } = commitRepo({
+      'tsconfig.json': TSCONFIG,
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, { 'src/loose.test.ts': LOOSE })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        path: 'src/loose.test.ts',
+        rule: 'lint/suspicious/noExplicitAny',
+        severity: 'warning',
+      }),
+    )
+    expect(report.findings.every((f) => f.severity === 'warning')).toBe(true)
+    expect(status).toBe(0)
+  })
+
+  it('fails for the same rule broken in source code and exits 1', () => {
+    const { root, base } = commitRepo({
+      'tsconfig.json': TSCONFIG,
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, { 'src/loose.ts': LOOSE, 'src/loose.test.ts': LOOSE })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        path: 'src/loose.ts',
+        rule: 'lint/suspicious/noExplicitAny',
+        severity: 'error',
+      }),
+    )
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        path: 'src/loose.test.ts',
+        rule: 'lint/suspicious/noExplicitAny',
+        severity: 'warning',
+      }),
+    )
+    expect(status).toBe(1)
   })
 })

@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import type { Finding } from './types.ts'
+import type { Finding, RatedFinding } from './types.ts'
 
 const REASON_NOTE: Readonly<Record<Finding['reason'], string>> = {
   'changed-line': '',
@@ -49,23 +49,32 @@ const untypedNotice = (files: ReadonlyArray<string>): ReadonlyArray<string> => {
 export const formatReport = (input: {
   readonly base: string
   readonly checked: number
-  readonly findings: ReadonlyArray<Finding>
+  readonly findings: ReadonlyArray<RatedFinding>
   readonly errors: ReadonlyArray<string>
   readonly untyped: ReadonlyArray<string>
 }): string => {
   const byPath = Map.groupBy(input.findings, (f) => f.path)
+  const warnings = input.findings.filter((f) => f.severity === 'warning')
+  const failing = input.findings.length - warnings.length
   const head =
     input.findings.length === 0
       ? `agent-lint: no new problems in ${input.checked} changed file(s) since ${input.base.slice(0, 9)}.`
-      : `agent-lint: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${input.base.slice(0, 9)}.`
+      : `agent-lint: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${input.base.slice(0, 9)}: ${failing} error(s), ${warnings.length} warning(s).`
   const body = [...byPath.entries()].flatMap(([path, findings]) => [
     '',
     path,
     ...findings.map(
       (f) =>
-        `  ${String(f.line).padStart(5)}  ${f.rule}  ${f.message.split('\n')[0] ?? ''}${REASON_NOTE[f.reason]}${f.note === undefined ? '' : ` [${f.note}]`}`,
+        `  ${String(f.line).padStart(5)}  ${f.severity.padEnd(7)}  ${f.rule}  ${f.message.split('\n')[0] ?? ''}${REASON_NOTE[f.reason]}${f.note === undefined ? '' : ` [${f.note}]`}`,
     ),
   ])
+  const warningNote =
+    warnings.length === 0
+      ? []
+      : [
+          '',
+          'Warnings are findings in tests, mocks, stories and their helpers: they do not fail the run, but fix the ones on the lines you added or changed.',
+        ]
   const errors =
     input.errors.length === 0
       ? []
@@ -90,6 +99,7 @@ export const formatReport = (input: {
     head,
     ...untypedNotice(input.untyped),
     ...body,
+    ...warningNote,
     ...errors,
     ...footer,
   ].join('\n')

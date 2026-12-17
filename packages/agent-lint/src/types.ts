@@ -46,3 +46,11 @@ export type BaseCounts = {
   readonly measured: ReadonlySet<string>
   readonly counts: ReadonlyMap<string, number>
 }
+
+/**
+ * A finding fails the run as an error, or is reported as a warning that does
+ * not fail it.
+ */
+export type Severity = 'error' | 'warning'
+
+export type RatedFinding = Finding & { readonly severity: Severity }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatReport, summarizeUntyped } from '../src/report.ts'
+import type { RatedFinding } from '../src/types.ts'
 
 const none = { base: 'abcdef1234567', checked: 3, findings: [], errors: [] }
 
@@ -30,7 +31,59 @@ describe('summarizeUntyped', () => {
   })
 })
 
+const finding = (
+  path: string,
+  severity: 'error' | 'warning',
+): RatedFinding => ({
+  tool: 'biome',
+  rule: 'lint/suspicious/noExplicitAny',
+  path,
+  line: 2,
+  endLine: 2,
+  message: 'Unexpected any.',
+  reason: 'changed-line',
+  severity,
+})
+
 describe('formatReport', () => {
+  it('counts errors and warnings in the head line and marks each finding', () => {
+    const lines = formatReport({
+      ...none,
+      findings: [
+        finding('src/a.ts', 'error'),
+        finding('src/a.test.ts', 'warning'),
+      ],
+      untyped: [],
+    }).split('\n')
+    expect(lines[0]).toBe(
+      'agent-lint: 2 new problem(s) in 2 file(s) since abcdef123: 1 error(s), 1 warning(s).',
+    )
+    expect(lines).toContain(
+      '      2  error    lint/suspicious/noExplicitAny  Unexpected any.',
+    )
+    expect(lines).toContain(
+      '      2  warning  lint/suspicious/noExplicitAny  Unexpected any.',
+    )
+  })
+
+  it('says that warnings do not fail the run, only when there are warnings', () => {
+    const note = 'Warnings are findings in tests'
+    expect(
+      formatReport({
+        ...none,
+        findings: [finding('src/a.test.ts', 'warning')],
+        untyped: [],
+      }),
+    ).toContain(note)
+    expect(
+      formatReport({
+        ...none,
+        findings: [finding('src/a.ts', 'error')],
+        untyped: [],
+      }),
+    ).not.toContain(note)
+  })
+
   it('says nothing about type information when every file had it', () => {
     expect(formatReport({ ...none, untyped: [] })).toBe(
       'agent-lint: no new problems in 3 changed file(s) since abcdef123.',
@@ -76,6 +129,7 @@ describe('formatReport', () => {
           endLine: 4,
           message: 'No nested ternary.',
           reason: 'changed-line',
+          severity: 'error',
         },
       ],
       untyped: ['vitest.config.ts'],
