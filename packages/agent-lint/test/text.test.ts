@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkText } from '../src/text.ts'
+import { checkText, TEXT_RULES } from '../src/text.ts'
 
 const rulesOn = (text: string): ReadonlyArray<string> =>
   checkText('a.ts', text).map((d) => `${d.line} ${d.rule}`)
@@ -89,5 +89,15 @@ describe('checkText', () => {
 
   it('skips test-like files, whose comments may quote emoji test data', () => {
     expect(checkText('a.test.ts', '// Done ✅')).toEqual([])
+  })
+})
+
+describe("the text rules' messages", () => {
+  it('teach no suppression form to write', () => {
+    expect(
+      TEXT_RULES.filter((rule) =>
+        /\/\/\s*(?:biome-ignore|eslint-disable)/u.test(rule.message),
+      ).map((rule) => rule.id),
+    ).toEqual([])
   })
 })

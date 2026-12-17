@@ -30,7 +30,7 @@ A file moved with plain `mv` and left untracked counts as moved, not as new, whe
 
 ## Fixing a finding
 
-Rewrite the code so that it complies. Do not add a suppression comment (`biome-ignore`, `eslint-disable`, `@ts-expect-error`): the repo's instructions forbid getting green that way. Where a rule is wrong for a case, say so in the change's description and leave the finding for the reviewer.
+Rewrite the code so that it complies. Do not add a suppression comment (`biome-ignore`, `eslint-disable`, `@ts-expect-error`): the repo's instructions forbid getting green that way. Where you believe a rule is wrong for a case, do not work around it: raise it with the owner, naming the file, the line and why. agent-lint has no ignore comment of its own and reads none.
 
 ## Adding a rule
 

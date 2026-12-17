@@ -46,6 +46,17 @@ const finding = (
 })
 
 describe('formatReport', () => {
+  it('tells the reader to rewrite the code or raise the rule, and names no suppression form to write', () => {
+    const text = formatReport({
+      ...none,
+      findings: [finding('src/a.ts', 'error')],
+      untyped: [],
+    })
+    expect(text).toContain('Fix these by rewriting the code')
+    expect(text).toContain('raise it with the owner')
+    expect(text).not.toMatch(/\/\/\s*(?:biome-ignore|eslint-disable)/u)
+  })
+
   it('counts errors and warnings in the head line and marks each finding', () => {
     const lines = formatReport({
       ...none,

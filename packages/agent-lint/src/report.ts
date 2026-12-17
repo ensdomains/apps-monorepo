@@ -89,6 +89,7 @@ export const formatReport = (input: {
       : [
           '',
           'Fix these by rewriting the code; do not add a suppression comment (biome-ignore, eslint-disable, @ts-expect-error).',
+          'If a rule is wrong for this case, raise it with the owner, naming the file, the line and why; there is no ignore comment.',
           'For a compiler finding (a TS code), handle the possibly undefined value,',
           "  for example `const [first = fallback] = list`, `list.at(0)` or `match?.[1] ?? ''`.",
         ]

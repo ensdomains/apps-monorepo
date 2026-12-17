@@ -61,7 +61,7 @@ export const TEXT_RULES: ReadonlyArray<TextRule> = [
   {
     id: 'text/eslint-disable-reason',
     message:
-      'Give the eslint-disable its reason: `// eslint-disable-next-line <rule> -- <reason>`.',
+      'Do not add an eslint-disable comment: rewrite the code, or raise the rule with the owner.',
     lines: eachLine((line) => {
       const code = withoutStrings(line)
       return ESLINT_DISABLE.test(code) && !/\s--\s+\S/u.test(code)
