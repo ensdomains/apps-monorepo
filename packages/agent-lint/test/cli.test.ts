@@ -433,3 +433,26 @@ describe('a rule Biome checks by its own defaults, in a test', () => {
     expect(status).toBe(1)
   })
 })
+
+describe('a rule only for tests', () => {
+  it('fails the run for a committed skipped test', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'src/skipped.test.ts':
+        "import { expect, it } from 'vitest'\nit.skip('adds', () => {\n  expect(1 + 1).toBe(2)\n})\n",
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        path: 'src/skipped.test.ts',
+        rule: 'plugin/no-skipped-tests',
+        severity: 'error',
+      }),
+    )
+    expect(status).toBe(1)
+  })
+})

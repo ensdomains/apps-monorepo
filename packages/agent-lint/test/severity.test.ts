@@ -67,6 +67,15 @@ describe('severityOf', () => {
     ).toBe('error')
   })
 
+  it.each([
+    'plugin/no-skipped-tests',
+    'agent/no-foreign-testid',
+    'testing-library/prefer-find-by',
+    'testing-library/prefer-user-event',
+  ])('fails for %s, a rule only for tests, in a test', (rule) => {
+    expect(severityOf({ rule, path: 'src/a.test.tsx' })).toBe('error')
+  })
+
   it('reads the registry when no set is given', () => {
     expect(
       severityOf({ rule: 'plugin/no-empty-catch', path: 'src/a.test.ts' }),
@@ -90,8 +99,8 @@ describe('severityOf', () => {
 describe('rate', () => {
   it('keeps every finding and adds its severity', () => {
     const findings = [
-      finding('agent/no-foreign-testid', 'src/a.test.tsx'),
-      finding('agent/no-foreign-testid', 'src/a.tsx'),
+      finding('plugin/no-empty-catch', 'src/a.test.tsx'),
+      finding('plugin/no-empty-catch', 'src/a.tsx'),
     ]
     expect(rate(findings, SWITCHED_ON)).toEqual([
       { ...findings[0], severity: 'warning' },
