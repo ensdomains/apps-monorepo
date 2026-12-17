@@ -89,6 +89,8 @@ describe('resolverChoiceForRun', () => {
         defaultResolver: walletResolver,
         live: undefined,
         isAttemptOpen: false,
+        refusedResolver: null,
+        walletResolver,
       }),
     ).toEqual({ kind: 'existing', address: OTHER })
   })
@@ -106,10 +108,42 @@ describe('resolverChoiceForRun', () => {
           defaultResolver: OTHER,
           live,
           isAttemptOpen: true,
+          refusedResolver: null,
+          walletResolver,
         }),
       ).toEqual({ kind: 'existing', address: OTHER })
     },
   )
+
+  it('drops the confirmed resolver mid-attempt once its own check refuses it, so the run never pays before a failing address write', () => {
+    expect(
+      resolverChoiceForRun({
+        confirmed,
+        wallet,
+        defaultResolver: walletResolver,
+        live: undefined,
+        isAttemptOpen: true,
+        refusedResolver: OTHER,
+        walletResolver,
+      }),
+    ).toBeUndefined()
+  })
+
+  it('keeps the confirmed resolver when the refusal is about another resolver', () => {
+    expect(
+      resolverChoiceForRun({
+        confirmed,
+        wallet,
+        defaultResolver: OTHER,
+        live: undefined,
+        isAttemptOpen: true,
+        refusedResolver: getAddress(
+          '0x00000000000000000000000000000000000000cc',
+        ),
+        walletResolver,
+      }),
+    ).toEqual({ kind: 'existing', address: OTHER })
+  })
 
   it('drops the confirmed resolver when another wallet connects, even mid-attempt', () => {
     expect(
@@ -119,6 +153,8 @@ describe('resolverChoiceForRun', () => {
         defaultResolver: walletResolver,
         live: undefined,
         isAttemptOpen: true,
+        refusedResolver: null,
+        walletResolver,
       }),
     ).toBeUndefined()
   })
@@ -138,6 +174,8 @@ describe('resolverChoiceForRun', () => {
           defaultResolver,
           live: { kind: 'wallet' },
           isAttemptOpen: false,
+          refusedResolver: null,
+          walletResolver,
         }),
       ).toEqual({ kind: 'wallet' })
     },

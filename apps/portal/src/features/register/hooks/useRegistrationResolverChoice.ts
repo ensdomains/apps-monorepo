@@ -5,7 +5,10 @@ import {
   resolverChoiceForRun,
   toRegistrationResolverChoice,
 } from '@/features/register/utils/registrationResolver'
-import type { ResolverChoiceDraft } from '@/features/resolver/defaultResolver/resolverChoice'
+import {
+  type ResolverChoiceDraft,
+  resolverUnderCheck,
+} from '@/features/resolver/defaultResolver/resolverChoice'
 import { useDefaultResolver } from '@/features/resolver/defaultResolver/useDefaultResolver'
 import { useResolverChoice } from '@/features/resolver/defaultResolver/useResolverChoice'
 import { generateResolverSalt } from '@/features/resolver/utils/permissionedResolver'
@@ -69,6 +72,12 @@ export const useRegistrationResolverChoice = ({
       defaultResolver: defaultResolver?.address ?? null,
       live: resolverChoice,
       isAttemptOpen,
+      refusedResolver:
+        choice.outcome?.kind === 'blocked' &&
+        choice.outcome.problem === 'not-writable'
+          ? resolverUnderCheck(choice.draft, defaultResolver?.address ?? null)
+          : null,
+      walletResolver,
     }),
     confirmResolverChoice,
   }

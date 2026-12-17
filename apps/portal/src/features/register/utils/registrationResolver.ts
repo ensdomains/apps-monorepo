@@ -59,6 +59,23 @@ export type ConfirmedResolverChoice = {
   readonly choice: ResolverChoice
 }
 
+/** Whether `choice` names `address`; a new resolver names none until it is deployed. */
+const matchesResolver = (
+  choice: ResolverChoice,
+  address: Address,
+  walletResolver: Address | null,
+): boolean =>
+  match(choice)
+    .with({ kind: 'existing' }, (existing) =>
+      isAddressEqual(existing.address, address),
+    )
+    .with(
+      { kind: 'wallet' },
+      () => walletResolver !== null && isAddressEqual(walletResolver, address),
+    )
+    .with({ kind: 'new' }, () => false)
+    .exhaustive()
+
 /**
  * The choice a run uses. The one confirmed at Start holds for that wallet:
  * through the open attempt whatever another tab does to the default, since the
@@ -71,6 +88,8 @@ export const resolverChoiceForRun = ({
   defaultResolver,
   live,
   isAttemptOpen,
+  refusedResolver,
+  walletResolver,
 }: {
   readonly confirmed: ConfirmedResolverChoice | null
   readonly wallet: Address | undefined
@@ -78,6 +97,9 @@ export const resolverChoiceForRun = ({
   readonly live: ResolverChoice | undefined
   /** The transaction dialog Start opened is still open. */
   readonly isAttemptOpen: boolean
+  /** The resolver a fresh check just refused: the wallet can no longer set the name's address there. */
+  readonly refusedResolver: Address | null
+  readonly walletResolver: Address | null
 }): ResolverChoice | undefined =>
   match({
     confirmed,
@@ -90,10 +112,16 @@ export const resolverChoiceForRun = ({
       defaultResolver !== null &&
       isAddressEqual(confirmed.defaultResolver, defaultResolver),
     isAttemptOpen,
+    // A refused confirmed resolver would take payment and then fail the address write.
+    isConfirmedRefused:
+      confirmed !== null &&
+      refusedResolver !== null &&
+      matchesResolver(confirmed.choice, refusedResolver, walletResolver),
   })
     .returnType<ResolverChoice | undefined>()
     .with({ confirmed: null }, () => live)
     .with({ sameWallet: false }, () => live)
+    .with({ isConfirmedRefused: true }, () => undefined)
     .with(
       { confirmed: P.nonNullable, isAttemptOpen: true },
       ({ confirmed }) => confirmed.choice,
