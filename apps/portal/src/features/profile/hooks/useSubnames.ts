@@ -56,8 +56,15 @@ import { getAction } from 'viem/utils'
 import { bigname } from '@/lib/bigname'
 import { v2LogRanges } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import {
+  missingDataStaleTime,
+  partialPagesStaleTime,
+} from '@/utils/queryClient'
 import { toValidDate } from '@/utils/temporal'
-import { isEncodedLabelhash } from '@/utils/token/isNormalized'
+import {
+  isEncodedLabelhash,
+  isNormalizedLabel,
+} from '@/utils/token/isNormalized'
 import type { ProtocolVersion } from '@/utils/types'
 
 class GetSubnamesError extends TaggedError('GetSubnamesError')<{
@@ -111,6 +118,8 @@ type GetSubnamesParameters = {
 
 /** One page of a name's subnames, with the name's total beside it. */
 export type SubnamesPage = {
+  /** Only the containing V2 registry was scanned; legacy children may exist. */
+  readonly isPartial?: true
   readonly subnames: readonly Subname[]
   /**
    * Every subname the name has, not just the ones on this page; undefined
@@ -197,7 +206,10 @@ export const toChainSubnames = (
       )
         return []
       const labelName =
-        label.length > 0 && !label.includes('.') && labelhash(label) === hash
+        label.length > 0 &&
+        !label.includes('.') &&
+        labelhash(label) === hash &&
+        isNormalizedLabel(label)
           ? label
           : null
       return [
@@ -215,7 +227,7 @@ export const toChainSubnames = (
       ]
     })
     .sort((a, b) => a.name.localeCompare(b.name))
-  return { subnames, totalCount: subnames.length, nextCursor: null }
+  return { subnames, totalCount: undefined, nextCursor: null, isPartial: true }
 }
 
 // Logs identify candidates only: transfers, releases and expiry change their current state.
@@ -342,6 +354,7 @@ export const getSubnamePagesQueryOptions = ({
 }: GetSubnamesParameters) =>
   resultInfiniteQueryOptions({
     queryKey: getSubnamesQueryKey({ name, protocolVersion, only: 'pages' }),
+    staleTime: partialPagesStaleTime,
     queryFn: ({ pageParam, signal }) =>
       readSubnames(
         name,
@@ -380,6 +393,7 @@ export const getSubnamesCount = (
 export const getSubnamesCountQueryOptions = (params: GetSubnamesParameters) =>
   resultQueryOptions({
     queryKey: getSubnamesQueryKey({ ...params, only: 'count' }),
+    staleTime: missingDataStaleTime,
     queryFn: ({ signal }) => getSubnamesCount(params, signal),
   })
 

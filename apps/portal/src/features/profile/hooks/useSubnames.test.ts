@@ -1,7 +1,7 @@
 import { BignameError, type Subname } from '@ens-apps/indexer/bigname'
 import { QueryClient } from '@tanstack/react-query'
 import { errAsync, ok, okAsync } from 'neverthrow'
-import { keccak256, labelhash, stringToBytes } from 'viem'
+import { keccak256, labelhash, stringToBytes, zeroAddress } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
 import {
@@ -59,7 +59,8 @@ describe('toChainSubnames', () => {
       child('released', 0),
       child('alpha'),
     ])
-    expect(page.totalCount).toBe(2)
+    expect(page.totalCount).toBeUndefined()
+    expect(page.isPartial).toBe(true)
     expect(page.subnames.map(({ name }) => name)).toEqual([
       'alpha.test.eth',
       'zebra.test.eth',
@@ -69,6 +70,7 @@ describe('toChainSubnames', () => {
   it.each([
     ['', 'secret'],
     ['wrong', 'secret'],
+    ['ALICE', 'ALICE'],
     ['nested.label', 'nested.label'],
   ])(
     'uses the encoded hash for an unverified label "%s"',
@@ -331,7 +333,30 @@ describe('getSubnamePagesQueryOptions', () => {
     protocolVersion: 'ENSv2',
   })
 
-  it('counts current registrations once after stale retries, excluding released labels', async () => {
+  it('keeps the count unknown without a V2 subregistry and retries for legacy children', async () => {
+    vi.mocked(bigname.subnames).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    registries.mockResolvedValue([zeroAddress])
+    const client = new QueryClient()
+    expect((await client.fetchInfiniteQuery(options)).pages[0]).toStrictEqual({
+      subnames: [],
+      isPartial: true,
+      totalCount: undefined,
+      nextCursor: null,
+    })
+    const count = getSubnamesCountQueryOptions({
+      name: 'test.eth',
+      protocolVersion: 'ENSv2',
+    })
+    expect(await client.fetchQuery(count)).toBeNull()
+    vi.mocked(bigname.subnames).mockReturnValue(
+      page([row('legacy')], { total: 1 }),
+    )
+    expect(await client.fetchQuery(count)).toBe(1)
+  })
+
+  it('lists current registrations once after stale retries, excluding released labels', async () => {
     vi.mocked(bigname.subnames).mockReturnValue(
       errAsync(new BignameError({ code: 'stale', message: 'behind' })),
     )
@@ -345,14 +370,22 @@ describe('getSubnamePagesQueryOptions', () => {
       latestOwner: OWNER,
       expiry: 1850000000n,
     }))
-    const data = await new QueryClient().fetchInfiniteQuery({
+    const client = new QueryClient()
+    const data = await client.fetchInfiniteQuery({
       ...options,
       retry: false,
     })
     expect(data.pages[0]).toMatchObject({
-      totalCount: 1,
+      totalCount: undefined,
+      isPartial: true,
       subnames: [{ name: 'one.test.eth', protocol: 'v2' }],
     })
+    vi.mocked(bigname.subnames).mockReturnValue(
+      page([row('one'), row('legacy')], { total: 2 }),
+    )
+    expect(
+      (await client.fetchInfiniteQuery(options)).pages[0]?.totalCount,
+    ).toBe(2)
   })
 
   it('loads one page with the name’s total', async () => {

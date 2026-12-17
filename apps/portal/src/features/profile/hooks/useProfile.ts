@@ -10,7 +10,7 @@ import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { coinNameToTypeMap } from '@ensdomains/address-encoder'
 import { getRecordKeys as getResolverRecordKeys } from '@ensdomains/ensjs/public/v2'
-import { errAsync, fromPromise, ok, okAsync } from 'neverthrow'
+import { err, errAsync, fromPromise, ok, okAsync } from 'neverthrow'
 import { match } from 'ts-pattern'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
@@ -18,10 +18,15 @@ import { bigname } from '@/lib/bigname'
 import { v2LogRanges } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
+import { partialDataStaleTime } from '@/utils/queryClient'
 import { getRecords } from './useRecords'
 
 class GetProfileError extends TaggedError('GetProfileError')<{
   cause: BignameError
+}> {}
+
+class ProfileAborted extends TaggedError('ProfileAborted')<{
+  readonly cause: unknown
 }> {}
 
 class GetLegacyResolverError extends TaggedError('GetLegacyResolverError')<{
@@ -129,6 +134,19 @@ export const isUnindexedResolver = ({
     !isAddressEqual(indexedResolver, answeringResolver))
 
 const NO_RECORD_KEYS = parseRecordKeys([])
+const INCOMPLETE_KEYS = { ...NO_RECORD_KEYS, isPartial: true }
+
+type BlockRange = { readonly fromBlock: bigint; readonly toBlock: bigint }
+
+// Retry a rejected window newest-first, down to the initial RPC window size.
+const splitRange = ({ fromBlock, toBlock }: BlockRange) => {
+  if (toBlock - fromBlock < 2_000n) return []
+  const mid = (fromBlock + toBlock) / 2n
+  return [
+    { fromBlock, toBlock: mid },
+    { fromBlock: mid + 1n, toBlock },
+  ]
+}
 
 const readStaleKeys = async (
   client: Parameters<typeof getResolverRecordKeys>[0],
@@ -137,16 +155,32 @@ const readStaleKeys = async (
   signal?: AbortSignal,
 ) => {
   const keys: string[] = []
+  let isPartial = false
   for await (const range of v2LogRanges(client, signal)) {
-    const result = await fromPromise(
-      getResolverRecordKeys(client, { name, resolverAddress, ...range }),
-      (cause) => cause,
-    )
-    if (result.isErr()) break
-    keys.push(...result.value.texts.map((key) => `text:${key}`))
-    keys.push(...result.value.coinTypes.map((coin) => `addr:${coin}`))
+    const pending = [range]
+    while (pending.length) {
+      signal?.throwIfAborted()
+      const window = pending.pop()
+      if (!window) break
+      const result = await fromPromise(
+        getResolverRecordKeys(client, { name, resolverAddress, ...window }),
+        (cause) => cause,
+      )
+      if (result.isErr()) {
+        const halves = splitRange(window)
+        if (halves.length === 0) {
+          isPartial = true
+          break
+        }
+        pending.push(...halves)
+        continue
+      }
+      keys.push(...result.value.texts.map((key) => `text:${key}`))
+      keys.push(...result.value.coinTypes.map((coin) => `addr:${coin}`))
+    }
+    if (isPartial) break
   }
-  return parseRecordKeys(unique(keys))
+  return { ...parseRecordKeys(unique(keys)), isPartial }
 }
 
 const getStaleRecordKeys = (
@@ -161,7 +195,7 @@ const getStaleRecordKeys = (
         (cause) => cause,
       ),
     )
-    .orElse(() => okAsync(NO_RECORD_KEYS))
+    .orElse(() => okAsync(INCOMPLETE_KEYS))
 
 /** The keys read from the resolver's own logs, for when bigname can't answer. */
 const getRecordKeysOnChain = (name: string, resolver: Address) =>
@@ -178,24 +212,26 @@ const getRecordKeysOnChain = (name: string, resolver: Address) =>
         ...coinTypes.map((coinType) => `addr:${coinType}`),
       ]),
     )
-    .orElse(() => okAsync(NO_RECORD_KEYS))
+    .orElse(() => okAsync(INCOMPLETE_KEYS))
 
 /** Keys a wildcard resolver (e.g. an upgraded parent's) holds for the name; bigname serves them per resolver. */
 const getWildcardRecordKeys = ({
   name,
   indexedResolver,
   answeringResolver,
+  isNameStale,
   signal,
 }: {
   readonly name: string
   readonly indexedResolver: Address | null | undefined
   readonly answeringResolver: Address | undefined
+  readonly isNameStale: boolean
   readonly signal?: AbortSignal
 }) =>
   answeringResolver &&
-  isUnindexedResolver({ indexedResolver, answeringResolver })
+  (isNameStale || isUnindexedResolver({ indexedResolver, answeringResolver }))
     ? retryStale(
-        () =>
+        (requestSignal) =>
           bigname.resolverRecords(
             envConfig.chain.id,
             answeringResolver.toLowerCase(),
@@ -204,6 +240,7 @@ const getWildcardRecordKeys = ({
               values: false,
               include: ['inventory'],
             },
+            { signal: requestSignal },
           ),
         isStale,
         { signal },
@@ -216,7 +253,7 @@ const getWildcardRecordKeys = ({
         )
         .orElse((error) => {
           if (signal?.aborted) return okAsync(NO_RECORD_KEYS)
-          return isStale(error)
+          return isNameStale || isStale(error)
             ? getStaleRecordKeys(name, answeringResolver, signal)
             : getRecordKeysOnChain(name, answeringResolver)
         })
@@ -248,6 +285,7 @@ export const getProfile = ResultFn(async function* (
   signal?: AbortSignal,
 ) {
   const keys = yield* getRecordKeys(name, signal)
+  if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
 
   const request = {
     name,
@@ -259,22 +297,25 @@ export const getProfile = ResultFn(async function* (
   } as const
 
   const records = yield* getRecords(request)
+  if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
   if (records.resolverAddress && records.resolverAddress !== zeroAddress) {
-    const extra = keys.isStale
-      ? getStaleRecordKeys(name, records.resolverAddress, signal)
-      : getWildcardRecordKeys({
-          name,
-          signal,
-          indexedResolver: keys.indexedResolver,
-          answeringResolver: records.resolverAddress,
-        })
-    const wildcardRequest = withExtraKeys(request, yield* extra)
-    if (!wildcardRequest) return ok({ records })
+    const extra = yield* getWildcardRecordKeys({
+      name,
+      signal,
+      isNameStale: keys.isStale,
+      indexedResolver: keys.indexedResolver,
+      answeringResolver: records.resolverAddress,
+    })
+    if (signal?.aborted)
+      return err(new ProfileAborted({ cause: signal.reason }))
+    const partial =
+      'isPartial' in extra && extra.isPartial ? { isPartial: true } : {}
+    const wildcardRequest = withExtraKeys(request, extra)
+    if (!wildcardRequest) return ok({ records, ...partial })
     // Through resolution: an ENSv2 resolver answers only `resolve()`.
-    const wildcardRecords = yield* getRecords(wildcardRequest).orElse(() =>
-      okAsync(records),
-    )
-    return ok({ records: wildcardRecords })
+    return await getRecords(wildcardRequest)
+      .map((wildcardRecords) => ({ records: wildcardRecords, ...partial }))
+      .orElse(() => okAsync({ records, isPartial: true }))
   }
 
   // No resolver answered, which a lapsed ENSv1 name hits for the 28 days
@@ -286,6 +327,7 @@ export const getProfile = ResultFn(async function* (
     (cause) => new GetLegacyResolverError({ cause }),
   )
   if (!legacyResolver) return ok({ records })
+  if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
 
   const legacyRecords = yield* getRecords({
     ...request,
@@ -302,5 +344,6 @@ export const profileQueryKey = createQueryKey<'profile', GetProfileParameters>(
 export const getProfileQueryOptions = ({ name }: GetProfileParameters) =>
   resultQueryOptions({
     queryKey: profileQueryKey({ name }),
+    staleTime: partialDataStaleTime,
     queryFn: ({ queryKey: [, params], signal }) => getProfile(params, signal),
   })

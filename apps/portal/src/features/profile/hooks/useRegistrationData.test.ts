@@ -16,7 +16,14 @@ const { owner, expiry, logs } = vi.hoisted(() => ({
   expiry: vi.fn(),
   logs: vi.fn(),
 }))
-vi.mock('@/utils/ens/resolveEnsOwner', () => ({ resolveEnsOwner: owner }))
+vi.mock('@/utils/ens/resolveEnsOwner', () => ({
+  resolveEnsOwner: owner,
+  getExpiredV2Token: async () => ({ expiry: 1700000000n }),
+}))
+vi.mock('@ensdomains/ensjs/public/v1', async (original) => ({
+  ...(await original<typeof import('@ensdomains/ensjs/public/v1')>()),
+  getExpiry: async () => null,
+}))
 vi.mock('@ensdomains/ensjs/public/v2', async (original) => ({
   ...(await original<typeof import('@ensdomains/ensjs/public/v2')>()),
   getExpiry: expiry,
@@ -29,8 +36,62 @@ vi.mock('viem/actions', async (original) => ({
   ...(await original<typeof import('viem/actions')>()),
   getBlockNumber: async () => 12344228n,
   getLogs: logs,
-  getBlock: async () => ({ timestamp: 1797337140n }),
+  getBlock: async (
+    _client: unknown,
+    { blockNumber }: { blockNumber: bigint },
+  ) => ({ timestamp: blockNumber === 12344001n ? 1797337152n : 1797337140n }),
 }))
+
+it('does not date a migrated name by its V2 grant and retries partial detail', async () => {
+  vi.mocked(bigname.name).mockReturnValue(
+    errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+  )
+  owner.mockResolvedValue({ protocolVersion: 'ENSv2' })
+  expiry.mockResolvedValue(1828894740n)
+  logs.mockResolvedValue([{ blockNumber: 12344000n }])
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  })
+  const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
+  const detail = await client.fetchQuery(options)
+  expect(options.select(detail)).toMatchObject({
+    registeredAt: null,
+    expiry: 1828894740,
+  })
+  expect(detail).toMatchObject({ isPartial: true })
+  expiry.mockResolvedValue(1828894741n)
+  expect(options.select(await client.fetchQuery(options)).expiry).toBe(
+    1828894741,
+  )
+})
+
+it('retries chain detail even when the legacy registry has no expiry', async () => {
+  vi.mocked(bigname.name).mockReturnValue(
+    errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+  )
+  owner.mockResolvedValue({ protocolVersion: 'ENSv1' })
+  const options = getRegistrationDataQueryOptions({ name: 'legacy.eth' })
+  const client = new QueryClient()
+  const detail = await client.fetchQuery(options)
+  expect(options.select(detail).expiry).toBeNull()
+  vi.mocked(bigname.name).mockClear()
+  await client.fetchQuery(options)
+  expect(bigname.name).toHaveBeenCalled()
+})
+
+it.each([null, { protocolVersion: 'ENSv1' }])(
+  'prefers expired V2 child state over %j',
+  async (legacy) => {
+    vi.mocked(bigname.name).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    owner.mockResolvedValue(legacy)
+    const options = getRegistrationDataQueryOptions({ name: 'child.alice.eth' })
+    expect(
+      options.select(await new QueryClient().fetchQuery(options)),
+    ).toMatchObject({ expiry: 1700000000, graceEnd: 1700000000 })
+  },
+)
 
 it.each([
   ['coinbasey.eth', 1828894740 + 28 * 86400],
@@ -72,12 +133,24 @@ describe('getRegistrationTxQueryOptions', () => {
       vi.mocked(bigname.nameHistory).mockReturnValue(
         errAsync(new BignameError({ code: 'stale', message: 'behind' })),
       )
-      logs.mockResolvedValue([{ blockNumber: 12344000n, transactionHash: TX }])
-      const hash = await new QueryClient().fetchQuery({
+      logs.mockResolvedValue([
+        { blockNumber: 12344000n, transactionHash: TX },
+        { blockNumber: 12344001n, transactionHash: '0xabc' },
+      ])
+      const client = new QueryClient({
+        defaultOptions: { queries: { staleTime: Infinity } },
+      })
+      const options = {
         ...getRegistrationTxQueryOptions({ name: 'alice.eth', registeredAt }),
         retry: false,
-      })
+      }
+      const hash = await client.fetchQuery(options)
       expect(hash).toBe(expected)
+      if (expected === null) {
+        vi.mocked(bigname.nameHistory).mockClear()
+        await client.fetchQuery(options)
+        expect(bigname.nameHistory).toHaveBeenCalled()
+      }
     },
   )
   it('reads the first registration row from registered_at, so a migrated name links its ENSv1 registration', async () => {

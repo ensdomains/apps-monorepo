@@ -7,8 +7,7 @@ import {
 import { getExpiry as getV1Expiry } from '@ensdomains/ensjs/public/v1'
 import { getExpiry, getNameRegistries } from '@ensdomains/ensjs/public/v2'
 import { labelRegisteredEventSnippet } from '@ensdomains/ensjs-abi/v2/userRegistry'
-import { fromPromise } from 'neverthrow'
-import { type Address, labelhash, zeroAddress } from 'viem'
+import { labelhash, zeroAddress } from 'viem'
 import { getBlock, getLogs } from 'viem/actions'
 import { v2LogRanges } from '@/lib/v2Logs'
 import { getExpiredV2Token, resolveEnsOwner } from '@/utils/ens/resolveEnsOwner'
@@ -23,10 +22,10 @@ export async function latestRegistration(
   client: Client,
   name: string,
   signal?: AbortSignal,
-  registry?: Address,
+  { from, to }: { readonly from?: number; readonly to?: number } = {},
 ) {
   if (!name.endsWith('.eth')) return null
-  const address = registry ?? (await getNameRegistries(client, { name }))[1]
+  const [, address] = await getNameRegistries(client, { name })
   if (!address || address === zeroAddress) return null
   const label = name.split('.')[0]
   for await (const range of v2LogRanges(client, signal)) {
@@ -37,12 +36,15 @@ export async function latestRegistration(
       args: { labelHash: labelhash(label) },
       strict: true,
     })
-    const log = logs.at(-1)
-    if (!log) continue
-    const { timestamp } = await getBlock(client, {
-      blockNumber: log.blockNumber,
-    })
-    return { log, timestamp, address }
+    for (const log of logs.toReversed()) {
+      signal?.throwIfAborted()
+      const { timestamp } = await getBlock(client, {
+        blockNumber: log.blockNumber,
+      })
+      if (from !== undefined && timestamp < from) return null
+      if (to !== undefined && timestamp > to) continue
+      return { log, timestamp, address }
+    }
   }
   return null
 }
@@ -50,12 +52,12 @@ export async function latestRegistration(
 const dates = (
   expiry: bigint,
   grace: bigint,
-  registeredAt?: bigint,
-): RegistrationDetail & { unresolvableReason: null } => ({
+): RegistrationDetail & { unresolvableReason: null; isPartial: true } => ({
+  isPartial: true,
   expiresAt: expiry === 0n ? null : toDate(String(expiry)),
   graceEndsAt: expiry === 0n ? null : toDate(String(expiry + grace)),
-  registeredAt:
-    registeredAt === undefined ? null : toDate(String(registeredAt)),
+  // Migration also emits LabelRegistered, so the grant cannot date the original registration.
+  registeredAt: null,
   createdAt: null,
   unresolvableReason: null,
 })
@@ -66,6 +68,7 @@ export async function readChainDates(
   signal?: AbortSignal,
 ) {
   const owner = await resolveEnsOwner(client, name)
+  signal?.throwIfAborted()
   const isSecondLevel = name.endsWith('.eth') && name.split('.').length === 2
   const grace = isSecondLevel
     ? BigInt(V2_GRACE_PERIOD_DAYS * SECONDS_PER_DAY)
@@ -73,16 +76,14 @@ export async function readChainDates(
   if (owner?.protocolVersion === 'ENSv2') {
     const { registryAddress } = owner
     const expiry = await getExpiry(client, { name, registryAddress })
-    const registration = await fromPromise(
-      latestRegistration(client, name, signal, registryAddress),
-      (cause) => cause,
-    )
-    return dates(expiry, grace, registration.unwrapOr(null)?.timestamp)
+    return dates(expiry, grace)
   }
-  if (isSecondLevel && !owner) {
+  if (name.endsWith('.eth') && (!isSecondLevel || !owner)) {
     const expired = await getExpiredV2Token(client, name)
     if (expired) return dates(expired.expiry, grace)
   }
   const legacy = await getV1Expiry(client, { name })
-  return legacy ? dates(legacy.expiry, BigInt(legacy.gracePeriod)) : null
+  return legacy
+    ? dates(legacy.expiry, BigInt(legacy.gracePeriod))
+    : dates(0n, 0n)
 }

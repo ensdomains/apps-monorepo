@@ -6,6 +6,7 @@ import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { errAsync, fromPromise } from 'neverthrow'
 import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import { partialDataStaleTime } from '@/utils/queryClient'
 import { readChainDates } from '../onchainRegistration'
 
 class GetNameDetailError extends TaggedError('GetNameDetailError')<{
@@ -51,6 +52,7 @@ export const nameDetailQueryKey = createQueryKey<
 export const getNameDetailQueryOptions = (params: GetNameDetailParameters) =>
   resultQueryOptions({
     queryKey: nameDetailQueryKey(params),
+    staleTime: partialDataStaleTime,
     queryFn: ({ queryKey: [, params], signal }) =>
       getNameDetail(params, signal),
   })

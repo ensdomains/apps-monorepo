@@ -177,18 +177,16 @@ export const fetchNameHistoryPage = ({
           return safeGetClient()
             .asyncAndThen((client) =>
               fromPromise(
-                latestRegistration(client, normalizeOrLower(name), signal),
+                latestRegistration(client, normalizeOrLower(name), signal, {
+                  from,
+                  to,
+                }),
                 () => error,
               ),
             )
             .mapErr(() => error)
             .andThen((event) => {
-              if (
-                !event ||
-                (from !== undefined && event.timestamp < from) ||
-                (to !== undefined && event.timestamp > to)
-              )
-                return errAsync(error)
+              if (!event) return errAsync(error)
               const { log, timestamp, address } = event
               return okAsync<TimelinePage, GetTimelineEventPageError>({
                 isPartial: true,

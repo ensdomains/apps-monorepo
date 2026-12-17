@@ -12,6 +12,7 @@ import type { Hash } from 'viem'
 import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
+import { missingDataStaleTime } from '@/utils/queryClient'
 import {
   latestRegistration,
   type RegistrationDetail,
@@ -80,15 +81,14 @@ const readRegistrationTx = (
         ? safeGetClient()
             .asyncAndThen((client) =>
               fromPromise(
-                latestRegistration(client, normalizeOrLower(name), signal),
+                latestRegistration(client, normalizeOrLower(name), signal, {
+                  from: registeredAt,
+                  to: registeredAt,
+                }),
                 () => error,
               ),
             )
-            .map((event) =>
-              event?.timestamp === BigInt(registeredAt)
-                ? event.log.transactionHash
-                : null,
-            )
+            .map((event) => event?.log.transactionHash ?? null)
             .mapErr(() => error)
         : errAsync(error),
     )
@@ -104,5 +104,6 @@ export const getRegistrationTxQueryOptions = (
 ) =>
   resultQueryOptions({
     queryKey: getRegistrationTxQueryKey(params),
+    staleTime: missingDataStaleTime,
     queryFn: ({ signal }) => readRegistrationTx(params, signal),
   })
