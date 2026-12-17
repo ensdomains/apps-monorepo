@@ -1,6 +1,8 @@
 import { BignameError, type NameHistoryRow } from '@ens-apps/indexer/bigname'
+import { QueryClient } from '@tanstack/react-query'
 import { okAsync, ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getNameHistoryPagesQueryOptions } from './hooks/useNameHistoryTimeline'
 
 const getNameHistory = vi.fn()
 const listEvents = vi.fn()
@@ -9,7 +11,10 @@ vi.mock('viem/actions', async (original) => ({
   ...(await original<typeof import('viem/actions')>()),
   getBlockNumber: async () => 12344228n,
   getLogs: logs,
-  getBlock: async () => ({ timestamp: 1797337140n }),
+  getBlock: async (
+    _client: unknown,
+    { blockNumber }: { blockNumber: bigint },
+  ) => ({ timestamp: blockNumber === 12344001n ? 1797337152n : 1797337140n }),
 }))
 vi.mock('@ensdomains/ensjs/public/v2', async (original) => ({
   ...(await original<typeof import('@ensdomains/ensjs/public/v2')>()),
@@ -66,6 +71,32 @@ const page = (data: NameHistoryRow[], over = {}) => ({
 })
 
 describe('fetchNameHistoryPage', () => {
+  it('skips later grants and replaces the partial page when the index recovers', async () => {
+    getNameHistory.mockRejectedValue(
+      new BignameError({ code: 'stale', message: 'behind' }),
+    )
+    logs.mockResolvedValue([
+      { blockNumber: 12344000n, transactionHash: '0xabc', logIndex: 1 },
+      { blockNumber: 12344001n, transactionHash: '0xdef', logIndex: 2 },
+    ])
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    })
+    const options = getNameHistoryPagesQueryOptions({
+      name: 'alice.eth',
+      from: 1797337140,
+      to: 1797337140,
+    })
+    const first = await client.fetchInfiniteQuery(options)
+    expect(first.pages[0]?.events[0]?.transactionHash).toBe('0xabc')
+    getNameHistory.mockResolvedValue(page([row()]))
+    expect((await client.fetchInfiniteQuery(options)).pages[0]?.endCursor).toBe(
+      'next',
+    )
+    getNameHistory.mockClear()
+    await client.fetchInfiniteQuery(options)
+    expect(getNameHistory).not.toHaveBeenCalled()
+  })
   it('does not pin the latest registration as the oldest event when the anchor is stale', async () => {
     getNameHistory.mockRejectedValue(
       new BignameError({ code: 'stale', message: 'behind' }),

@@ -460,6 +460,7 @@ const SubregistrySubnames = ({
     <>
       <SubnamesTable
         subnames={subnameRows}
+        isPartial={subnamePages?.pages[0]?.isPartial}
         totalCount={withoutHidden(
           subnamePages?.pages[0]?.totalCount,
           (subnames?.length ?? 0) - subnameRows.length,
