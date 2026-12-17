@@ -2,7 +2,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { eslintConfig, INVARIANT_PACKAGES } from '../src/eslintConfig.ts'
+import {
+  eslintConfig,
+  INVARIANT_PACKAGES,
+  isPlugin,
+} from '../src/eslintConfig.ts'
 import { biomeConfig, packageDir } from '../src/paths.ts'
 import { TEST_LIKE_GLOBS } from '../src/testLike.ts'
 
@@ -200,5 +204,29 @@ describe('the packages no-throw applies to', () => {
         .filter((dir) => dir === 'packages/utils' || dependsOnUtils(dir))
         .sort(),
     )
+  })
+})
+
+describe('the ESLint plugin check', () => {
+  it('accepts a plugin whose every rule has a create function', () => {
+    expect(isPlugin({ rules: { a: { create: () => ({}) } } })).toBe(true)
+  })
+
+  it.each([
+    ['nothing', undefined],
+    ['an object without rules', { meta: {} }],
+    ['a rule without create', { rules: { a: { meta: {} } } }],
+  ])('refuses %s', (_, value) => {
+    expect(isPlugin(value)).toBe(false)
+  })
+
+  it('accepts every plugin the configuration loads', () => {
+    expect(
+      eslintConfig('/repo').flatMap((block) =>
+        Object.values(block.plugins ?? {}).filter(
+          (plugin) => !isPlugin(plugin),
+        ),
+      ),
+    ).toEqual([])
   })
 })

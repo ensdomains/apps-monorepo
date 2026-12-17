@@ -88,11 +88,8 @@ export const formatReport = (input: {
       ? []
       : [
           '',
-          'Fix these, or suppress one with its reason on the line above it:',
-          '  // biome-ignore lint/<group>/<rule>: <reason>   (Biome rules)',
-          '  // biome-ignore lint/plugin: <reason>           (agent-lint plugins)',
-          '  // eslint-disable-next-line <rule> -- <reason>   (ESLint rules)',
-          'Compiler findings (TS codes) cannot be suppressed: handle the possibly undefined value,',
+          'Fix these by rewriting the code; do not add a suppression comment (biome-ignore, eslint-disable, @ts-expect-error).',
+          'For a compiler finding (a TS code), handle the possibly undefined value,',
           "  for example `const [first = fallback] = list`, `list.at(0)` or `match?.[1] ?? ''`.",
         ]
   return [

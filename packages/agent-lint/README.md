@@ -26,15 +26,9 @@ A problem counts as the change's own when:
 2. **ESLint**, only for rules Biome cannot express because they need type information or scope analysis ([src/eslintConfig.ts](./src/eslintConfig.ts), custom rules in [rules](./rules)). It reads types with TypeScript 6.0, because typescript-eslint does not support the repo's TypeScript 7 yet. A file that no `tsconfig.json` covers (its include lists do not name it and no listed file imports it) has no types to read, and the project service rebuilds every program it holds before it gives up on such a file, so ESLint lints it in a second pass without type information: the rules that read types do not run on it, the others do (`untypedEslintConfig` in [src/eslintConfig.ts](./src/eslintConfig.ts)). The run reports how many files it linted that way and in which folders (`untyped` in the `--json` output).
 3. **The TypeScript compiler** with stricter settings for every touched package, keeping only the errors those settings add ([src/tsc.ts](./src/tsc.ts)). It compiles with the strict flags first, and a second time with the package's own settings only when the first finds an error on a changed line. A package whose tsconfig already sets the flags is not compiled.
 
-## Suppressing a finding
+## Fixing a finding
 
-Fix the finding where you can. Where the rule is wrong for this case, suppress it on the line above with the reason; a suppression without a reason is itself a violation of the wiki's rule on documenting deviations.
-
-```ts
-// biome-ignore lint/style/noNestedTernary: <reason>
-// biome-ignore lint/plugin: <reason>
-// eslint-disable-next-line agent/no-shared-mutation -- <reason>
-```
+Rewrite the code so that it complies. Do not add a suppression comment (`biome-ignore`, `eslint-disable`, `@ts-expect-error`): the repo's instructions forbid getting green that way. Where a rule is wrong for a case, say so in the change's description and leave the finding for the reviewer.
 
 ## Adding a rule
 

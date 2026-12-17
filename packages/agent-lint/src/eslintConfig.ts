@@ -14,13 +14,29 @@ const TEST_FILES = [
   '**/*.spec.tsx',
 ]
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null
+
+/** An object whose every rule has a create function, which is what ESLint runs. */
+export const isPlugin = (value: unknown): value is ESLint.Plugin =>
+  isRecord(value) &&
+  isRecord(value.rules) &&
+  Object.values(value.rules).every(
+    (rule) => isRecord(rule) && typeof rule.create === 'function',
+  )
+
 /**
- * The plugins type their rules with their own RuleModule types, which ESLint
- * 10's Plugin type does not accept although ESLint runs them unchanged.
+ * The TanStack Query plugin and the agent rules type their rules with
+ * typescript-eslint's RuleModule, which ESLint 10's Plugin type does not
+ * accept although ESLint runs them unchanged, so each is checked when the
+ * configuration is built. Only a broken install fails the check.
  */
-const asPlugin = (plugin: unknown): ESLint.Plugin =>
-  // eslint-disable-next-line agent/no-unchecked-cast -- the published plugin types and ESLint 10's Plugin type disagree; ESLint accepts these plugins at run time
-  plugin as ESLint.Plugin
+const asPlugin = (name: string, plugin: unknown): ESLint.Plugin => {
+  if (isPlugin(plugin)) return plugin
+  throw new TypeError(
+    `${name} is not an ESLint plugin: a rule has no create function`,
+  )
+}
 
 /**
  * The workspace packages that can import invariant: utils itself and every
@@ -77,11 +93,11 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       reportUnusedInlineConfigs: 'off',
     },
     plugins: {
-      '@typescript-eslint': asPlugin(tseslint.plugin),
-      '@eslint-react': asPlugin(eslintReact),
-      '@tanstack/query': asPlugin(query),
-      agent: asPlugin(agentPlugin),
-      'testing-library': asPlugin(testingLibrary),
+      '@typescript-eslint': tseslint.plugin,
+      '@eslint-react': eslintReact,
+      '@tanstack/query': asPlugin('@tanstack/eslint-plugin-query', query),
+      agent: asPlugin('the agent rules', agentPlugin),
+      'testing-library': testingLibrary,
     },
   },
   {

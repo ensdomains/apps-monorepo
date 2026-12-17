@@ -341,8 +341,8 @@ ruleTester.run('no-foreign-testid', noForeignTestid, {
       filename: 'react.tsx',
     },
     {
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: this string is source code for the rule tester, and its template literal is the case under test
-      code: "const Row = (p: { readonly i: number }) => <div data-testid={`row-${p.i}`} />; declare const screen: { getByTestId: (id: string) => unknown }; export const b = screen.getByTestId('row-1'); export { Row }",
+      // Source code for the rule tester: its template literal is the case under test.
+      code: `const Row = (p: { readonly i: number }) => <div data-testid={\`row-\${p.i}\`} />; declare const screen: { getByTestId: (id: string) => unknown }; export const b = screen.getByTestId('row-1'); export { Row }`,
       filename: 'react.tsx',
     },
     {
