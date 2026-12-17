@@ -107,7 +107,10 @@ export const RegistryEmancipationStatus = ({
         isEmancipationUnreadable:
           Boolean(emancipated.error) && emancipated.data === undefined,
         holders: settledData(holders),
-        rootRoleCounts: settledData(rootRoleCounts),
+        // A cached count is only trusted once its refresh has landed.
+        rootRoleCounts: rootRoleCounts.isFetching
+          ? undefined
+          : settledData(rootRoleCounts),
       }),
     )
       .with({ status: 'unknown' }, () => null)
