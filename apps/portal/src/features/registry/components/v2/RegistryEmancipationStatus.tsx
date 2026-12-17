@@ -15,9 +15,11 @@ import {
 
 const NotEmancipated = ({
   blockers,
+  stuckRoles,
   isHoldersError,
 }: {
   readonly blockers: readonly EmancipationBlocker[]
+  readonly stuckRoles: readonly string[]
   readonly isHoldersError: boolean
 }) => (
   <Alert className="p-5 gap-2" variant="neutral">
@@ -47,9 +49,19 @@ const NotEmancipated = ({
       <p>
         Unregister, Set Resolver and Set Subregistry let their holders delete or
         change any name here. To emancipate the registry, an admin turns these
-        roles off with Edit on each account. Upgrade can stay: it doesn't stop
-        emancipation.
+        roles off with Edit on each account, User before the last Admin of the
+        same role. Upgrade can stay: it doesn't stop emancipation.
       </p>
+      {stuckRoles.length > 0 && (
+        <p>
+          No listed account holds the Admin role for{' '}
+          {new Intl.ListFormat('en', { type: 'conjunction' }).format(
+            stuckRoles,
+          )}
+          , so {stuckRoles.length === 1 ? 'it' : 'they'} can't be turned off and
+          this registry can't be emancipated.
+        </p>
+      )}
     </AlertDescription>
   </Alert>
 )
@@ -58,8 +70,9 @@ const Emancipated = () => (
   <Alert className="p-5 gap-2" variant="success">
     <AlertTitle>Emancipated</AlertTitle>
     <AlertDescription>
-      Nobody holds registry-wide Unregister, Set Resolver or Set Subregistry, so
-      only each name's owner and the accounts they add can change it.
+      No account holds registry-wide Unregister, Set Resolver or Set
+      Subregistry, so no one can delete a name here or change its resolver or
+      subregistry except through roles granted on that name.
     </AlertDescription>
   </Alert>
 )
@@ -76,9 +89,11 @@ export const RegistryEmancipationStatus = ({
   const emancipated = useQuery(
     getIsRegistryEmancipatedQueryOptions({ registryAddress: address }),
   )
-  const holders = useQuery(
-    getRegistryRootRoleHoldersQueryOptions({ registryAddress: address }),
-  )
+  const holders = useQuery({
+    ...getRegistryRootRoleHoldersQueryOptions({ registryAddress: address }),
+    // Read afresh like the chain answer, so the list names today's holders.
+    staleTime: 0,
+  })
 
   return (
     match(
@@ -99,10 +114,11 @@ export const RegistryEmancipationStatus = ({
       ))
       .with({ status: 'emancipated' }, () => <Emancipated />)
       // Waits for the holders, so the card doesn't flash the wording for unlisted accounts.
-      .with({ status: 'not-emancipated' }, ({ blockers }) =>
+      .with({ status: 'not-emancipated' }, ({ blockers, stuckRoles }) =>
         holders.isLoading ? null : (
           <NotEmancipated
             blockers={blockers}
+            stuckRoles={stuckRoles}
             isHoldersError={Boolean(holders.error)}
           />
         ),

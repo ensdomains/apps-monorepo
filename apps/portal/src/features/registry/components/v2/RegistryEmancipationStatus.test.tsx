@@ -83,6 +83,16 @@ describe('RegistryEmancipationStatus', () => {
     ).toBe(isError)
   })
 
+  it('says when a role can never be turned off, as nobody holds its Admin', () => {
+    given({ isEmancipated: { data: false }, roles: ['ROLE_UNREGISTER'] })
+
+    expect(
+      screen.getByText(
+        /No listed account holds the Admin role for Unregister, so it can't be turned off/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('says the registry is emancipated without waiting for the holders', () => {
     given({ isEmancipated: { data: true }, holders: { isLoading: true } })
 

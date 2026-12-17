@@ -28,6 +28,8 @@ export type RegistryEmancipation =
   | {
       readonly status: 'not-emancipated'
       readonly blockers: readonly EmancipationBlocker[]
+      /** Blocking roles nobody listed can turn off, as nobody holds their Admin. */
+      readonly stuckRoles: readonly string[]
     }
 
 const isBlockingRole = (role: RegistryRole): role is Role =>
@@ -41,6 +43,17 @@ const toSwitches = (roles: readonly Role[]): readonly string[] =>
     ].filter((box) => box !== null)
     return boxes.length > 0 ? [`${title}: ${boxes.join(', ')}`] : []
   })
+
+const toStuckRoles = (
+  holders: readonly RootRoleHolder[],
+): readonly string[] => {
+  const held = holders.flatMap(({ roles }) => roles)
+  return registryRootPermissions.flatMap(({ key, adminKey, title }) =>
+    key && isBlockingRole(key) && held.includes(key) && !held.includes(adminKey)
+      ? [title]
+      : [],
+  )
+}
 
 /** Whether a registry is emancipated, and which accounts' roles stop it if not. */
 export const getRegistryEmancipation = ({
@@ -71,5 +84,6 @@ export const getRegistryEmancipation = ({
         switches: toSwitches(roles.filter(isBlockingRole)),
       }))
       .filter(({ switches }) => switches.length > 0),
+    stuckRoles: toStuckRoles(holders ?? []),
   }
 }
