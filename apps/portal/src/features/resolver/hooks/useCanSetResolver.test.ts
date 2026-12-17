@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { QueryClient } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import { ok } from 'neverthrow'
 import { match } from 'ts-pattern'
@@ -54,7 +56,11 @@ vi.mock('@tanstack/react-query', async () => {
         .otherwise(idle)
 
       // `useNameResourceId` reads `isPending`, the rest read `isLoading`.
-      const withPending = { ...stub, isPending: stub.isLoading }
+      const withPending = {
+        ...stub,
+        isPending: stub.isLoading,
+        isEnabled: enabled !== false,
+      }
       return enabled === false
         ? { ...withPending, isLoading: false, isPending: false }
         : withPending
@@ -81,6 +87,85 @@ describe('useCanSetResolver', () => {
     roleQuery = idle()
     resourceIdQuery = idle()
     v1Query = idle()
+  })
+
+  it.each(['ENSv1', 'ENSv2'] as const)(
+    'refreshes only the active %s resolver permission',
+    async (protocolVersion) => {
+      ownerQuery = settled({ owner: OWNER, protocolVersion })
+      registriesQuery = Object.assign(settled([null, V2_REGISTRY]), {
+        refetch: vi.fn().mockResolvedValue({ data: [null, V2_REGISTRY] }),
+      })
+      const client = new QueryClient()
+      const role = vi.spyOn(client, 'fetchQuery').mockResolvedValue(false)
+      const holder = vi.fn()
+      roleQuery = settled(false)
+      v1Query = Object.assign(idle(), { refetch: holder })
+      await render('sub.alice.eth').refetchPermission(client)
+      expect(role).toHaveBeenCalledTimes(protocolVersion === 'ENSv2' ? 1 : 0)
+      expect(holder).toHaveBeenCalledTimes(protocolVersion === 'ENSv1' ? 1 : 0)
+    },
+  )
+
+  it('retries failed registry discovery when the resolver role cannot yet be read', async () => {
+    const refetch = vi.fn().mockRejectedValue(new Error('Registry unavailable'))
+    ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
+    registriesQuery = Object.assign(idle(), { isError: true, refetch })
+    await expect(
+      render('sub.alice.eth').refetchPermission(new QueryClient()),
+    ).rejects.toThrow('Registry unavailable')
+  })
+
+  it.each([{ previous: undefined }, { previous: [null, STRANGER] }])(
+    'checks the newly discovered registry after %o',
+    async ({ previous }) => {
+      ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
+      registriesQuery = Object.assign(settled(previous), {
+        refetch: vi.fn().mockResolvedValue({ data: [null, V2_REGISTRY] }),
+      })
+      const client = new QueryClient()
+      const fetch = vi.spyOn(client, 'fetchQuery').mockResolvedValue(true)
+      await render('sub.alice.eth').refetchPermission(client)
+      expect(fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          staleTime: 0,
+          queryKey: [
+            'hasRoles',
+            expect.objectContaining({
+              registryAddress: V2_REGISTRY,
+              account: OWNER,
+              roles: ['ROLE_SET_RESOLVER'],
+            }),
+          ],
+        }),
+      )
+    },
+  )
+
+  it('uses the id discovered on the new registry for an encoded label', async () => {
+    ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
+    registriesQuery = Object.assign(settled([null, STRANGER]), {
+      refetch: vi.fn().mockResolvedValue({ data: [null, V2_REGISTRY] }),
+    })
+    resourceIdQuery = settled(requireResourceIdForName('old.eth'))
+    const freshId = requireResourceIdForName('new.eth')
+    const client = new QueryClient()
+    const fetch = vi
+      .spyOn(client, 'fetchQuery')
+      .mockResolvedValueOnce(freshId)
+      .mockResolvedValueOnce(true)
+    await render(`[${'0'.repeat(64)}].eth`).refetchPermission(client)
+    expect(fetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        queryKey: [
+          'hasRoles',
+          expect.objectContaining({
+            registryAddress: V2_REGISTRY,
+            resource: freshId.toString(),
+          }),
+        ],
+      }),
+    )
   })
 
   it('lets the registry owner of a V1 name set its resolver', () => {

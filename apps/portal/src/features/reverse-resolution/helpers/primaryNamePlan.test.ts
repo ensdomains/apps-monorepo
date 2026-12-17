@@ -1,30 +1,122 @@
 import { describe, expect, it } from 'vitest'
 import {
   getPrimaryNamePlan,
+  getResolverSetupReason,
   isPlannedSigner,
   type PrimaryNamePlanInput,
   shouldBundlePrimaryNameCalls,
+  shouldShowResolverSetup,
 } from './primaryNamePlan'
 
 const ACCOUNT = '0xAbCdEf0000000000000000000000000000000001'
 const OTHER = '0x2222222222222222222222222222222222222222'
 
+const input = (
+  overrides: Partial<PrimaryNamePlanInput> = {},
+): PrimaryNamePlanInput => ({
+  name: 'alice.eth',
+  account: ACCOUNT,
+  isExpired: false,
+  primaryName: null,
+  forwardAddress: ACCOUNT,
+  isOwner: true,
+  canSetAddress: true,
+  reach: 'reachable',
+  hasAddrReverse: false,
+  ...overrides,
+})
 const plan = (overrides: Partial<PrimaryNamePlanInput> = {}) =>
-  getPrimaryNamePlan({
-    name: 'alice.eth',
-    account: ACCOUNT,
-    isExpired: false,
-    primaryName: null,
-    forwardAddress: ACCOUNT,
-    isOwner: true,
-    canSetAddress: true,
-    reach: 'reachable',
-    hasAddrReverse: false,
-    ...overrides,
-  })
+  getPrimaryNamePlan(input(overrides))
+
+it('distinguishes a missing resolver from a resolver the owner cannot write to', () => {
+  expect(getResolverSetupReason(null)).toBe('missing-resolver')
+  expect(getResolverSetupReason(OTHER)).toBe('no-permission')
+})
 
 describe('getPrimaryNamePlan', () => {
+  const subname = {
+    name: 'claws.paws.eth',
+    primaryName: 'claws.eth',
+    forwardAddress: null,
+    canSetAddress: false,
+  }
+
+  it('only offers resolver setup while the shared transaction modal is idle', () => {
+    const setup = plan(subname)
+    expect(shouldShowResolverSetup(setup, false, null)).toBe(true)
+    expect(shouldShowResolverSetup(setup, true, null)).toBe(false)
+    expect(
+      shouldShowResolverSetup(setup, false, { account: ACCOUNT, nonce: 'n' }),
+    ).toBe(false)
+    expect(shouldShowResolverSetup(plan(), false, null)).toBe(false)
+  })
+
+  it('keeps setup through failed reads and releases it after a successful retry', () => {
+    const failed = input({ ...subname, forwardAddress: undefined })
+    const ready = input({ ...subname, forwardAddress: ACCOUNT })
+    const visible = (
+      current: PrimaryNamePlanInput,
+      status: 'idle' | 'pending' | 'error' | 'success',
+    ) =>
+      shouldShowResolverSetup(
+        getPrimaryNamePlan(current),
+        false,
+        null,
+        status,
+        current,
+      )
+    expect(visible(failed, 'error')).toBe(true)
+    expect(visible(ready, 'pending')).toBe(true)
+    expect(visible(ready, 'success')).toBe(false)
+    expect(visible(failed, 'idle')).toBe(false)
+    expect(visible(input(subname), 'success')).toBe(true)
+  })
+
+  it.each([
+    { isOwner: false },
+    { isExpired: true },
+    { account: undefined },
+    { primaryName: subname.name },
+    { reach: 'unreachable' as const },
+  ])('does not keep setup after losing eligibility: %o', (overrides) => {
+    const current = input({
+      ...subname,
+      forwardAddress: undefined,
+      ...overrides,
+    })
+    for (const status of ['pending', 'error'] as const) {
+      expect(
+        shouldShowResolverSetup(
+          getPrimaryNamePlan(current),
+          false,
+          null,
+          status,
+          current,
+        ),
+      ).toBe(false)
+    }
+  })
+
+  it('guides a subname owner through resolver setup before attempting any writes', () => {
+    expect(plan(subname)).toEqual({ kind: 'needs-resolver' })
+    expect(plan({ ...subname, canSetAddress: true })).toEqual({
+      kind: 'ready',
+      calls: ['forward', 'default-reverse'],
+    })
+    expect(plan({ ...subname, forwardAddress: ACCOUNT })).toEqual({
+      kind: 'ready',
+      calls: ['default-reverse'],
+    })
+  })
+
   it.each<[string, Partial<PrimaryNamePlanInput>]>([
+    ['a visitor cannot edit the subname', { ...subname, isOwner: false }],
+    ['the subname has expired', { ...subname, isExpired: true }],
+    ['subname authority is pending', { ...subname, canSetAddress: undefined }],
+    [
+      'the subname resolver is unreachable',
+      { ...subname, reach: 'unreachable' },
+    ],
     ['no wallet is connected', { account: undefined }],
     ['the name has expired', { isExpired: true }],
     ['the name is already the primary name', { primaryName: 'alice.eth' }],
