@@ -49,28 +49,28 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 <!-- agent-lint:rules:start -->
 | Rule | Held by | Wiki page › heading (under standards/engineering) |
 | --- | --- | --- |
-| `lint/suspicious/noExplicitAny` | Biome setting | core.md › Type-safety first<br>typescript/README.md › Type-safety: strict and no holes |
-| `lint/style/noNonNullAssertion` | Biome setting | typescript/README.md › Type-safety: strict and no holes |
+| `lint/suspicious/noExplicitAny` | Biome setting | typescript/automated-rules.md › no-any |
+| `lint/style/noNonNullAssertion` | Biome setting | typescript/automated-rules.md › no-non-null-assertion |
 | `lint/style/useConst` | Biome setting | typescript/README.md › Immutability constructs |
 | `lint/style/noNestedTernary` | Biome setting | typescript/README.md › Explicit data flow and branching<br>typescript/libraries/react.md › Pattern-match conditional rendering; no leaky `&&` (Default) |
-| `lint/style/noNegationElse` | Biome setting | typescript/README.md › Tool-enforced |
-| `lint/style/noUselessElse` | Biome setting | typescript/README.md › Tool-enforced |
-| `lint/style/noUnusedTemplateLiteral` | Biome setting | typescript/README.md › Tool-enforced |
+| `lint/style/noNegationElse` | Biome setting | typescript/automated-rules.md › no-negated-else |
+| `lint/style/noUselessElse` | Biome setting | typescript/automated-rules.md › no-else-after-return |
+| `lint/style/noUnusedTemplateLiteral` | Biome setting | typescript/automated-rules.md › no-plain-template-literals |
 | `lint/style/useFilenamingConvention` | Biome setting | not in the wiki; STYLEGUIDE.md: File Structure & Organization › File Naming Conventions |
 | `lint/style/noRestrictedImports` | Biome setting | typescript/libraries/tanstack-query.md › Wrap fallible query functions so the Result is unwrapped at the boundary<br>typescript/libraries/styling.md › Utility-first markup |
-| `lint/complexity/noForEach` | Biome setting | typescript/README.md › Tool-enforced |
-| `lint/complexity/noUselessFragments` | Biome setting | typescript/README.md › Tool-enforced |
-| `lint/complexity/noExcessiveCognitiveComplexity` | Biome setting | core.md › Composition over ad-hoc control flow |
-| `lint/correctness/noUnusedImports` | Biome setting | typescript/README.md › Tool-enforced |
-| `lint/correctness/noUnusedVariables` | Biome setting | typescript/README.md › Tool-enforced |
+| `lint/complexity/noForEach` | Biome setting | typescript/automated-rules.md › for-of-over-foreach |
+| `lint/complexity/noUselessFragments` | Biome setting | typescript/libraries/react-automated-rules.md › no-useless-fragments |
+| `lint/complexity/noExcessiveCognitiveComplexity` | Biome setting | automated-rules.md › complexity-limit |
+| `lint/correctness/noUnusedImports` | Biome setting | typescript/automated-rules.md › no-unused-imports |
+| `lint/correctness/noUnusedVariables` | Biome setting | typescript/automated-rules.md › no-unused-variables |
 | `lint/correctness/noUnusedFunctionParameters` | Biome setting | typescript/automated-rules.md › no-unused-parameters |
 | `lint/suspicious/noConfusingVoidType` | Biome setting | typescript/automated-rules.md › void-only-as-return-type |
 | `lint/suspicious/noDocumentCookie` | Biome setting | typescript/automated-rules.md › no-direct-cookie-writes |
 | `lint/complexity/useOptionalChain` | Biome setting | typescript/automated-rules.md › optional-chaining |
-| `lint/correctness/noNestedComponentDefinitions` | Biome setting | typescript/README.md › Tool-enforced |
-| `lint/a11y/noStaticElementInteractions` | Biome setting | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
-| `lint/a11y/useKeyWithClickEvents` | Biome setting | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
-| `lint/a11y/noLabelWithoutControl` | Biome setting | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
+| `lint/correctness/noNestedComponentDefinitions` | Biome setting | typescript/libraries/react-automated-rules.md › no-nested-components |
+| `lint/a11y/noStaticElementInteractions` | Biome setting | typescript/libraries/react-automated-rules.md › no-handlers-on-plain-elements |
+| `lint/a11y/useKeyWithClickEvents` | Biome setting | typescript/libraries/react-automated-rules.md › keyboard-with-click |
+| `lint/a11y/noLabelWithoutControl` | Biome setting | typescript/libraries/react-automated-rules.md › label-with-control |
 | `lint/a11y/useButtonType` | Biome setting | typescript/libraries/react-automated-rules.md › button-type |
 | `agent/button-type` | ESLint rule in `rules/` | typescript/libraries/react-automated-rules.md › button-type |
 | `lint/nursery/useSortedClasses` | Biome setting | typescript/libraries/tailwind-automated-rules.md › sorted-classes |
@@ -80,7 +80,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `plugin/no-empty-catch` | Biome plugin `biome/plugins/no-empty-catch.grit` | core.md › Errors as values |
 | `plugin/no-yield-await` | Biome plugin `biome/plugins/no-yield-await.grit` | typescript/libraries/neverthrow.md › Compose with ResultFn generators and yield* |
 | `plugin/alias-xstate-from-promise` | Biome plugin `biome/plugins/alias-xstate-from-promise.grit` | not stated in the wiki or STYLEGUIDE.md |
-| `plugin/no-throw-result-error` | Biome plugin `biome/plugins/no-throw-result-error.grit` | typescript/libraries/neverthrow.md › Never mix Result with try-catch |
+| `plugin/no-throw-result-error` | Biome plugin `biome/plugins/no-throw-result-error.grit` | typescript/libraries/neverthrow.md › Compose with ResultFn generators and yield* |
 | `plugin/no-try-in-resultfn` | Biome plugin `biome/plugins/no-try-in-resultfn.grit` | typescript/libraries/neverthrow.md › Never mix Result with try-catch |
 | `plugin/no-bare-error-value` | Biome plugin `biome/plugins/no-bare-error-value.grit` | typescript/libraries/neverthrow.md › Specific error classes built from TaggedError |
 | `plugin/no-json-parse-in-try` | Biome plugin `biome/plugins/no-json-parse-in-try.grit` | typescript/libraries/neverthrow.md › Lift throwing code in with fromSync, fromThrowable, fromPromise |
@@ -109,7 +109,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `plugin/no-bare-outline-none` | Biome plugin `biome/plugins/no-bare-outline-none.grit` | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
 | `plugin/no-emoji` | Biome plugin `biome/plugins/no-emoji.grit` | typescript/README.md › No emojis in code, comments or logs |
 | `plugin/no-arbitrary-tailwind` | Biome plugin `biome/plugins/no-arbitrary-tailwind.grit` | typescript/libraries/styling.md › Design tokens over arbitrary values |
-| `plugin/no-skipped-tests` | Biome plugin `biome/plugins/no-skipped-tests.grit` | typescript/libraries/testing.md › Tool-enforced |
+| `plugin/no-skipped-tests` | Biome plugin `biome/plugins/no-skipped-tests.grit` | typescript/libraries/testing.md › Agent-enforced |
 | `agent/no-unchecked-cast` | ESLint rule in `rules/` | core.md › Type-safety first<br>typescript/README.md › Type-safety: strict and no holes |
 | `agent/no-shared-mutation` | ESLint rule in `rules/` | core.md › Minimal mutation<br>typescript/README.md › Immutability constructs |
 | `agent/hoist-pure-helpers` | ESLint rule in `rules/` | typescript/libraries/react.md › Hoist static values and pure functions out of the body (Default) |
@@ -123,7 +123,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `agent/icon-size-classes` | ESLint rule in `rules/` | typescript/libraries/styling.md › Icon sizing through size utilities |
 | `testing-library/prefer-find-by` | ESLint rule of eslint-plugin-testing-library | typescript/libraries/testing.md › Test from the user's perspective |
 | `text/no-a11y-suppression` | Text check in `src/text.ts` | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
-| `text/eslint-disable-reason` | Text check in `src/text.ts` | core.md › Documenting deviations |
+| `text/eslint-disable-reason` | Text check in `src/text.ts` | typescript/automated-rules.md › suppression-with-reason |
 | `text/no-emoji-in-comments` | Text check in `src/text.ts` | typescript/README.md › No emojis in code, comments or logs |
 | `tsc/noUncheckedIndexedAccess` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
 <!-- agent-lint:rules:end -->

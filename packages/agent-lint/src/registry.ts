@@ -26,18 +26,13 @@ const rule = (
   styleguide: sources.styleguide ?? [],
 })
 
-const TOOL_ENFORCED = 'typescript/README.md › Tool-enforced'
-
 export const RULES: ReadonlyArray<RuleEntry> = [
   // Biome: stock rules raised to error everywhere.
   rule('lint/suspicious/noExplicitAny', {
-    wiki: [
-      'core.md › Type-safety first',
-      'typescript/README.md › Type-safety: strict and no holes',
-    ],
+    wiki: ['typescript/automated-rules.md › no-any'],
   }),
   rule('lint/style/noNonNullAssertion', {
-    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wiki: ['typescript/automated-rules.md › no-non-null-assertion'],
   }),
   rule('lint/style/useConst', {
     wiki: ['typescript/README.md › Immutability constructs'],
@@ -48,9 +43,15 @@ export const RULES: ReadonlyArray<RuleEntry> = [
       'typescript/libraries/react.md › Pattern-match conditional rendering; no leaky `&&` (Default)',
     ],
   }),
-  rule('lint/style/noNegationElse', { wiki: [TOOL_ENFORCED] }),
-  rule('lint/style/noUselessElse', { wiki: [TOOL_ENFORCED] }),
-  rule('lint/style/noUnusedTemplateLiteral', { wiki: [TOOL_ENFORCED] }),
+  rule('lint/style/noNegationElse', {
+    wiki: ['typescript/automated-rules.md › no-negated-else'],
+  }),
+  rule('lint/style/noUselessElse', {
+    wiki: ['typescript/automated-rules.md › no-else-after-return'],
+  }),
+  rule('lint/style/noUnusedTemplateLiteral', {
+    wiki: ['typescript/automated-rules.md › no-plain-template-literals'],
+  }),
   rule('lint/style/useFilenamingConvention', {
     styleguide: ['File Structure & Organization › File Naming Conventions'],
   }),
@@ -60,13 +61,23 @@ export const RULES: ReadonlyArray<RuleEntry> = [
       'typescript/libraries/styling.md › Utility-first markup',
     ],
   }),
-  rule('lint/complexity/noForEach', { wiki: [TOOL_ENFORCED] }),
-  rule('lint/complexity/noUselessFragments', { wiki: [TOOL_ENFORCED] }),
-  rule('lint/complexity/noExcessiveCognitiveComplexity', {
-    wiki: ['core.md › Composition over ad-hoc control flow'],
+  rule('lint/complexity/noForEach', {
+    wiki: ['typescript/automated-rules.md › for-of-over-foreach'],
   }),
-  rule('lint/correctness/noUnusedImports', { wiki: [TOOL_ENFORCED] }),
-  rule('lint/correctness/noUnusedVariables', { wiki: [TOOL_ENFORCED] }),
+  rule('lint/complexity/noUselessFragments', {
+    wiki: [
+      'typescript/libraries/react-automated-rules.md › no-useless-fragments',
+    ],
+  }),
+  rule('lint/complexity/noExcessiveCognitiveComplexity', {
+    wiki: ['automated-rules.md › complexity-limit'],
+  }),
+  rule('lint/correctness/noUnusedImports', {
+    wiki: ['typescript/automated-rules.md › no-unused-imports'],
+  }),
+  rule('lint/correctness/noUnusedVariables', {
+    wiki: ['typescript/automated-rules.md › no-unused-variables'],
+  }),
   rule('lint/correctness/noUnusedFunctionParameters', {
     wiki: ['typescript/automated-rules.md › no-unused-parameters'],
   }),
@@ -80,21 +91,23 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: ['typescript/automated-rules.md › optional-chaining'],
   }),
   rule('lint/correctness/noNestedComponentDefinitions', {
-    wiki: [TOOL_ENFORCED],
+    wiki: [
+      'typescript/libraries/react-automated-rules.md › no-nested-components',
+    ],
   }),
   rule('lint/a11y/noStaticElementInteractions', {
     wiki: [
-      'typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default)',
+      'typescript/libraries/react-automated-rules.md › no-handlers-on-plain-elements',
     ],
   }),
   rule('lint/a11y/useKeyWithClickEvents', {
     wiki: [
-      'typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default)',
+      'typescript/libraries/react-automated-rules.md › keyboard-with-click',
     ],
   }),
   rule('lint/a11y/noLabelWithoutControl', {
     wiki: [
-      'typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default)',
+      'typescript/libraries/react-automated-rules.md › label-with-control',
     ],
   }),
   rule('lint/a11y/useButtonType', {
@@ -127,7 +140,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   rule('plugin/alias-xstate-from-promise', {}),
   rule('plugin/no-throw-result-error', {
     wiki: [
-      'typescript/libraries/neverthrow.md › Never mix Result with try-catch',
+      'typescript/libraries/neverthrow.md › Compose with ResultFn generators and yield*',
     ],
   }),
   rule('plugin/no-try-in-resultfn', {
@@ -268,7 +281,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
   }),
   rule('plugin/no-skipped-tests', {
-    wiki: ['typescript/libraries/testing.md › Tool-enforced'],
+    wiki: ['typescript/libraries/testing.md › Agent-enforced'],
   }),
   // ESLint: rules that need type information or scope analysis.
   rule('agent/no-unchecked-cast', {
@@ -340,7 +353,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
   }),
   rule('text/eslint-disable-reason', {
-    wiki: ['core.md › Documenting deviations'],
+    wiki: ['typescript/automated-rules.md › suppression-with-reason'],
   }),
   rule('text/no-emoji-in-comments', {
     wiki: ['typescript/README.md › No emojis in code, comments or logs'],

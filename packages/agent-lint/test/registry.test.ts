@@ -66,7 +66,7 @@ describe('the rule registry', () => {
     expect(RULES.map((r) => r.id).toSorted()).toEqual(enabled.toSorted())
   })
 
-  it('cites for each rule the wiki page and heading that state it, as page › heading', () => {
+  it('cites each rule as page › heading', () => {
     const malformed = RULES.flatMap((entry) =>
       entry.wiki.filter((citation) => !/^[\w/-]+\.md › \S/u.test(citation)),
     )
