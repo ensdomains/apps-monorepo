@@ -100,4 +100,15 @@ describe("the text rules' messages", () => {
       ).map((rule) => rule.id),
     ).toEqual([])
   })
+
+  it('flags the whole line, so the flagged text is the line', () => {
+    const line = 'export const kept = 1 // done \u2705'
+    expect(
+      checkText('a.ts', `// first\n${line}\n`).map((d) => [
+        d.line,
+        d.column,
+        d.endColumn,
+      ]),
+    ).toEqual([[2, 1, line.length + 1]])
+  })
 })

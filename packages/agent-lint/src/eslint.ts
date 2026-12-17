@@ -79,6 +79,9 @@ const toRun = (
                   message.line,
                   message.endLine ?? message.line,
                 ),
+                ...(message.endColumn === undefined
+                  ? {}
+                  : { column: message.column, endColumn: message.endColumn }),
                 message: message.message,
               },
             ],

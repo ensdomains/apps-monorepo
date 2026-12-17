@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import type { Diagnostic } from './types.ts'
 
-type Position = { readonly line?: number }
+type Position = { readonly line?: number; readonly column?: number }
 type ReportedDiagnostic = {
   readonly category?: string
   readonly message?: string
@@ -30,12 +30,20 @@ const toDiagnostic = (d: ReportedDiagnostic): Diagnostic | undefined => {
   const category = d.category ?? 'unknown'
   const message = d.message ?? ''
   const plugin = category === 'plugin' ? PLUGIN_MESSAGE.exec(message) : null
+  const column = d.location?.start?.column
+  const endColumn = d.location?.end?.column
+  // A span is kept only when Biome reported one on real lines.
+  const hasSpan =
+    column !== undefined &&
+    endColumn !== undefined &&
+    (d.location?.start?.line ?? 0) >= 1
   return {
     tool: 'biome',
     rule: plugin?.[1] === undefined ? category : `plugin/${plugin[1]}`,
     path,
     line: start,
     endLine: end,
+    ...(hasSpan ? { column, endColumn } : {}),
     message: plugin?.[2] ?? message,
   }
 }

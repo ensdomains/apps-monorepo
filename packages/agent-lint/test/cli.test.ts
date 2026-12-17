@@ -638,4 +638,81 @@ describe('only what the change added counts', () => {
       ['src/done.ts', 'text/no-emoji-in-comments', 1],
     ])
   })
+
+  it('counts a nested ternary built differently in the same hunk', () => {
+    const TERNARY = 'lint/style/noNestedTernary'
+    const { root, base } = commitRepo({
+      'src/pick.ts': [
+        'declare const input: unknown',
+        'export const pick =',
+        '  input instanceof URL',
+        '    ? "url"',
+        '    : typeof input === "string"',
+        '      ? "text"',
+        '      : "other"',
+        '',
+      ].join('\n'),
+    })
+    write(root, {
+      'src/pick.ts': [
+        'declare const input: unknown',
+        'export const pick =',
+        '  typeof input === "string"',
+        '    ? "text"',
+        '    : input instanceof URL',
+        '      ? "url"',
+        '      : "other"',
+        '',
+      ].join('\n'),
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(at(report.findings.filter((f) => f.rule === TERNARY))).toEqual([
+      ['src/pick.ts', TERNARY, 5],
+    ])
+    expect(report.preExisting).toEqual([])
+    expect(status).toBe(1)
+  })
+
+  it('counts a new restricted call on another line of the hunk, where the old line lost its own', () => {
+    const RESTRICTED = 'lint/nursery/noJsRestrictedProperties'
+    const before = (opening: ReadonlyArray<string>) =>
+      [
+        'declare const ok: boolean',
+        'declare const work: Promise<number>',
+        'declare const toError: (error: unknown) => Error',
+        'export const run = () => {',
+        ...opening,
+        '      work,',
+        '      toError,',
+        '    )',
+        '  }',
+        '  return undefined',
+        '}',
+        '',
+      ].join('\n')
+    const { root, base } = commitRepo({
+      'src/run.ts': before([
+        '  if (ok) {',
+        '    return ResultAsync.fromPromise(',
+      ]),
+    })
+    write(root, {
+      'src/run.ts': before([
+        '  if (ok) { console.info(ResultAsync.fromPromise(Promise.resolve(1), toError))',
+        '    return fromPromise(',
+      ]),
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(at(report.findings.filter((f) => f.rule === RESTRICTED))).toEqual([
+      ['src/run.ts', RESTRICTED, 5],
+    ])
+    expect(report.preExisting.filter((f) => f.rule === RESTRICTED)).toEqual([])
+    expect(status).toBe(1)
+  })
 })

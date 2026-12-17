@@ -27,6 +27,25 @@ describe('parseBiomeReport', () => {
     ])
   })
 
+  it('keeps the columns of the span, start included and end excluded', () => {
+    const run = parseBiomeReport(
+      report([
+        {
+          category: 'lint/suspicious/noExplicitAny',
+          message: 'Unexpected any.',
+          location: {
+            path: 'a.ts',
+            start: { line: 2, column: 17 },
+            end: { line: 2, column: 20 },
+          },
+        },
+      ]),
+    )
+    expect(run.diagnostics.map((d) => [d.column, d.endColumn])).toEqual([
+      [17, 20],
+    ])
+  })
+
   it('puts a whole-file finding, reported at line 0, on line 1', () => {
     const run = parseBiomeReport(
       report([

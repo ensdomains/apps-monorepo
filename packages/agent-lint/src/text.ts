@@ -78,8 +78,9 @@ export const TEXT_RULES: ReadonlyArray<TextRule> = [
 export const checkText = (
   path: string,
   text: string,
-): ReadonlyArray<Diagnostic> =>
-  TEXT_RULES.flatMap((rule) =>
+): ReadonlyArray<Diagnostic> => {
+  const lines = text.split('\n')
+  return TEXT_RULES.flatMap((rule) =>
     rule.lines(text, path).map(
       (line): Diagnostic => ({
         tool: 'text',
@@ -87,7 +88,11 @@ export const checkText = (
         path,
         line,
         endLine: line,
+        // A text rule judges the whole line.
+        column: 1,
+        endColumn: (lines[line - 1] ?? '').length + 1,
         message: rule.message,
       }),
     ),
   ).toSorted((a, b) => a.line - b.line)
+}

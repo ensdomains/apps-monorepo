@@ -11,8 +11,10 @@ import {
 import type {
   BaseCounts,
   BaseFindings,
+  BaseLines,
   ChangedFile,
   Diagnostic,
+  LineRange,
 } from '../src/types.ts'
 
 const diag = (over: Partial<Diagnostic> = {}): Diagnostic => ({
@@ -274,95 +276,308 @@ describe('selectNew', () => {
 describe('selectAdded: only what the change added', () => {
   const CAST = 'agent/no-unchecked-cast'
   const ANY = 'lint/suspicious/noExplicitAny'
-  const cast = (line: number): Diagnostic =>
-    diag({ tool: 'eslint', rule: CAST, line, endLine: line })
-  const loose = (line: number): Diagnostic =>
-    diag({ tool: 'biome', rule: ANY, line, endLine: line })
+  const TERNARY = 'lint/style/noNestedTernary'
+  const RESTRICTED = 'lint/nursery/noJsRestrictedProperties'
+  const CAST_MESSAGE = 'This cast narrows `unknown` to `Send` without a check.'
+
+  /** A file of `length` lines, each a comment unless `lines` sets it (1-based). */
+  const fileOf = (
+    lines: Readonly<Record<number, string>>,
+    length = 60,
+  ): string =>
+    Array.from(
+      { length },
+      (_, index) => lines[index + 1] ?? `// line ${index + 1}`,
+    ).join('\n')
+
+  /** A finding of `rule` on `snippet`, located where it stands on `line` of `text`. */
+  const at = (
+    text: string,
+    line: number,
+    snippet: string,
+    rule: string,
+    occurrence = 0,
+  ): Diagnostic => {
+    const lineText = text.split('\n')[line - 1] ?? ''
+    const column =
+      lineText
+        .split(snippet)
+        .slice(0, occurrence + 1)
+        .join(snippet).length + 1
+    return diag({
+      tool: rule === CAST ? 'eslint' : 'biome',
+      rule,
+      line,
+      endLine: line,
+      column,
+      endColumn: column + snippet.length,
+      message: rule === CAST ? CAST_MESSAGE : `${rule} message`,
+    })
+  }
+
   const measuredAt = (
     diagnostics: ReadonlyArray<Diagnostic>,
+    baseText: string,
     tools: ReadonlyArray<Diagnostic['tool']> = ['biome', 'eslint', 'text'],
   ): BaseFindings => ({
     measured: new Set(tools.map((tool) => toolPathKey(tool, 'src/a.ts'))),
     diagnostics,
+    texts: new Map([['src/a.ts', baseText]]),
   })
-  /** Line 52 rewritten in place, as a rename does: `@@ -52 +52 @@`. */
-  const renamedLine = modified([
-    { start: 52, end: 52, replaces: { start: 52, count: 1 } },
-  ])
+  const heads = (headText: string): ReadonlyMap<string, string> =>
+    new Map([['src/a.ts', headText]])
+  /** One hunk: head lines `start` to `end` replace `count` base lines from `baseStart`. */
+  const hunk = (
+    start: number,
+    end: number,
+    baseStart: number,
+    count: number,
+  ): LineRange & { readonly replaces: BaseLines } => ({
+    start,
+    end,
+    replaces: { start: baseStart, count },
+  })
   const lineAndRule = (found: ReadonlyArray<Diagnostic>) =>
     found.map((f) => [f.line, f.rule])
 
-  it('counts nothing for a rename on a line that already had the finding', () => {
+  const BASE_CAST = fileOf({ 52: '  const forward = client.request as Send' })
+  const RENAMED_CAST = fileOf({ 52: '  const send = client.request as Send' })
+  const baseCast = at(BASE_CAST, 52, 'client.request as Send', CAST)
+  const renamedCast = at(RENAMED_CAST, 52, 'client.request as Send', CAST)
+
+  it('leaves out the finding on a renamed line that already had it', () => {
     const found = selectAdded({
-      diagnostics: [cast(52)],
-      changed: [renamedLine],
+      diagnostics: [renamedCast],
+      changed: [modified([hunk(52, 52, 52, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)]),
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(RENAMED_CAST),
+    })
+    expect(found.counted).toEqual([])
+    expect(lineAndRule(found.preExisting)).toEqual([[52, CAST]])
+  })
+
+  it('leaves it out in a moved file too, the base read at the new path', () => {
+    const found = selectAdded({
+      diagnostics: [renamedCast],
+      changed: [
+        {
+          path: 'src/a.ts',
+          status: 'renamed',
+          oldPath: 'src/old.ts',
+          ranges: [hunk(52, 52, 52, 1)],
+        },
+      ],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(RENAMED_CAST),
     })
     expect(found.counted).toEqual([])
     expect(lineAndRule(found.preExisting)).toEqual([[52, CAST]])
   })
 
   it('matches through the hunk, not the line number, when lines above moved', () => {
-    // Two lines added above, and the cast line renamed: base line 52 is head line 54.
+    const head = fileOf({ 54: '  const send = client.request as Send' })
     const found = selectAdded({
-      diagnostics: [cast(54)],
-      changed: [
-        modified([
-          { start: 10, end: 11, replaces: { start: 9, count: 0 } },
-          { start: 54, end: 54, replaces: { start: 52, count: 1 } },
-        ]),
-      ],
+      diagnostics: [at(head, 54, 'client.request as Send', CAST)],
+      changed: [modified([hunk(10, 11, 9, 0), hunk(54, 54, 52, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)]),
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(head),
     })
     expect(found.counted).toEqual([])
     expect(lineAndRule(found.preExisting)).toEqual([[54, CAST]])
   })
 
-  it('counts only the new finding on a line that already had another one', () => {
+  it('counts a new finding of another rule added after the old one on a renamed line', () => {
+    const head = fileOf({
+      52: '  const send = client.request as Send; const extra: any = 1',
+    })
     const found = selectAdded({
-      diagnostics: [cast(52), loose(52)],
-      changed: [renamedLine],
+      diagnostics: [
+        at(head, 52, 'client.request as Send', CAST),
+        at(head, 52, 'any', ANY),
+      ],
+      changed: [modified([hunk(52, 52, 52, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)]),
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(head),
     })
     expect(lineAndRule(found.counted)).toEqual([[52, ANY]])
     expect(lineAndRule(found.preExisting)).toEqual([[52, CAST]])
   })
 
-  it('counts every finding of a rule in a hunk that now has more of them than the base lines it replaced', () => {
+  const BASE_TERNARY = fileOf({ 20: 'export const pick = a ? 1 : b ? 2 : 3' })
+  const baseTernary = at(BASE_TERNARY, 20, 'b ? 2 : 3', TERNARY)
+
+  it('counts both findings when the nested ternary gains a level', () => {
+    const head = fileOf({ 20: 'export const pick = a ? 1 : b ? 2 : c ? 3 : 4' })
     const found = selectAdded({
-      diagnostics: [cast(52), cast(53)],
-      changed: [
-        modified([{ start: 52, end: 53, replaces: { start: 52, count: 1 } }]),
+      diagnostics: [
+        at(head, 20, 'b ? 2 : c ? 3 : 4', TERNARY),
+        at(head, 20, 'c ? 3 : 4', TERNARY),
       ],
+      changed: [modified([hunk(20, 20, 20, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)]),
+      baseFindings: measuredAt([baseTernary], BASE_TERNARY),
+      headTexts: heads(head),
     })
-    expect(lineAndRule(found.counted)).toEqual([
-      [52, CAST],
-      [53, CAST],
-    ])
+    expect(found.counted).toHaveLength(2)
     expect(found.preExisting).toEqual([])
   })
 
-  it('does not match a base finding outside the lines the hunk replaced', () => {
+  it('counts a differently built finding of the same rule in the same hunk', () => {
+    const head = fileOf({
+      20: "export const pick = typeof a === 'string' ? a : a instanceof URL ? a.href : a.url",
+    })
     const found = selectAdded({
-      diagnostics: [cast(52)],
-      changed: [renamedLine],
+      diagnostics: [at(head, 20, 'a instanceof URL ? a.href : a.url', TERNARY)],
+      changed: [modified([hunk(20, 20, 20, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(51), cast(53)]),
+      baseFindings: measuredAt([baseTernary], BASE_TERNARY),
+      headTexts: heads(head),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[20, TERNARY]])
+    expect(found.preExisting).toEqual([])
+  })
+
+  it('counts a new finding of the rule on another line of the hunk while the old line lost its own', () => {
+    const base = fileOf({
+      30: "  if (source?.kind === 'l2') {",
+      31: '    yield* ResultAsync.fromPromise(',
+    })
+    const head = fileOf({
+      30: "  if (source?.kind === 'l2') { yield* ResultAsync.fromPromise(Promise.resolve(1), toError)",
+      31: '    yield* fromPromise(',
+    })
+    const found = selectAdded({
+      diagnostics: [at(head, 30, 'ResultAsync.fromPromise', RESTRICTED)],
+      changed: [modified([hunk(30, 31, 30, 2)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt(
+        [at(base, 31, 'ResultAsync.fromPromise', RESTRICTED)],
+        base,
+      ),
+      headTexts: heads(head),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[30, RESTRICTED]])
+    expect(found.preExisting).toEqual([])
+  })
+
+  const BASE_PAIR = fileOf({ 40: 'export const pair: [any, any] = [a, b]' })
+  const basePair = [
+    at(BASE_PAIR, 40, 'any', ANY, 0),
+    at(BASE_PAIR, 40, 'any', ANY, 1),
+  ]
+
+  it('leaves out the one that stays when two findings of a rule on a line become one of them', () => {
+    const head = fileOf({ 40: 'export const single: [any] = [a]' })
+    const found = selectAdded({
+      diagnostics: [at(head, 40, 'any', ANY)],
+      changed: [modified([hunk(40, 40, 40, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt(basePair, BASE_PAIR),
+      headTexts: heads(head),
+    })
+    expect(found.counted).toEqual([])
+    expect(lineAndRule(found.preExisting)).toEqual([[40, ANY]])
+  })
+
+  it('counts the one when two findings of a rule on a line become a new one', () => {
+    const head = fileOf({ 40: 'export const single: any = a' })
+    const found = selectAdded({
+      diagnostics: [at(head, 40, 'any', ANY)],
+      changed: [modified([hunk(40, 40, 40, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt(basePair, BASE_PAIR),
+      headTexts: heads(head),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[40, ANY]])
+    expect(found.preExisting).toEqual([])
+  })
+
+  it('lets each base finding account for one head finding only', () => {
+    const head = fileOf({
+      52: '  const send = client.request as Send',
+      53: '  const send = client.request as Send',
+    })
+    const found = selectAdded({
+      diagnostics: [
+        at(head, 52, 'client.request as Send', CAST),
+        at(head, 53, 'client.request as Send', CAST),
+      ],
+      changed: [modified([hunk(52, 53, 52, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(head),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[53, CAST]])
+    expect(lineAndRule(found.preExisting)).toEqual([[52, CAST]])
+  })
+
+  it('counts the finding when its message differs from the base one', () => {
+    const found = selectAdded({
+      diagnostics: [{ ...renamedCast, message: 'narrows `unknown` to `Hex`' }],
+      changed: [modified([hunk(52, 52, 52, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(RENAMED_CAST),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[52, CAST]])
+  })
+
+  it('counts the finding when the stage gave no span, or no text is known', () => {
+    const { column: _column, endColumn: _end, ...noSpan } = renamedCast
+    const withoutSpan = selectAdded({
+      diagnostics: [noSpan],
+      changed: [modified([hunk(52, 52, 52, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(RENAMED_CAST),
+    })
+    const withoutHeadText = selectAdded({
+      diagnostics: [renamedCast],
+      changed: [modified([hunk(52, 52, 52, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+    })
+    expect(lineAndRule(withoutSpan.counted)).toEqual([[52, CAST]])
+    expect(lineAndRule(withoutHeadText.counted)).toEqual([[52, CAST]])
+  })
+
+  it('does not match a base finding outside the lines the hunk replaced', () => {
+    const base = fileOf({ 51: '  const forward = client.request as Send' })
+    const found = selectAdded({
+      diagnostics: [renamedCast],
+      changed: [modified([hunk(52, 52, 52, 1)])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt(
+        [at(base, 51, 'client.request as Send', CAST)],
+        base,
+      ),
+      headTexts: heads(RENAMED_CAST),
     })
     expect(lineAndRule(found.counted)).toEqual([[52, CAST]])
   })
 
   it('still leaves out an old finding on an untouched line, and does not list it', () => {
+    const base = fileOf({ 10: '  const forward = client.request as Send' })
+    const head = fileOf({
+      10: '  const forward = client.request as Send',
+      52: 'export const loose: any = 1',
+    })
     const found = selectAdded({
-      diagnostics: [cast(10), loose(52)],
-      changed: [renamedLine],
+      diagnostics: [
+        at(head, 10, 'client.request as Send', CAST),
+        at(head, 52, 'any', ANY),
+      ],
+      changed: [modified([hunk(52, 52, 52, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(10)]),
+      baseFindings: measuredAt(
+        [at(base, 10, 'client.request as Send', CAST)],
+        base,
+      ),
+      headTexts: heads(head),
     })
     expect(lineAndRule(found.counted)).toEqual([[52, ANY]])
     expect(found.preExisting).toEqual([])
@@ -370,43 +585,48 @@ describe('selectAdded: only what the change added', () => {
 
   it('counts every finding in a new file', () => {
     const found = selectAdded({
-      diagnostics: [cast(1)],
+      diagnostics: [renamedCast],
       changed: [
-        {
-          path: 'src/a.ts',
-          status: 'added',
-          ranges: [{ start: 1, end: 3, replaces: { start: 0, count: 0 } }],
-        },
+        { path: 'src/a.ts', status: 'added', ranges: [hunk(1, 60, 0, 0)] },
       ],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(1)]),
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(RENAMED_CAST),
     })
-    expect(lineAndRule(found.counted)).toEqual([[1, CAST]])
+    expect(lineAndRule(found.counted)).toEqual([[52, CAST]])
   })
 
-  it('counts a finding on a pure insertion, even next to the same old finding', () => {
+  it('counts a finding on a pure insertion, even beside the same old finding', () => {
+    const head = fileOf({
+      52: '  const forward = client.request as Send',
+      53: '  const forward = client.request as Send',
+    })
     const found = selectAdded({
-      diagnostics: [cast(52), cast(53)],
-      changed: [
-        modified([{ start: 53, end: 53, replaces: { start: 52, count: 0 } }]),
+      diagnostics: [
+        at(head, 52, 'client.request as Send', CAST),
+        at(head, 53, 'client.request as Send', CAST),
       ],
+      changed: [modified([hunk(53, 53, 52, 0)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)]),
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(head),
     })
     expect(lineAndRule(found.counted)).toEqual([[53, CAST]])
   })
 
-  it('counts the finding when that stage has no base run for the file, or the base did not parse', () => {
+  it('counts everything when a stage could not parse the base or has no base run for the file', () => {
     const unmeasured = selectAdded({
-      diagnostics: [cast(52)],
-      changed: [renamedLine],
+      diagnostics: [renamedCast],
+      changed: [modified([hunk(52, 52, 52, 1)])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)], ['biome', 'text']),
+      baseFindings: measuredAt([baseCast], BASE_CAST, ['biome', 'text']),
+      headTexts: heads(RENAMED_CAST),
     })
     const noBase = selectAdded({
-      diagnostics: [cast(52)],
-      changed: [renamedLine],
+      diagnostics: [renamedCast],
+      changed: [modified([hunk(52, 52, 52, 1)])],
       fileLevelRules: noFileRules,
+      headTexts: heads(RENAMED_CAST),
     })
     expect(lineAndRule(unmeasured.counted)).toEqual([[52, CAST]])
     expect(lineAndRule(noBase.counted)).toEqual([[52, CAST]])
@@ -414,24 +634,34 @@ describe('selectAdded: only what the change added', () => {
 
   it('counts the finding when the range does not say which base lines it replaced', () => {
     const found = selectAdded({
-      diagnostics: [cast(52)],
+      diagnostics: [renamedCast],
       changed: [modified([{ start: 52, end: 52 }])],
       fileLevelRules: noFileRules,
-      baseFindings: measuredAt([cast(52)]),
+      baseFindings: measuredAt([baseCast], BASE_CAST),
+      headTexts: heads(RENAMED_CAST),
     })
     expect(lineAndRule(found.counted)).toEqual([[52, CAST]])
   })
 
   it('reports a rise elsewhere in the file when the changed lines hold only old findings', () => {
+    const base = fileOf({ 52: 'export const loose: any = 1' })
+    const head = fileOf(
+      {
+        52: 'export const looser: any = 1',
+        90: 'export const other: any = 2',
+      },
+      95,
+    )
     const found = selectAdded({
-      diagnostics: [loose(52), loose(90)],
-      changed: [renamedLine],
+      diagnostics: [at(head, 52, 'any', ANY), at(head, 90, 'any', ANY)],
+      changed: [modified([hunk(52, 52, 52, 1)])],
       fileLevelRules: noFileRules,
       base: {
         measured: new Set([toolPathKey('biome', 'src/a.ts')]),
-        counts: new Map([[countKey(loose(52)), 1]]),
+        counts: new Map([[countKey(at(base, 52, 'any', ANY)), 1]]),
       },
-      baseFindings: measuredAt([loose(52)]),
+      baseFindings: measuredAt([at(base, 52, 'any', ANY)], base),
+      headTexts: heads(head),
     })
     expect(found.counted.map((f) => [f.line, f.reason])).toEqual([
       [90, 'count-rose'],
@@ -439,6 +669,15 @@ describe('selectAdded: only what the change added', () => {
     expect(lineAndRule(found.preExisting)).toEqual([[52, ANY]])
   })
 
+  // Every line holds the same cast, so any base finding in a hunk's replaced lines could match.
+  const SAME = '  const value = request as Send'
+  const sameText = fileOf({}, 0).concat(
+    Array.from({ length: 250 }, () => SAME).join('\n'),
+  )
+  const castOn = (line: number, rule: string): Diagnostic => ({
+    ...at(sameText, line, 'request as Send', CAST),
+    rule,
+  })
   const arbRange = fc
     .tuple(
       fc.integer({ min: 1, max: 200 }),
@@ -446,25 +685,25 @@ describe('selectAdded: only what the change added', () => {
       fc.integer({ min: 1, max: 200 }),
       fc.integer({ min: 0, max: 20 }),
     )
-    .map(([start, length, baseStart, baseCount]) => ({
-      start,
-      end: start + length,
-      replaces: { start: baseStart, count: baseCount },
-    }))
-  const arbDiag = fc
-    .tuple(
-      fc.constantFrom('r1', 'r2'),
-      fc.constantFrom<Diagnostic['tool']>('biome', 'eslint'),
-      fc.integer({ min: 1, max: 250 }),
+    .map(([start, length, baseStart, baseCount]) =>
+      hunk(start, start + length, baseStart, baseCount),
     )
-    .map(([rule, tool, line]) => diag({ rule, tool, line, endLine: line }))
+  const arbDiag = fc
+    .tuple(fc.constantFrom('r1', 'r2'), fc.integer({ min: 1, max: 250 }))
+    .map(([rule, line]) => castOn(line, rule))
   const arbInput = fc.record({
-    diagnostics: fc.array(arbDiag, { maxLength: 30 }),
-    atBase: fc.array(arbDiag, { maxLength: 30 }),
+    diagnostics: fc.uniqueArray(arbDiag, {
+      maxLength: 30,
+      selector: (d) => `${d.rule}:${d.line}`,
+    }),
+    atBase: fc.uniqueArray(arbDiag, {
+      maxLength: 30,
+      selector: (d) => `${d.rule}:${d.line}`,
+    }),
     ranges: fc.array(arbRange, { maxLength: 6 }),
   })
 
-  it('leaves out only what selectNew would count, and only with a same-rule base finding in the replaced lines', () => {
+  it('leaves out only what selectNew would count, each matched to a distinct base finding of its rule in its hunk', () => {
     fc.assert(
       fc.property(arbInput, ({ diagnostics, atBase, ranges }) => {
         const input = {
@@ -474,23 +713,33 @@ describe('selectAdded: only what the change added', () => {
         }
         const found = selectAdded({
           ...input,
-          baseFindings: measuredAt(atBase),
+          baseFindings: measuredAt(atBase, sameText),
+          headTexts: heads(sameText),
         })
-        const all = selectNew(input)
-        expect(found.counted.length + found.preExisting.length).toBe(all.length)
-        const hasBaseTwin = (finding: Diagnostic): boolean =>
-          ranges.some(
-            (range) =>
-              finding.line >= range.start &&
-              finding.line <= range.end &&
-              atBase.some(
-                (old) =>
-                  countKey(old) === countKey(finding) &&
-                  old.line >= range.replaces.start &&
-                  old.line < range.replaces.start + range.replaces.count,
-              ),
+        expect(found.counted.length + found.preExisting.length).toBe(
+          selectNew(input).length,
+        )
+        // Per range and rule, no more left out than the replaced lines held.
+        const rangeOf = (d: Diagnostic): number =>
+          ranges.findIndex((r) => d.line >= r.start && d.line <= r.end)
+        const overMatched = [
+          ...Map.groupBy(
+            found.preExisting,
+            (d) => `${rangeOf(d)}:${d.rule}`,
+          ).values(),
+        ].some((group) => {
+          const first = group[0]
+          const range = first === undefined ? undefined : ranges[rangeOf(first)]
+          if (first === undefined || range === undefined) return true
+          const twins = atBase.filter(
+            (old) =>
+              old.rule === first.rule &&
+              old.line >= range.replaces.start &&
+              old.line < range.replaces.start + range.replaces.count,
           )
-        expect(found.preExisting.every(hasBaseTwin)).toBe(true)
+          return group.length > twins.length
+        })
+        expect(overMatched).toBe(false)
       }),
     )
   })
@@ -503,7 +752,7 @@ describe('selectAdded: only what the change added', () => {
           changed: [modified(ranges)],
           fileLevelRules: noFileRules,
         }
-        expect(selectAdded(input)).toEqual({
+        expect(selectAdded({ ...input, headTexts: heads(sameText) })).toEqual({
           counted: selectNew(input),
           preExisting: [],
         })
@@ -529,7 +778,9 @@ describe('baseFindingsFrom', () => {
         { tool: 'text', measured: ['src/broken.ts'], diagnostics: [] },
       ],
       unparsed: new Set(['src/broken.ts']),
+      texts: new Map([['src/a.ts', 'export const a = 1']]),
     })
+    expect(found.texts.get('src/a.ts')).toBe('export const a = 1')
     expect([...found.measured]).toEqual([
       toolPathKey('biome', 'src/a.ts'),
       toolPathKey('eslint', 'src/a.ts'),

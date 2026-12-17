@@ -103,6 +103,18 @@ describe('runEslint', () => {
     expect(run.errors).toEqual([])
   })
 
+  it('keeps the column range of each finding, so the flagged text can be read', async () => {
+    const run = await runEslint({ root: repo(), files: ['src/flags.ts'] })
+    const columns = run.diagnostics.map((d) => [d.column, d.endColumn])
+    expect(columns.length).toBeGreaterThan(0)
+    expect(
+      columns.every(
+        ([column, endColumn]) =>
+          typeof column === 'number' && typeof endColumn === 'number',
+      ),
+    ).toBe(true)
+  })
+
   it('runs none of the rules that read types on a file with no types', async () => {
     const run = await runEslint({
       root: repo(),

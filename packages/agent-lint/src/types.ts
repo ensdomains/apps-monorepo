@@ -27,13 +27,21 @@ export type ChangedFile = {
 
 export type Tool = 'biome' | 'eslint' | 'tsc' | 'text'
 
-/** One problem a checker reported, located by repo-relative path and lines. */
+/**
+ * One problem a checker reported, located by repo-relative path and lines.
+ * `column` and `endColumn` bound its span on `line` and `endLine`, 1-based,
+ * the end excluded, in the tool's own units (code points for Biome, UTF-16
+ * code units for ESLint and the text checks); a tool that gives no span
+ * leaves them out.
+ */
 export type Diagnostic = {
   readonly tool: Tool
   readonly rule: string
   readonly path: string
   readonly line: number
   readonly endLine: number
+  readonly column?: number
+  readonly endColumn?: number
   readonly message: string
 }
 
@@ -63,12 +71,14 @@ export type BaseCounts = {
 
 /**
  * Problems found on the base versions of the changed files, located at each
- * file's new path. `measured` holds the tool-and-path pairs whose base version
- * was checked and parsed; for any other pair the base is unknown.
+ * file's new path, with those versions' texts. `measured` holds the
+ * tool-and-path pairs whose base version was checked and parsed; for any
+ * other pair the base is unknown.
  */
 export type BaseFindings = {
   readonly measured: ReadonlySet<string>
   readonly diagnostics: ReadonlyArray<Diagnostic>
+  readonly texts: ReadonlyMap<string, string>
 }
 
 /**

@@ -1,3 +1,4 @@
+import { flaggedText } from './flagged.ts'
 import type {
   BaseCounts,
   BaseFindings,
@@ -59,6 +60,7 @@ export const baseFindingsFrom = (input: {
     readonly diagnostics: ReadonlyArray<Diagnostic>
   }>
   readonly unparsed: ReadonlySet<string>
+  readonly texts: ReadonlyMap<string, string>
 }): BaseFindings => ({
   measured: new Set(
     input.stages.flatMap(({ tool, measured }) =>
@@ -68,35 +70,69 @@ export const baseFindingsFrom = (input: {
     ),
   ),
   diagnostics: input.stages.flatMap(({ diagnostics }) => diagnostics),
+  texts: input.texts,
 })
 
 /** Whether a base finding sits in the base lines a hunk replaced. */
 const isInBaseLines = (d: Diagnostic, lines: BaseLines): boolean =>
   d.line >= lines.start && d.line < lines.start + lines.count
 
+/** What makes two findings of one rule the same: the message and the masked flagged text. */
+const identityOf = (
+  d: Diagnostic,
+  text: string | undefined,
+): string | undefined => {
+  const flagged = text === undefined ? undefined : flaggedText(d, text)
+  return flagged === undefined ? undefined : `${d.message}${SEP}${flagged}`
+}
+
 /**
- * Whether the findings of one rule on one hunk's lines were all there before:
- * the base was checked for this tool and file, the hunk replaced base lines,
- * and those lines held at least as many findings of the rule. Anything less
- * certain (no base run, a base that did not parse, a pure insertion, a range
- * that does not say what it replaced, more findings than before) counts.
+ * The findings of one rule on one hunk's lines that were there before: each
+ * matches a distinct base finding of the same rule, in the base lines the hunk
+ * replaced, with the same message and the same flagged text once identifiers
+ * are masked. A base finding accounts for one head finding at most. Anything
+ * less certain counts: no base run, a base that did not parse, a pure
+ * insertion, a range that does not say what it replaced, a finding with no
+ * span or no known text, or no distinct twin left.
  */
-const wereThereBefore = (
+const matchedToBase = (
   onRange: ReadonlyArray<Diagnostic>,
   range: LineRange,
   base: BaseFindings | undefined,
-): boolean => {
+  headText: string | undefined,
+): ReadonlyArray<Diagnostic> => {
   const first = onRange[0]
   const replaced = range.replaces
   if (first === undefined || replaced === undefined || base === undefined) {
-    return false
+    return []
   }
-  if (replaced.count === 0) return false
-  if (!base.measured.has(toolPathKey(first.tool, first.path))) return false
-  const before = base.diagnostics.filter(
-    (old) => countKey(old) === countKey(first) && isInBaseLines(old, replaced),
-  )
-  return onRange.length <= before.length
+  if (replaced.count === 0) return []
+  if (!base.measured.has(toolPathKey(first.tool, first.path))) return []
+  const baseText = base.texts.get(first.path)
+  const twins = base.diagnostics
+    .filter(
+      (old) =>
+        countKey(old) === countKey(first) && isInBaseLines(old, replaced),
+    )
+    .map((old) => identityOf(old, baseText))
+  return onRange.reduce<{
+    readonly used: ReadonlySet<number>
+    readonly matched: ReadonlyArray<Diagnostic>
+  }>(
+    (acc, d) => {
+      const identity = identityOf(d, headText)
+      const twin =
+        identity === undefined
+          ? -1
+          : twins.findIndex(
+              (other, index) => other === identity && !acc.used.has(index),
+            )
+      return twin === -1
+        ? acc
+        : { used: new Set([...acc.used, twin]), matched: [...acc.matched, d] }
+    },
+    { used: new Set(), matched: [] },
+  ).matched
 }
 
 const NOTHING: Selection = { counted: [], preExisting: [] }
@@ -107,6 +143,7 @@ const findingsForGroup = (
   fileLevelRules: ReadonlySet<string>,
   base: BaseCounts | undefined,
   baseFindings: BaseFindings | undefined,
+  headText: string | undefined,
 ): Selection => {
   const first = group[0]
   if (first === undefined) return NOTHING
@@ -128,7 +165,7 @@ const findingsForGroup = (
     onRange: onLines.filter((d) => rangeOf(d) === index),
   }))
   const old = byRange.flatMap(({ range, onRange }) =>
-    wereThereBefore(onRange, range, baseFindings) ? onRange : [],
+    matchedToBase(onRange, range, baseFindings, headText),
   )
   const added = onLines.filter((d) => !old.includes(d))
   const elsewhere = group.filter((d) => !onLines.includes(d))
@@ -157,9 +194,10 @@ const byPlace = (a: Finding, b: Finding): number =>
  * whole-file problems in files it added or renamed, and, where the base was
  * counted, problems elsewhere in a file whose count of that rule went up.
  * Problems that were already there are left out: those off the changed lines,
- * and, where `baseFindings` holds the base version's problems, those on a
- * changed line whose hunk replaced base lines with the same problem. The
- * latter come back in `preExisting`.
+ * and, where `baseFindings` holds the base version's problems and
+ * `headTexts` the changed files' texts, those on a changed line that match a
+ * distinct problem in the base lines their hunk replaced. The latter come
+ * back in `preExisting`.
  */
 export const selectAdded = (input: {
   readonly diagnostics: ReadonlyArray<Diagnostic>
@@ -167,6 +205,8 @@ export const selectAdded = (input: {
   readonly fileLevelRules: ReadonlySet<string>
   readonly base?: BaseCounts
   readonly baseFindings?: BaseFindings
+  /** The changed files' texts, by path, to read what each finding flags. */
+  readonly headTexts?: ReadonlyMap<string, string>
 }): Selection => {
   const files = new Map(input.changed.map((f) => [f.path, f]))
   const groups = Map.groupBy(input.diagnostics, countKey)
@@ -178,6 +218,7 @@ export const selectAdded = (input: {
       input.fileLevelRules,
       input.base,
       input.baseFindings,
+      path === undefined ? undefined : input.headTexts?.get(path),
     )
   })
   return {

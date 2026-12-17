@@ -132,10 +132,15 @@ const main = async (): Promise<number> => {
     cwd: copies.dir,
     files: copies.paths,
   })
-  const text = changed.flatMap((f) =>
-    SCRIPT.test(f.path) && existsSync(join(root, f.path))
-      ? checkText(f.path, readFileSync(join(root, f.path), 'utf8'))
-      : [],
+  const headTexts: ReadonlyMap<string, string> = new Map(
+    paths.flatMap((path) =>
+      existsSync(join(root, path))
+        ? [[path, readFileSync(join(root, path), 'utf8')] as const]
+        : [],
+    ),
+  )
+  const text = [...headTexts].flatMap(([path, content]) =>
+    SCRIPT.test(path) ? checkText(path, content) : [],
   )
   const textBase = [...baseTexts].filter(([path]) => SCRIPT.test(path))
   const [eslint, strict] = await Promise.all([
@@ -168,6 +173,7 @@ const main = async (): Promise<number> => {
       ...atBase.diagnostics.filter(isParseFailure).map((d) => d.path),
       ...eslint.base.unparsed,
     ]),
+    texts: baseTexts,
   })
   const selection = selectAdded({
     diagnostics: withPrerequisites(
@@ -189,6 +195,7 @@ const main = async (): Promise<number> => {
       ...baseFindings,
       diagnostics: withPrerequisites(baseFindings.diagnostics, exists),
     },
+    headTexts,
   })
   const findings = rate(selection.counted).map(withGuidance)
   const preExisting = selection.preExisting.map(withGuidance)
