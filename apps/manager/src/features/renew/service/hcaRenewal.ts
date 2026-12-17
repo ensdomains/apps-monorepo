@@ -29,7 +29,7 @@ import {
   submitL2BridgeActor,
 } from '@ens-apps/transaction-manager/machines/registration/registration.hca.actors'
 import { ResultFn } from '@ens-apps/utils/neverthrow'
-import { err, fromPromise, ok, ResultAsync } from 'neverthrow'
+import { err, fromPromise, ok, okAsync, ResultAsync } from 'neverthrow'
 import type { Address, PublicClient, WalletClient } from 'viem'
 import { encodeFunctionData, erc20Abi, isAddressEqual } from 'viem'
 import { mainnet } from 'viem/chains'
@@ -419,6 +419,17 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
 })
 
 /** The USDC the HCA is short of `intents`, quoted when it runs; sizes an L2 bridge or an ETH swap. */
+/**
+ * Before paying any other way: settle a payment a bridge may still hold in
+ * escrow. One without an escrow is left to the next payment from an L2.
+ */
+const settleEscrowedL2Bridge = (
+  params: Parameters<typeof settlePendingL2Bridge>[0],
+) =>
+  readPendingL2Bridge(params.chainId, params.hca)?.escrow
+    ? settlePendingL2Bridge(params)
+    : okAsync(undefined)
+
 const sizeRenewalShortfall = ResultFn(async function* (params: {
   readonly intents: readonly RenewalIntent[]
   readonly signer: RhinestoneSigner
@@ -618,6 +629,13 @@ export async function fundHcaRenewalsWithEth(
   if (rest.token !== 'USDC')
     return Promise.reject(new Error('Paying with ETH renews in USDC only.'))
   const hca = getSmartAccountAddress(signer)
+  const settled = await settleEscrowedL2Bridge({
+    hca,
+    publicClient,
+    chainId: rest.chainId,
+    token: rest.paymentToken,
+  })
+  if (settled.isErr()) return Promise.reject(settled.error)
   const intents = await Promise.all(
     batches.map((items) =>
       buildRenewalIntent({ ...rest, items, hca, publicClient }),
@@ -700,6 +718,12 @@ const prefundRenewal = ResultFn(async function* (
     })
     return ok<bigint | undefined>(balance)
   }
+  yield* settleEscrowedL2Bridge({
+    hca: getSmartAccountAddress(ownerSigner),
+    publicClient,
+    chainId,
+    token: params.paymentToken,
+  })
   if (ethFunding) {
     yield* swapEthForRenewal({
       ethFunding,

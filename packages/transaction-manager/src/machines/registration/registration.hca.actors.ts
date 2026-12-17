@@ -46,7 +46,7 @@ import {
   registerLegGasLimit,
   withBudgetDrift,
 } from '@ens-apps/smart-account'
-import { fromSync, ResultFn } from '@ens-apps/utils/neverthrow'
+import { fromSync, ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { ethRegistrarCommitmentsSnippet } from '@ensdomains/ensjs-abi/v2/ethRegistrar'
 import {
   permissionedRegistryGetResolverSnippet,
@@ -1177,15 +1177,20 @@ export type ReadL2BridgeEscrow = (
 ) => ResultAsync<L2BridgeEscrowState, Error>
 
 /** Thrown while a bridge's escrow still holds a payment the orchestrator gave up on. */
-export class L2BridgeHeldError extends Error {
-  constructor(readonly escrow: L2BridgeEscrow) {
-    super(
-      'Your earlier payment left your wallet but has not arrived, so you are ' +
-        'not asked to pay again. If it does not arrive, it can be refunded ' +
-        `from ${new Date(escrow.refundableAt).toISOString().slice(0, 10)}.`,
-    )
-    this.name = 'L2BridgeHeldError'
-  }
+export class L2BridgeHeldError extends TaggedError('L2BridgeHeldError')<{
+  message: string
+  escrow: L2BridgeEscrow
+}> {}
+
+/** What the user is told; a stored date no `Date` can hold is left out. */
+export function heldL2BridgeMessage(refundableAt: number): string {
+  const held =
+    'Your earlier payment left your wallet but has not arrived, so you are ' +
+    'not asked to pay again.'
+  const date = new Date(refundableAt)
+  return Number.isNaN(date.getTime())
+    ? `${held} If it does not arrive, it is refunded to your wallet.`
+    : `${held} If it does not arrive, it is refunded to your wallet after ${date.toISOString().slice(0, 10)}.`
 }
 
 /**
@@ -1204,7 +1209,14 @@ function settleDeadL2Bridge(
     )
   }
   return readEscrow(escrow).andThen((state) => {
-    if (state === 'held') return err(new L2BridgeHeldError(escrow))
+    if (state === 'held') {
+      return err(
+        new L2BridgeHeldError({
+          message: heldL2BridgeMessage(escrow.refundableAt),
+          escrow,
+        }),
+      )
+    }
     return ok(state === 'delivered' ? ('landed' as const) : ('dead' as const))
   })
 }

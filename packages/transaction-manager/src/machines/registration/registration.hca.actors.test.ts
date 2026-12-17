@@ -46,7 +46,6 @@ import type { PermitSignature } from './registration.actors'
 import {
   awaitL2BridgeActor,
   estimateHcaBudgetActor,
-  L2BridgeHeldError,
   type ReadL2BridgeEscrow,
   readHcaUsdcBalanceAtLeastActor,
   readUsdcSpend,
@@ -915,8 +914,24 @@ describe('awaitL2BridgeActor', () => {
     it('is not paid again while the escrow holds the payment', async () => {
       const error = (await settle(() => okAsync('held')))._unsafeUnwrapErr()
 
-      expect(error).toBeInstanceOf(L2BridgeHeldError)
-      expect(error.message).toContain('refunded from 2026-12-24')
+      expect(error).toMatchObject({ _tag: 'L2BridgeHeldError', escrow })
+      expect(error.message).toContain(
+        'refunded to your wallet after 2026-12-24',
+      )
+    })
+
+    it('still explains a held payment whose refund date cannot be shown', async () => {
+      const result = await awaitL2BridgeActor({
+        intentId: 9n,
+        claimableUntil: 0,
+        fetchIntentStatus: async () => 'FAILED',
+        escrow: { ...escrow, refundableAt: Number(2n ** 64n - 1n) * 1000 },
+        readEscrow: () => okAsync('held'),
+      })
+
+      expect(result._unsafeUnwrapErr().message).toMatch(
+        /not asked to pay again\. If it does not arrive, it is refunded to your wallet\.$/,
+      )
     })
 
     it('landed once the escrow paid out', async () => {

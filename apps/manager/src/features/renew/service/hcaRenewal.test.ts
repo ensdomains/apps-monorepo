@@ -742,6 +742,42 @@ describe('submitHcaRenewal paid from an L2', () => {
     expect(mocks.submitL2BridgeActor).not.toHaveBeenCalled()
   })
 
+  describe('paying another way after an L2 payment', () => {
+    const pending = {
+      intentId: 9n,
+      claimableUntil: Date.now() + 60_000,
+      fundsHcaTo: 3_000_000n,
+    }
+    const escrow = {
+      chainId: 8453,
+      portal: '0xec000769a73b70e16f361a442292500b3bcf4a85',
+      intentHash: `0x${'ab'.repeat(32)}`,
+      refundableAt: 1_800_000_000_000,
+    } as const
+
+    it('pays nothing while the bridge still holds that payment', async () => {
+      savePendingL2Bridge(params.chainId, HCA, { ...pending, escrow })
+      mocks.awaitL2BridgeActor.mockReturnValue(
+        errAsync(new Error('Your earlier payment left your wallet')),
+      )
+
+      await expect(submitHcaRenewal(params)).rejects.toThrow(/left your wallet/)
+      expect(mocks.awaitL2BridgeActor).toHaveBeenCalledWith(
+        expect.objectContaining({ intentId: 9n, escrow }),
+      )
+      expect(mocks.planHcaIntentFunding).not.toHaveBeenCalled()
+    })
+
+    it('leaves a payment without an escrow to the next L2 payment', async () => {
+      savePendingL2Bridge(params.chainId, HCA, pending)
+
+      await submitHcaRenewal(params)
+
+      expect(mocks.awaitL2BridgeActor).not.toHaveBeenCalled()
+      expect(readPendingL2Bridge(params.chainId, HCA)).toBeDefined()
+    })
+  })
+
   it('pays a renewal in USDC only', async () => {
     await expect(
       submitHcaRenewal({ ...params, token: 'DAI', l2Funding: { source } }),

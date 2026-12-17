@@ -514,13 +514,16 @@ a rotation makes every quote fail as "the route runs other operations" or
 into Eco's portal on the L2 as soon as the intent is claimed, before anything
 arrives on the target. If Eco never fills, the USDC stays there until the
 portal's `refund(destination, routeHash, reward)` is called after the reward
-deadline, which pays the creator (the wallet). The app does not call it. It
-does keep the intent's hash with the pending payment (`escrow` on the quote),
+deadline, which pays the creator (the wallet). Eco refunds an unfilled intent
+itself, and `COMPLETED` on the intent means delivered on the target
+(Rhinestone, 2026-12-17), so the app does not call `refund`. It does keep the intent's hash with the pending payment (`escrow` on the quote),
 and before paying again for one the orchestrator reports `FAILED`, `EXPIRED`
 or no longer knows, reads the portal's `getRewardStatus(intentHash)` on the L2:
 `1` (funded) stops the flow with the refund date and no new payment, `2`
 (the solver was paid) counts as landed, `0` and `3` (never funded, refunded)
-let the wallet pay again. A read that fails also stops the flow. The intent
+let the wallet pay again. A read that fails also stops the flow. Renewal runs
+the same check before paying any other way (ETH, a mainnet token, bulk), but
+only for a pending payment that has an escrow. The intent
 status lists refunds the orchestrator has seen under `refunds`.
 
 **Sepolia has no working route.** Across is off there too and Eco has no
