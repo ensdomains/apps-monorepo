@@ -410,3 +410,26 @@ describe('the command from any folder of the repository', () => {
     ])
   })
 })
+
+describe('a rule Biome checks by its own defaults, in a test', () => {
+  it('fails there as in the repo gate: an unsafe optional chain in a test is an error', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'src/spread.test.ts':
+        'declare const value: { readonly list: ReadonlyArray<number> } | undefined\nexport const all = [...value?.list]\n',
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        path: 'src/spread.test.ts',
+        rule: 'lint/correctness/noUnsafeOptionalChaining',
+        severity: 'error',
+      }),
+    )
+    expect(status).toBe(1)
+  })
+})

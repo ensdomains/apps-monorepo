@@ -108,6 +108,60 @@ describe('the agent Biome config', () => {
 /** Names a test kind: a test, spec, end-to-end test, mock, story or fixture. */
 const NAMES_A_TEST_KIND = /test|spec|e2e|mock|stor|fixture/iu
 
+/** Every rule an override of a config switches off, as `files: group/rule`. */
+const switchedOff = (config: unknown): ReadonlyArray<string> => {
+  const overrides =
+    isRecord(config) && Array.isArray(config.overrides) ? config.overrides : []
+  return overrides.flatMap((override: unknown) => {
+    const files =
+      isRecord(override) && Array.isArray(override.includes)
+        ? override.includes.join(', ')
+        : ''
+    return Object.entries(ruleGroups(override)).flatMap(([group, rules]) =>
+      Object.entries(rules).flatMap(([rule, setting]) =>
+        level(setting) === 'off' ? [`${files}: ${group}/${rule}`] : [],
+      ),
+    )
+  })
+}
+
+describe('what the agent Biome config switches off', () => {
+  it('is only what main switches off for the same files, or rules main does not use', () => {
+    expect(switchedOff(readJsonc(biomeConfig))).toEqual([
+      // As the root biome.jsonc: Playwright's empty fixture pattern.
+      '**/e2e/fixtures/**: correctness/noEmptyPattern',
+      // As workers/api-worker/biome.jsonc.
+      '**/workers/api-worker/package.json: nursery/noRestrictedDependencies',
+      // Agent-only rules, not on in any of main's configs.
+      '**/src/routes/**, **/components/ui/**, **/*.ts: nursery/useReactFunctionComponentDefinition',
+      '**/packages/utils/src/tanstack-query/**: style/noRestrictedImports',
+      '**/src/routes/**, **/*.d.ts, **/*.test-d.ts, **/MOCK.ts, **/e2e/**, **/workers/**, **/.github/**: style/useFilenamingConvention',
+      // Test kinds: off there on main too.
+      `${TEST_LIKE_GLOBS.join(', ')}: complexity/noExcessiveCognitiveComplexity`,
+      // Test kinds, agent-only rules.
+      `${TEST_LIKE_GLOBS.join(', ')}: nursery/noJsRestrictedProperties`,
+      `${TEST_LIKE_GLOBS.join(', ')}: style/useFilenamingConvention`,
+    ])
+  })
+
+  it('names none of these agent-only rules in the human configs', () => {
+    const named = humanConfigs.flatMap((file) =>
+      Object.entries(ruleGroups(readJsonc(join(repoRoot, file)))).flatMap(
+        ([group, rules]) =>
+          Object.keys(rules).map((rule) => `${group}/${rule}`),
+      ),
+    )
+    expect(
+      [
+        'nursery/useReactFunctionComponentDefinition',
+        'style/noRestrictedImports',
+        'style/useFilenamingConvention',
+        'nursery/noJsRestrictedProperties',
+      ].filter((rule) => named.includes(rule)),
+    ).toEqual([])
+  })
+})
+
 describe('the test-like file list', () => {
   it("is main's: the root biome.jsonc's override where rules warn, each glob from **/", () => {
     const root = readJsonc(join(repoRoot, 'biome.jsonc'))

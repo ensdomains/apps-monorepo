@@ -432,22 +432,19 @@
   "overrides": [
     {
       // Playwright requires `async ({}, use) => ...` for a fixture with no
-      // dependencies, and lists fixtures it must set up before the page even
-      // when the body does not read them.
+      // dependencies, as the root biome.jsonc says. A fixture it must set up
+      // before the page, listed but not read, is an unused parameter: in this
+      // test kind that warns, as on main.
       "includes": ["**/e2e/fixtures/**"],
       "linter": {
-        "rules": {
-          "correctness": {
-            "noEmptyPattern": "off",
-            "noUnusedFunctionParameters": "off"
-          }
-        }
+        "rules": { "correctness": { "noEmptyPattern": "off" } }
       }
     },
     {
-      // A manifest cannot hold a suppression comment, so a deliberate
-      // dependency (uuid v7 in the api-worker) could never pass.
-      "includes": ["**/package.json"],
+      // The api-worker depends on uuid for v7 on purpose, and a manifest
+      // cannot hold a suppression comment: off for that manifest only, as in
+      // workers/api-worker/biome.jsonc.
+      "includes": ["**/workers/api-worker/package.json"],
       "linter": {
         "rules": { "nursery": { "noRestrictedDependencies": "off" } }
       }
@@ -534,7 +531,6 @@
       "linter": {
         "rules": {
           "complexity": { "noExcessiveCognitiveComplexity": "off" },
-          "correctness": { "noUnsafeOptionalChaining": "off" },
           "nursery": { "noJsRestrictedProperties": "off" },
           "style": { "useFilenamingConvention": "off" }
         }
