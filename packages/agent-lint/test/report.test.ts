@@ -228,6 +228,21 @@ describe('formatReport', () => {
   })
 })
 
+describe('a check that could not finish', () => {
+  it('says so in the first line, and never that there are no new problems', () => {
+    const lines = formatReport({
+      ...none,
+      errors: ['biome did not start: not found'],
+      untyped: [],
+    }).split('\n')
+    expect(lines[0]).toBe(
+      'agent-lint could not finish 1 check(s), so this report is incomplete: 0 new problem(s) in 0 file(s) since abcdef123 in the checks that ran.',
+    )
+    expect(lines.join('\n')).not.toContain('no new problems')
+    expect(lines).toContain('  biome did not start: not found')
+  })
+})
+
 describe('findings that were there before the change', () => {
   const old = (line: number): Finding => ({
     tool: 'eslint',

@@ -735,3 +735,34 @@ describe('only what the change added counts', () => {
     expect(status).toBe(1)
   })
 })
+
+describe('when the tool itself cannot run', () => {
+  const runRaw = (args: ReadonlyArray<string>) =>
+    spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--disable-warning=ExperimentalWarning',
+        join(packageDir, 'src', 'cli.ts'),
+        ...args,
+      ],
+      { encoding: 'utf8' },
+    )
+
+  it('prints one line and exits 2 for a base that does not exist', () => {
+    const { root } = commitRepo({ 'src/base.ts': 'export const BASE = 1\n' })
+    const run = runRaw(['--repo', root, '--base', 'no-such-ref'])
+    expect(run.status).toBe(2)
+    expect(run.stdout).toBe('')
+    expect(run.stderr.trimEnd().split('\n')).toHaveLength(1)
+    expect(run.stderr).toMatch(/^agent-lint could not run: .*no-such-ref/u)
+  })
+
+  it('prints one line and exits 2 for a folder that is not a repository', () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'agent-lint-none-')))
+    const run = runRaw(['--repo', folder])
+    expect(run.status).toBe(2)
+    expect(run.stderr.trimEnd().split('\n')).toHaveLength(1)
+    expect(run.stderr).toMatch(/^agent-lint could not run: /u)
+  })
+})

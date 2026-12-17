@@ -68,10 +68,13 @@ export const formatReport = (input: {
   )
   const warnings = input.findings.filter((f) => f.severity === 'warning')
   const failing = input.findings.length - warnings.length
+  const since = input.base.slice(0, 9)
   const head =
-    input.findings.length === 0
-      ? `agent-lint: no new problems in ${input.checked} changed file(s) since ${input.base.slice(0, 9)}.`
-      : `agent-lint: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${input.base.slice(0, 9)}: ${failing} error(s), ${warnings.length} warning(s).`
+    input.errors.length > 0
+      ? `agent-lint could not finish ${input.errors.length} check(s), so this report is incomplete: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${since} in the checks that ran.`
+      : input.findings.length === 0
+        ? `agent-lint: no new problems in ${input.checked} changed file(s) since ${input.base.slice(0, 9)}.`
+        : `agent-lint: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${input.base.slice(0, 9)}: ${failing} error(s), ${warnings.length} warning(s).`
   const body = [...listed.entries()].flatMap(([path, findings]) => [
     '',
     path,

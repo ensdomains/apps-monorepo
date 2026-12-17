@@ -238,4 +238,11 @@ const main = async (): Promise<number> => {
   return exitCode({ findings, errors })
 }
 
-process.exitCode = await main()
+/** One line for a failure of the tool itself, which is not a finding. */
+const failureLine = (error: unknown): string =>
+  `agent-lint could not run: ${(error instanceof Error ? error.message : String(error)).split('\n')[0] ?? ''}\n`
+
+process.exitCode = await main().catch((error: unknown) => {
+  process.stderr.write(failureLine(error))
+  return 2
+})

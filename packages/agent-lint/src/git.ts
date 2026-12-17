@@ -3,25 +3,49 @@ import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseDiff } from './diff.ts'
+import { stderrOf } from './process.ts'
 import type { ChangedFile } from './types.ts'
 
+/**
+ * Runs git and returns its stdout. A failure throws an error that holds git's
+ * first line of complaint, and git's own stderr is not printed.
+ */
 const git = (
   root: string,
   args: ReadonlyArray<string>,
   options: { readonly indexFile?: string; readonly input?: string } = {},
-): string =>
-  execFileSync(
-    'git',
-    ['--no-optional-locks', '-C', root, '-c', 'core.quotePath=false', ...args],
-    {
-      encoding: 'utf8',
-      maxBuffer: 256 * 1024 * 1024,
-      ...(options.input === undefined ? {} : { input: options.input }),
-      ...(options.indexFile === undefined
-        ? {}
-        : { env: { ...process.env, GIT_INDEX_FILE: options.indexFile } }),
-    },
-  )
+): string => {
+  try {
+    return execFileSync(
+      'git',
+      [
+        '--no-optional-locks',
+        '-C',
+        root,
+        '-c',
+        'core.quotePath=false',
+        ...args,
+      ],
+      {
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        ...(options.input === undefined ? {} : { input: options.input }),
+        ...(options.indexFile === undefined
+          ? {}
+          : { env: { ...process.env, GIT_INDEX_FILE: options.indexFile } }),
+      },
+    )
+  } catch (error) {
+    const complaint = stderrOf(error)?.trim().split('\n')[0]
+    throw new Error(
+      `git ${args[0] ?? ''} failed: ${complaint ?? 'no message'}`,
+      {
+        cause: error,
+      },
+    )
+  }
+}
 
 export const repoRoot = (dir: string): string =>
   git(dir, ['rev-parse', '--show-toplevel']).trim()

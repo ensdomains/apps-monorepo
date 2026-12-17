@@ -12,6 +12,15 @@ export const stdoutOf = (error: unknown): string | undefined =>
     ? error.stdout
     : undefined
 
+/** The stderr a failed child process left on its error, when Node attached one. */
+export const stderrOf = (error: unknown): string | undefined =>
+  typeof error === 'object' &&
+  error !== null &&
+  'stderr' in error &&
+  typeof error.stderr === 'string'
+    ? error.stderr
+    : undefined
+
 /**
  * Runs a command and returns its stdout whatever the exit code: checkers
  * exit non-zero when they find problems and still print their report.
