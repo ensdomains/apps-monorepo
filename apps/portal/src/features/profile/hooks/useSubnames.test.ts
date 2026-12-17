@@ -40,7 +40,7 @@ vi.mock('@ensdomains/ensjs/public/v2', () => ({
 }))
 vi.mock('viem/actions', async (original) => ({
   ...(await original<typeof import('viem/actions')>()),
-  getBlockNumber: async () => 12288000n,
+  getBlockNumber: async () => 12344228n,
   getLogs: logs,
 }))
 
@@ -349,7 +349,9 @@ describe('getSubnamePagesQueryOptions', () => {
       name: 'test.eth',
       protocolVersion: 'ENSv2',
     })
+    registries.mockClear()
     expect(await client.fetchQuery(count)).toBeNull()
+    expect(registries).not.toHaveBeenCalled()
     vi.mocked(bigname.subnames).mockReturnValue(
       page([row('legacy')], { total: 1 }),
     )
@@ -364,7 +366,12 @@ describe('getSubnamePagesQueryOptions', () => {
     const child = (label: string) => ({
       args: { label, labelHash: labelhash(label) },
     })
-    logs.mockResolvedValue([child('one'), child('one'), child('old')])
+    logs.mockImplementation(async (_client, { fromBlock, toBlock }) => {
+      if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
+      return fromBlock <= 12340000n && toBlock >= 12340000n
+        ? [child('one'), child('one'), child('old')]
+        : []
+    })
     mockReadContract.mockImplementation(async ({ args }) => ({
       status: args[0] === BigInt(labelhash('one')) ? 2 : 0,
       latestOwner: OWNER,
@@ -465,6 +472,18 @@ describe('getSubnamePagesQueryOptions', () => {
 })
 
 describe('getSubnamesCountQueryOptions', () => {
+  it('distinguishes an unknown V1 count from a failed deletion preflight', async () => {
+    vi.mocked(bigname.subnames).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    const params = { name: 'legacy.eth', protocolVersion: 'ENSv1' } as const
+    registries.mockClear()
+    expect(await getSubnamesCount(params)).toEqual(ok(null))
+    expect(registries).not.toHaveBeenCalled()
+    expect(
+      (await getSubnamesCount({ ...params, includeExpired: true })).isErr(),
+    ).toBe(true)
+  })
   it.each(['ENSv1', 'ENSv2'] as const)(
     'reads the %s count as bigname’s total, without listing the subnames',
     async (protocolVersion) => {

@@ -137,7 +137,7 @@ export const ExpiryWithRegistrationData = ({
       : []
   const ancestorExpiry = useFirstToExpire(ancestors)
 
-  if (error)
+  if (error && !data)
     return (
       <ErrorMessage
         compact

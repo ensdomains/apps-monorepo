@@ -15,7 +15,7 @@ import { match } from 'ts-pattern'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
 import { bigname } from '@/lib/bigname'
-import { v2LogRanges } from '@/lib/v2Logs'
+import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
 import { partialDataStaleTime } from '@/utils/queryClient'
@@ -136,18 +136,6 @@ export const isUnindexedResolver = ({
 const NO_RECORD_KEYS = parseRecordKeys([])
 const INCOMPLETE_KEYS = { ...NO_RECORD_KEYS, isPartial: true }
 
-type BlockRange = { readonly fromBlock: bigint; readonly toBlock: bigint }
-
-// Retry a rejected window newest-first, down to the initial RPC window size.
-const splitRange = ({ fromBlock, toBlock }: BlockRange) => {
-  if (toBlock - fromBlock < 2_000n) return []
-  const mid = (fromBlock + toBlock) / 2n
-  return [
-    { fromBlock, toBlock: mid },
-    { fromBlock: mid + 1n, toBlock },
-  ]
-}
-
 const readStaleKeys = async (
   client: Parameters<typeof getResolverRecordKeys>[0],
   name: string,
@@ -156,29 +144,16 @@ const readStaleKeys = async (
 ) => {
   const keys: string[] = []
   let isPartial = false
-  for await (const range of v2LogRanges(client, signal)) {
-    const pending = [range]
-    while (pending.length) {
-      signal?.throwIfAborted()
-      const window = pending.pop()
-      if (!window) break
-      const result = await fromPromise(
-        getResolverRecordKeys(client, { name, resolverAddress, ...window }),
-        (cause) => cause,
-      )
-      if (result.isErr()) {
-        const halves = splitRange(window)
-        if (halves.length === 0) {
-          isPartial = true
-          break
-        }
-        pending.push(...halves)
-        continue
-      }
-      keys.push(...result.value.texts.map((key) => `text:${key}`))
-      keys.push(...result.value.coinTypes.map((coin) => `addr:${coin}`))
+  const windows = readV2LogWindows(client, signal, (range) =>
+    getResolverRecordKeys(client, { name, resolverAddress, ...range }),
+  )
+  for await (const result of windows) {
+    if (result.isErr()) {
+      isPartial = true
+      break
     }
-    if (isPartial) break
+    keys.push(...result.value.texts.map((key) => `text:${key}`))
+    keys.push(...result.value.coinTypes.map((coin) => `addr:${coin}`))
   }
   return { ...parseRecordKeys(unique(keys)), isPartial }
 }

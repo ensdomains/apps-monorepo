@@ -157,8 +157,8 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
 
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
-  // A failed Load more keeps the subnames already shown.
-  if (error && !isFetchNextPageError) {
+  // Keep the list and its delete queue mounted on a failed refresh or Load more.
+  if (error && !data) {
     return (
       <ErrorMessage
         title="Failed to load subnames"

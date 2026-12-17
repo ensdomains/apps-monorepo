@@ -136,7 +136,8 @@ export const HistoryTimelineView = ({
   // when "No history yet" would otherwise pass unavailable history off as none.
   const disclosures = model.isPartial ? (
     <p className="text-sm text-muted-foreground">
-      The indexer is behind. Only the latest on-chain registration is shown.
+      The indexer is behind. Only the latest on-chain registration matching your
+      filters is shown.
     </p>
   ) : (
     sourcesError && (

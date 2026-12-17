@@ -11,18 +11,20 @@ import {
 vi.mock('@/lib/bigname', () => ({
   bigname: { nameHistory: vi.fn(), name: vi.fn() },
 }))
-const { owner, expiry, logs } = vi.hoisted(() => ({
+const { owner, expiry, logs, expired, legacy } = vi.hoisted(() => ({
+  expired: vi.fn().mockResolvedValue({ expiry: 1700000000n }),
+  legacy: vi.fn().mockResolvedValue(null),
   owner: vi.fn(),
   expiry: vi.fn(),
   logs: vi.fn(),
 }))
 vi.mock('@/utils/ens/resolveEnsOwner', () => ({
   resolveEnsOwner: owner,
-  getExpiredV2Token: async () => ({ expiry: 1700000000n }),
+  getExpiredV2Token: expired,
 }))
 vi.mock('@ensdomains/ensjs/public/v1', async (original) => ({
   ...(await original<typeof import('@ensdomains/ensjs/public/v1')>()),
-  getExpiry: async () => null,
+  getExpiry: legacy,
 }))
 vi.mock('@ensdomains/ensjs/public/v2', async (original) => ({
   ...(await original<typeof import('@ensdomains/ensjs/public/v2')>()),
@@ -42,13 +44,56 @@ vi.mock('viem/actions', async (original) => ({
   ) => ({ timestamp: blockNumber === 12344001n ? 1797337152n : 1797337140n }),
 }))
 
+it('links a native grant when both indexed reads are stale', async () => {
+  const stale = errAsync(new BignameError({ code: 'stale', message: 'behind' }))
+  vi.mocked(bigname.name).mockReturnValue(stale)
+  vi.mocked(bigname.nameHistory).mockReturnValue(stale)
+  owner.mockResolvedValue({
+    protocolVersion: 'ENSv2',
+    registryAddress: '0x1111111111111111111111111111111111111111',
+  })
+  expiry.mockResolvedValue(1828894740n)
+  const blockNumber = 12340000n
+  const grant = {
+    blockNumber,
+    transactionHash: '0x123',
+    args: { tokenId: 1n, label: 'alice' },
+  }
+  logs.mockImplementation(async (_client, { event, fromBlock, toBlock }) => {
+    if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
+    if (fromBlock > blockNumber || toBlock < blockNumber) return []
+    if (event.name === 'NameRegistered' && fromBlock !== toBlock) return []
+    return [grant]
+  })
+  const client = new QueryClient()
+  const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
+  const { registeredAt } = options.select(await client.fetchQuery(options))
+  expect(registeredAt).toBe(1797337140)
+  if (registeredAt === null) throw new Error('Missing native registration date')
+  expect(
+    await client.fetchQuery(
+      getRegistrationTxQueryOptions({ name: 'alice.eth', registeredAt }),
+    ),
+  ).toBe('0x123')
+})
+
 it('does not date a migrated name by its V2 grant and retries partial detail', async () => {
   vi.mocked(bigname.name).mockReturnValue(
     errAsync(new BignameError({ code: 'stale', message: 'behind' })),
   )
   owner.mockResolvedValue({ protocolVersion: 'ENSv2' })
   expiry.mockResolvedValue(1828894740n)
-  logs.mockResolvedValue([{ blockNumber: 12344000n }])
+  logs.mockImplementation(async (_client, { event }) =>
+    event.name === 'NameRegistered'
+      ? []
+      : [
+          {
+            blockNumber: 12344000n,
+            transactionHash: '0x123',
+            args: { tokenId: 1n, label: 'alice' },
+          },
+        ],
+  )
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity } },
   })
@@ -92,6 +137,25 @@ it.each([null, { protocolVersion: 'ENSv1' }])(
     ).toMatchObject({ expiry: 1700000000, graceEnd: 1700000000 })
   },
 )
+
+it('falls through a reverting child path but preserves transport failures', async () => {
+  vi.mocked(bigname.name).mockReturnValue(
+    errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+  )
+  owner.mockResolvedValue({ protocolVersion: 'ENSv1' })
+  expired
+    .mockRejectedValueOnce({ cause: { name: 'ContractFunctionRevertedError' } })
+    .mockRejectedValueOnce(new Error('offline'))
+  legacy.mockResolvedValueOnce({ expiry: 1800000000n, gracePeriod: 0 })
+  const client = new QueryClient()
+  const options = getRegistrationDataQueryOptions({ name: 'child.legacy.eth' })
+  expect(options.select(await client.fetchQuery(options)).expiry).toBe(
+    1800000000,
+  )
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({
+    cause: new Error('offline'),
+  })
+})
 
 it.each([
   ['coinbasey.eth', 1828894740 + 28 * 86400],

@@ -343,6 +343,13 @@ describe('subnames route with a subregistry that is not a registry', () => {
   // unmount it mid bulk-delete.
   it.each([
     [
+      'the subname list',
+      () => {
+        subnamesFail = true
+      },
+      ['subnames', NAME],
+    ],
+    [
       'registry discovery',
       () => {
         registriesFail = true
@@ -465,6 +472,23 @@ describe('V1 subname deletion', () => {
     owner,
     v1Wrapping: { isWrapped: false },
     subnameCount,
+  })
+
+  it('keeps the V1 table mounted across a failed list refresh', async () => {
+    holdUnwrapped(CONNECTED)
+    subnames = [v1Row('leaf', 0)]
+    const client = createTestQueryClient()
+    const { rerender } = renderRoute(client)
+    const table = await screen.findByRole('table')
+    subnamesFail = true
+    await act(() => client.refetchQueries({ queryKey: ['subnames', NAME] }))
+    rerender(
+      <QueryClientProvider client={client}>
+        <SubnamesRoute />
+      </QueryClientProvider>,
+    )
+    expect(client.getQueryState(['subnames', NAME])?.status).toBe('error')
+    expect(screen.getByRole('table')).toBe(table)
   })
 
   it('offers the holder a delete, and says why a subname with subnames has none', async () => {

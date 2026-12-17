@@ -193,7 +193,7 @@ const useTimelineModel = (
     isLoadingMore: pagesQuery.isFetchingNextPage,
     isLoadMoreError: pagesQuery.isFetchNextPageError,
     isLoading: pagesQuery.isLoading,
-    error: pagesQuery.isFetchNextPageError ? null : pagesQuery.error,
+    error: pagesQuery.data ? null : pagesQuery.error,
     sourcesError,
   }
 }
