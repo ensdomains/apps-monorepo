@@ -13,7 +13,8 @@ export const bareInCn = cn('outline-none') // expect: no-bare-outline-none
 export const pairedInCn = cn('outline-none', 'focus-visible:ring-2')
 export const bareInCva = cva('outline-none', {}) // expect: no-bare-outline-none
 export const pairedInCva = cva('outline-none focus-visible:ring-2', {})
-// Not class helpers here: cn is the one class helper, and cva builds variants.
-export const inClsx = clsx('outline-none')
-export const inTw = tw('outline-none')
-export const inTwm = twm('outline-none')
+// Every call that takes classes is read, whichever helper it is.
+export const inClsx = clsx('outline-none') // expect: no-bare-outline-none
+export const inTw = tw('outline-none') // expect: no-bare-outline-none
+export const inTwm = twm('outline-none') // expect: no-bare-outline-none
+export const pairedInTw = tw('outline-none', 'focus-visible:ring-2')
