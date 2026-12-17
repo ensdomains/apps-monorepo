@@ -68,8 +68,12 @@ type UseRegistrationTransactionsParams = {
   readonly name: string
   readonly duration: number
   readonly analyticsFlowId?: string
-  /** The resolver the new name gets; absent, the wallet's own. */
-  readonly resolverChoice?: ResolverChoice
+  /**
+   * The resolver the new name gets; absent, the wallet's own. Null when the
+   * caller has a choice it cannot use yet: the run then refuses to start
+   * rather than fall back to the wallet's own resolver.
+   */
+  readonly resolverChoice?: ResolverChoice | null
 }
 
 const WALLET_RESOLVER_CHOICE: ResolverChoice = { kind: 'wallet' }
@@ -459,7 +463,8 @@ export const useRegistrationTransactions = ({
   const activeChoice = activeResolverChoice({
     isRunActive: machineState !== 'idle',
     runChoice: runResolverChoice,
-    pageChoice: resolverChoice,
+    // Only the address read and estimates use this; an unresolved choice cannot start.
+    pageChoice: resolverChoice ?? WALLET_RESOLVER_CHOICE,
   })
   // The wallet's resolver lives at a fixed address. Code there means an earlier
   // registration deployed it, and this one reuses it.
@@ -525,6 +530,11 @@ export const useRegistrationTransactions = ({
   }, [actor])
 
   const handleStart = useCallback(async () => {
+    if (resolverChoice === null) {
+      throw new Error(
+        "The resolver chosen for this name can't be used right now. Close this and check the resolver before you start.",
+      )
+    }
     if (!publicClient || !connection.address || !savedParams) {
       throw new Error(
         'Missing required parameters - publicClient, connection.address, or savedParams',

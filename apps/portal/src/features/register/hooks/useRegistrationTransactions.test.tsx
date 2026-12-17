@@ -322,6 +322,29 @@ describe('useRegistrationTransactions before a run', () => {
     vi.mocked(useBytecode).mockReset()
   })
 
+  it("refuses to start while the page's resolver choice is unresolved, instead of using the wallet's own", async () => {
+    const { result } = renderHook(() =>
+      useRegistrationTransactions({
+        name: 'leon.eth',
+        duration: 31_536_000,
+        resolverChoice: null,
+      }),
+    )
+    const send = vi.spyOn(result.current.actor, 'send')
+    const [firstStep] = result.current.transactions
+
+    await act(async () => {
+      // onStart is typed void but is async; Promise.resolve adopts what it returns.
+      await expect(Promise.resolve(firstStep?.onStart())).rejects.toThrow(
+        /resolver/i,
+      )
+    })
+    expect(send).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'START_REGISTRATION' }),
+    )
+    send.mockRestore()
+  })
+
   it("lists the deploy step for the wallet's first registration", () => {
     const result = render()
 

@@ -68,7 +68,8 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     name,
     duration,
     analyticsFlowId,
-    resolverChoice: resolver.runResolverChoice,
+    // Null, not absent: an unresolved choice must stop the run, not become the wallet's resolver.
+    resolverChoice: resolver.runResolverChoice ?? null,
   })
   const inheritedResolver = useInheritedResolverSummary({
     resolver: walletResolverAddress,
