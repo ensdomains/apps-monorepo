@@ -81,11 +81,9 @@ interface ResolvedUri {
 /**
  * Rewrite `ipfs://`, `ipns://`, `ar://` and bare CIDs onto their gateways.
  *
- * biome-ignore lint/complexity/noExcessiveCognitiveComplexity: kept as a
- * near-verbatim port of viem's `resolveAvatarUri` so it can be diffed against
- * upstream on a version bump. Restructuring it would make that check — the
- * thing that stops this drifting into a subtly different URI parser — much
- * harder, which is a worse trade than the branch count.
+ * Kept as a near-verbatim port of viem's `resolveAvatarUri` so it can be diffed
+ * against upstream on a version bump; restructuring it would make that check,
+ * which stops it drifting into a subtly different URI parser, much harder.
  */
 function resolveAvatarUri(uri: string): ResolvedUri {
   if (base64Regex.test(uri)) return { uri, isOnChain: true, isEncoded: true }

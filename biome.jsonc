@@ -55,23 +55,33 @@
       "preset": "recommended",
       "suspicious": {
         "noUnknownAtRules": "off",
-        "noExplicitAny": "warn"
+        "noExplicitAny": "error",
+        "noConfusingVoidType": "error",
+        "noDocumentCookie": "error"
       },
       "style": {
-        "noNonNullAssertion": "warn"
+        "noNonNullAssertion": "error"
       },
       "a11y": {
         "noLabelWithoutControl": "error",
-        "noStaticElementInteractions": "warn",
-        "useButtonType": "warn",
-        "useKeyWithClickEvents": "warn"
+        "noStaticElementInteractions": "error",
+        "useButtonType": "error",
+        "useKeyWithClickEvents": "error"
       },
       "complexity": {
         "noUselessSwitchCase": "off",
-        "noExcessiveCognitiveComplexity": "warn"
+        // 70: just above the most complex function today (68), so that none has to be split for this rule.
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 70 }
+        },
+        "useOptionalChain": "error"
       },
       "correctness": {
-        "noNestedComponentDefinitions": "error"
+        "noNestedComponentDefinitions": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "noUnusedFunctionParameters": "error"
       },
       "nursery": {
         // Flags dependencies that have leaner/native alternatives
@@ -128,6 +138,7 @@
     {
       // The styleguide exempts tests, mocks and stories from complexity limits;
       // e2e/** holds the end-to-end tests with their fixtures and helpers.
+      // Rules fail in source code only; in tests, their helpers and fixtures, mocks and stories they warn.
       "includes": [
         "**/*.test.*",
         "**/*.spec.*",
@@ -135,12 +146,39 @@
         "**/*.stories.tsx",
         "**/*.mock.ts",
         "**/*.mocks.ts",
-        "**/MOCK.ts"
+        "**/MOCK.ts",
+        "**/test-utils/**",
+        "**/test-utils.tsx",
+        "**/_fixtures/**",
+        "**/*.fixture.ts",
+        "**/*.test-d.ts",
+        "**/test-db.setup.ts"
       ],
       "linter": {
         "rules": {
+          "suspicious": {
+            "noExplicitAny": "warn",
+            "noConfusingVoidType": "warn",
+            "noDocumentCookie": "warn"
+          },
+          "style": {
+            "noNonNullAssertion": "warn"
+          },
+          "a11y": {
+            "noLabelWithoutControl": "warn",
+            "noStaticElementInteractions": "warn",
+            "useButtonType": "warn",
+            "useKeyWithClickEvents": "warn"
+          },
           "complexity": {
-            "noExcessiveCognitiveComplexity": "off"
+            "noExcessiveCognitiveComplexity": "off",
+            "useOptionalChain": "warn"
+          },
+          "correctness": {
+            "noNestedComponentDefinitions": "warn",
+            "noUnusedImports": "warn",
+            "noUnusedVariables": "warn",
+            "noUnusedFunctionParameters": "warn"
           }
         }
       }
