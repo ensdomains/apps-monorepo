@@ -136,7 +136,7 @@ export const useSetPrimaryNameFlow = ({
     refetchPermissions: addressAuthority.refetchPermissions,
   })
 
-  const plan = getPrimaryNamePlan({
+  const planInput = {
     name,
     account,
     isExpired,
@@ -153,7 +153,8 @@ export const useSetPrimaryNameFlow = ({
     hasAddrReverse: hasAddrReverseQuery.isSuccess
       ? hasAddrReverseQuery.data
       : undefined,
-  })
+  }
+  const plan = getPrimaryNamePlan(planInput)
 
   // Builds `setAddr` or `setAddress` to match the resolver, for the connected account only.
   const { getForwardResolutionRequest } = useReverseResolutionMutations({
@@ -329,6 +330,7 @@ export const useSetPrimaryNameFlow = ({
     isInFlight,
     scope,
     recheck.status,
+    planInput,
   )
   return {
     shouldShowResolverSetup: shouldShowSetup,
@@ -336,6 +338,7 @@ export const useSetPrimaryNameFlow = ({
     checkAgain: recheck.mutate,
     isChecking: recheck.isPending,
     hasCheckError: recheck.isError,
+    hasResolverPermissionError: recheck.hasResolverPermissionError,
     isOffered:
       plan.kind === 'ready' &&
       shouldShowSetup === false &&

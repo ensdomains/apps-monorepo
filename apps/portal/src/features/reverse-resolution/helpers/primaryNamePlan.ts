@@ -42,11 +42,27 @@ export const shouldShowResolverSetup = (
   plan: PrimaryNamePlan,
   isInFlight: boolean,
   scope: FlowScope | null,
-  status: 'idle' | 'pending' | 'error' | 'success' = 'idle',
-): boolean =>
-  isInFlight === false &&
-  scope === null &&
-  (plan.kind === 'needs-resolver' || status === 'pending' || status === 'error')
+  ...check:
+    | []
+    | [
+        status: 'idle' | 'pending' | 'error' | 'success',
+        current: PrimaryNamePlanInput,
+      ]
+): boolean => {
+  if (isInFlight || scope !== null) return false
+  if (plan.kind === 'needs-resolver') return true
+  if (check.length === 0) return false
+  const [status, current] = check
+  if (status !== 'pending' && status !== 'error') return false
+  return (
+    current.account !== undefined &&
+    current.isOwner === true &&
+    current.isExpired === false &&
+    current.primaryName !== current.name &&
+    current.reach !== 'unreachable' &&
+    current.name.split('.').length > 2
+  )
+}
 
 /**
  * Whether the connected account can make `name` its primary name, and which

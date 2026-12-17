@@ -10,12 +10,14 @@ const setupReason = vi.fn(() => 'no-permission')
 const canChange = vi.fn<() => boolean>()
 const refetchPermission = vi.fn()
 const hasCheckError = vi.fn(() => false)
+const hasResolverPermissionError = vi.fn(() => false)
 vi.mock('../hooks/useSetPrimaryNameFlow', () => ({
   useSetPrimaryNameFlow: () => ({
     shouldShowResolverSetup: true,
     setupReason: setupReason(),
     checkAgain,
     hasCheckError: hasCheckError(),
+    hasResolverPermissionError: hasResolverPermissionError(),
     isOffered: false,
     transactions: [],
     start,
@@ -63,6 +65,18 @@ it('keeps a failed check actionable without offering a stale resolver change', a
   expect(screen.queryByRole('link')).toBeNull()
   expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
   hasCheckError.mockReturnValue(false)
+})
+
+it('hides a stale Change resolver link when only its role check fails', async () => {
+  hasResolverPermissionError.mockReturnValue(true)
+  canChange.mockReturnValue(true)
+  const user = userEvent.setup()
+  render(<SetPrimaryNameButton name="sub.alice.eth" isExpired={false} />)
+  await user.click(screen.getByRole('button', { name: 'Set primary name' }))
+  expect(screen.getByRole('alert')).toHaveTextContent(/change the resolver/i)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
+  hasResolverPermissionError.mockReturnValue(false)
 })
 
 it.each([true, false])(

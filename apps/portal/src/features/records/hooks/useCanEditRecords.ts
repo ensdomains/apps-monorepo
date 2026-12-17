@@ -1,5 +1,4 @@
-import { encodeAsToContentType } from '@ensdomains/ensjs/utils'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { type QueryClient, useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { match } from 'ts-pattern'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
@@ -10,7 +9,12 @@ import type { RecordEditLock } from '@/features/records/helpers/recordEditLock'
 import { useNameHasOwnResolver } from '@/features/records/hooks/useNameHasOwnResolver'
 import { useNameResolverAddress } from '@/features/records/hooks/useNameResolverAddress'
 import { useRecordEditLock } from '@/features/records/hooks/useRecordEditLock'
-import { getHasRolesQueryOptions } from '@/features/registry/hooks/useHasRoles'
+import {
+  editableGrants,
+  recordPermissionSource,
+  recordRoleQueries,
+  refreshRecordPermissions,
+} from '@/features/records/queries/recordPermissions'
 import { getIsPermissionedResolverQueryOptions } from '@/features/resolver/hooks/useIsPermissionedResolver'
 import { getResolverSetterGrantsQueryOptions } from '@/features/resolver/hooks/useResolverSetterGrants'
 import { getCanModifyNameOnResolverQueryOptions } from '@/features/resolver/queries/getCanModifyNameOnResolver'
@@ -19,7 +23,6 @@ import {
   type ResolverPermissionKey,
   type ResolverSetterScope,
   ROOT_RESOURCE,
-  resolverSetterScopeRole,
 } from '@/lib/roles/resolverRoles'
 import {
   ALL_EDITABLE_TYPES,
@@ -75,7 +78,7 @@ type UseCanEditRecordsParams = {
 }
 
 type UseCanEditRecordsReturn = {
-  readonly refetchPermissions: () => Promise<void>
+  readonly refetchPermissions: (client: QueryClient) => Promise<void>
   canEdit: boolean
   isLoading: boolean
   /** A read failed, so `canEdit` is unknown rather than `false`. */
@@ -163,9 +166,18 @@ export function useCanEditRecords({
   )
 
   const isPermissioned = isPermissionedQuery.data === true
+  const isV2 = ownerQuery.data?.protocolVersion === 'ENSv2'
+  const isOwner =
+    connectedAddress !== undefined &&
+    ownerQuery.data?.owner != null &&
+    isAddressEqual(connectedAddress, ownerQuery.data.owner)
+  const source = recordPermissionSource(isPermissioned, isV2, isOwner)
 
   const canReadRoles =
-    enabled && !!connectedAddress && !!resolverAddress && isPermissioned
+    enabled &&
+    connectedAddress !== undefined &&
+    resolverAddress != null &&
+    source === 'roles'
   const roleHolder = {
     resolverAddress: resolverAddress ?? zeroAddress,
     account: connectedAddress ?? zeroAddress,
@@ -175,33 +187,18 @@ export function useCanEditRecords({
   const grantsQuery = useQuery({
     ...getResolverSetterGrantsQueryOptions(roleHolder),
     // A disabled query still serves its cached grants.
-    select: (grants) =>
-      isReadingGrants
-        ? grants.filter(
-            (grant) =>
-              grant.kind !== 'abi' ||
-              grant.contentType === BigInt(encodeAsToContentType('json')),
-          )
-        : [],
+    select: (grants) => (isReadingGrants ? editableGrants(grants) : []),
     enabled: isReadingGrants,
   })
   const { data: scopes = [] } = grantsQuery
 
   const { grantedRoles, grantedScopes, roleQueries } = useQueries({
-    queries: [
-      ...roles.map((role) => ({ role, resource })),
-      ...scopes.map((grant) => ({
-        role: resolverSetterScopeRole(grant),
-        resource: computeResolverResource(grant),
-      })),
-    ].map((check) => ({
-      ...getHasRolesQueryOptions({
-        ...roleHolder,
-        resource: check.resource,
-        roles: [check.role],
+    queries: recordRoleQueries(roleHolder, roles, resource, scopes).map(
+      (query) => ({
+        ...query,
+        enabled: canReadRoles,
       }),
-      enabled: canReadRoles,
-    })),
+    ),
     combine: (results) => ({
       grantedRoles: roles.filter((_, index) => results[index]?.data === true),
       grantedScopes: scopes.filter(
@@ -211,36 +208,27 @@ export function useCanEditRecords({
     }),
   })
 
-  const isV2 = ownerQuery.data?.protocolVersion === 'ENSv2'
-
   const resolverWriteQuery = useQuery({
     ...getCanModifyNameOnResolverQueryOptions({ ...roleHolder, name }),
     enabled:
       enabled &&
       !!connectedAddress &&
       !!resolverAddress &&
-      isV2 &&
-      isPermissionedQuery.isSuccess &&
-      !isPermissioned,
+      source === 'resolver' &&
+      isPermissionedQuery.isSuccess,
   })
-
-  const isOwner =
-    !!connectedAddress &&
-    !!ownerQuery.data?.owner &&
-    isAddressEqual(connectedAddress, ownerQuery.data.owner)
 
   const { editLock, queries: lockQueries } = useRecordEditLock({
     name,
     enabled,
     // The fuse lock applies only to the ownership fallback.
     isOwnershipFallback:
-      isOwner && !isV2 && isPermissionedQuery.isSuccess && !isPermissioned,
+      source === 'ownership' && isPermissionedQuery.isSuccess,
     resolverAddress,
     account: connectedAddress,
   })
 
-  // A disabled query is neither loading nor errored, so each read only counts
-  // once its `enabled` gate opens.
+  // Disabled probes can retain errors from the previous resolver type.
   const queries = [
     ownerQuery,
     resolverQuery,
@@ -252,7 +240,9 @@ export function useCanEditRecords({
     ...lockQueries,
   ]
   const isLoading = enabled && queries.some((query) => query.isLoading)
-  const isError = queries.some((query) => query.isError)
+  const isError = queries.some(
+    (query) => query.isEnabled !== false && query.isError,
+  )
 
   // Anything but a definite "yes" blocks the write: the query throws rather
   // than guessing when it cannot reach the chain, and a write sent on an
@@ -275,12 +265,23 @@ export function useCanEditRecords({
   })
 
   return {
-    refetchPermissions: async () => {
-      await Promise.all(
-        queries.map((query) =>
-          query.isEnabled ? query.refetch({ throwOnError: true }) : undefined,
-        ),
-      )
+    refetchPermissions: async (client) => {
+      if (enabled === false || connectedAddress === undefined) return
+      const [owner, resolver] = await Promise.all([
+        ownerQuery.refetch({ throwOnError: true }),
+        resolverQuery.refetch({ throwOnError: true }),
+      ])
+      if (owner.data)
+        await refreshRecordPermissions(client, {
+          name,
+          account: connectedAddress,
+          owner: owner.data.owner,
+          protocolVersion: owner.data.protocolVersion,
+          resolverAddress: resolver.data,
+          roles,
+          resource,
+          scope,
+        })
     },
     canEdit,
     isLoading,

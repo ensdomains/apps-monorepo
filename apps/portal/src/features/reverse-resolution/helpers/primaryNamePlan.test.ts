@@ -11,19 +11,22 @@ import {
 const ACCOUNT = '0xAbCdEf0000000000000000000000000000000001'
 const OTHER = '0x2222222222222222222222222222222222222222'
 
+const input = (
+  overrides: Partial<PrimaryNamePlanInput> = {},
+): PrimaryNamePlanInput => ({
+  name: 'alice.eth',
+  account: ACCOUNT,
+  isExpired: false,
+  primaryName: null,
+  forwardAddress: ACCOUNT,
+  isOwner: true,
+  canSetAddress: true,
+  reach: 'reachable',
+  hasAddrReverse: false,
+  ...overrides,
+})
 const plan = (overrides: Partial<PrimaryNamePlanInput> = {}) =>
-  getPrimaryNamePlan({
-    name: 'alice.eth',
-    account: ACCOUNT,
-    isExpired: false,
-    primaryName: null,
-    forwardAddress: ACCOUNT,
-    isOwner: true,
-    canSetAddress: true,
-    reach: 'reachable',
-    hasAddrReverse: false,
-    ...overrides,
-  })
+  getPrimaryNamePlan(input(overrides))
 
 it('distinguishes a missing resolver from a resolver the owner cannot write to', () => {
   expect(getResolverSetupReason(null)).toBe('missing-resolver')
@@ -49,15 +52,49 @@ describe('getPrimaryNamePlan', () => {
   })
 
   it('keeps setup through failed reads and releases it after a successful retry', () => {
-    const failed = plan({ ...subname, forwardAddress: undefined })
-    const ready = plan({ ...subname, forwardAddress: ACCOUNT })
-    expect(shouldShowResolverSetup(failed, false, null, 'error')).toBe(true)
-    expect(shouldShowResolverSetup(ready, false, null, 'pending')).toBe(true)
-    expect(shouldShowResolverSetup(ready, false, null, 'success')).toBe(false)
-    expect(shouldShowResolverSetup(failed, false, null, 'idle')).toBe(false)
-    expect(shouldShowResolverSetup(plan(subname), false, null, 'success')).toBe(
-      true,
-    )
+    const failed = input({ ...subname, forwardAddress: undefined })
+    const ready = input({ ...subname, forwardAddress: ACCOUNT })
+    const visible = (
+      current: PrimaryNamePlanInput,
+      status: 'idle' | 'pending' | 'error' | 'success',
+    ) =>
+      shouldShowResolverSetup(
+        getPrimaryNamePlan(current),
+        false,
+        null,
+        status,
+        current,
+      )
+    expect(visible(failed, 'error')).toBe(true)
+    expect(visible(ready, 'pending')).toBe(true)
+    expect(visible(ready, 'success')).toBe(false)
+    expect(visible(failed, 'idle')).toBe(false)
+    expect(visible(input(subname), 'success')).toBe(true)
+  })
+
+  it.each([
+    { isOwner: false },
+    { isExpired: true },
+    { account: undefined },
+    { primaryName: subname.name },
+    { reach: 'unreachable' as const },
+  ])('does not keep setup after losing eligibility: %o', (overrides) => {
+    const current = input({
+      ...subname,
+      forwardAddress: undefined,
+      ...overrides,
+    })
+    for (const status of ['pending', 'error'] as const) {
+      expect(
+        shouldShowResolverSetup(
+          getPrimaryNamePlan(current),
+          false,
+          null,
+          status,
+          current,
+        ),
+      ).toBe(false)
+    }
   })
 
   it('guides a subname owner through resolver setup before attempting any writes', () => {

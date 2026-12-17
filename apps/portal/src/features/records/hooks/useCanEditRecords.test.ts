@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { QueryClient } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import { ok } from 'neverthrow'
 import { match } from 'ts-pattern'
@@ -139,26 +141,87 @@ describe('useCanEditRecords', () => {
     expect(render().canEdit).toBe(true)
   })
 
+  it('ignores a cached write-probe error only while the probe is disabled', () => {
+    resolverWriteQuery = Object.assign(failed(), { isEnabled: false })
+    expect(render().isError).toBe(false)
+    resolverWriteQuery = Object.assign(failed(), { isEnabled: true })
+    expect(render().isError).toBe(true)
+  })
+
   it('rechecks the resolver and enabled permissions without running disabled probes', async () => {
     const own = vi.fn()
     const grant = vi.fn()
     const disabled = vi.fn()
-    ownResolverQuery = Object.assign(settled(false), {
-      isEnabled: true,
-      refetch: own,
+    const owner = { owner: OWNER, protocolVersion: 'ENSv2' }
+    ownerQuery = Object.assign(settled(owner), {
+      refetch: vi.fn().mockResolvedValue({ data: owner }),
     })
-    roleQueries = [
-      Object.assign(settled(false), { isEnabled: true, refetch: grant }),
-    ]
-    resolverWriteQuery = Object.assign(idle(), {
-      isEnabled: false,
-      refetch: disabled,
+    resolverQuery = Object.assign(settled(OWN_RESOLVER), {
+      refetch: vi.fn().mockResolvedValue({ data: OWN_RESOLVER }),
     })
-    await render().refetchPermissions()
+    const client = new QueryClient()
+    vi.spyOn(client, 'fetchQuery').mockImplementation(async ({ queryKey }) => {
+      if (queryKey[0] === 'name-has-own-resolver') own()
+      if (queryKey[0] === 'hasRoles') grant()
+      if (queryKey[0] === 'can-modify-name-on-resolver') disabled()
+      if (queryKey[0] === 'get-resolver-setter-grants') return []
+      return true
+    })
+    await renderHook(() =>
+      useCanEditRecords({ name: 'jobintime.xyz', roles: ['ROLE_SET_ADDRESS'] }),
+    ).result.current.refetchPermissions(client)
     expect(own).toHaveBeenCalledOnce()
     expect(grant).toHaveBeenCalledOnce()
     expect(disabled).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['ENSv2', true, 'hasRoles'],
+    ['ENSv2', false, 'can-modify-name-on-resolver'],
+    ['ENSv1', false, 'can-write-records-on-resolver'],
+  ] as const)(
+    'waits for the newly installed %s resolver (permissioned: %s) to check %s',
+    async (protocolVersion, permissioned, target) => {
+      const owner = { owner: OWNER, protocolVersion }
+      ownerQuery = Object.assign(settled(owner), {
+        refetch: vi.fn().mockResolvedValue({ data: owner }),
+      })
+      resolverQuery = Object.assign(settled(null), {
+        refetch: vi.fn().mockResolvedValue({ data: OWN_RESOLVER }),
+      })
+      ownResolverQuery = settled(false)
+      const client = new QueryClient()
+      const fetch = vi
+        .spyOn(client, 'fetchQuery')
+        .mockImplementation(async ({ queryKey }) => {
+          if (queryKey[0] === target) throw new Error('Fresh permission failed')
+          if (queryKey[0] === 'get-wrapper-data')
+            return {
+              fuses: {
+                child: { CANNOT_SET_RESOLVER: true, CANNOT_UNWRAP: true },
+              },
+            }
+          return queryKey[0] === 'is-permissioned-resolver'
+            ? permissioned
+            : true
+        })
+      await expect(
+        render({ kind: 'address', coinType: 60n }).refetchPermissions(client),
+      ).rejects.toThrow('Fresh permission failed')
+      expect(fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          staleTime: 0,
+          queryKey: [
+            target,
+            expect.objectContaining({
+              resolverAddress: OWN_RESOLVER,
+              account: OWNER,
+            }),
+          ],
+        }),
+      )
+    },
+  )
 
   // WEB-125: an imported DNS name's registry entry is its *manager*, and the
   // v1 PublicResolver authorises exactly that address — so the manager is the

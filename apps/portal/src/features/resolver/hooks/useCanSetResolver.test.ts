@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { QueryClient } from '@tanstack/react-query'
 import { renderHook } from '@testing-library/react'
 import { ok } from 'neverthrow'
 import { match } from 'ts-pattern'
@@ -91,12 +93,15 @@ describe('useCanSetResolver', () => {
     'refreshes only the active %s resolver permission',
     async (protocolVersion) => {
       ownerQuery = settled({ owner: OWNER, protocolVersion })
-      registriesQuery = settled([null, V2_REGISTRY])
-      const role = vi.fn()
+      registriesQuery = Object.assign(settled([null, V2_REGISTRY]), {
+        refetch: vi.fn().mockResolvedValue({ data: [null, V2_REGISTRY] }),
+      })
+      const client = new QueryClient()
+      const role = vi.spyOn(client, 'fetchQuery').mockResolvedValue(false)
       const holder = vi.fn()
-      roleQuery = Object.assign(settled(false), { refetch: role })
+      roleQuery = settled(false)
       v1Query = Object.assign(idle(), { refetch: holder })
-      await render('sub.alice.eth').refetchPermission()
+      await render('sub.alice.eth').refetchPermission(client)
       expect(role).toHaveBeenCalledTimes(protocolVersion === 'ENSv2' ? 1 : 0)
       expect(holder).toHaveBeenCalledTimes(protocolVersion === 'ENSv1' ? 1 : 0)
     },
@@ -106,8 +111,60 @@ describe('useCanSetResolver', () => {
     const refetch = vi.fn().mockRejectedValue(new Error('Registry unavailable'))
     ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
     registriesQuery = Object.assign(idle(), { isError: true, refetch })
-    await expect(render('sub.alice.eth').refetchPermission()).rejects.toThrow(
-      'Registry unavailable',
+    await expect(
+      render('sub.alice.eth').refetchPermission(new QueryClient()),
+    ).rejects.toThrow('Registry unavailable')
+  })
+
+  it.each([{ previous: undefined }, { previous: [null, STRANGER] }])(
+    'checks the newly discovered registry after %o',
+    async ({ previous }) => {
+      ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
+      registriesQuery = Object.assign(settled(previous), {
+        refetch: vi.fn().mockResolvedValue({ data: [null, V2_REGISTRY] }),
+      })
+      const client = new QueryClient()
+      const fetch = vi.spyOn(client, 'fetchQuery').mockResolvedValue(true)
+      await render('sub.alice.eth').refetchPermission(client)
+      expect(fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          staleTime: 0,
+          queryKey: [
+            'hasRoles',
+            expect.objectContaining({
+              registryAddress: V2_REGISTRY,
+              account: OWNER,
+              roles: ['ROLE_SET_RESOLVER'],
+            }),
+          ],
+        }),
+      )
+    },
+  )
+
+  it('uses the id discovered on the new registry for an encoded label', async () => {
+    ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
+    registriesQuery = Object.assign(settled([null, STRANGER]), {
+      refetch: vi.fn().mockResolvedValue({ data: [null, V2_REGISTRY] }),
+    })
+    resourceIdQuery = settled(requireResourceIdForName('old.eth'))
+    const freshId = requireResourceIdForName('new.eth')
+    const client = new QueryClient()
+    const fetch = vi
+      .spyOn(client, 'fetchQuery')
+      .mockResolvedValueOnce(freshId)
+      .mockResolvedValueOnce(true)
+    await render(`[${'0'.repeat(64)}].eth`).refetchPermission(client)
+    expect(fetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        queryKey: [
+          'hasRoles',
+          expect.objectContaining({
+            registryAddress: V2_REGISTRY,
+            resource: freshId.toString(),
+          }),
+        ],
+      }),
     )
   })
 

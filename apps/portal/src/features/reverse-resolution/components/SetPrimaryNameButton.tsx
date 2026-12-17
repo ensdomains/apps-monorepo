@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,21 +20,31 @@ const ResolverSetupActions = ({
   isMissing,
   isChecking,
   hasCheckError,
+  hasResolverPermissionError,
   checkAgain,
 }: {
   readonly name: string
   readonly isMissing: boolean
   readonly isChecking: boolean
   readonly hasCheckError: boolean
-  readonly checkAgain: (refetchPermission: () => Promise<void>) => void
+  readonly hasResolverPermissionError: boolean
+  readonly checkAgain: (
+    refetchPermission: (client: QueryClient) => Promise<void>,
+  ) => void
 }) => {
   const { canSet, refetchPermission } = useCanSetResolver({ name })
-  const shouldShowChange = isChecking || hasCheckError ? false : canSet
+  const shouldShowChange =
+    isChecking || hasCheckError || hasResolverPermissionError ? false : canSet
   return (
     <>
       {hasCheckError && (
         <p role="alert" className="text-sm text-destructive">
           Couldn’t check the ETH address and permissions. Please try again.
+        </p>
+      )}
+      {hasResolverPermissionError && (
+        <p role="alert" className="text-sm text-destructive">
+          Couldn’t check whether you can change the resolver. Please try again.
         </p>
       )}
       {shouldShowChange && isMissing === false && (
@@ -81,6 +92,7 @@ export const SetPrimaryNameButton = ({
     checkAgain,
     isChecking,
     hasCheckError,
+    hasResolverPermissionError,
     start,
     transactions,
   } = useSetPrimaryNameFlow({
@@ -112,6 +124,7 @@ export const SetPrimaryNameButton = ({
               isMissing={isMissing}
               isChecking={isChecking}
               hasCheckError={hasCheckError}
+              hasResolverPermissionError={hasResolverPermissionError}
               checkAgain={checkAgain}
             />
           </DialogContent>
