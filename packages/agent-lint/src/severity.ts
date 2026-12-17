@@ -6,16 +6,29 @@ import type { Finding, RatedFinding, Severity } from './types.ts'
 const SWITCHED_ON: ReadonlySet<string> = new Set(RULES.map((entry) => entry.id))
 
 /**
+ * Rules that fail in test kinds too. The wiki's suppression-with-reason entry
+ * ends "Also in tests."
+ */
+export const FAIL_IN_TESTS_TOO: ReadonlySet<string> = new Set([
+  'text/eslint-disable-reason',
+])
+
+/**
  * A rule the settings switch on fails in source code and only warns in test
  * kinds: tests, end-to-end tests, their helpers and fixtures, mocks and
  * stories. A rule the linter checks by its own defaults, which the settings
- * leave alone, fails in test kinds too, as in the repo's own gate.
+ * leave alone, fails in test kinds too, as in the repo's own gate, and so do
+ * the rules in FAIL_IN_TESTS_TOO.
  */
 export const severityOf = (
   finding: Pick<Finding, 'rule' | 'path'>,
   switchedOn: ReadonlySet<string> = SWITCHED_ON,
 ): Severity =>
-  isTestLike(finding.path) && switchedOn.has(finding.rule) ? 'warning' : 'error'
+  isTestLike(finding.path) &&
+  switchedOn.has(finding.rule) &&
+  !FAIL_IN_TESTS_TOO.has(finding.rule)
+    ? 'warning'
+    : 'error'
 
 export const rate = (
   findings: ReadonlyArray<Finding>,

@@ -61,6 +61,12 @@ describe('severityOf', () => {
     ).toBe('error')
   })
 
+  it('fails for the eslint-disable reason check in a test too, as the wiki says', () => {
+    expect(
+      severityOf({ rule: 'text/eslint-disable-reason', path: 'src/a.test.ts' }),
+    ).toBe('error')
+  })
+
   it('reads the registry when no set is given', () => {
     expect(
       severityOf({ rule: 'plugin/no-empty-catch', path: 'src/a.test.ts' }),
