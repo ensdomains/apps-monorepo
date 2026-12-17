@@ -22,6 +22,8 @@ A problem counts as the change's own when:
 
 A file moved with plain `mv` and left untracked counts as moved, not as new, when git pairs it by content with the path it left, as it does for a committed or staged move: only the lines the change added there are new.
 
+Class order (`lint/nursery/useSortedClasses`) is a finding Biome fixes by itself: the report lists those findings together under one command that sorts the classes in the files concerned, with absolute paths so that it runs from any folder. The agent settings mark that fix as safe, so the command needs only `--write`. agent-lint itself changes no file.
+
 ## What it runs
 
 1. **Biome** with [biome/agent.jsonc](./biome/agent.jsonc): every rule the repo's own Biome configs enforce, raised to error everywhere, plus the rules below and the GritQL plugins in [biome/plugins](./biome/plugins). Biome takes every rule it can express.

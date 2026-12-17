@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   renameSync,
   writeFileSync,
@@ -47,6 +48,11 @@ type Report = {
   }>
   readonly errors: ReadonlyArray<string>
   readonly untyped: unknown
+  readonly selfFixes: ReadonlyArray<{
+    readonly rule: string
+    readonly command: string
+    readonly findings: number
+  }>
 }
 
 /** A repo holding `files` in one commit, which is the `base` to measure from. */
@@ -340,5 +346,35 @@ describe('a file moved with plain mv', () => {
         .filter((f) => f.rule === 'lint/suspicious/noExplicitAny')
         .map((f) => [f.path, f.line]),
     ).toEqual([['src/moved/loose.ts', 12]])
+  })
+})
+
+describe('class order, which Biome fixes by itself', () => {
+  it('prints one command that fixes it, which works from another folder and leaves nothing to report', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'src/routes/$name.tsx':
+        'export const Row = () => <div className="p-2 flex" />\n',
+    })
+
+    const before = runCli(root, base)
+    const fixes = before.selfFixes
+    expect(
+      before.findings.filter((f) => f.rule === 'lint/nursery/useSortedClasses'),
+    ).toHaveLength(1)
+    expect(fixes.map((fix) => [fix.rule, fix.findings])).toEqual([
+      ['lint/nursery/useSortedClasses', 1],
+    ])
+
+    execFileSync('sh', ['-c', fixes[0]?.command ?? 'false'], { cwd: tmpdir() })
+
+    expect(readFileSync(join(root, 'src/routes/$name.tsx'), 'utf8')).toBe(
+      'export const Row = () => <div className="flex p-2" />\n',
+    )
+    const after = runCli(root, base)
+    expect(after.findings).toEqual([])
+    expect(after.selfFixes).toEqual([])
   })
 })

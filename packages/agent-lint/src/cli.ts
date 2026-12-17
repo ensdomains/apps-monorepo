@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util'
 import { type CheckerRun, runBiome } from './biome.ts'
 import { runEslint } from './eslint.ts'
 import { countKey, selectNew, toolPathKey } from './filter.ts'
+import { selfFixes } from './fixes.ts'
 import { changedFiles, fileAt, repoRoot, resolveBase } from './git.ts'
 import { withGuidance } from './guidance.ts'
 import { biomeBin } from './paths.ts'
@@ -138,7 +139,19 @@ const main = async (): Promise<number> => {
     ...eslint.errors,
     ...strict.errors,
   ]
-  const summary = { base, checked: changed.length, findings, errors }
+  const fixes = selfFixes({
+    findings,
+    biome: biomeBin,
+    config: biomeConfigPath,
+    root,
+  })
+  const summary = {
+    base,
+    checked: changed.length,
+    findings,
+    errors,
+    selfFixes: fixes,
+  }
   process.stdout.write(
     values.json
       ? `${JSON.stringify({ ...summary, untyped: summarizeUntyped(eslint.untyped) }, null, 2)}\n`

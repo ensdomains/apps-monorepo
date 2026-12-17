@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import type { SelfFix } from './fixes.ts'
 import type { Finding, RatedFinding, UntypedFile } from './types.ts'
 
 const REASON_NOTE: Readonly<Record<Finding['reason'], string>> = {
@@ -47,15 +48,22 @@ export const formatReport = (input: {
   readonly findings: ReadonlyArray<RatedFinding>
   readonly errors: ReadonlyArray<string>
   readonly untyped: ReadonlyArray<UntypedFile>
+  readonly selfFixes?: ReadonlyArray<SelfFix>
 }): string => {
+  const fixes = input.selfFixes ?? []
+  const fixedRules = new Set(fixes.map((fix) => fix.rule))
   const byPath = Map.groupBy(input.findings, (f) => f.path)
+  const listed = Map.groupBy(
+    input.findings.filter((f) => !fixedRules.has(f.rule)),
+    (f) => f.path,
+  )
   const warnings = input.findings.filter((f) => f.severity === 'warning')
   const failing = input.findings.length - warnings.length
   const head =
     input.findings.length === 0
       ? `agent-lint: no new problems in ${input.checked} changed file(s) since ${input.base.slice(0, 9)}.`
       : `agent-lint: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${input.base.slice(0, 9)}: ${failing} error(s), ${warnings.length} warning(s).`
-  const body = [...byPath.entries()].flatMap(([path, findings]) => [
+  const body = [...listed.entries()].flatMap(([path, findings]) => [
     '',
     path,
     ...findings.map(
@@ -63,6 +71,15 @@ export const formatReport = (input: {
         `  ${String(f.line).padStart(5)}  ${f.severity.padEnd(7)}  ${f.rule}  ${f.message.split('\n')[0] ?? ''}${REASON_NOTE[f.reason]}${f.note === undefined ? '' : ` [${f.note}]`}`,
     ),
   ])
+  const fixSections = fixes.flatMap((fix) => {
+    const ofRule = input.findings.filter((f) => f.rule === fix.rule)
+    return [
+      '',
+      `${fix.rule}: ${fix.findings} finding(s) in ${new Set(ofRule.map((f) => f.path)).size} file(s), which Biome fixes by itself. Run this from any folder; it changes only what this rule reports:`,
+      `  ${fix.command}`,
+      ...ofRule.map((f) => `  ${f.path}:${f.line}  ${f.severity}`),
+    ]
+  })
   const warningNote =
     warnings.length === 0
       ? []
@@ -92,6 +109,7 @@ export const formatReport = (input: {
     head,
     ...untypedNotice(input.untyped),
     ...body,
+    ...fixSections,
     ...warningNote,
     ...errors,
     ...footer,

@@ -158,4 +158,43 @@ describe('formatReport', () => {
       text.indexOf('src/a.ts'),
     )
   })
+
+  it('groups the findings Biome fixes by itself under the one command that fixes them', () => {
+    const sorted = (path: string, line: number): RatedFinding => ({
+      ...finding(path, 'error'),
+      rule: 'lint/nursery/useSortedClasses',
+      line,
+      message: 'These CSS classes should be sorted.',
+    })
+    const lines = formatReport({
+      ...none,
+      findings: [
+        finding('src/a.ts', 'error'),
+        sorted('src/b.tsx', 3),
+        sorted('src/b.tsx', 9),
+      ],
+      untyped: [],
+      selfFixes: [
+        {
+          rule: 'lint/nursery/useSortedClasses',
+          command: 'biome lint --write --only=nursery/useSortedClasses x',
+          findings: 2,
+        },
+      ],
+    }).split('\n')
+    expect(lines[0]).toBe(
+      'agent-lint: 3 new problem(s) in 2 file(s) since abcdef123: 3 error(s), 0 warning(s).',
+    )
+    expect(lines.filter((line) => line.includes('These CSS classes'))).toEqual(
+      [],
+    )
+    const start = lines.indexOf(
+      'lint/nursery/useSortedClasses: 2 finding(s) in 1 file(s), which Biome fixes by itself. Run this from any folder; it changes only what this rule reports:',
+    )
+    expect(lines.slice(start + 1, start + 4)).toEqual([
+      '  biome lint --write --only=nursery/useSortedClasses x',
+      '  src/b.tsx:3  error',
+      '  src/b.tsx:9  error',
+    ])
+  })
 })
