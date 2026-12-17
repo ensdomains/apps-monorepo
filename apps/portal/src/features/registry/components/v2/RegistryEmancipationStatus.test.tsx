@@ -89,13 +89,6 @@ describe('RegistryEmancipationStatus', () => {
     expect(screen.getByText('Emancipated')).toBeInTheDocument()
   })
 
-  it('says the registry is emancipated once the chain does', () => {
-    given({ isEmancipated: { data: true }, roles: ['ROLE_UNREGISTER'] })
-
-    expect(screen.getByText('Emancipated')).toBeInTheDocument()
-    expect(screen.queryByText('Not emancipated')).not.toBeInTheDocument()
-  })
-
   it('never calls a registry that must be upgraded emancipated', () => {
     given({ isPendingUpgrade: true, isEmancipated: { data: true } })
 

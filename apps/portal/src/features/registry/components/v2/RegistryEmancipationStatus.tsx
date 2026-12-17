@@ -76,9 +76,12 @@ export const RegistryEmancipationStatus = ({
   const pendingUpgrade = useQuery(
     getIsRegistryPendingUpgradeQueryOptions({ registryAddress: address }),
   )
-  const emancipated = useQuery(
-    getIsRegistryEmancipatedQueryOptions({ registryAddress: address }),
-  )
+  const isPendingUpgrade = settledData(pendingUpgrade)
+  const emancipated = useQuery({
+    ...getIsRegistryEmancipatedQueryOptions({ registryAddress: address }),
+    // Only a registry confirmed not to need an upgrade gets a card.
+    enabled: isPendingUpgrade === false,
+  })
   const holders = useQuery({
     ...getRegistryRootRoleHoldersQueryOptions({ registryAddress: address }),
     // Fresh on each visit, not on focus, so an open edit sheet isn't reset.
@@ -88,7 +91,7 @@ export const RegistryEmancipationStatus = ({
   return (
     match(
       getRegistryEmancipation({
-        isPendingUpgrade: settledData(pendingUpgrade),
+        isPendingUpgrade,
         isEmancipated: emancipated.data,
         isEmancipationUnreadable:
           Boolean(emancipated.error) && emancipated.data === undefined,

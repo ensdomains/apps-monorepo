@@ -13,6 +13,7 @@ import { AddressDisplay } from '@/components/table/EventsDataTable/AddressDispla
 import { Button } from '@/components/ui/button'
 import { RegistryRolesLockedNotice } from '@/features/registry/components/v2/RegistryRolesLockedNotice'
 import { RegistryUpdateNotice } from '@/features/registry/components/v2/RegistryUpdateNotice'
+import { getIsVerifiedRegistryQueryOptions } from '@/features/registry/hooks/useIsVerifiedRegistry'
 import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
 import { getNameLabels } from '@/features/registry/utils/nameUtils'
 import {
@@ -20,14 +21,13 @@ import {
   getUpgradeGate,
   settledData,
 } from '@/features/registry/utils/pendingUpgradeRegistry'
-import { getRegistryEmancipation } from '@/features/registry/utils/registryEmancipation'
 import { RolesAddUserSheet } from '@/features/roles/components/RolesAddUserSheet'
 import { RolesTable } from '@/features/roles/components/RolesTable'
 import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
 import { getNameRolesAccountsQueryOptions } from '@/features/roles/hooks/useNameRoleAccounts'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { getVersionedResourceQueryOptions } from '@/features/roles/hooks/useVersionedResource'
-import { rootNameAuthority } from '@/features/roles/utils/rootNameAuthority'
+import { getRegistryWideRoles } from '@/features/roles/utils/rootNameAuthority'
 import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
 import { canCallerSetManagerRole, permissions } from '@/lib/roles/permissions'
@@ -136,18 +136,23 @@ const RegistryRootAuthority = ({
   const pendingUpgrade = useQuery(
     getIsRegistryPendingUpgradeQueryOptions({ registryAddress }),
   )
-  const emancipated = useQuery(
-    getIsRegistryEmancipatedQueryOptions({ registryAddress }),
-  )
+  const isPendingUpgrade = settledData(pendingUpgrade)
+  // Both answers are only used on a registry confirmed not to need an upgrade.
+  const emancipated = useQuery({
+    ...getIsRegistryEmancipatedQueryOptions({ registryAddress }),
+    enabled: isPendingUpgrade === false,
+  })
+  const verified = useQuery({
+    ...getIsVerifiedRegistryQueryOptions({ address: registryAddress }),
+    enabled: isPendingUpgrade === false,
+  })
 
-  const isEmancipated =
-    getRegistryEmancipation({
-      isPendingUpgrade: settledData(pendingUpgrade),
-      isEmancipated: emancipated.data,
-      holders: data,
-    }).status === 'emancipated'
-  // Once the chain says emancipated, a holder the indexer still lists is indexing lag.
-  const holders = isEmancipated ? [] : rootNameAuthority(data)
+  const { isEmancipated, holders } = getRegistryWideRoles({
+    holders: data,
+    isPendingUpgrade,
+    isEmancipated: emancipated.data,
+    isVerifiedUserRegistry: settledData(verified),
+  })
 
   return (
     match({ isEmancipated, isLoading, error, data, count: holders.length })

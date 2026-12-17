@@ -152,6 +152,10 @@ export const registryRootPermissions: readonly RegistryRootPermission[] = [
   },
 ] as const
 
+/** The rows Add user offers: an admin-only row (Can Transfer) grants nothing at the root but blocks emancipation. */
+export const registryRootGrantPermissions: readonly RegistryRootPermission[] =
+  registryRootPermissions.filter(({ key }) => key !== null)
+
 /** Whether a caller holding `callerAdminRoles` at the registry root can manage any root role. */
 export const canManageRegistryRootRoles = (
   callerAdminRoles: ReadonlySet<Role>,
