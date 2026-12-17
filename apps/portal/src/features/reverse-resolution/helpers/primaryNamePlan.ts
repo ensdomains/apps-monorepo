@@ -13,6 +13,7 @@ export type PrimaryNameCall = 'forward' | 'default-reverse' | 'addr-reverse'
 
 export type PrimaryNamePlan =
   | { readonly kind: 'hidden' }
+  | { readonly kind: 'needs-resolver' }
   | { readonly kind: 'ready'; readonly calls: readonly PrimaryNameCall[] }
 
 /** `undefined` means the read is loading or failed: unknown, so hidden. */
@@ -32,6 +33,13 @@ export type PrimaryNamePlanInput = {
 }
 
 const HIDDEN: PrimaryNamePlan = { kind: 'hidden' }
+
+export const shouldShowResolverSetup = (
+  plan: PrimaryNamePlan,
+  isInFlight: boolean,
+  scope: FlowScope | null,
+): boolean =>
+  plan.kind === 'needs-resolver' && isInFlight === false && scope === null
 
 /**
  * Whether the connected account can make `name` its primary name, and which
@@ -64,8 +72,14 @@ export const getPrimaryNamePlan = ({
   const resolvesToAccount =
     forwardAddress !== null && isAddressEqual(forwardAddress, account)
   // A `setAddr` on a resolver lookups don't reach succeeds and changes nothing.
-  if (!resolvesToAccount && !(canSetAddress && reach === 'reachable'))
-    return HIDDEN
+  if (resolvesToAccount === false) {
+    if (reach !== 'reachable') return HIDDEN
+    // Owning a subname does not grant writes on its resolver.
+    if (canSetAddress === false)
+      return isOwner && name.split('.').length > 2
+        ? { kind: 'needs-resolver' }
+        : HIDDEN
+  }
 
   return {
     kind: 'ready',

@@ -4,6 +4,7 @@ import {
   isPlannedSigner,
   type PrimaryNamePlanInput,
   shouldBundlePrimaryNameCalls,
+  shouldShowResolverSetup,
 } from './primaryNamePlan'
 
 const ACCOUNT = '0xAbCdEf0000000000000000000000000000000001'
@@ -24,7 +25,43 @@ const plan = (overrides: Partial<PrimaryNamePlanInput> = {}) =>
   })
 
 describe('getPrimaryNamePlan', () => {
+  const subname = {
+    name: 'claws.paws.eth',
+    primaryName: 'claws.eth',
+    forwardAddress: null,
+    canSetAddress: false,
+  }
+
+  it('only offers resolver setup while the shared transaction modal is idle', () => {
+    const setup = plan(subname)
+    expect(shouldShowResolverSetup(setup, false, null)).toBe(true)
+    expect(shouldShowResolverSetup(setup, true, null)).toBe(false)
+    expect(
+      shouldShowResolverSetup(setup, false, { account: ACCOUNT, nonce: 'n' }),
+    ).toBe(false)
+    expect(shouldShowResolverSetup(plan(), false, null)).toBe(false)
+  })
+
+  it('guides a subname owner through resolver setup before attempting any writes', () => {
+    expect(plan(subname)).toEqual({ kind: 'needs-resolver' })
+    expect(plan({ ...subname, canSetAddress: true })).toEqual({
+      kind: 'ready',
+      calls: ['forward', 'default-reverse'],
+    })
+    expect(plan({ ...subname, forwardAddress: ACCOUNT })).toEqual({
+      kind: 'ready',
+      calls: ['default-reverse'],
+    })
+  })
+
   it.each<[string, Partial<PrimaryNamePlanInput>]>([
+    ['a visitor cannot edit the subname', { ...subname, isOwner: false }],
+    ['the subname has expired', { ...subname, isExpired: true }],
+    ['subname authority is pending', { ...subname, canSetAddress: undefined }],
+    [
+      'the subname resolver is unreachable',
+      { ...subname, reach: 'unreachable' },
+    ],
     ['no wallet is connected', { account: undefined }],
     ['the name has expired', { isExpired: true }],
     ['the name is already the primary name', { primaryName: 'alice.eth' }],

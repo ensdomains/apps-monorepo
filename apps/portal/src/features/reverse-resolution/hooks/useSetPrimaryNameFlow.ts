@@ -50,6 +50,7 @@ import {
   isPlannedSigner,
   type PrimaryNameCall,
   shouldBundlePrimaryNameCalls,
+  shouldShowResolverSetup,
 } from '../helpers/primaryNamePlan'
 
 const CHAIN_ID = ensChain.id
@@ -338,6 +339,7 @@ export const useSetPrimaryNameFlow = ({
   }
 
   return {
+    shouldShowResolverSetup: shouldShowResolverSetup(plan, isInFlight, scope),
     isOffered: plan.kind === 'ready' && (!isInFlight || !!attempt.scope),
     start,
     // Empty while idle: the page's other flows share the one modal.
