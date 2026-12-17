@@ -87,6 +87,18 @@ describe('the agent Biome config', () => {
     })
     expect(weaker).toEqual([])
   })
+
+  it('sets the cognitive complexity limit of the human root config', () => {
+    const limit = (groups: Groups): unknown => {
+      const setting = groups.complexity?.noExcessiveCognitiveComplexity
+      return isRecord(setting) && isRecord(setting.options)
+        ? setting.options.maxAllowedComplexity
+        : undefined
+    }
+    const human = limit(ruleGroups(readJsonc(join(repoRoot, 'biome.jsonc'))))
+    expect(human).toBe(70)
+    expect(limit(agentGroups)).toBe(human)
+  })
 })
 
 describe('the test-like file list', () => {
