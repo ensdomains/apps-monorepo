@@ -1,5 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -35,6 +41,7 @@ type Report = {
   readonly findings: ReadonlyArray<{
     readonly path: string
     readonly rule: string
+    readonly line: number
     readonly severity: string
     readonly message: string
   }>
@@ -267,5 +274,33 @@ describe('guidance in the messages', () => {
         message: expect.stringContaining('use match from ts-pattern'),
       }),
     )
+  })
+})
+
+describe('a file moved with plain mv', () => {
+  // Enough unchanged lines that git's rename detection pairs the two paths.
+  const KEPT = Array.from(
+    { length: 10 },
+    (_, line) => `export const kept${line} = ${line}\n`,
+  ).join('')
+
+  it('reports none of its old problems, only those on lines the change added', () => {
+    const { root, base } = commitRepo({
+      'src/loose.ts': `export const loose: any = 1\n${KEPT}`,
+    })
+    mkdirSync(join(root, 'src/moved'))
+    renameSync(join(root, 'src/loose.ts'), join(root, 'src/moved/loose.ts'))
+    write(root, {
+      'src/moved/loose.ts': `export const loose: any = 1\n${KEPT}export const looser: any = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(
+      report.findings
+        .filter((f) => f.rule === 'lint/suspicious/noExplicitAny')
+        .map((f) => [f.path, f.line]),
+    ).toEqual([['src/moved/loose.ts', 12]])
   })
 })

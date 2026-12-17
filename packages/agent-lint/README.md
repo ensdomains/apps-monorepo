@@ -20,6 +20,8 @@ A problem counts as the change's own when:
 - it comes from a whole-file rule, such as file naming, on a file the change added or renamed;
 - it is elsewhere in a changed file, but that file now has more problems of that rule than it had at the base (deleting the last use of an import leaves the import unused, on a line the change never touched).
 
+A file moved with plain `mv` and left untracked counts as moved, not as new, when git pairs it by content with the path it left, as it does for a committed or staged move: only the lines the change added there are new.
+
 ## What it runs
 
 1. **Biome** with [biome/agent.jsonc](./biome/agent.jsonc): every rule the repo's own Biome configs enforce, raised to error everywhere, plus the rules below and the GritQL plugins in [biome/plugins](./biome/plugins). Biome takes every rule it can express.
