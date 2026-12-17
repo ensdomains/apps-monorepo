@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,6 +56,10 @@ type Report = {
     readonly preExisting: boolean
   }>
   readonly notComparedWithBase: ReadonlyArray<string>
+  readonly skipped: ReadonlyArray<{
+    readonly path: string
+    readonly reason: string
+  }>
   readonly untyped: unknown
   readonly selfFixes: ReadonlyArray<{
     readonly rule: string
@@ -795,5 +800,42 @@ describe('temporary folders', () => {
         name.startsWith('agent-lint-base-'),
       ),
     ).toEqual([])
+  })
+})
+
+describe('names and links in a change', () => {
+  it('lints a changed file whose name starts with a hyphen', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, { '-loose.ts': 'export const loose: any = "one"\n' })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(report.findings.map((f) => [f.path, f.rule])).toContainEqual([
+      '-loose.ts',
+      'lint/suspicious/noExplicitAny',
+    ])
+  })
+
+  it('does not lint a changed symbolic link, and names it with why', () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'agent-lint-out-')))
+    writeFileSync(
+      join(outside, 'target.ts'),
+      'export const loose: any = "one"\n',
+    )
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    symlinkSync(join(outside, 'target.ts'), join(root, 'src/link.ts'))
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(report.findings.filter((f) => f.path === 'src/link.ts')).toEqual([])
+    expect(report.skipped).toEqual([
+      { path: 'src/link.ts', reason: 'a symbolic link' },
+    ])
   })
 })

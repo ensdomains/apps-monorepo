@@ -20,6 +20,8 @@ const git = (
       'git',
       [
         '--no-optional-locks',
+        // Paths from the change are names, never patterns or pathspec magic.
+        '--literal-pathspecs',
         '-C',
         root,
         '-c',
@@ -67,7 +69,7 @@ const refExists = (root: string, ref: string): boolean => {
 export const resolveBase = (root: string, ref: string | undefined): string => {
   const target =
     ref ?? (refExists(root, 'origin/main') ? 'origin/main' : 'main')
-  return git(root, ['merge-base', 'HEAD', target]).trim()
+  return git(root, ['merge-base', '--end-of-options', 'HEAD', target]).trim()
 }
 
 const untrackedFiles = (root: string): ReadonlyArray<string> =>

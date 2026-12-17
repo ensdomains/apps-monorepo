@@ -104,6 +104,8 @@ export const runBiome = (opts: {
           '--max-diagnostics=none',
           '--colors=off',
           '--no-errors-on-unmatched',
+          // Paths after `--`, so a file named like an option is read as a file.
+          '--',
           ...batch,
         ],
         { cwd: opts.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },

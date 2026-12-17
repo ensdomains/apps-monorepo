@@ -47,6 +47,17 @@ const untypedNotice = (
         ...files.map((file) => `  ${file.path}: ${file.reason}`),
       ]
 
+/** Names every changed file it did not lint, and why, one line each. */
+const skippedNotice = (
+  files: ReadonlyArray<UntypedFile>,
+): ReadonlyArray<string> =>
+  files.length === 0
+    ? []
+    : [
+        `agent-lint did not lint ${files.length} changed file(s):`,
+        ...files.map((file) => `  ${file.path}: ${file.reason}`),
+      ]
+
 /** The plain-text report an agent reads after a run. */
 export const formatReport = (input: {
   readonly base: string
@@ -54,6 +65,8 @@ export const formatReport = (input: {
   readonly findings: ReadonlyArray<RatedFinding>
   readonly errors: ReadonlyArray<string>
   readonly untyped: ReadonlyArray<UntypedFile>
+  /** Changed files it did not lint at all, each with why. */
+  readonly skipped?: ReadonlyArray<UntypedFile>
   readonly selfFixes?: ReadonlyArray<SelfFix>
   /** Findings on changed lines the base already had; counted, never listed. */
   readonly preExisting?: ReadonlyArray<Finding>
@@ -137,6 +150,7 @@ export const formatReport = (input: {
   return [
     head,
     ...preExistingNote,
+    ...skippedNotice(input.skipped ?? []),
     ...untypedNotice(input.untyped),
     ...body,
     ...fixSections,

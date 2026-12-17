@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { biomeConfig, packageDir } from './paths.ts'
@@ -17,17 +16,17 @@ export const withAbsolutePlugins = (text: string, pluginsDir: string): string =>
  * outside every checkout behaves the same for this repo and for any other
  * checkout agent-lint is pointed at, so Biome always reads that copy.
  */
-export const runtimeBiomeConfig = (): string => {
+export const runtimeBiomeConfig = (): {
+  readonly path: string
+  readonly dir: string
+} => {
   const text = withAbsolutePlugins(
     readFileSync(biomeConfig, 'utf8'),
     join(packageDir, 'biome', 'plugins'),
   )
-  const hash = createHash('sha256').update(text).digest('hex').slice(0, 16)
-  const dir = join(tmpdir(), `agent-lint-config-${hash}`)
-  const file = join(dir, 'biome.jsonc')
-  if (!existsSync(file)) {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(file, text)
-  }
-  return file
+  // A folder made for this call alone, so no file found there beforehand is read.
+  const dir = mkdtempSync(join(tmpdir(), 'agent-lint-config-'))
+  const path = join(dir, 'biome.jsonc')
+  writeFileSync(path, text)
+  return { path, dir }
 }

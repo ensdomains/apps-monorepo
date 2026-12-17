@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { changedFiles } from '../src/git.ts'
+import { changedFiles, resolveBase } from '../src/git.ts'
 
 const git = (root: string, args: ReadonlyArray<string>): string =>
   execFileSync(
@@ -111,5 +111,22 @@ describe('changedFiles', () => {
 
     expect(readFileSync(indexPath(root))).toEqual(index)
     expect(git(root, ['status', '--porcelain'])).toBe(status)
+  })
+})
+
+describe('names read as they are written', () => {
+  it('reads an untracked file whose name looks like pathspec magic as that file', () => {
+    const { root, base } = repoWithOldFile()
+    write(root, ':(top)odd.ts', 'export const odd = 1\n')
+    expect(changedFiles(root, base).map((file) => file.path)).toEqual([
+      ':(top)odd.ts',
+    ])
+  })
+
+  it('reads a base that starts with a hyphen as a revision, not an option', () => {
+    const { root } = repoWithOldFile()
+    expect(() => resolveBase(root, '--all')).toThrow(
+      /merge-base failed: .*not a valid object name --all/iu,
+    )
   })
 })

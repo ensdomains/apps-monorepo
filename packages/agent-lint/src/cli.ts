@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -33,7 +34,7 @@ import { exitCode, rate } from './severity.ts'
 import { startFolder } from './startFolder.ts'
 import { checkText } from './text.ts'
 import { runStrictTsc } from './tsc.ts'
-import type { BaseCounts, ChangedFile } from './types.ts'
+import type { BaseCounts, ChangedFile, UntypedFile } from './types.ts'
 
 const USAGE = `Usage: agent-lint [--repo <dir>] [--base <ref>] [--json]
 
@@ -127,9 +128,43 @@ const main = async (): Promise<number> => {
     }),
   )
   const base = resolveBase(root, values.base)
-  const changed = changedFiles(root, base).filter((f) => LINTABLE.test(f.path))
+  const config = runtimeBiomeConfig()
+  const outcome = await check({
+    root,
+    base,
+    json: values.json,
+    biomeConfigPath: config.path,
+  }).catch((error: unknown) => {
+    rmSync(config.dir, { recursive: true, force: true })
+    throw error
+  })
+  // A printed fix command names the config, so it stays for that command.
+  if (!outcome.printsFixCommand) {
+    rmSync(config.dir, { recursive: true, force: true })
+  }
+  return outcome.code
+}
+
+const isSymbolicLink = (root: string, path: string): boolean =>
+  existsSync(join(root, path)) && lstatSync(join(root, path)).isSymbolicLink()
+
+/** Checks the change from `base` and prints the report. */
+const check = async (input: {
+  readonly root: string
+  readonly base: string
+  readonly json: boolean
+  readonly biomeConfigPath: string
+}): Promise<{ readonly code: number; readonly printsFixCommand: boolean }> => {
+  const { root, base, biomeConfigPath } = input
+  const lintable = changedFiles(root, base).filter((f) => LINTABLE.test(f.path))
+  // A link is not linted: what it points at may lie outside the repository.
+  const skipped: ReadonlyArray<UntypedFile> = lintable
+    .filter((f) => isSymbolicLink(root, f.path))
+    .map((f) => ({ path: f.path, reason: 'a symbolic link' }))
+  const changed = lintable.filter(
+    (f) => !skipped.some((link) => link.path === f.path),
+  )
   const paths = changed.map((f) => f.path)
-  const biomeConfigPath = runtimeBiomeConfig()
 
   const head = runBiome({
     biome: biomeBin,
@@ -238,14 +273,18 @@ const main = async (): Promise<number> => {
     ...summary,
     preExisting: preExisting.map((f) => ({ ...f, preExisting: true })),
     notComparedWithBase: [COMPILER_WITHOUT_BASE],
+    skipped,
     untyped: summarizeUntyped(eslint.untyped),
   }
   process.stdout.write(
-    values.json
+    input.json
       ? `${JSON.stringify(json, null, 2)}\n`
-      : `${formatReport({ ...summary, preExisting, untyped: eslint.untyped })}\n`,
+      : `${formatReport({ ...summary, preExisting, skipped, untyped: eslint.untyped })}\n`,
   )
-  return exitCode({ findings, errors })
+  return {
+    code: exitCode({ findings, errors }),
+    printsFixCommand: fixes.length > 0,
+  }
 }
 
 /** One line for a failure of the tool itself, which is not a finding. */

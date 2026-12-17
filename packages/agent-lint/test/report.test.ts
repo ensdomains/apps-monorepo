@@ -228,6 +228,20 @@ describe('formatReport', () => {
   })
 })
 
+describe('files it does not lint', () => {
+  it('names each one with why, under the head line', () => {
+    const lines = formatReport({
+      ...none,
+      untyped: [],
+      skipped: [{ path: 'src/link.ts', reason: 'a symbolic link' }],
+    }).split('\n')
+    expect(lines.slice(1, 3)).toEqual([
+      'agent-lint did not lint 1 changed file(s):',
+      '  src/link.ts: a symbolic link',
+    ])
+  })
+})
+
 describe('a check that could not finish', () => {
   it('says so in the first line, and never that there are no new problems', () => {
     const lines = formatReport({
