@@ -393,7 +393,8 @@ describe('profile transformRecords utils', () => {
 
       const linksText = result.texts.find((t) => t.key === 'links')
       expect(linksText).toBeDefined()
-      const parsed = JSON.parse(linksText!.value)
+      if (!linksText) throw new Error('Expected a links text record')
+      const parsed = JSON.parse(linksText.value)
       expect(parsed).toHaveLength(1)
       expect(parsed[0].url).toBe('https://good.com')
     })

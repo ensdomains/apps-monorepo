@@ -120,6 +120,42 @@ describe('NameRow', () => {
     },
   )
 
+  it.each([
+    [3, '3 subnames'],
+    [1, '1 subname'],
+    ['pending', 'Counting subnames'],
+    ['unavailable', 'Subname count unavailable'],
+  ] as const)(
+    'shows a %s subname count after the role pills',
+    (subnameCount, text) => {
+      const { getByText } = render(
+        <NameRow
+          label="alice.eth"
+          nameRole="owner"
+          subnameCount={subnameCount}
+        />,
+      )
+
+      const ownerBadge = getByText('Owner').closest('span')
+
+      expect(ownerBadge?.nextElementSibling).toContainElement(getByText(text))
+    },
+  )
+
+  it('shows no subname count for a name with none', () => {
+    const { queryByText } = render(
+      <NameRow label="alice.eth" nameRole="owner" subnameCount={0} />,
+    )
+
+    expect(queryByText(/subname/i)).toBeNull()
+  })
+
+  it('shows the subname count on a row with no other pills', () => {
+    const { getByText } = render(<NameRow label="alice.eth" subnameCount={2} />)
+
+    expect(getByText('2 subnames')).toBeInTheDocument()
+  })
+
   it('places the primary badge before status and role pills', () => {
     const { getByText } = render(
       <NameRow

@@ -345,8 +345,9 @@ describe('chooser completion refreshes the wallet-scoped surfaces', () => {
       await renderDashboard()
       if (initial) await expectPrimary(initial)
       const trigger = initial
-        ? (await screen.findAllByRole('button', { name: 'Primary Name' }))[0]!
+        ? (await screen.findAllByRole('button', { name: 'Primary Name' }))[0]
         : await screen.findByRole('button', { name: 'Set primary name' })
+      if (!trigger) throw new Error('Expected a primary name button')
       fireEvent.click(trigger)
       const dialog = await screen.findByRole('dialog', {
         name: 'Choose Primary Name',
@@ -675,7 +676,11 @@ describe('chooser completion refreshes the wallet-scoped surfaces', () => {
     chain.submit.mockRejectedValue(new Error('Wallet rejected'))
     await renderDashboard()
     await expectPrimary('alpha.eth')
-    fireEvent.click(screen.getAllByRole('button', { name: 'Primary Name' })[0]!)
+    const [primaryNameButton] = screen.getAllByRole('button', {
+      name: 'Primary Name',
+    })
+    if (!primaryNameButton) throw new Error('Expected a primary name button')
+    fireEvent.click(primaryNameButton)
     const dialog = await screen.findByRole('dialog', {
       name: 'Choose Primary Name',
     })

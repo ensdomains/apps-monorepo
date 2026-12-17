@@ -1,5 +1,3 @@
-// biome-ignore-all lint/complexity/noExcessiveCognitiveComplexity: this hook keeps standard preview, durable recovery, account readiness, and query result states in one stable hook order.
-
 import type { V1Domain } from '@ens-apps/migration'
 import { useAtomicBatchSupport } from '@ens-apps/transaction-manager'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
