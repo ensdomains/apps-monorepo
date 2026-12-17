@@ -25,7 +25,7 @@ type GetCanSetEthAddressOnResolverParams = {
  * The ENSIP-15 form of the name, which every hash and `setAddress` call is
  * taken over. A name that cannot be normalized is refused, never checked.
  */
-export const normalizeProbeName = (name: string) =>
+const normalizeProbeName = (name: string) =>
   fromSync(
     () => normalize(name),
     (cause) => new CanSetEthAddressOnResolverError({ cause }),
