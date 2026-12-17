@@ -46,9 +46,10 @@ vi.mock('@/lib/wagmi/helpers', () => ({
     ),
 }))
 
-const { getCanSetEthAddressOnResolver } = await import(
-  './getCanSetEthAddressOnResolver'
-)
+const {
+  getCanSetEthAddressOnResolver,
+  getCanSetEthAddressOnResolverQueryOptions,
+} = await import('./getCanSetEthAddressOnResolver')
 
 const revertWith = (data: Hex = '0x') =>
   Promise.reject(
@@ -102,6 +103,49 @@ describe('getCanSetEthAddressOnResolver', () => {
         }).data,
       }),
     )
+  })
+
+  it('dry-runs a mixed-case name as its normalized form, the name the hash is taken over', async () => {
+    ethCall.mockResolvedValue('0x')
+
+    const result = await getCanSetEthAddressOnResolver({
+      resolverAddress: RESOLVER,
+      name: 'Alice.eth',
+      account: ACCOUNT,
+    })
+
+    expect(result.isOk() && result.value).toBe(true)
+    expect(ethCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: encodeSetEthAddressCall({
+          name: 'alice.eth',
+          owner: ACCOUNT,
+          resolverAddress: RESOLVER,
+        }).data,
+      }),
+    )
+  })
+
+  it('caches a mixed-case name under its normalized key', () => {
+    const key = (name: string) =>
+      getCanSetEthAddressOnResolverQueryOptions({
+        resolverAddress: RESOLVER,
+        name,
+        account: ACCOUNT,
+      }).queryKey
+
+    expect(key('Alice.eth')).toEqual(key('alice.eth'))
+  })
+
+  it('refuses a name ENS cannot normalize without making the call', async () => {
+    const result = await getCanSetEthAddressOnResolver({
+      resolverAddress: RESOLVER,
+      name: 'al ice.eth',
+      account: ACCOUNT,
+    })
+
+    expect(result.isErr()).toBe(true)
+    expect(ethCall).not.toHaveBeenCalled()
   })
 
   // A wallet that may only edit text records passes the record editor's probe,

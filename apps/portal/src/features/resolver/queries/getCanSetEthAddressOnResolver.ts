@@ -1,10 +1,11 @@
 import { encodeSetEthAddressCall } from '@ens-apps/transaction-manager'
-import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
+import { fromSync, ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { fromPromise, ok } from 'neverthrow'
 import type { Address } from 'viem'
 import { call } from 'viem/actions'
+import { normalize } from 'viem/ens'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { isContractRevert } from '@/utils/errors/isContractRevert'
 
@@ -21,6 +22,16 @@ type GetCanSetEthAddressOnResolverParams = {
 }
 
 /**
+ * The ENSIP-15 form of the name, which every hash and `setAddress` call is
+ * taken over. A name that cannot be normalized is refused, never checked.
+ */
+export const normalizeProbeName = (name: string) =>
+  fromSync(
+    () => normalize(name),
+    (cause) => new CanSetEthAddressOnResolverError({ cause }),
+  )
+
+/**
  * Whether `account` can make the exact `setAddress` call registration ends
  * with, by dry-running it. Any other record setter passing is not enough: the
  * name is paid for before this call runs. A revert is `false`; any other
@@ -28,9 +39,10 @@ type GetCanSetEthAddressOnResolverParams = {
  */
 export const getCanSetEthAddressOnResolver = ResultFn(async function* ({
   resolverAddress,
-  name,
+  name: rawName,
   account,
 }: GetCanSetEthAddressOnResolverParams) {
+  const name = yield* normalizeProbeName(rawName)
   const client = yield* safeGetClient()
   const { to, data } = encodeSetEthAddressCall({
     name,
@@ -60,7 +72,11 @@ export const getCanSetEthAddressOnResolverQueryOptions = (
   params: GetCanSetEthAddressOnResolverParams,
 ) =>
   resultQueryOptions({
-    queryKey: getCanSetEthAddressOnResolverQueryKey(params),
+    // Keyed by the normalized name, so `Alice.eth` and `alice.eth` share one check.
+    queryKey: getCanSetEthAddressOnResolverQueryKey({
+      ...params,
+      name: normalizeProbeName(params.name).unwrapOr(params.name),
+    }),
     queryFn: ({ queryKey: [, queryParams] }) =>
       getCanSetEthAddressOnResolver(queryParams),
   })

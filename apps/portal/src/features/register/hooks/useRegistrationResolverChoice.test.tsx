@@ -9,7 +9,7 @@ import { TEST_ACCOUNTS } from '@/test-utils'
 import { useRegistrationResolverChoice } from './useRegistrationResolverChoice'
 
 const reads = vi.hoisted(() => ({
-  canSetAddress: vi.fn<() => Promise<boolean>>(),
+  canSetAddress: vi.fn<(name?: string) => Promise<boolean>>(),
 }))
 
 vi.mock('wagmi', async (importOriginal) => ({
@@ -22,12 +22,20 @@ vi.mock('@/features/resolver/queries/getResolverHasCode', () => ({
     queryFn: async () => true,
   }),
 }))
-vi.mock('@/features/resolver/queries/getCanSetEthAddressOnResolver', () => ({
-  getCanSetEthAddressOnResolverQueryOptions: (params: object) => ({
-    queryKey: ['can-set-eth-address-on-resolver', params],
-    queryFn: reads.canSetAddress,
+vi.mock(
+  '@/features/resolver/queries/getCanSetEthAddressOnResolver',
+  async (original) => ({
+    ...(await original<
+      typeof import('@/features/resolver/queries/getCanSetEthAddressOnResolver')
+    >()),
+    getCanSetEthAddressOnResolverQueryOptions: (params: {
+      readonly name: string
+    }) => ({
+      queryKey: ['can-set-eth-address-on-resolver', params],
+      queryFn: () => reads.canSetAddress(params.name),
+    }),
   }),
-}))
+)
 vi.mock('@/features/resolver/queries/getWalletResolvers', () => ({
   getWalletResolversQueryOptions: (params: object) => ({
     queryKey: ['wallet-resolvers', params],
@@ -44,6 +52,29 @@ afterEach(() => {
 })
 
 describe('useRegistrationResolverChoice', () => {
+  it('checks a mixed-case name as its normalized form', async () => {
+    const name = 'Alice.eth'
+    const checked = ['alice.eth']
+    reads.canSetAddress.mockReset()
+    reads.canSetAddress.mockResolvedValue(true)
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const { result } = renderHook(
+      () => useRegistrationResolverChoice({ name, isAttemptOpen: false }),
+      {
+        wrapper: ({ children }: { readonly children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    )
+
+    await waitFor(() => expect(result.current.outcome).not.toBeNull())
+    await waitFor(() =>
+      expect(reads.canSetAddress.mock.calls.map(([n]) => n)).toEqual(checked),
+    )
+  })
+
   it('keeps the confirmed default for the open attempt when another tab saves a new one', async () => {
     const SAVED_A = getAddress('0x00000000000000000000000000000000000000aa')
     const SAVED_B = getAddress('0x00000000000000000000000000000000000000cc')

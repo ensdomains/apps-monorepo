@@ -25,8 +25,8 @@ export const useResolverChoice = ({
   readonly wallet: Address | undefined
   readonly walletResolver: Address | null
   readonly defaultResolver: DefaultResolver | null
-  /** The name the chosen resolver must let the wallet set an address for. */
-  readonly probeName: string
+  /** The name the chosen resolver must let the wallet set an address for; null when there is none to check. */
+  readonly probeName: string | null
 }) => {
   const [draft, setDraft] = useState<ResolverChoiceDraft>({ kind: 'default' })
 
@@ -47,11 +47,14 @@ export const useResolverChoice = ({
   })
   // Empty code answers the write dry-run with success, so it waits until code is present.
   const canProbeWrite =
-    candidate !== null && wallet !== undefined && codeQuery.data === true
+    candidate !== null &&
+    wallet !== undefined &&
+    probeName !== null &&
+    codeQuery.data === true
   const writeQuery = useQuery({
     ...getCanSetEthAddressOnResolverQueryOptions({
       resolverAddress: candidate ?? zeroAddress,
-      name: probeName,
+      name: probeName ?? '',
       account: wallet ?? zeroAddress,
     }),
     enabled: canProbeWrite,

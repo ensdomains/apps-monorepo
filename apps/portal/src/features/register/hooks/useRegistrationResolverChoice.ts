@@ -11,6 +11,7 @@ import {
 } from '@/features/resolver/defaultResolver/resolverChoice'
 import { useDefaultResolver } from '@/features/resolver/defaultResolver/useDefaultResolver'
 import { useResolverChoice } from '@/features/resolver/defaultResolver/useResolverChoice'
+import { normalizeProbeName } from '@/features/resolver/queries/getCanSetEthAddressOnResolver'
 import { generateResolverSalt } from '@/features/resolver/utils/permissionedResolver'
 
 /**
@@ -36,7 +37,11 @@ export const useRegistrationResolverChoice = ({
     wallet,
     walletResolver,
     defaultResolver,
-    probeName: name,
+    // The normalized name the run's setAddress is taken over; an unnormalizable one is never checked.
+    probeName: normalizeProbeName(name).match(
+      (normalized) => normalized,
+      () => null,
+    ),
   })
 
   const resolverChoice: ResolverChoice | undefined =
