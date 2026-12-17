@@ -6,6 +6,7 @@ import {
   getNameHistoryPagesQueryOptions,
 } from '@/features/history/hooks/useNameHistoryTimeline'
 import { getNameDetailQueryOptions } from '@/features/profile/hooks/useNameDetail'
+import { getNameHasOwnResolverQueryOptions } from '@/features/records/hooks/useNameHasOwnResolver'
 import { getNameResolverAddressQueryOptions } from '@/features/records/hooks/useNameResolverAddress'
 import { getResolverNodesQueryOptions } from '../hooks/useResolverOverview'
 import { userPermissionedResolversQueryKey } from '../hooks/useUserPermissionedResolvers'
@@ -23,6 +24,23 @@ const isStale = (queryClient: QueryClient, queryKey: readonly unknown[]) =>
   queryClient.getQueryState(queryKey)?.isInvalidated === true
 
 describe('invalidateResolverQueries', () => {
+  it('refreshes resolver ownership and the forward record only for the changed name', async () => {
+    const client = new QueryClient()
+    const keys = (name: string) => [
+      ...(['ENSv1', 'ENSv2'] as const).map(
+        (protocolVersion) =>
+          getNameHasOwnResolverQueryOptions({ name, protocolVersion }).queryKey,
+      ),
+      ['get-primary-name-forward-address', { name }],
+    ]
+    const changed = keys('sub.alice.eth')
+    const other = keys(NAME)
+    for (const key of [...changed, ...other]) seed(client, key)
+    await invalidateResolverQueries(client, 'sub.alice.eth')
+    expect(changed.every((key) => isStale(client, key))).toBe(true)
+    expect(other.some((key) => isStale(client, key))).toBe(false)
+  })
+
   // Keys from the options the reads use, so a key renamed on one side fails here.
   it.each([
     [
