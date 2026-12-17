@@ -55,7 +55,7 @@ finding. Put regression findings above style findings in the summary.
 - Stylistic changes already enforced by Biome — don't restate them
   inline.
 - Cognitive complexity / "this function does too much" — enforced by
-  Biome's `noExcessiveCognitiveComplexity` (threshold 15). Don't flag
+  Biome's `noExcessiveCognitiveComplexity` (limit in `biome.jsonc`). Don't flag
   raw line-count complexity inline; rely on `file-length` only as a
   structural "look here" signal. `complexity-growth` is different: it
   names a specific design sign the PR adds to (a copied decision, a

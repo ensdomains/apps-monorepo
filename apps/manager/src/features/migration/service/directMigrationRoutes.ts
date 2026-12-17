@@ -116,10 +116,9 @@ export const computeExpectedWrapperRegistry = (params: {
   return wrapper
 }
 
-/** Stable topological ordering used before gas partitioning. */
+/** Stable topological ordering used before gas partitioning; refuses duplicate names, a child without a parent, a selected parent that cannot create its wrapper, and cycles, so it fails closed. */
 export const orderDirectMigrationNamesParentFirst = (
   classified: readonly DirectClassifiedName[],
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: keeping duplicate, dependency, and cycle validation in the same topological pass preserves the fail-closed ordering invariant.
 ): readonly DirectClassifiedName[] => {
   const byName = new Map<string, DirectClassifiedName>()
   for (const name of classified) {
@@ -341,7 +340,6 @@ const verifyExistingWrapperChain = async (params: {
 export const resolveDirectMigrationRoutes = async (params: {
   readonly publicClient: PublicClient
   readonly classified: readonly DirectClassifiedName[]
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: route selection keeps all parent-readiness branches together so every child is assigned exactly one verified receiver.
 }): Promise<ReadonlyMap<string, DirectMigrationRoute>> => {
   const ordered = orderDirectMigrationNamesParentFirst(params.classified)
   const selectedByName = new Map(
