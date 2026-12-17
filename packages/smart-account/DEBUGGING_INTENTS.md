@@ -508,7 +508,16 @@ intent refunds it), then resets the approval, pays Rhinestone's fee and returns
 leftovers to the wallet. Eco carries no target calls, so the route's `calls`
 must be empty. Eco sometimes rotates these addresses (Rhinestone, 2026-12-17);
 a rotation makes every quote fail as "the route runs other operations" or
-"pays another account", and the constants in `l2-bridge.ts` need updating.
+"pays another account", and the constants in `l2-bridge-eco.ts` need updating.
+
+**An unfilled Eco payment sits in escrow.** `publishAndFund` moves the USDC
+into Eco's portal on the L2 as soon as the intent is claimed, before anything
+arrives on the target. If Eco never fills, the USDC stays there until the
+portal's `refund(destination, routeHash, reward)` is called after the reward
+deadline, which pays the creator (the wallet). The app does not call it, and
+treats a `FAILED` or `EXPIRED` payment as gone, so a retry asks the wallet to
+pay again while the first amount waits for its refund. The intent status lists
+refunds the orchestrator has seen under `refunds`.
 
 **Sepolia has no working route.** Across is off there too and Eco has no
 testnet balance (`No single Eco origin balance can fund the requested

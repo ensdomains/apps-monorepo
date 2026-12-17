@@ -15,7 +15,6 @@ import {
 import { baseSepolia, sepolia } from 'viem/chains'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  ECO_PORTAL,
   L2BridgeExpiredError,
   L2BridgeRejectedError,
   type L2BridgeRoute,
@@ -25,12 +24,15 @@ import {
   PERMIT2_ADDRESS,
   quoteL2Bridge,
   RHINESTONE_ACROSS_ARBITER,
-  RHINESTONE_FEE_RECIPIENT,
-  RHINESTONE_LEFTOVER_DRAIN,
-  RHINESTONE_SAME_CHAIN_ARBITER,
   submitL2Bridge,
   validateL2BridgeQuote,
 } from './l2-bridge'
+import {
+  ECO_PORTAL,
+  RHINESTONE_FEE_RECIPIENT,
+  RHINESTONE_LEFTOVER_DRAIN,
+  RHINESTONE_SAME_CHAIN_ARBITER,
+} from './l2-bridge-eco'
 
 const OWNER: Address = '0xd509C22482895c538D302556756630520677b76f'
 const HCA: Address = '0xcD5d6F82dbFDfAdf0f944EE7c0AD9eD9c8e4961d'
