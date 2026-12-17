@@ -145,8 +145,10 @@ const main = async (): Promise<number> => {
   return outcome.code
 }
 
+/** A link counts whether or not what it points at exists. */
 const isSymbolicLink = (root: string, path: string): boolean =>
-  existsSync(join(root, path)) && lstatSync(join(root, path)).isSymbolicLink()
+  lstatSync(join(root, path), { throwIfNoEntry: false })?.isSymbolicLink() ===
+  true
 
 /** Checks the change from `base` and prints the report. */
 const check = async (input: {

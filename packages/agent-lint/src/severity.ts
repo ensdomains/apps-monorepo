@@ -21,11 +21,10 @@ export const FAIL_IN_TESTS_TOO: ReadonlySet<string> = new Set([
 /**
  * A rule the settings switch on fails in source code and only warns in test
  * kinds: tests, end-to-end tests, their helpers and fixtures, mocks and
- * stories. A rule the linter checks by its own defaults, which the settings
- * leave alone, fails in test kinds too: Biome's recommended rules, as in the
- * repo's own gate, and the rules of Biome's test domain, which the agent
- * settings switch on and main's gate does not run. So do the rules in
- * FAIL_IN_TESTS_TOO.
+ * stories. A rule the registry does not list fails in test kinds too: Biome's
+ * recommended rules, as in the repo's own gate, and the rules of Biome's test
+ * domain, which the agent settings switch on and main's gate does not run. So
+ * do the rules in FAIL_IN_TESTS_TOO.
  */
 export const severityOf = (
   finding: Pick<Finding, 'rule' | 'path'>,

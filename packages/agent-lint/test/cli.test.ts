@@ -819,6 +819,20 @@ describe('names and links in a change', () => {
     ])
   })
 
+  it('does not lint a changed symbolic link whose target does not exist, and names it with why', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    symlinkSync(join(root, 'src/missing.ts'), join(root, 'src/dangling.ts'))
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(report.skipped).toEqual([
+      { path: 'src/dangling.ts', reason: 'a symbolic link' },
+    ])
+  })
+
   it('does not lint a changed symbolic link, and names it with why', () => {
     const outside = realpathSync(mkdtempSync(join(tmpdir(), 'agent-lint-out-')))
     writeFileSync(
