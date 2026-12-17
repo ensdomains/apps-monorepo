@@ -7,7 +7,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { getIsRegistryPendingUpgradeQueryOptions } from '../../queries/getIsRegistryPendingUpgrade'
-import { getRegistryRootRoleCountsQueryOptions } from '../../queries/getRegistryRootRoleCounts'
 import { settledData } from '../../utils/pendingUpgradeRegistry'
 import {
   type EmancipationBlocker,
@@ -16,11 +15,9 @@ import {
 
 const NotEmancipated = ({
   blockers,
-  stuckRoles,
   isHoldersError,
 }: {
   readonly blockers: readonly EmancipationBlocker[]
-  readonly stuckRoles: readonly string[]
   readonly isHoldersError: boolean
 }) => (
   <Alert className="p-5 gap-2" variant="neutral">
@@ -53,16 +50,6 @@ const NotEmancipated = ({
         roles off with Edit on each account, User before the last Admin of the
         same role. Upgrade can stay: it doesn't stop emancipation.
       </p>
-      {stuckRoles.length > 0 && (
-        <p>
-          No account holds the Admin role for{' '}
-          {new Intl.ListFormat('en', { type: 'conjunction' }).format(
-            stuckRoles,
-          )}
-          , so {stuckRoles.length === 1 ? 'it' : 'they'} can't be turned off and
-          this registry can't be emancipated.
-        </p>
-      )}
     </AlertDescription>
   </Alert>
 )
@@ -95,9 +82,6 @@ export const RegistryEmancipationStatus = ({
     // Fresh on each visit, not on focus, so an open edit sheet isn't reset.
     refetchOnMount: 'always',
   })
-  const rootRoleCounts = useQuery(
-    getRegistryRootRoleCountsQueryOptions({ registryAddress: address }),
-  )
 
   return (
     match(
@@ -107,10 +91,6 @@ export const RegistryEmancipationStatus = ({
         isEmancipationUnreadable:
           Boolean(emancipated.error) && emancipated.data === undefined,
         holders: settledData(holders),
-        // A cached count is only trusted once its refresh has landed.
-        rootRoleCounts: rootRoleCounts.isFetching
-          ? undefined
-          : settledData(rootRoleCounts),
       }),
     )
       .with({ status: 'unknown' }, () => null)
@@ -122,11 +102,10 @@ export const RegistryEmancipationStatus = ({
       ))
       .with({ status: 'emancipated' }, () => <Emancipated />)
       // Waits for the holders, so the card doesn't flash the wording for unlisted accounts.
-      .with({ status: 'not-emancipated' }, ({ blockers, stuckRoles }) =>
+      .with({ status: 'not-emancipated' }, ({ blockers }) =>
         holders.isLoading ? null : (
           <NotEmancipated
             blockers={blockers}
-            stuckRoles={stuckRoles}
             isHoldersError={Boolean(holders.error)}
           />
         ),
