@@ -129,6 +129,26 @@ describe('getRegistryEmancipation', () => {
     })
   })
 
+  it('drops a switch the chain counts no holder of, while the indexer catches up', () => {
+    expect(
+      run({
+        holders: [
+          holder(ALICE, 'ROLE_UNREGISTER', 'ROLE_UNREGISTER_ADMIN'),
+          holder(BOB, 'ROLE_UNREGISTER'),
+        ],
+        rootRoleCounts: {
+          ...decodeRoleCounts(0n, registryRoles),
+          ROLE_UNREGISTER: 2,
+        },
+      }),
+    ).toMatchObject({
+      blockers: [
+        { account: ALICE, switches: ['Unregister: User'] },
+        { account: BOB, switches: ['Unregister: User'] },
+      ],
+    })
+  })
+
   it('has a switch for every role that blocks emancipation', () => {
     const switchable = registryRootPermissions.flatMap(({ key, adminKey }) =>
       key ? [key, adminKey] : [adminKey],
