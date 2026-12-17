@@ -9,6 +9,7 @@ import { useCallback, useState } from 'react'
 import { useAccount, usePublicClient, useSwitchChain } from 'wagmi'
 import { profileQueryKey } from '@/features/profile/hooks/useProfile'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { primaryNameForwardAddressKey } from '@/features/reverse-resolution/queries/getPrimaryNameForwardAddress'
 import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
@@ -108,6 +109,9 @@ export function useSaveRecords(options: UseSaveRecordsOptions = {}) {
       }
     },
     onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: primaryNameForwardAddressKey({ name: variables.name }),
+      })
       // Start refetching with retry logic (don't await - let it run in background)
       syncAfterSave(variables.name)
     },
