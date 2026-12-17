@@ -2,7 +2,7 @@ import {
   computeDedicatedResolverAddress,
   type ResolverChoice,
 } from '@ens-apps/transaction-manager'
-import { match } from 'ts-pattern'
+import { match, P } from 'ts-pattern'
 import { type Address, isAddressEqual } from 'viem'
 import type { ResolverSelection } from '@/features/resolver/defaultResolver/resolverChoice'
 
@@ -94,8 +94,14 @@ export const resolverChoiceForRun = ({
     .returnType<ResolverChoice | undefined>()
     .with({ confirmed: null }, () => live)
     .with({ sameWallet: false }, () => live)
-    .with({ isAttemptOpen: true }, ({ confirmed }) => confirmed?.choice ?? live)
-    .with({ sameDefault: true }, ({ confirmed }) => confirmed?.choice ?? live)
+    .with(
+      { confirmed: P.nonNullable, isAttemptOpen: true },
+      ({ confirmed }) => confirmed.choice,
+    )
+    .with(
+      { confirmed: P.nonNullable, sameDefault: true },
+      ({ confirmed }) => confirmed.choice,
+    )
     .otherwise(() => live)
 
 /**
