@@ -24,7 +24,7 @@ import {
   zeroHash,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { PENDING_RECORDS_HOLD_MS } from '../../../../apps/manager/src/features/profile/service/pendingProfileRecords.ts'
+import { PENDING_RECORDS_HOLD_MS } from '../../../../apps/manager/src/features/profile/service/pendingRecordsHold.ts'
 import { getDestinationContracts } from '../../../../packages/smart-account/src/providers/rhinestone/manifest.ts'
 import {
   createMakeSubname,

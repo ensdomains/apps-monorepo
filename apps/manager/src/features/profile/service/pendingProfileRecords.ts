@@ -1,10 +1,8 @@
 import { getCoderFromCoin } from '@ensdomains/ensjs/utils'
 import { fromThrowable } from 'neverthrow'
 import { type Address, isAddressEqual } from 'viem'
+import { PENDING_RECORDS_HOLD_MS } from './pendingRecordsHold'
 import type { RecordValues } from './profileRecordTransactions'
-
-// Covers an RPC that answers from a block before the save's receipt; bigname's lag is covered by the held keys.
-export const PENDING_RECORDS_HOLD_MS = 60_000
 
 export type PendingProfileRecords = {
   readonly texts: readonly {
