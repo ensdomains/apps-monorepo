@@ -530,11 +530,6 @@ export const useRegistrationTransactions = ({
   }, [actor])
 
   const handleStart = useCallback(async () => {
-    if (resolverChoice === null) {
-      throw new Error(
-        "The resolver chosen for this name can't be used right now. Close this and check the resolver before you start.",
-      )
-    }
     if (!publicClient || !connection.address || !savedParams) {
       throw new Error(
         'Missing required parameters - publicClient, connection.address, or savedParams',
@@ -555,6 +550,13 @@ export const useRegistrationTransactions = ({
     // Already under way (e.g. resumed after a reload): starting over would
     // cancel it, discard its record and pay for a second commitment.
     if (isInProgressState(currentState)) return
+
+    // Only a fresh run takes the page's choice; the exits above keep the run's own.
+    if (resolverChoice === null) {
+      throw new Error(
+        "The resolver chosen for this name can't be used right now. Close this and check the resolver before you start.",
+      )
+    }
 
     // Reset machine to idle if it's not already (e.g. after modal was closed on error)
     if (currentState !== 'idle') {

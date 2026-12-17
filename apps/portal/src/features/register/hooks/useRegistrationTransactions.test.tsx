@@ -323,6 +323,11 @@ describe('useRegistrationTransactions before a run', () => {
   })
 
   it("refuses to start while the page's resolver choice is unresolved, instead of using the wallet's own", async () => {
+    vi.mocked(useBytecode).mockReturnValue({
+      data: null,
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as never)
     const { result } = renderHook(() =>
       useRegistrationTransactions({
         name: 'leon.eth',
@@ -330,6 +335,9 @@ describe('useRegistrationTransactions before a run', () => {
         resolverChoice: null,
       }),
     )
+    act(() => {
+      result.current.startFlow(PAYMENT_TOKENS[0].address, 5_000_000n)
+    })
     const send = vi.spyOn(result.current.actor, 'send')
     const [firstStep] = result.current.transactions
 
@@ -343,6 +351,42 @@ describe('useRegistrationTransactions before a run', () => {
       expect.objectContaining({ type: 'START_REGISTRATION' }),
     )
     send.mockRestore()
+  })
+
+  it('still waits on a timed-out setup bundle while the resolver choice is unresolved', async () => {
+    vi.mocked(useBytecode).mockReturnValue({
+      data: '0x6080',
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as never)
+    const { result } = renderHook(() =>
+      useRegistrationTransactions({
+        name: 'leon.eth',
+        duration: 31_536_000,
+        resolverChoice: null,
+      }),
+    )
+    act(() => {
+      result.current.startFlow(PAYMENT_TOKENS[0].address, 5_000_000n)
+    })
+    // The bundle may still land: Start must wait on it, whatever the page's
+    // choice now says, since the run keeps the resolver it started with.
+    const { actor } = result.current
+    vi.spyOn(actor, 'getSnapshot').mockReturnValue({
+      ...actor.getSnapshot(),
+      value: 'error',
+    } as ReturnType<typeof actor.getSnapshot>)
+    vi.spyOn(transactionManager, 'hasTimedOutBundle').mockReturnValue(true)
+    const send = vi.spyOn(actor, 'send').mockImplementation(() => {})
+    const [firstStep] = result.current.transactions
+
+    await act(async () => {
+      // onStart is typed void but is async; Promise.resolve adopts what it returns.
+      await Promise.resolve(firstStep?.onStart())
+    })
+
+    expect(send).toHaveBeenCalledWith({ type: 'RETRY' })
+    vi.restoreAllMocks()
   })
 
   it("lists the deploy step for the wallet's first registration", () => {
