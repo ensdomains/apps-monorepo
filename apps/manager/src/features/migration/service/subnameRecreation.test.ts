@@ -1226,4 +1226,11 @@ describe('direct subname source checks', () => {
       }),
     ).toThrow(/identity does not match/)
   })
+
+  it('refuses a saved import whose root is missing', async () => {
+    const found = await fixture().discover()
+    expect(() =>
+      applySubnameRecreation({ ...found, classified: [], owner: OWNER }),
+    ).toThrow(/only unwrapped or unlocked/)
+  })
 })

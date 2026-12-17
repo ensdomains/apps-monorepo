@@ -4,6 +4,7 @@ import {
   getRecordEditLock,
   type RecordEditLock,
 } from '@/features/records/helpers/recordEditLock'
+import { isRecoveryFused } from '@/features/records/queries/recordPermissions'
 import { getWrapperDataQueryOptions } from '@/features/resolver/hooks/useWrapperData'
 import { getCanWriteRecordsOnResolverQueryOptions } from '@/features/resolver/queries/getCanWriteRecordsOnResolver'
 import { getResolverHasCodeQueryOptions } from '@/features/resolver/queries/getResolverHasCode'
@@ -54,8 +55,6 @@ export const useRecordEditLock = ({
   }
 
   // Only burnt fuses make a refusal permanent, so they gate the probe.
-  const isRecoveryFused = !!fuses?.cannotSetResolver && fuses.cannotUnwrap
-
   const canWriteQuery = useQuery({
     ...getCanWriteRecordsOnResolverQueryOptions({
       resolverAddress: resolverAddress ?? zeroAddress,
@@ -65,7 +64,7 @@ export const useRecordEditLock = ({
     enabled:
       enabled &&
       isOwnershipFallback &&
-      isRecoveryFused &&
+      isRecoveryFused(childFuses) &&
       !!resolverAddress &&
       !!account,
   })
