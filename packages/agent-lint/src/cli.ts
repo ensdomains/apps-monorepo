@@ -205,7 +205,13 @@ const main = async (): Promise<number> => {
     ...eslint.errors,
     ...strict.errors,
   ]
+  // A file with no base version is all the change's own.
+  const isCleanAtBase = (rule: string, path: string): boolean =>
+    !baseTexts.has(path) ||
+    (baseFindings.measured.has(toolPathKey('biome', path)) &&
+      !atBase.diagnostics.some((d) => d.rule === rule && d.path === path))
   const fixes = selfFixes({
+    isCleanAtBase,
     findings,
     biome: biomeBin,
     config: biomeConfigPath,

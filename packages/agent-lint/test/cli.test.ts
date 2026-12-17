@@ -357,6 +357,25 @@ describe('a file moved with plain mv', () => {
 })
 
 describe('class order, which Biome fixes by itself', () => {
+  it('offers no command for a file that already had unsorted classes, and lists the new finding as an ordinary one', () => {
+    const { root, base } = commitRepo({
+      'src/Row.tsx': 'export const Row = () => <div className="p-2 flex" />\n',
+    })
+    write(root, {
+      'src/Row.tsx':
+        'export const Row = () => <div className="p-2 flex" />\nexport const Cell = () => <span className="p-2 flex" />\n',
+    })
+
+    const report = runCli(root, base)
+
+    expect(
+      report.findings
+        .filter((f) => f.rule === 'lint/nursery/useSortedClasses')
+        .map((f) => [f.path, f.line]),
+    ).toEqual([['src/Row.tsx', 2]])
+    expect(report.selfFixes).toEqual([])
+  })
+
   it('prints one command that fixes it, which works from another folder and leaves nothing to report', () => {
     const { root, base } = commitRepo({
       'src/base.ts': 'export const BASE = 1\n',

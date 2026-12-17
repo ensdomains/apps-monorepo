@@ -26,7 +26,7 @@ A problem on a changed line does not count when the base version had the same pr
 
 A file moved with plain `mv` and left untracked counts as moved, not as new, when git pairs it by content with the path it left, as it does for a committed or staged move: only the lines the change added there are new.
 
-Class order (`lint/nursery/useSortedClasses`) is a finding Biome fixes by itself: the report lists those findings together under one command that sorts the classes in the files concerned, with absolute paths so that it runs from any folder. The agent settings mark that fix as safe, so the command needs only `--write`. agent-lint itself changes no file.
+Class order (`lint/nursery/useSortedClasses`) is a finding Biome fixes by itself. The command sorts every class list in a file, so the report offers it only for files that had no class-order finding before the change, where it sorts only what the change wrote: it lists those findings together under the one command, with absolute paths so that it runs from any folder. In a file that already had unsorted classes, the new findings are listed as ordinary ones, to sort by hand. The agent settings mark that fix as safe, so the command needs only `--write`. agent-lint itself changes no file.
 
 ## What it runs
 

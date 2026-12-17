@@ -59,10 +59,11 @@ export const formatReport = (input: {
   readonly preExisting?: ReadonlyArray<Finding>
 }): string => {
   const fixes = input.selfFixes ?? []
-  const fixedRules = new Set(fixes.map((fix) => fix.rule))
+  const isFixedByCommand = (f: Finding): boolean =>
+    fixes.some((fix) => fix.rule === f.rule && fix.paths.includes(f.path))
   const byPath = Map.groupBy(input.findings, (f) => f.path)
   const listed = Map.groupBy(
-    input.findings.filter((f) => !fixedRules.has(f.rule)),
+    input.findings.filter((f) => !isFixedByCommand(f)),
     (f) => f.path,
   )
   const warnings = input.findings.filter((f) => f.severity === 'warning')
@@ -80,10 +81,12 @@ export const formatReport = (input: {
     ),
   ])
   const fixSections = fixes.flatMap((fix) => {
-    const ofRule = input.findings.filter((f) => f.rule === fix.rule)
+    const ofRule = input.findings.filter(
+      (f) => f.rule === fix.rule && fix.paths.includes(f.path),
+    )
     return [
       '',
-      `${fix.rule}: ${fix.findings} finding(s) in ${new Set(ofRule.map((f) => f.path)).size} file(s), which Biome fixes by itself. Run this from any folder; it changes only what this rule reports:`,
+      `${fix.rule}: ${fix.findings} finding(s) in ${fix.paths.length} file(s), which Biome fixes by itself. These files had no such finding before the change, so the command sorts only class lists the change wrote. Run it from any folder:`,
       `  ${fix.command}`,
       ...ofRule.map((f) => `  ${f.path}:${f.line}  ${f.severity}`),
     ]

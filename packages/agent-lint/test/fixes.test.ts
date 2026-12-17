@@ -24,6 +24,7 @@ describe('selfFixes', () => {
     biome: '/repo/node_modules/.bin/biome',
     config: '/tmp/agent-lint-config-abc/biome.jsonc',
     root: '/repo',
+    isCleanAtBase: () => true,
   }
 
   it('gives one command for every class-order finding, each file once, by absolute path', () => {
@@ -46,8 +47,42 @@ describe('selfFixes', () => {
         command:
           "/repo/node_modules/.bin/biome lint --write --only=nursery/useSortedClasses --config-path=/tmp/agent-lint-config-abc/biome.jsonc /repo/src/a.tsx '/repo/src/routes/$name.tsx'",
         findings: 3,
+        paths: ['src/a.tsx', 'src/routes/$name.tsx'],
       },
     ])
+  })
+
+  it('leaves out of the command a file whose base already had a class-order finding', () => {
+    expect(
+      selfFixes({
+        ...input,
+        isCleanAtBase: (_rule, path) => path !== 'src/old.tsx',
+        findings: [
+          { rule: 'lint/nursery/useSortedClasses', path: 'src/a.tsx' },
+          { rule: 'lint/nursery/useSortedClasses', path: 'src/old.tsx' },
+        ],
+      }),
+    ).toEqual([
+      {
+        rule: 'lint/nursery/useSortedClasses',
+        command:
+          '/repo/node_modules/.bin/biome lint --write --only=nursery/useSortedClasses --config-path=/tmp/agent-lint-config-abc/biome.jsonc /repo/src/a.tsx',
+        findings: 1,
+        paths: ['src/a.tsx'],
+      },
+    ])
+  })
+
+  it('gives no command when every file with the finding had one at the base', () => {
+    expect(
+      selfFixes({
+        ...input,
+        isCleanAtBase: () => false,
+        findings: [
+          { rule: 'lint/nursery/useSortedClasses', path: 'src/old.tsx' },
+        ],
+      }),
+    ).toEqual([])
   })
 
   it('gives no command when no finding fixes itself', () => {

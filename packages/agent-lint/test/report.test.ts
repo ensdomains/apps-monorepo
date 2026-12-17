@@ -179,6 +179,7 @@ describe('formatReport', () => {
           rule: 'lint/nursery/useSortedClasses',
           command: 'biome lint --write --only=nursery/useSortedClasses x',
           findings: 2,
+          paths: ['src/b.tsx'],
         },
       ],
     }).split('\n')
@@ -189,13 +190,41 @@ describe('formatReport', () => {
       [],
     )
     const start = lines.indexOf(
-      'lint/nursery/useSortedClasses: 2 finding(s) in 1 file(s), which Biome fixes by itself. Run this from any folder; it changes only what this rule reports:',
+      'lint/nursery/useSortedClasses: 2 finding(s) in 1 file(s), which Biome fixes by itself. These files had no such finding before the change, so the command sorts only class lists the change wrote. Run it from any folder:',
     )
     expect(lines.slice(start + 1, start + 4)).toEqual([
       '  biome lint --write --only=nursery/useSortedClasses x',
       '  src/b.tsx:3  error',
       '  src/b.tsx:9  error',
     ])
+  })
+
+  it('lists a class-order finding in a file the command does not cover as an ordinary finding', () => {
+    const sorted = (path: string, line: number): RatedFinding => ({
+      ...finding(path, 'error'),
+      rule: 'lint/nursery/useSortedClasses',
+      line,
+      message: 'These CSS classes should be sorted.',
+    })
+    const lines = formatReport({
+      ...none,
+      findings: [sorted('src/b.tsx', 3), sorted('src/old.tsx', 7)],
+      untyped: [],
+      selfFixes: [
+        {
+          rule: 'lint/nursery/useSortedClasses',
+          command: 'biome lint --write --only=nursery/useSortedClasses x',
+          findings: 1,
+          paths: ['src/b.tsx'],
+        },
+      ],
+    }).split('\n')
+    expect(lines.filter((line) => line.includes('These CSS classes'))).toEqual([
+      '      7  error    lint/nursery/useSortedClasses  These CSS classes should be sorted.',
+    ])
+    expect(lines).toContain('src/old.tsx')
+    expect(lines).toContain('  src/b.tsx:3  error')
+    expect(lines).not.toContain('  src/old.tsx:7  error')
   })
 })
 
