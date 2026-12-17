@@ -229,6 +229,31 @@ describe('registration record serialization', () => {
     )
   })
 
+  it("round-trips a bridge's escrow, so a resume can still read it", () => {
+    const unsettledL2Bridge = {
+      intentId: 9n,
+      claimableUntil: 1_800_000_600_000,
+      fundsHcaTo: 15_000_000n,
+      escrow: {
+        chainId: 8453,
+        portal: '0xec000769a73b70e16f361a442292500b3bcf4a85',
+        intentHash: `0x${'ab'.repeat(32)}`,
+        refundableAt: 1_800_000_000_000,
+      },
+    } as const
+    const record = buildRegistrationRecord(
+      'commitmentCooldown',
+      baseContext({ unsettledL2Bridge }),
+      42,
+    )
+
+    const result = parseRegistrationRecord(serializeRegistrationRecord(record))
+
+    expect(result._unsafeUnwrap().context.unsettledL2Bridge).toEqual(
+      unsettledL2Bridge,
+    )
+  })
+
   it('round-trips an ETH swap still confirming, so a resume counts it', () => {
     const context = baseContext({
       ethFunding: { displayedCharge: 10n ** 16n },

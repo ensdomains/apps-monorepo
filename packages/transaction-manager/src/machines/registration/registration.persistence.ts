@@ -353,6 +353,14 @@ const persistedContextSchema = v.object({
       intentId: v.bigint(),
       claimableUntil: v.number(),
       fundsHcaTo: v.bigint(),
+      escrow: v.optional(
+        v.object({
+          chainId: v.number(),
+          portal: addressSchema,
+          intentHash: hexSchema,
+          refundableAt: v.number(),
+        }),
+      ),
     }),
   ),
   isL2BridgeFromPriorRun: v.optional(v.boolean()),

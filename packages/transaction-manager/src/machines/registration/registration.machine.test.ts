@@ -728,6 +728,38 @@ describe('registrationMachine — paid from an L2', () => {
     expect(actor.getSnapshot().context.unsettledL2Bridge).toBeUndefined()
   })
 
+  it('settles a sent bridge against the escrow its route paid into', async () => {
+    const escrow = {
+      chainId: 8453,
+      portal: '0xec000769a73b70e16f361a442292500b3bcf4a85',
+      intentHash: `0x${'ab'.repeat(32)}`,
+      refundableAt: 1_800_000_000_000,
+    } as const
+    const { actor, awaitL2Bridge } = startHcaRegistration({
+      balances: [0n, 0n],
+      l2Funding,
+      submitL2Bridge: vi.fn(
+        async ({
+          input,
+        }: {
+          input: { onIntentSubmitted?: (id: bigint, held?: unknown) => void }
+        }) => {
+          input.onIntentSubmitted?.(9n, escrow)
+          return 'tx-reg-l2-bridge'
+        },
+      ),
+      pollTransactionStatus: vi.fn(async () => {
+        throw new Error('lost track of the fill')
+      }),
+    })
+
+    await waitFor(actor, (s) => s.matches('error'))
+    actor.send({ type: 'RETRY' })
+    await waitFor(actor, () => awaitL2Bridge.mock.calls.length === 1)
+
+    expect(awaitL2Bridge.mock.calls[0][0].input.escrow).toEqual(escrow)
+  })
+
   it('pays again once the sent bridge is dead', async () => {
     const { actor, submitL2Bridge } = startHcaRegistration({
       balances: [0n, 0n],

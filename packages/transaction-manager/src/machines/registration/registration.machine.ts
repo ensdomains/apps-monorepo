@@ -1,4 +1,7 @@
-import type { HcaBudgetBreakdown } from '@ens-apps/smart-account'
+import type {
+  HcaBudgetBreakdown,
+  L2BridgeEscrow,
+} from '@ens-apps/smart-account'
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { getChainClock } from '@ens-apps/utils/time-travel/installChainClock'
 import { fromResultAsync } from '@ens-apps/utils/xstate/neverthrow'
@@ -48,6 +51,7 @@ import {
   type L2BridgePayment,
   type PermitToken,
   type PermitValueBounds,
+  type ReadL2BridgeEscrow,
   readHcaUsdcBalanceActor,
   readHcaUsdcBalanceAtLeastActor,
   signFundingPermitActor,
@@ -254,6 +258,8 @@ export type UnsettledL2Bridge = {
   readonly claimableUntil: number
   /** The HCA balance it brings the account to, at least, once it fills. */
   readonly fundsHcaTo: bigint
+  /** Where the bridge holds the payment until it is delivered, if it does. */
+  readonly escrow?: L2BridgeEscrow
 }
 
 /** The L2 bridge transaction an ended run left running, for the next run. */
@@ -456,6 +462,8 @@ export type RegistrationContext = {
     intentId: bigint,
     signal?: AbortSignal,
   ) => Promise<string | null>
+  /** Reads an earlier L2 payment's escrow; a runtime dep like the one above. */
+  readL2BridgeEscrow?: ReadL2BridgeEscrow
   registerReadyTimestamp?: number
   registrationStartedAt?: number
 
@@ -561,6 +569,8 @@ export type RegistrationEvent =
         intentId: bigint,
         signal?: AbortSignal,
       ) => Promise<string | null>
+      /** See `RegistrationContext.readL2BridgeEscrow`. */
+      readL2BridgeEscrow?: ReadL2BridgeEscrow
       /** See `RegistrationContext.reauthorizeSession`. */
       reauthorizeSession?: ReauthorizeSession
       accountAddress: Address
@@ -611,6 +621,8 @@ export type RegistrationEvent =
           intentId: bigint,
           signal?: AbortSignal,
         ) => Promise<string | null>
+        /** See `RegistrationContext.readL2BridgeEscrow`. */
+        readL2BridgeEscrow?: ReadL2BridgeEscrow
         /** See `RegistrationContext.reauthorizeSession`. */
         reauthorizeSession?: ReauthorizeSession
       }
@@ -630,6 +642,7 @@ export type RegistrationEvent =
       intentId: bigint
       /** The balance the bridge was sized to bring the HCA up to. */
       fundsHcaTo: bigint
+      escrow?: L2BridgeEscrow
     }
   | {
       /** The wallet sent the ETH swap; see `pendingEthSwap`. */
@@ -714,7 +727,7 @@ export const registrationMachine = setup({
         signer: Signer
         publicClient: PublicClient
         id?: string
-        onIntentSubmitted?: (intentId: bigint) => void
+        onIntentSubmitted?: (intentId: bigint, escrow?: L2BridgeEscrow) => void
         paymentToken?: Address
       }) => {
         return submitL2BridgeActor(input)
@@ -729,6 +742,8 @@ export const registrationMachine = setup({
             intentId: bigint,
             signal?: AbortSignal,
           ) => Promise<string | null>
+          escrow?: L2BridgeEscrow
+          readEscrow?: ReadL2BridgeEscrow
         },
         { signal }: { signal: AbortSignal },
       ) => awaitL2BridgeActor({ ...input, signal }),
@@ -1109,6 +1124,7 @@ export const registrationMachine = setup({
         l2BridgeTxId: undefined,
         priorL2BridgeTx: carryPriorL2BridgeTx(context),
         fetchRegistrationIntentStatus: event.deps.fetchIntentStatus,
+        readL2BridgeEscrow: event.deps.readL2BridgeEscrow,
         onRegistrationQueued: event.deps.onRegistrationQueued,
         reauthorizeSession: event.deps.reauthorizeSession,
         sessionReauthTarget: undefined,
@@ -1236,6 +1252,7 @@ export const registrationMachine = setup({
           intentId: event.intentId,
           claimableUntil: Date.now() + L2_BRIDGE_CLAIMABLE_MS,
           fundsHcaTo: event.fundsHcaTo,
+          ...(event.escrow ? { escrow: event.escrow } : {}),
         }),
         // A run waiting out an earlier run's bridge has sent none of its own.
         isL2BridgeFromPriorRun: ({ context }) =>
@@ -1265,6 +1282,7 @@ export const registrationMachine = setup({
             // assigner, so TS drops the `event` inference.
             assign(({ event }) => ({
               fetchRegistrationIntentStatus: event.fetchIntentStatus,
+              readL2BridgeEscrow: event.readL2BridgeEscrow,
               onRegistrationQueued: event.onRegistrationQueued,
               reauthorizeSession: event.reauthorizeSession,
             })),
@@ -1636,8 +1654,13 @@ export const registrationMachine = setup({
             // biome-ignore lint/style/noNonNullAssertion: value guaranteed by machine state
             publicClient: context.publicClient!,
             id: REGISTRATION_TX_IDS.l2Bridge,
-            onIntentSubmitted: (intentId: bigint) =>
-              self.send({ type: 'L2_BRIDGE_SUBMITTED', intentId, fundsHcaTo }),
+            onIntentSubmitted: (intentId: bigint, escrow?: L2BridgeEscrow) =>
+              self.send({
+                type: 'L2_BRIDGE_SUBMITTED',
+                intentId,
+                fundsHcaTo,
+                escrow,
+              }),
             paymentToken: context.paymentTokenAddress,
           }
         },
@@ -1730,6 +1753,8 @@ export const registrationMachine = setup({
           // biome-ignore lint/style/noNonNullAssertion: guarded by hasUnsettledL2Bridge
           claimableUntil: context.unsettledL2Bridge!.claimableUntil,
           fetchIntentStatus: context.fetchRegistrationIntentStatus,
+          escrow: context.unsettledL2Bridge?.escrow,
+          readEscrow: context.readL2BridgeEscrow,
         }),
         onDone: [
           {
