@@ -768,14 +768,43 @@ describe('submitHcaRenewal paid from an L2', () => {
       expect(mocks.planHcaIntentFunding).not.toHaveBeenCalled()
     })
 
-    it('stops to be re-sized once that payment arrives', async () => {
+    it('plans funding no lower than the balance that payment brought', async () => {
       savePendingL2Bridge(params.chainId, HCA, { ...pending, escrow })
       mocks.awaitL2BridgeActor.mockReturnValue(okAsync('landed'))
       mocks.readHcaUsdcBalanceAtLeastActor.mockReturnValue(okAsync(3_000_000n))
 
-      await expect(submitHcaRenewal(params)).rejects.toThrow(/has arrived/)
-      expect(mocks.planHcaIntentFunding).not.toHaveBeenCalled()
+      await submitHcaRenewal(params)
+
+      expect(mocks.planHcaIntentFunding.mock.calls[0]?.[0]).toMatchObject({
+        hcaBalanceAtLeast: 3_000_000n,
+      })
       expect(readPendingL2Bridge(params.chainId, HCA)).toBeUndefined()
+    })
+
+    it('swaps no ETH once that payment covers the renewal', async () => {
+      savePendingL2Bridge(params.chainId, HCA, { ...pending, escrow })
+      mocks.awaitL2BridgeActor.mockReturnValue(okAsync('landed'))
+      mocks.readHcaUsdcBalanceAtLeastActor.mockReturnValue(okAsync(3_000_000n))
+      mocks.readHcaUsdcBalanceActor.mockReturnValue(okAsync(3_000_000n))
+
+      await submitHcaRenewal({
+        ...params,
+        ethFunding: { usdcAmount: 2_025_000n, displayedCharge: 10n ** 15n },
+      })
+
+      expect(mocks.swapEthForUsdcActor).not.toHaveBeenCalled()
+    })
+
+    it('keeps a newer payment another tab stored while this one settled', async () => {
+      savePendingL2Bridge(params.chainId, HCA, { ...pending, escrow })
+      mocks.awaitL2BridgeActor.mockImplementation(() => {
+        savePendingL2Bridge(params.chainId, HCA, { ...pending, intentId: 10n })
+        return okAsync('dead')
+      })
+
+      await submitHcaRenewal(params)
+
+      expect(readPendingL2Bridge(params.chainId, HCA)?.intentId).toBe(10n)
     })
 
     it('leaves a payment without an escrow to the next L2 payment', async () => {

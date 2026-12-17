@@ -396,7 +396,7 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
 }) {
   const { hca, publicClient, chainId, token } = params
   const pending = readPendingL2Bridge(chainId, hca)
-  if (!pending) return ok<'landed' | 'dead' | undefined>(undefined)
+  if (!pending) return ok<bigint | undefined>(undefined)
 
   const verdict = yield* awaitL2BridgeActor({
     intentId: pending.intentId,
@@ -405,40 +405,33 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
     escrow: pending.escrow,
     readEscrow: buildL2BridgeEscrowReader(l2Sources),
   })
-  if (verdict === 'landed') {
-    yield* readHcaUsdcBalanceAtLeastActor({
-      hca,
-      publicClient,
-      chainId,
-      token,
-      atLeast: pending.fundsHcaTo,
-    })
-  }
+  const landedBalance =
+    verdict === 'landed'
+      ? yield* readHcaUsdcBalanceAtLeastActor({
+          hca,
+          publicClient,
+          chainId,
+          token,
+          atLeast: pending.fundsHcaTo,
+        })
+      : undefined
   // Another tab may have settled this one and sent the next since.
   if (readPendingL2Bridge(chainId, hca)?.intentId === pending.intentId) {
     clearPendingL2Bridge(chainId, hca)
   }
-  return ok<'landed' | 'dead' | undefined>(verdict)
+  return ok<bigint | undefined>(landedBalance)
 })
 
 /**
  * Before paying any other way: settle a payment a bridge may still hold in
- * escrow. One without an escrow is left to the next payment from an L2. One
- * that arrives stops the run: the payment on screen was sized without it.
+ * escrow, giving the balance read once it arrived. One without an escrow is
+ * left to the next payment from an L2.
  */
 const settleEscrowedL2Bridge = (
   params: Parameters<typeof settlePendingL2Bridge>[0],
-): ResultAsync<undefined, Error> =>
+): ResultAsync<bigint | undefined, Error> =>
   readPendingL2Bridge(params.chainId, params.hca)?.escrow
-    ? settlePendingL2Bridge(params).andThen((verdict) =>
-        verdict === 'landed'
-          ? err(
-              new Error(
-                'Your earlier payment has arrived. Check the payment and try again.',
-              ),
-            )
-          : ok(undefined),
-      )
+    ? settlePendingL2Bridge(params)
     : okAsync(undefined)
 
 /** The USDC the HCA is short of `intents`, quoted when it runs; sizes an L2 bridge or an ETH swap. */
@@ -730,23 +723,43 @@ const prefundRenewal = ResultFn(async function* (
     })
     return ok<bigint | undefined>(balance)
   }
-  yield* settleEscrowedL2Bridge({
-    hca: getSmartAccountAddress(ownerSigner),
+  const hca = getSmartAccountAddress(ownerSigner)
+  const landedBalance = yield* settleEscrowedL2Bridge({
+    hca,
     publicClient,
     chainId,
     token: params.paymentToken,
   })
   if (ethFunding) {
-    yield* swapEthForRenewal({
-      ethFunding,
-      walletClient: params.walletClient,
-      ownerAddress,
-      publicClient,
-      chainId,
-      ...(params.signal ? { signal: params.signal } : {}),
-    })
+    // Checkout sized the swap before that payment arrived: buy only what is still short.
+    const short =
+      landedBalance === undefined
+        ? ethFunding.usdcAmount
+        : (yield* sizeRenewalShortfall({
+            intents: [intent],
+            signer: ownerSigner,
+            ownerAddress,
+            publicClient,
+            chainId,
+            hca,
+            paymentToken: params.paymentToken,
+            unpricedMessage:
+              'Could not quote the renewal, so the ETH swap cannot be sized.',
+          })).amount
+    const usdcAmount =
+      short < ethFunding.usdcAmount ? short : ethFunding.usdcAmount
+    if (usdcAmount > 0n) {
+      yield* swapEthForRenewal({
+        ethFunding: { ...ethFunding, usdcAmount },
+        walletClient: params.walletClient,
+        ownerAddress,
+        publicClient,
+        chainId,
+        ...(params.signal ? { signal: params.signal } : {}),
+      })
+    }
   }
-  return ok<bigint | undefined>(undefined)
+  return ok<bigint | undefined>(landedBalance)
 })
 
 /**
@@ -821,7 +834,7 @@ export async function submitHcaRenewal(
     ownerSigner,
   )
   if (prefunded.isErr()) return Promise.reject(prefunded.error)
-  // What the HCA was read holding once funded from an L2. Funding is planned
+  // What the HCA was read holding once an L2 payment arrived. Funding is planned
   // no lower: another node can still read the balance from before the bridge,
   // and would ask the wallet for USDC the account already holds.
   const hcaBalanceAtLeast = prefunded.value

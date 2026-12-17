@@ -38,6 +38,7 @@ import {
   hasAddrReverseResolver,
   L2_BRIDGE_MAX_PERMIT_LIFETIME_S,
   type L2BridgeEscrow,
+  L2BridgeEscrowReadError,
   type L2BridgeEscrowState,
   type QuoteLegResult,
   readCommitment,
@@ -1174,7 +1175,7 @@ const l2BridgeVerdict = (
 /** Reads what a bridge's escrow holds on its source chain. */
 export type ReadL2BridgeEscrow = (
   escrow: L2BridgeEscrow,
-) => ResultAsync<L2BridgeEscrowState, Error>
+) => ResultAsync<L2BridgeEscrowState, L2BridgeEscrowReadError>
 
 /** Thrown while a bridge's escrow still holds a payment the orchestrator gave up on. */
 export class L2BridgeHeldError extends TaggedError('L2BridgeHeldError')<{
@@ -1205,7 +1206,10 @@ function settleDeadL2Bridge(
   if (!escrow) return okAsync('dead')
   if (!readEscrow) {
     return errAsync(
-      new Error('Cannot check the earlier L2 payment, so not paying again.'),
+      new L2BridgeEscrowReadError({
+        message: 'Cannot check the earlier L2 payment, so not paying again.',
+        cause: undefined,
+      }),
     )
   }
   return readEscrow(escrow).andThen(

@@ -1,4 +1,7 @@
-import { readL2BridgeEscrowState } from '@ens-apps/smart-account'
+import {
+  L2BridgeEscrowReadError,
+  readL2BridgeEscrowState,
+} from '@ens-apps/smart-account'
 import type { ReadL2BridgeEscrow } from '@ens-apps/transaction-manager/machines/registration/registration.hca.actors'
 import { errAsync } from 'neverthrow'
 import type { L2Source } from '@/l2Sources'
@@ -10,5 +13,10 @@ export const buildL2BridgeEscrowReader =
     const source = sources.find(({ chain }) => chain.id === escrow.chainId)
     return source
       ? readL2BridgeEscrowState(source.client, escrow)
-      : errAsync(new Error('Cannot check the earlier L2 payment.'))
+      : errAsync(
+          new L2BridgeEscrowReadError({
+            message: 'Cannot check the earlier L2 payment.',
+            cause: undefined,
+          }),
+        )
   }
