@@ -1,3 +1,4 @@
+engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: xstate.md "Never chain transactions with useEffect" (Must), repeated in the

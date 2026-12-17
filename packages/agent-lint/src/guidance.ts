@@ -8,9 +8,16 @@ const appended =
 /** The name a naming-convention message reports, as in "Variable name `found` must match ...". */
 const REPORTED_NAME = /name `([^`]+)`/u
 
-/** The boolean name the wiki asks for: `found` becomes `isFound`. */
+/**
+ * The boolean name the wiki asks for: `found` becomes `isFound`. A name that
+ * ends in s is often a verb (`fits`), where `is` would not read, so there it
+ * asks for a name that starts with one of the words.
+ */
 const booleanName = (first: string): string => {
   const name = REPORTED_NAME.exec(first)?.[1]
+  if (name?.endsWith('s') === true) {
+    return `A boolean starts with is, has, should or can: write a name for \`${name}\` that starts with one of them.`
+  }
   const example =
     name === undefined
       ? 'isReady'

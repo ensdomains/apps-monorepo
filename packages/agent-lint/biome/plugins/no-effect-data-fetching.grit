@@ -1,3 +1,4 @@
+engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: react.md "Never use useEffect for data fetching" (Must) and

@@ -1,3 +1,4 @@
+engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: valibot.md "Validate inbound HTTP bodies with vValidator at the boundary" (Must).

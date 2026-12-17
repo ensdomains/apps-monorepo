@@ -42,6 +42,17 @@ describe('withGuidance', () => {
     )
   })
 
+  it('asks for a name that starts with is, has, should or can when the name ends in s, where is would not read', () => {
+    expect(
+      withGuidance({
+        rule: '@typescript-eslint/naming-convention',
+        message: 'Variable name `fits` must match the RegExp: /^(?:is)/u',
+      }).message,
+    ).toBe(
+      'A boolean starts with is, has, should or can: write a name for `fits` that starts with one of them.',
+    )
+  })
+
   it('still says what to write when the message names no variable', () => {
     expect(
       withGuidance({

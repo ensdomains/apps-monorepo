@@ -27,7 +27,7 @@ const rule = (
 })
 
 export const RULES: ReadonlyArray<RuleEntry> = [
-  // Biome: stock rules raised to error everywhere.
+  // Biome: stock rules, errors in source code and warnings in test kinds.
   rule('lint/suspicious/noExplicitAny', {
     wiki: ['typescript/automated-rules.md › no-any'],
   }),
