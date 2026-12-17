@@ -2,6 +2,7 @@ import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { describe, expect, it } from 'vitest'
 import {
   canCallerSetManagerRole,
+  canGrantRegistryRootRoles,
   canManageRegistryRootRoles,
   isIgnoredNameRole,
   isManagerRoleSettable,
@@ -106,6 +107,16 @@ describe('permissions', () => {
     ).toBe(false)
     expect(canManageRegistryRootRoles(new Set<Role>())).toBe(false)
   })
+
+  it.each<[Role, boolean]>([
+    ['ROLE_UNREGISTER_ADMIN', true],
+    ['ROLE_CAN_TRANSFER_ADMIN', false],
+  ])(
+    'offers Add user to a holder of only %s: %s, as Can Transfer is not granted there',
+    (role, canGrant) => {
+      expect(canGrantRegistryRootRoles(new Set<Role>([role]))).toBe(canGrant)
+    },
+  )
 
   it.each<Role>(['ROLE_UNREGISTER_ADMIN', 'ROLE_CAN_TRANSFER_ADMIN'])(
     'lets a holder of only %s manage registry roles, so it can turn its role off',
