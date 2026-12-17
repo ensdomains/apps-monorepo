@@ -12,9 +12,12 @@ const mayBeBigint = (type: ts.Type): boolean =>
     ? type.types.some(mayBeBigint)
     : (type.getFlags() & ts.TypeFlags.BigIntLike) !== 0
 
-/** Values that are times, ids, codes or small counts, never token amounts. */
+/**
+ * Values that are times, ids, codes or small counts, never token amounts. An
+ * age is the whole name only: `percentage` and `average` are not ages.
+ */
 const TIME_OR_COUNT =
-  /(?:timestamp|expiry|expires|seconds|duration|period|deadline|validUntil|elapsed|age|block|blockNumber|nonce|chainId|fuses?|overhead|status)$/iu
+  /(?:timestamp|expiry|expires|seconds|duration|period|deadline|validUntil|elapsed|block|blockNumber|nonce|chainId|fuses?|overhead|status)$|^age$/iu
 
 /**
  * camelCase names that end in a time word (expiryDate, graceEndsAt, formatUtc)
@@ -147,9 +150,74 @@ const isScaledForDisplay = (
   return isScaledAfter || isScaledBefore
 }
 
+const COMPARISONS: ReadonlySet<string> = new Set([
+  '<',
+  '>',
+  '<=',
+  '>=',
+  '===',
+  '!==',
+  '==',
+  '!=',
+])
+
+const isZero = (node: TSESTree.Node): boolean =>
+  node.type === AST_NODE_TYPES.Literal && node.value === 0
+
+/** `Number(a - b) > 0` and the like: only the sign is read. */
+const isComparedWithZero = (call: TSESTree.CallExpression): boolean => {
+  const parent = call.parent
+  return (
+    parent?.type === AST_NODE_TYPES.BinaryExpression &&
+    COMPARISONS.has(parent.operator) &&
+    isZero(parent.left === call ? parent.right : parent.left)
+  )
+}
+
+/** The function `call` is returned from: an arrow's body, or a `return` inside a function. */
+const functionReturning = (
+  call: TSESTree.CallExpression,
+): TSESTree.Node | undefined => {
+  const parent = call.parent
+  if (parent?.type === AST_NODE_TYPES.ArrowFunctionExpression) return parent
+  if (parent?.type !== AST_NODE_TYPES.ReturnStatement) return undefined
+  const block = parent.parent
+  const owner = block?.parent
+  return block?.type === AST_NODE_TYPES.BlockStatement &&
+    (owner?.type === AST_NODE_TYPES.ArrowFunctionExpression ||
+      owner?.type === AST_NODE_TYPES.FunctionExpression)
+    ? owner
+    : undefined
+}
+
+const SORTS: ReadonlySet<string> = new Set(['sort', 'toSorted'])
+
+/** `list.sort((a, b) => Number(a - b))`: the comparator's sign. */
+const isSortComparatorReturn = (call: TSESTree.CallExpression): boolean => {
+  const comparator = functionReturning(call)
+  const sortCall = comparator?.parent
+  return (
+    sortCall?.type === AST_NODE_TYPES.CallExpression &&
+    sortCall.arguments[0] === comparator &&
+    sortCall.callee.type === AST_NODE_TYPES.MemberExpression &&
+    sortCall.callee.property.type === AST_NODE_TYPES.Identifier &&
+    SORTS.has(sortCall.callee.property.name)
+  )
+}
+
+/** The sign of a bigint difference, where only the sign is used. */
+const isSignOfDifference = (
+  call: TSESTree.CallExpression,
+  argument: TSESTree.Node,
+): boolean =>
+  argument.type === AST_NODE_TYPES.BinaryExpression &&
+  argument.operator === '-' &&
+  (isSortComparatorReturn(call) || isComparedWithZero(call))
+
 /**
  * Conversions that are not chain arithmetic: a timestamp handed to Date or
- * scaled to milliseconds, the sign of a bigint difference (comparators), an
+ * scaled to milliseconds, the sign of a bigint difference (a sort
+ * comparator's return, or compared with 0), an
  * amount scaled by `10 ** decimals` into the unit a person reads, or a value
  * named as a time, id, code or count.
  */
@@ -159,7 +227,7 @@ const isSafeConversion = (
 ): boolean =>
   isTimestampUse(call) ||
   isScaledForDisplay(call, argument) ||
-  (argument.type === 'BinaryExpression' && argument.operator === '-') ||
+  isSignOfDifference(call, argument) ||
   isNotAnAmount(lastName(argument)) ||
   isNotAnAmount(receiverName(call))
 

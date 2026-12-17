@@ -82,6 +82,12 @@ ruleTester.run('no-number-on-bigint', noNumberOnBigint, {
     'declare const price: bigint; export const whole = Number(price / 10n ** 8n)',
     // Already formatted: a string, not a bigint.
     'declare const formatEther: (wei: bigint) => string; declare const wei: bigint; export const eth = Number(formatEther(wei))',
+    // The sign of a difference: a sort comparator's return, or compared with 0.
+    'declare const items: Array<{ amount: bigint }>; export const sorted = items.toSorted((a, b) => Number(a.amount - b.amount))',
+    'declare const items: Array<{ amount: bigint }>; export const sorted = items.sort((a, b) => { return Number(a.amount - b.amount) })',
+    'declare const a: bigint; declare const b: bigint; export const isAhead = Number(a - b) > 0',
+    // An age, named as the whole word.
+    'declare const age: bigint; export const years = Number(age)',
   ],
   invalid: [
     {
@@ -140,6 +146,24 @@ ruleTester.run('no-number-on-bigint', noNumberOnBigint, {
     // Handed to a function whose name says nothing about a time.
     {
       code: 'declare const amount: bigint; export const rounded = Math.round(Number(amount))',
+      errors: [{ messageId: 'converted' }],
+    },
+    // A difference of amounts that is kept as an amount.
+    {
+      code: 'declare const balance: bigint; declare const spent: bigint; export const left = Number(balance - spent)',
+      errors: [{ messageId: 'converted' }],
+    },
+    {
+      code: 'declare const items: Array<{ amount: bigint }>; export const gaps = items.map((a) => Number(a.amount - 1n))',
+      errors: [{ messageId: 'converted' }],
+    },
+    // Names that end in "age" but are not an age.
+    {
+      code: 'declare const amount: bigint; export const percentage = Number(amount)',
+      errors: [{ messageId: 'converted' }],
+    },
+    {
+      code: 'declare const total: bigint; export const average = Number(total)',
       errors: [{ messageId: 'converted' }],
     },
   ],
