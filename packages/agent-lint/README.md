@@ -63,6 +63,10 @@ Besides Biome's recommended set, which the repo's gate already enforces:
 | `lint/complexity/noExcessiveCognitiveComplexity` | Keep functions small enough to follow; split complex ones. | wiki: core.md › Composition over ad-hoc control flow<br>STYLEGUIDE.md: React Patterns › Component Size and Complexity |
 | `lint/correctness/noUnusedImports` | No unused imports. | wiki: typescript/README.md › Tool-enforced |
 | `lint/correctness/noUnusedVariables` | No unused variables. | wiki: typescript/README.md › Tool-enforced |
+| `lint/correctness/noUnusedFunctionParameters` | No unused function parameters. | wiki: typescript/automated-rules.md › no-unused-parameters |
+| `lint/suspicious/noConfusingVoidType` | `void` only as a return type or a type argument. | wiki: typescript/automated-rules.md › void-only-as-return-type |
+| `lint/suspicious/noDocumentCookie` | No direct writes to `document.cookie`. | wiki: typescript/automated-rules.md › no-direct-cookie-writes |
+| `lint/complexity/useOptionalChain` | Reach a value that may be missing with `?.`, not `&&`. | wiki: typescript/automated-rules.md › optional-chaining |
 | `lint/correctness/noNestedComponentDefinitions` | Define components at module scope, never inside another component. | wiki: typescript/README.md › Tool-enforced<br>STYLEGUIDE.md: Code Formatting & Linting with Biome › Key Linting Rules |
 | `lint/a11y/noStaticElementInteractions` | Use semantic elements, not a div or span with a click handler. | wiki: libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default)<br>STYLEGUIDE.md: Accessibility › Semantic HTML<br>Greptile: `div-click-needs-keyboard` |
 | `lint/a11y/useKeyWithClickEvents` | Every clickable element is keyboard-operable. | wiki: libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default)<br>STYLEGUIDE.md: Accessibility › Keyboard Navigation<br>Greptile: `div-click-needs-keyboard` |

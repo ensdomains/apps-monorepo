@@ -152,6 +152,34 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: [TOOL_ENFORCED],
   }),
   rule(
+    'lint/correctness/noUnusedFunctionParameters',
+    'No unused function parameters.',
+    {
+      wiki: ['typescript/automated-rules.md › no-unused-parameters'],
+    },
+  ),
+  rule(
+    'lint/suspicious/noConfusingVoidType',
+    '`void` only as a return type or a type argument.',
+    {
+      wiki: ['typescript/automated-rules.md › void-only-as-return-type'],
+    },
+  ),
+  rule(
+    'lint/suspicious/noDocumentCookie',
+    'No direct writes to `document.cookie`.',
+    {
+      wiki: ['typescript/automated-rules.md › no-direct-cookie-writes'],
+    },
+  ),
+  rule(
+    'lint/complexity/useOptionalChain',
+    'Reach a value that may be missing with `?.`, not `&&`.',
+    {
+      wiki: ['typescript/automated-rules.md › optional-chaining'],
+    },
+  ),
+  rule(
     'lint/correctness/noNestedComponentDefinitions',
     'Define components at module scope, never inside another component.',
     {

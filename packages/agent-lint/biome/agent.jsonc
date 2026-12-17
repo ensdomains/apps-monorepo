@@ -69,10 +69,12 @@
         "noExcessiveCognitiveComplexity": "error",
         "noForEach": "error",
         "noUselessFragments": "error",
-        "noUselessSwitchCase": "off"
+        "noUselessSwitchCase": "off",
+        "useOptionalChain": "error"
       },
       "correctness": {
         "noNestedComponentDefinitions": "error",
+        "noUnusedFunctionParameters": "error",
         "noUnusedImports": "error",
         "noUnusedVariables": "error"
       },
@@ -137,6 +139,8 @@
         "useConst": "error"
       },
       "suspicious": {
+        "noConfusingVoidType": "error",
+        "noDocumentCookie": "error",
         "noExplicitAny": "error",
         // Replaced by the no-skipped-tests plugin, which spares Playwright's
         // runtime guard test.skip(condition, reason).
