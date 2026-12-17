@@ -11,6 +11,7 @@ import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { PageHeading } from '@/components/PageHeading'
 import { Button } from '@/components/ui/button'
 import { RegistryAddUserSheet } from '@/features/registry/components/v2/RegistryAddUserSheet'
+import { RegistryEmancipationStatus } from '@/features/registry/components/v2/RegistryEmancipationStatus'
 import { RegistryRolesTable } from '@/features/registry/components/v2/RegistryRolesTable'
 import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { getRegistryInfoQueryOptions } from '@/features/registry/hooks/useRegistry'
@@ -120,6 +121,7 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
         </EntityBadge>
       </div>
       <RegistryUpgradeStatus address={address} name={registry.name} />
+      <RegistryEmancipationStatus address={address} />
       <RegistryRolesTable address={address} disableEdit={roleGate !== 'open'} />
       {canEditRoles && (
         <RegistryAddUserSheet

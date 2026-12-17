@@ -59,7 +59,7 @@ describe('rootNameAuthority', () => {
   it('says nothing for the .eth registry root', () => {
     // As measured: registrar, register-reserved, set-parent and set-uri govern
     // the registry, and renew can only extend an expiry. None of it is
-    // authority against a 2LD's owner, so the section stays silent there.
+    // authority against a 2LD's owner, so nobody is listed there.
     expect(
       rootNameAuthority([
         holder(ALICE, 'ROLE_REGISTRAR', 'ROLE_REGISTRAR_ADMIN', 'ROLE_RENEW'),
@@ -81,6 +81,15 @@ describe('rootNameAuthority', () => {
       rootNameAuthority([holder(ALICE, 'ROLE_CAN_TRANSFER_ADMIN')]),
     ).toEqual([])
   })
+
+  it.each<Role>(['ROLE_UPGRADE', 'ROLE_UPGRADE_ADMIN'])(
+    'counts %s, which can replace the code of a registry not yet emancipated',
+    (role) => {
+      expect(rootNameAuthority([holder(ALICE, role)])).toEqual([
+        { account: ALICE, powers: ['ROLE_UPGRADE'] },
+      ])
+    },
+  )
 
   it('keeps only the holders with authority', () => {
     expect(

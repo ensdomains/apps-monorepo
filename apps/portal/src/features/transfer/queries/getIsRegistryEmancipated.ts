@@ -1,4 +1,6 @@
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
+import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
+import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import {
   type GetIsEmancipatedErrorType,
   getIsEmancipated,
@@ -38,3 +40,19 @@ export const getIsRegistryEmancipated = ResultFn(async function* ({
 
   return ok(isEmancipated)
 })
+
+export const getIsRegistryEmancipatedQueryKey = createQueryKey<
+  'is-registry-emancipated',
+  { readonly registryAddress: Address }
+>('is-registry-emancipated')
+
+export const getIsRegistryEmancipatedQueryOptions = (params: {
+  readonly registryAddress: Address
+}) =>
+  resultQueryOptions({
+    queryKey: getIsRegistryEmancipatedQueryKey(params),
+    queryFn: ({ queryKey: [, queryParams] }) =>
+      getIsRegistryEmancipated(queryParams),
+    // Roles can change from another tab or wallet, so each mount reads afresh.
+    staleTime: 0,
+  })

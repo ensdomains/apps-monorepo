@@ -20,6 +20,7 @@ import {
   getUpgradeGate,
   settledData,
 } from '@/features/registry/utils/pendingUpgradeRegistry'
+import { getRegistryEmancipation } from '@/features/registry/utils/registryEmancipation'
 import { RolesAddUserSheet } from '@/features/roles/components/RolesAddUserSheet'
 import { RolesTable } from '@/features/roles/components/RolesTable'
 import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
@@ -27,6 +28,7 @@ import { getNameRolesAccountsQueryOptions } from '@/features/roles/hooks/useName
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { getVersionedResourceQueryOptions } from '@/features/roles/hooks/useVersionedResource'
 import { rootNameAuthority } from '@/features/roles/utils/rootNameAuthority'
+import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
 import { canCallerSetManagerRole, permissions } from '@/lib/roles/permissions'
 import { getParentName } from '@/utils/ens/tldHelpers'
@@ -131,13 +133,40 @@ const RegistryRootAuthority = ({
   const { data, isLoading, error } = useQuery(
     getRegistryRootRoleHoldersQueryOptions({ registryAddress }),
   )
+  const pendingUpgrade = useQuery(
+    getIsRegistryPendingUpgradeQueryOptions({ registryAddress }),
+  )
+  const emancipated = useQuery(
+    getIsRegistryEmancipatedQueryOptions({ registryAddress }),
+  )
 
-  const holders = rootNameAuthority(data)
+  const isEmancipated =
+    getRegistryEmancipation({
+      isPendingUpgrade: settledData(pendingUpgrade),
+      isEmancipated: emancipated.data,
+      holders: data,
+    }).status === 'emancipated'
+  // Once the chain says emancipated, a holder the indexer still lists is indexing lag.
+  const holders = isEmancipated ? [] : rootNameAuthority(data)
 
   return (
-    match({ isLoading, error, data, count: holders.length })
-      // Nothing is claimed until the read lands, and nothing is claimed when
-      // nobody holds these powers, which is the case for a `.eth` 2LD.
+    match({
+      isLoading: isLoading || pendingUpgrade.isLoading || emancipated.isLoading,
+      error,
+      data,
+      count: holders.length,
+      isEmancipated,
+    })
+      .with({ isEmancipated: true }, () => (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-caps leading-none">registry-wide roles</h3>
+          <p className="text-muted-foreground text-p">
+            None. The registry is emancipated, so nobody can delete or change
+            this name through it.
+          </p>
+        </div>
+      ))
+      // Nothing is claimed until the reads land.
       .with({ isLoading: true }, () => null)
       // A read that failed or never landed is unknown, not none. Staying silent
       // would reproduce the absence this section exists to correct.
@@ -158,6 +187,8 @@ const RegistryRootAuthority = ({
             These are held on the registry itself, so they apply to every name
             in it rather than being granted on this one. They are not listed
             above and can't be changed from this page.
+            {holders.some(({ powers }) => powers.includes('ROLE_UPGRADE')) &&
+              " Upgrade counts until the registry is emancipated, since until then it can replace the registry's code."}
           </p>
           <ul className="flex flex-col gap-2">
             {holders.map(({ account, powers }) => (

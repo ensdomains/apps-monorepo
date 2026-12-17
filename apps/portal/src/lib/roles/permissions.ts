@@ -44,13 +44,23 @@ export const permissions: Permission[] = [
 
 const nonSettableManagerRoles = new Set<Role>(['ROLE_REGISTRAR'])
 
-/** Grantable on a name but ignored: since contracts-v2 #505 `renew` checks ROLE_RENEW on the registry root only. */
+/** Grantable on a name but ignored: the registry checks these on its root only (`renew` since contracts-v2 #505). */
 const IGNORED_NAME_ROLES: ReadonlySet<Role> = new Set<Role>([
   'ROLE_RENEW',
   'ROLE_RENEW_ADMIN',
+  'ROLE_REGISTRAR',
+  'ROLE_REGISTRAR_ADMIN',
+  'ROLE_REGISTER_RESERVED',
+  'ROLE_REGISTER_RESERVED_ADMIN',
+  'ROLE_SET_PARENT',
+  'ROLE_SET_PARENT_ADMIN',
+  'ROLE_SET_URI',
+  'ROLE_SET_URI_ADMIN',
+  'ROLE_UPGRADE',
+  'ROLE_UPGRADE_ADMIN',
 ])
 
-/** Whether a role held on a name is one `renew` and the apps ignore there. */
+/** Whether a role held on a name is one the registry and the apps ignore there. */
 export const isIgnoredNameRole = (role: Role): boolean =>
   IGNORED_NAME_ROLES.has(role)
 
@@ -102,6 +112,19 @@ export const registryRootPermissions: readonly RegistryRootPermission[] = [
     adminKey: 'ROLE_SET_RESOLVER_ADMIN',
     title: 'Set Resolver',
     description: 'Can change the resolver address',
+  },
+  {
+    key: 'ROLE_UNREGISTER',
+    adminKey: 'ROLE_UNREGISTER_ADMIN',
+    title: 'Unregister',
+    description: 'Can delete any name in the registry',
+  },
+  {
+    key: null,
+    adminKey: 'ROLE_CAN_TRANSFER_ADMIN',
+    title: 'Can Transfer',
+    description:
+      'Admin only. Holding it here keeps the registry from being emancipated',
   },
   {
     key: 'ROLE_RENEW',
