@@ -60,28 +60,43 @@ export type ConfirmedResolverChoice = {
 }
 
 /**
- * The choice a run uses. The one confirmed at Start holds while its wallet and
- * default are unchanged: the checks re-read later, and a choice that is only
- * being re-checked must never fall back to the wallet's own resolver.
+ * The choice a run uses. The one confirmed at Start holds for that wallet:
+ * through the open attempt whatever another tab does to the default, since the
+ * user reviewed that resolver; after it, while the default is unchanged, so a
+ * choice only being re-checked never falls back to the wallet's own resolver.
  */
 export const resolverChoiceForRun = ({
   confirmed,
   wallet,
   defaultResolver,
   live,
+  isAttemptOpen,
 }: {
   readonly confirmed: ConfirmedResolverChoice | null
   readonly wallet: Address | undefined
   readonly defaultResolver: Address | null
   readonly live: ResolverChoice | undefined
+  /** The transaction dialog Start opened is still open. */
+  readonly isAttemptOpen: boolean
 }): ResolverChoice | undefined =>
-  confirmed &&
-  wallet &&
-  defaultResolver &&
-  isAddressEqual(confirmed.wallet, wallet) &&
-  isAddressEqual(confirmed.defaultResolver, defaultResolver)
-    ? confirmed.choice
-    : live
+  match({
+    confirmed,
+    sameWallet:
+      confirmed !== null &&
+      wallet !== undefined &&
+      isAddressEqual(confirmed.wallet, wallet),
+    sameDefault:
+      confirmed !== null &&
+      defaultResolver !== null &&
+      isAddressEqual(confirmed.defaultResolver, defaultResolver),
+    isAttemptOpen,
+  })
+    .returnType<ResolverChoice | undefined>()
+    .with({ confirmed: null }, () => live)
+    .with({ sameWallet: false }, () => live)
+    .with({ isAttemptOpen: true }, ({ confirmed }) => confirmed?.choice ?? live)
+    .with({ sameDefault: true }, ({ confirmed }) => confirmed?.choice ?? live)
+    .otherwise(() => live)
 
 /**
  * The choice the page must read and estimate against. A run under way, a

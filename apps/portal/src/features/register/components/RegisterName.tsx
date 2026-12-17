@@ -45,8 +45,11 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
 
   const { isConnected, address } = useConnection()
   const { openConnectModal } = useConnectModal()
-  const { openModal } = useTransactionModal()
-  const resolver = useRegistrationResolverChoice({ name })
+  const { openModal, isOpen: isModalOpen } = useTransactionModal()
+  const resolver = useRegistrationResolverChoice({
+    name,
+    isAttemptOpen: isModalOpen,
+  })
 
   const {
     transactions,

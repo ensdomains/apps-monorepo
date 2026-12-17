@@ -17,8 +17,11 @@ import { generateResolverSalt } from '@/features/resolver/utils/permissionedReso
  */
 export const useRegistrationResolverChoice = ({
   name,
+  isAttemptOpen,
 }: {
   readonly name: string
+  /** The transaction dialog Start opened is still open. */
+  readonly isAttemptOpen: boolean
 }) => {
   const { wallet, walletResolver, defaultResolver } = useDefaultResolver()
   // Drawn once per page, so a resumed or repeated estimate names the same new resolver.
@@ -65,6 +68,7 @@ export const useRegistrationResolverChoice = ({
       wallet,
       defaultResolver: defaultResolver?.address ?? null,
       live: resolverChoice,
+      isAttemptOpen,
     }),
     confirmResolverChoice,
   }

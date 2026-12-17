@@ -88,8 +88,39 @@ describe('resolverChoiceForRun', () => {
         wallet,
         defaultResolver: walletResolver,
         live: undefined,
+        isAttemptOpen: false,
       }),
     ).toEqual({ kind: 'existing', address: OTHER })
+  })
+
+  it.each([
+    ['is still being checked', undefined],
+    ['is ready', { kind: 'wallet' }],
+  ] as const)(
+    'keeps the confirmed resolver for the open attempt when another tab changes the default and the new one %s',
+    (_, live) => {
+      expect(
+        resolverChoiceForRun({
+          confirmed,
+          wallet,
+          defaultResolver: OTHER,
+          live,
+          isAttemptOpen: true,
+        }),
+      ).toEqual({ kind: 'existing', address: OTHER })
+    },
+  )
+
+  it('drops the confirmed resolver when another wallet connects, even mid-attempt', () => {
+    expect(
+      resolverChoiceForRun({
+        confirmed,
+        wallet: TEST_ACCOUNTS.bob,
+        defaultResolver: walletResolver,
+        live: undefined,
+        isAttemptOpen: true,
+      }),
+    ).toBeUndefined()
   })
 
   it.each([
@@ -106,6 +137,7 @@ describe('resolverChoiceForRun', () => {
           wallet: connected,
           defaultResolver,
           live: { kind: 'wallet' },
+          isAttemptOpen: false,
         }),
       ).toEqual({ kind: 'wallet' })
     },
