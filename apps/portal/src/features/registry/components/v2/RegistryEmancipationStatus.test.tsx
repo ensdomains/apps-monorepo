@@ -1,4 +1,8 @@
-import type { Role } from '@ensdomains/ensjs/utils/v2'
+import {
+  decodeRoleCounts,
+  type Role,
+  registryRoles,
+} from '@ensdomains/ensjs/utils/v2'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { Address } from 'viem'
@@ -84,11 +88,14 @@ describe('RegistryEmancipationStatus', () => {
   })
 
   it('says when a role can never be turned off, as nobody holds its Admin', () => {
+    reads.set('registry-root-role-counts', {
+      data: { ...decodeRoleCounts(0n, registryRoles), ROLE_UNREGISTER: 1 },
+    })
     given({ isEmancipated: { data: false }, roles: ['ROLE_UNREGISTER'] })
 
     expect(
       screen.getByText(
-        /No listed account holds the Admin role for Unregister, so it can't be turned off/,
+        /No account holds the Admin role for Unregister, so it can't be turned off/,
       ),
     ).toBeInTheDocument()
   })

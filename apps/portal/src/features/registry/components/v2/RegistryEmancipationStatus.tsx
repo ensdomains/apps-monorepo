@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { getIsRegistryPendingUpgradeQueryOptions } from '../../queries/getIsRegistryPendingUpgrade'
+import { getRegistryRootRoleCountsQueryOptions } from '../../queries/getRegistryRootRoleCounts'
 import { settledData } from '../../utils/pendingUpgradeRegistry'
 import {
   type EmancipationBlocker,
@@ -54,7 +55,7 @@ const NotEmancipated = ({
       </p>
       {stuckRoles.length > 0 && (
         <p>
-          No listed account holds the Admin role for{' '}
+          No account holds the Admin role for{' '}
           {new Intl.ListFormat('en', { type: 'conjunction' }).format(
             stuckRoles,
           )}
@@ -91,9 +92,12 @@ export const RegistryEmancipationStatus = ({
   )
   const holders = useQuery({
     ...getRegistryRootRoleHoldersQueryOptions({ registryAddress: address }),
-    // Read afresh like the chain answer, so the list names today's holders.
-    staleTime: 0,
+    // Fresh on each visit, not on focus, so an open edit sheet isn't reset.
+    refetchOnMount: 'always',
   })
+  const rootRoleCounts = useQuery(
+    getRegistryRootRoleCountsQueryOptions({ registryAddress: address }),
+  )
 
   return (
     match(
@@ -103,6 +107,7 @@ export const RegistryEmancipationStatus = ({
         isEmancipationUnreadable:
           Boolean(emancipated.error) && emancipated.data === undefined,
         holders: settledData(holders),
+        rootRoleCounts: settledData(rootRoleCounts),
       }),
     )
       .with({ status: 'unknown' }, () => null)
