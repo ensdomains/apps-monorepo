@@ -329,12 +329,16 @@ export function validateL2BridgeQuote(params: {
 }): Result<L2BridgeQuote, L2BridgeRejectedError> {
   const { route, prepared, messages, now } = params
   const rejection = rejectIntent(route, prepared.intentRoute)
-  const layer =
-    prepared.intentRoute.intentOp.elements[0]?.mandate.qualifier
-      .settlementContext.settlementLayer
   const terms: Result<PermitTerms, string> =
     rejection === undefined
-      ? readPermit(route, messages, now, layer)
+      ? readPermit(
+          route,
+          messages,
+          now,
+          // `rejectIntent` has checked the element and its settlement context.
+          prepared.intentRoute.intentOp.elements[0]?.mandate.qualifier
+            .settlementContext.settlementLayer,
+        )
       : err(rejection)
   return terms
     .andThen((accepted) =>

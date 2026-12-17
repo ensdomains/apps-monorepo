@@ -757,6 +757,14 @@ describe('validateL2BridgeQuote on an Eco route', () => {
     ).toBeInstanceOf(L2BridgeRejectedError)
   })
 
+  it('rejects an intent without settlement details', () => {
+    expect(
+      validateEco(undefined, (q) => {
+        Reflect.deleteProperty(q.element.mandate.qualifier, 'settlementContext')
+      })._unsafeUnwrapErr(),
+    ).toBeInstanceOf(L2BridgeRejectedError)
+  })
+
   it('rejects an Eco intent that signs an Across permit', () => {
     expect(
       validate((q) => {
