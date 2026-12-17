@@ -64,7 +64,7 @@ describe('RegistryEmancipationStatus', () => {
     expect(screen.getByText('Not emancipated')).toBeInTheDocument()
     expect(screen.getByText('Unregister: Admin, User')).toBeInTheDocument()
     expect(
-      screen.getByText(/Upgrade can stay: it doesn't stop emancipation/),
+      screen.getByText(/Upgrade can stay, as it doesn't block emancipation/),
     ).toBeInTheDocument()
   })
 

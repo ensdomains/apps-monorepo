@@ -72,7 +72,9 @@ describe('NameRolesOverviewTable registry-wide roles', () => {
 
     expect(screen.getByText('Unregister, Upgrade')).toBeInTheDocument()
     expect(
-      screen.getByText(/Upgrade counts until the registry is emancipated/),
+      screen.getByText(
+        /Upgrade is listed because it can replace the registry's code/,
+      ),
     ).toBeInTheDocument()
   })
 
