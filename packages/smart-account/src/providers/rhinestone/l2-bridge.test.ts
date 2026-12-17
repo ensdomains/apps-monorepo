@@ -749,6 +749,23 @@ describe('validateL2BridgeQuote on an Eco route', () => {
     )
   })
 
+  it('rejects an Across intent that signs an Eco permit', () => {
+    expect(
+      validateEco(undefined, (q) => {
+        q.element.mandate.qualifier.settlementContext.settlementLayer = 'ACROSS'
+      })._unsafeUnwrapErr(),
+    ).toBeInstanceOf(L2BridgeRejectedError)
+  })
+
+  it('rejects an Eco intent that signs an Across permit', () => {
+    expect(
+      validate((q) => {
+        q.element.mandate.qualifier.settlementContext.settlementLayer =
+          'SAME_CHAIN'
+      })._unsafeUnwrapErr(),
+    ).toBeInstanceOf(L2BridgeRejectedError)
+  })
+
   it('rejects a permit above the fee cap', () => {
     expect(
       validateEco(undefined, (q) => {

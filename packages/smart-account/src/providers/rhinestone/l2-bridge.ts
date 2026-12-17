@@ -329,8 +329,13 @@ export function validateL2BridgeQuote(params: {
 }): Result<L2BridgeQuote, L2BridgeRejectedError> {
   const { route, prepared, messages, now } = params
   const rejection = rejectIntent(route, prepared.intentRoute)
+  const layer =
+    prepared.intentRoute.intentOp.elements[0]?.mandate.qualifier
+      .settlementContext.settlementLayer
   const terms: Result<PermitTerms, string> =
-    rejection === undefined ? readPermit(route, messages, now) : err(rejection)
+    rejection === undefined
+      ? readPermit(route, messages, now, layer)
+      : err(rejection)
   return terms
     .andThen((accepted) =>
       readApproval(
@@ -379,6 +384,8 @@ function readPermit(
   route: L2BridgeRoute,
   messages: TransactionMessages,
   now: bigint,
+  /** The intent's settlement layer, which must match the permit's arbiter. */
+  layer: string | undefined,
 ): Result<PermitTerms, string> {
   const [signed, ...otherSigned] = messages.origin
   if (
@@ -399,10 +406,16 @@ function readPermit(
     return err('The quote has expired.')
   }
 
-  if (sameAddress(permit.spender, RHINESTONE_SAME_CHAIN_ARBITER)) {
+  if (
+    layer === 'SAME_CHAIN' &&
+    sameAddress(permit.spender, RHINESTONE_SAME_CHAIN_ARBITER)
+  ) {
     return readEcoPermit(route, permit)
   }
-  if (!sameAddress(permit.spender, RHINESTONE_ACROSS_ARBITER)) {
+  if (
+    layer !== 'ACROSS' ||
+    !sameAddress(permit.spender, RHINESTONE_ACROSS_ARBITER)
+  ) {
     return err('The route does not settle through Rhinestone.')
   }
 
