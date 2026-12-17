@@ -83,7 +83,7 @@ describe('changedFiles', () => {
         path: 'src/new.ts',
         status: 'renamed',
         oldPath: 'src/old.ts',
-        ranges: [{ start: 13, end: 13 }],
+        ranges: [{ start: 13, end: 13, replaces: { start: 12, count: 0 } }],
       },
     ])
   })
@@ -93,7 +93,11 @@ describe('changedFiles', () => {
     write(root, 'src/fresh.ts', 'export const a = 1\nexport const b = 2\n')
 
     expect(changedFiles(root, base)).toEqual([
-      { path: 'src/fresh.ts', status: 'added', ranges: [{ start: 1, end: 2 }] },
+      {
+        path: 'src/fresh.ts',
+        status: 'added',
+        ranges: [{ start: 1, end: 2, replaces: { start: 0, count: 0 } }],
+      },
     ])
   })
 

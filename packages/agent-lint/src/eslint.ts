@@ -21,6 +21,9 @@ const SKIPPED_MESSAGES: ReadonlySet<string> = new Set([
   '@tanstack/query/prefer-query-options:preferQueryOptionsQueryKey',
 ])
 
+/** What one ESLint pass found, and the files it linted without type information. */
+type PassRun = CheckerRun & { readonly untyped: ReadonlyArray<UntypedFile> }
+
 /** What the ESLint step found, and the files it linted without type information. */
 export type EslintRun = CheckerRun & {
   /**
@@ -30,6 +33,18 @@ export type EslintRun = CheckerRun & {
    * get the rules that need no types.
    */
   readonly untyped: ReadonlyArray<UntypedFile>
+  /** What the same rules found on the base versions of the files. */
+  readonly base: EslintBase
+}
+
+/**
+ * The problems ESLint found on base versions, at each file's new path, the
+ * files whose base version it checked and parsed, and those it could not parse.
+ */
+export type EslintBase = {
+  readonly diagnostics: ReadonlyArray<Diagnostic>
+  readonly measured: ReadonlyArray<string>
+  readonly unparsed: ReadonlyArray<string>
 }
 
 /** Why a file the coverage check placed in a project got no types after all. */
@@ -39,7 +54,7 @@ const NO_PROJECT_FOUND =
 const toRun = (
   root: string,
   results: ReadonlyArray<ESLint.LintResult>,
-): EslintRun => {
+): PassRun => {
   const messages = results.flatMap((result) =>
     result.messages.map((message) => ({
       path: relative(root, result.filePath),
@@ -114,16 +129,61 @@ const lint = async (
   files.length === 0 ? [] : eslint.lintFiles([...files])
 
 /**
+ * Lints the base text of each file that has one at the file's own path, after
+ * the head pass, in the same ESLint instance: typescript-eslint's project
+ * service then takes the base text into the program it already holds, so only
+ * these files are checked again. One file at a time, so each lint reads its
+ * own text. A base version that does not parse is left out of `measured`.
+ */
+const lintBase = async (
+  eslint: ESLint,
+  root: string,
+  files: ReadonlyArray<string>,
+  baseTexts: ReadonlyMap<string, string>,
+): Promise<EslintBase> => {
+  const withBase = files.flatMap((path) => {
+    const text = baseTexts.get(path)
+    return text === undefined ? [] : [{ path, text }]
+  })
+  const results = await withBase.reduce<
+    Promise<ReadonlyArray<ESLint.LintResult>>
+  >(
+    async (earlier, { path, text }) => [
+      ...(await earlier),
+      ...(await eslint.lintText(text, { filePath: join(root, path) })),
+    ],
+    Promise.resolve([]),
+  )
+  const isUnparsed = (result: ESLint.LintResult): boolean =>
+    result.messages.some((message) => message.fatal === true)
+  const parsed = results.filter((result) => !isUnparsed(result))
+  return {
+    diagnostics: toRun(root, parsed).diagnostics,
+    measured: parsed.map((result) => relative(root, result.filePath)),
+    unparsed: results
+      .filter(isUnparsed)
+      .map((result) => relative(root, result.filePath)),
+  }
+}
+
+const NO_BASE: EslintBase = { diagnostics: [], measured: [], unparsed: [] }
+
+/**
  * Runs the agent ESLint rules over the TypeScript files among `files`: with
  * types on those a tsconfig.json covers, then without types, and without the
- * rules that read them, on the rest, which come back in `untyped`.
+ * rules that read them, on the rest, which come back in `untyped`. Then the
+ * same rules on the base text of each of those files that `baseTexts` holds.
  */
 export const runEslint = async (opts: {
   readonly root: string
   readonly files: ReadonlyArray<string>
+  /** Each changed file's base version, by its new path. */
+  readonly baseTexts?: ReadonlyMap<string, string>
 }): Promise<EslintRun> => {
   const typed = opts.files.filter((f) => TYPED.test(f))
-  if (typed.length === 0) return { diagnostics: [], errors: [], untyped: [] }
+  if (typed.length === 0) {
+    return { diagnostics: [], errors: [], untyped: [], base: NO_BASE }
+  }
   const eslint = eslintWith(opts.root, eslintConfig(opts.root))
   const { covered, uncovered } = splitByTsconfig(
     opts.root,
@@ -137,16 +197,30 @@ export const runEslint = async (opts: {
     })),
     ...withTypes.untyped.filter((file) => !uncovered.includes(file.path)),
   ]
-  const withoutTypes = toRun(
+  const untypedPaths = untyped.map((file) => file.path)
+  const untypedEslint = eslintWith(opts.root, untypedEslintConfig(opts.root))
+  const withoutTypes = toRun(opts.root, await lint(untypedEslint, untypedPaths))
+  const baseTexts = opts.baseTexts ?? new Map<string, string>()
+  const typedBase = await lintBase(
+    eslint,
     opts.root,
-    await lint(
-      eslintWith(opts.root, untypedEslintConfig(opts.root)),
-      untyped.map((file) => file.path),
-    ),
+    covered.filter((path) => !untypedPaths.includes(path)),
+    baseTexts,
+  )
+  const untypedBase = await lintBase(
+    untypedEslint,
+    opts.root,
+    untypedPaths,
+    baseTexts,
   )
   return {
     diagnostics: [...withTypes.diagnostics, ...withoutTypes.diagnostics],
     errors: [...withTypes.errors, ...withoutTypes.errors],
     untyped,
+    base: {
+      diagnostics: [...typedBase.diagnostics, ...untypedBase.diagnostics],
+      measured: [...typedBase.measured, ...untypedBase.measured],
+      unparsed: [...typedBase.unparsed, ...untypedBase.unparsed],
+    },
   }
 }

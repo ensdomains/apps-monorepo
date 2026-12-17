@@ -1,7 +1,19 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { countKey, selectNew, toolPathKey } from '../src/filter.ts'
-import type { BaseCounts, ChangedFile, Diagnostic } from '../src/types.ts'
+import {
+  baseFindingsFrom,
+  countKey,
+  isParseFailure,
+  selectAdded,
+  selectNew,
+  toolPathKey,
+} from '../src/filter.ts'
+import type {
+  BaseCounts,
+  BaseFindings,
+  ChangedFile,
+  Diagnostic,
+} from '../src/types.ts'
 
 const diag = (over: Partial<Diagnostic> = {}): Diagnostic => ({
   tool: 'biome',
@@ -256,5 +268,285 @@ describe('selectNew', () => {
       'src/a.ts:9',
       'src/b.ts:2',
     ])
+  })
+})
+
+describe('selectAdded: only what the change added', () => {
+  const CAST = 'agent/no-unchecked-cast'
+  const ANY = 'lint/suspicious/noExplicitAny'
+  const cast = (line: number): Diagnostic =>
+    diag({ tool: 'eslint', rule: CAST, line, endLine: line })
+  const loose = (line: number): Diagnostic =>
+    diag({ tool: 'biome', rule: ANY, line, endLine: line })
+  const measuredAt = (
+    diagnostics: ReadonlyArray<Diagnostic>,
+    tools: ReadonlyArray<Diagnostic['tool']> = ['biome', 'eslint', 'text'],
+  ): BaseFindings => ({
+    measured: new Set(tools.map((tool) => toolPathKey(tool, 'src/a.ts'))),
+    diagnostics,
+  })
+  /** Line 52 rewritten in place, as a rename does: `@@ -52 +52 @@`. */
+  const renamedLine = modified([
+    { start: 52, end: 52, replaces: { start: 52, count: 1 } },
+  ])
+  const lineAndRule = (found: ReadonlyArray<Diagnostic>) =>
+    found.map((f) => [f.line, f.rule])
+
+  it('counts nothing for a rename on a line that already had the finding', () => {
+    const found = selectAdded({
+      diagnostics: [cast(52)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)]),
+    })
+    expect(found.counted).toEqual([])
+    expect(lineAndRule(found.preExisting)).toEqual([[52, CAST]])
+  })
+
+  it('matches through the hunk, not the line number, when lines above moved', () => {
+    // Two lines added above, and the cast line renamed: base line 52 is head line 54.
+    const found = selectAdded({
+      diagnostics: [cast(54)],
+      changed: [
+        modified([
+          { start: 10, end: 11, replaces: { start: 9, count: 0 } },
+          { start: 54, end: 54, replaces: { start: 52, count: 1 } },
+        ]),
+      ],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)]),
+    })
+    expect(found.counted).toEqual([])
+    expect(lineAndRule(found.preExisting)).toEqual([[54, CAST]])
+  })
+
+  it('counts only the new finding on a line that already had another one', () => {
+    const found = selectAdded({
+      diagnostics: [cast(52), loose(52)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[52, ANY]])
+    expect(lineAndRule(found.preExisting)).toEqual([[52, CAST]])
+  })
+
+  it('counts every finding of a rule in a hunk that now has more of them than the base lines it replaced', () => {
+    const found = selectAdded({
+      diagnostics: [cast(52), cast(53)],
+      changed: [
+        modified([{ start: 52, end: 53, replaces: { start: 52, count: 1 } }]),
+      ],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([
+      [52, CAST],
+      [53, CAST],
+    ])
+    expect(found.preExisting).toEqual([])
+  })
+
+  it('does not match a base finding outside the lines the hunk replaced', () => {
+    const found = selectAdded({
+      diagnostics: [cast(52)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(51), cast(53)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[52, CAST]])
+  })
+
+  it('still leaves out an old finding on an untouched line, and does not list it', () => {
+    const found = selectAdded({
+      diagnostics: [cast(10), loose(52)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(10)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[52, ANY]])
+    expect(found.preExisting).toEqual([])
+  })
+
+  it('counts every finding in a new file', () => {
+    const found = selectAdded({
+      diagnostics: [cast(1)],
+      changed: [
+        {
+          path: 'src/a.ts',
+          status: 'added',
+          ranges: [{ start: 1, end: 3, replaces: { start: 0, count: 0 } }],
+        },
+      ],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(1)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[1, CAST]])
+  })
+
+  it('counts a finding on a pure insertion, even next to the same old finding', () => {
+    const found = selectAdded({
+      diagnostics: [cast(52), cast(53)],
+      changed: [
+        modified([{ start: 53, end: 53, replaces: { start: 52, count: 0 } }]),
+      ],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[53, CAST]])
+  })
+
+  it('counts the finding when that stage has no base run for the file, or the base did not parse', () => {
+    const unmeasured = selectAdded({
+      diagnostics: [cast(52)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)], ['biome', 'text']),
+    })
+    const noBase = selectAdded({
+      diagnostics: [cast(52)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+    })
+    expect(lineAndRule(unmeasured.counted)).toEqual([[52, CAST]])
+    expect(lineAndRule(noBase.counted)).toEqual([[52, CAST]])
+  })
+
+  it('counts the finding when the range does not say which base lines it replaced', () => {
+    const found = selectAdded({
+      diagnostics: [cast(52)],
+      changed: [modified([{ start: 52, end: 52 }])],
+      fileLevelRules: noFileRules,
+      baseFindings: measuredAt([cast(52)]),
+    })
+    expect(lineAndRule(found.counted)).toEqual([[52, CAST]])
+  })
+
+  it('reports a rise elsewhere in the file when the changed lines hold only old findings', () => {
+    const found = selectAdded({
+      diagnostics: [loose(52), loose(90)],
+      changed: [renamedLine],
+      fileLevelRules: noFileRules,
+      base: {
+        measured: new Set([toolPathKey('biome', 'src/a.ts')]),
+        counts: new Map([[countKey(loose(52)), 1]]),
+      },
+      baseFindings: measuredAt([loose(52)]),
+    })
+    expect(found.counted.map((f) => [f.line, f.reason])).toEqual([
+      [90, 'count-rose'],
+    ])
+    expect(lineAndRule(found.preExisting)).toEqual([[52, ANY]])
+  })
+
+  const arbRange = fc
+    .tuple(
+      fc.integer({ min: 1, max: 200 }),
+      fc.integer({ min: 0, max: 20 }),
+      fc.integer({ min: 1, max: 200 }),
+      fc.integer({ min: 0, max: 20 }),
+    )
+    .map(([start, length, baseStart, baseCount]) => ({
+      start,
+      end: start + length,
+      replaces: { start: baseStart, count: baseCount },
+    }))
+  const arbDiag = fc
+    .tuple(
+      fc.constantFrom('r1', 'r2'),
+      fc.constantFrom<Diagnostic['tool']>('biome', 'eslint'),
+      fc.integer({ min: 1, max: 250 }),
+    )
+    .map(([rule, tool, line]) => diag({ rule, tool, line, endLine: line }))
+  const arbInput = fc.record({
+    diagnostics: fc.array(arbDiag, { maxLength: 30 }),
+    atBase: fc.array(arbDiag, { maxLength: 30 }),
+    ranges: fc.array(arbRange, { maxLength: 6 }),
+  })
+
+  it('leaves out only what selectNew would count, and only with a same-rule base finding in the replaced lines', () => {
+    fc.assert(
+      fc.property(arbInput, ({ diagnostics, atBase, ranges }) => {
+        const input = {
+          diagnostics,
+          changed: [modified(ranges)],
+          fileLevelRules: noFileRules,
+        }
+        const found = selectAdded({
+          ...input,
+          baseFindings: measuredAt(atBase),
+        })
+        const all = selectNew(input)
+        expect(found.counted.length + found.preExisting.length).toBe(all.length)
+        const hasBaseTwin = (finding: Diagnostic): boolean =>
+          ranges.some(
+            (range) =>
+              finding.line >= range.start &&
+              finding.line <= range.end &&
+              atBase.some(
+                (old) =>
+                  countKey(old) === countKey(finding) &&
+                  old.line >= range.replaces.start &&
+                  old.line < range.replaces.start + range.replaces.count,
+              ),
+          )
+        expect(found.preExisting.every(hasBaseTwin)).toBe(true)
+      }),
+    )
+  })
+
+  it('counts the same as selectNew without base findings', () => {
+    fc.assert(
+      fc.property(arbInput, ({ diagnostics, ranges }) => {
+        const input = {
+          diagnostics,
+          changed: [modified(ranges)],
+          fileLevelRules: noFileRules,
+        }
+        expect(selectAdded(input)).toEqual({
+          counted: selectNew(input),
+          preExisting: [],
+        })
+      }),
+    )
+  })
+})
+
+describe('baseFindingsFrom', () => {
+  it('measures a file for each stage that checked its base, unless any stage could not parse it', () => {
+    const found = baseFindingsFrom({
+      stages: [
+        {
+          tool: 'biome',
+          measured: ['src/a.ts', 'src/broken.ts'],
+          diagnostics: [diag({ path: 'src/a.ts' })],
+        },
+        {
+          tool: 'eslint',
+          measured: ['src/a.ts'],
+          diagnostics: [diag({ tool: 'eslint', path: 'src/a.ts' })],
+        },
+        { tool: 'text', measured: ['src/broken.ts'], diagnostics: [] },
+      ],
+      unparsed: new Set(['src/broken.ts']),
+    })
+    expect([...found.measured]).toEqual([
+      toolPathKey('biome', 'src/a.ts'),
+      toolPathKey('eslint', 'src/a.ts'),
+    ])
+    expect(found.diagnostics.map((d) => d.tool)).toEqual(['biome', 'eslint'])
+  })
+})
+
+describe('isParseFailure', () => {
+  it("reads Biome's parse and syntax categories as a file that did not parse, and nothing else", () => {
+    expect(
+      [
+        'parse',
+        'parse/noBadThing',
+        'syntax/correctness/x',
+        'lint/parseInt',
+      ].map((rule) => isParseFailure({ rule })),
+    ).toEqual([true, true, true, false])
   })
 })

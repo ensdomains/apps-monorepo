@@ -1,6 +1,12 @@
 import { dirname } from 'node:path'
 import type { SelfFix } from './fixes.ts'
-import type { Finding, RatedFinding, UntypedFile } from './types.ts'
+import type { Finding, RatedFinding, Tool, UntypedFile } from './types.ts'
+
+/**
+ * The one stage not run on the base version: a second compile of each package
+ * at the base would cost as much as the first.
+ */
+export const COMPILER_WITHOUT_BASE: Tool = 'tsc'
 
 const REASON_NOTE: Readonly<Record<Finding['reason'], string>> = {
   'changed-line': '',
@@ -49,6 +55,8 @@ export const formatReport = (input: {
   readonly errors: ReadonlyArray<string>
   readonly untyped: ReadonlyArray<UntypedFile>
   readonly selfFixes?: ReadonlyArray<SelfFix>
+  /** Findings on changed lines the base already had; counted, never listed. */
+  readonly preExisting?: ReadonlyArray<Finding>
 }): string => {
   const fixes = input.selfFixes ?? []
   const fixedRules = new Set(fixes.map((fix) => fix.rule))
@@ -80,6 +88,21 @@ export const formatReport = (input: {
       ...ofRule.map((f) => `  ${f.path}:${f.line}  ${f.severity}`),
     ]
   })
+  const preExisting = input.preExisting ?? []
+  const preExistingNote =
+    preExisting.length === 0
+      ? []
+      : [
+          `${preExisting.length} finding(s) on the changed lines were already there before the change and are not counted.`,
+        ]
+  const compilerNote = input.findings.some(
+    (f) => f.tool === COMPILER_WITHOUT_BASE,
+  )
+    ? [
+        '',
+        'The compiler stage (TS codes) is not run on the base version, so it still counts every finding on a changed line, also one that was there before.',
+      ]
+    : []
   const warningNote =
     warnings.length === 0
       ? []
@@ -107,9 +130,11 @@ export const formatReport = (input: {
         ]
   return [
     head,
+    ...preExistingNote,
     ...untypedNotice(input.untyped),
     ...body,
     ...fixSections,
+    ...compilerNote,
     ...warningNote,
     ...errors,
     ...footer,

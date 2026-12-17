@@ -10,13 +10,23 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type CheckerRun, runBiome } from './biome.ts'
 import { runEslint } from './eslint.ts'
-import { countKey, selectNew, toolPathKey } from './filter.ts'
+import {
+  baseFindingsFrom,
+  countKey,
+  isParseFailure,
+  selectAdded,
+  toolPathKey,
+} from './filter.ts'
 import { selfFixes } from './fixes.ts'
 import { changedFiles, fileAt, repoRoot, resolveBase } from './git.ts'
 import { withGuidance } from './guidance.ts'
 import { biomeBin } from './paths.ts'
 import { withPrerequisites } from './prerequisites.ts'
-import { formatReport, summarizeUntyped } from './report.ts'
+import {
+  COMPILER_WITHOUT_BASE,
+  formatReport,
+  summarizeUntyped,
+} from './report.ts'
 import { runtimeBiomeConfig } from './runtimeConfig.ts'
 import { exitCode, rate } from './severity.ts'
 import { startFolder } from './startFolder.ts'
@@ -41,22 +51,33 @@ const FILE_LEVEL_RULES: ReadonlySet<string> = new Set([
   'lint/style/useFilenamingConvention',
 ])
 
-/** Writes each file's base version under a scratch folder at its new path. */
-const writeBaseCopies = (
+const SCRIPT = /\.[cm]?[jt]sx?$/u
+
+/** Each changed file's base version, by its new path; an added file has none. */
+const baseTextsOf = (
   root: string,
   base: string,
   files: ReadonlyArray<ChangedFile>,
+): ReadonlyMap<string, string> =>
+  new Map(
+    files.flatMap((file) => {
+      if (file.status === 'added') return []
+      const content = fileAt(root, base, file.oldPath ?? file.path)
+      return content === undefined ? [] : [[file.path, content] as const]
+    }),
+  )
+
+/** Writes each file's base version under a scratch folder at its new path. */
+const writeBaseCopies = (
+  texts: ReadonlyMap<string, string>,
 ): { readonly dir: string; readonly paths: ReadonlyArray<string> } => {
   const dir = mkdtempSync(join(tmpdir(), 'agent-lint-base-'))
-  const paths = files.flatMap((file) => {
-    const content = fileAt(root, base, file.oldPath ?? file.path)
-    if (content === undefined) return []
-    const target = join(dir, file.path)
+  for (const [path, content] of texts) {
+    const target = join(dir, path)
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, content)
-    return [file.path]
-  })
-  return { dir, paths }
+  }
+  return { dir, paths: [...texts.keys()] }
 }
 
 const baseCounts = (
@@ -103,8 +124,8 @@ const main = async (): Promise<number> => {
     cwd: root,
     files: paths,
   })
-  const earlier = changed.filter((f) => f.status !== 'added')
-  const copies = writeBaseCopies(root, base, earlier)
+  const baseTexts = baseTextsOf(root, base, changed)
+  const copies = writeBaseCopies(baseTexts)
   const atBase = runBiome({
     biome: biomeBin,
     config: biomeConfigPath,
@@ -112,17 +133,43 @@ const main = async (): Promise<number> => {
     files: copies.paths,
   })
   const text = changed.flatMap((f) =>
-    /\.[cm]?[jt]sx?$/u.test(f.path) && existsSync(join(root, f.path))
+    SCRIPT.test(f.path) && existsSync(join(root, f.path))
       ? checkText(f.path, readFileSync(join(root, f.path), 'utf8'))
       : [],
   )
+  const textBase = [...baseTexts].filter(([path]) => SCRIPT.test(path))
   const [eslint, strict] = await Promise.all([
-    runEslint({ root, files: paths }),
+    runEslint({ root, files: paths, baseTexts }),
     runStrictTsc({ root, changed }),
   ])
 
   const exists = (path: string): boolean => existsSync(join(root, path))
-  const selected = selectNew({
+  const baseFindings = baseFindingsFrom({
+    stages: [
+      {
+        tool: 'biome',
+        measured: copies.paths,
+        diagnostics: atBase.diagnostics,
+      },
+      {
+        tool: 'eslint',
+        measured: eslint.base.measured,
+        diagnostics: eslint.base.diagnostics,
+      },
+      {
+        tool: 'text',
+        measured: textBase.map(([path]) => path),
+        diagnostics: textBase.flatMap(([path, content]) =>
+          checkText(path, content),
+        ),
+      },
+    ],
+    unparsed: new Set([
+      ...atBase.diagnostics.filter(isParseFailure).map((d) => d.path),
+      ...eslint.base.unparsed,
+    ]),
+  })
+  const selection = selectAdded({
     diagnostics: withPrerequisites(
       [
         ...head.diagnostics,
@@ -138,8 +185,13 @@ const main = async (): Promise<number> => {
       { ...atBase, diagnostics: withPrerequisites(atBase.diagnostics, exists) },
       copies.paths,
     ),
+    baseFindings: {
+      ...baseFindings,
+      diagnostics: withPrerequisites(baseFindings.diagnostics, exists),
+    },
   })
-  const findings = rate(selected).map(withGuidance)
+  const findings = rate(selection.counted).map(withGuidance)
+  const preExisting = selection.preExisting.map(withGuidance)
   const errors = [
     ...head.errors,
     ...atBase.errors,
@@ -159,10 +211,16 @@ const main = async (): Promise<number> => {
     errors,
     selfFixes: fixes,
   }
+  const json = {
+    ...summary,
+    preExisting: preExisting.map((f) => ({ ...f, preExisting: true })),
+    notComparedWithBase: [COMPILER_WITHOUT_BASE],
+    untyped: summarizeUntyped(eslint.untyped),
+  }
   process.stdout.write(
     values.json
-      ? `${JSON.stringify({ ...summary, untyped: summarizeUntyped(eslint.untyped) }, null, 2)}\n`
-      : `${formatReport({ ...summary, untyped: eslint.untyped })}\n`,
+      ? `${JSON.stringify(json, null, 2)}\n`
+      : `${formatReport({ ...summary, preExisting, untyped: eslint.untyped })}\n`,
   )
   return exitCode({ findings, errors })
 }

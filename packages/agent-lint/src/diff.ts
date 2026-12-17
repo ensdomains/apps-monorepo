@@ -1,14 +1,27 @@
 import type { ChangedFile, FileStatus, LineRange } from './types.ts'
 
-const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
-/** The lines a hunk adds, from its `@@ -a,b +c,d @@` header. */
+/** A count in a hunk header; git leaves it out when it is one. */
+const countOf = (text: string | undefined): number =>
+  text === undefined ? 1 : Number(text)
+
+/**
+ * The lines a hunk adds, from its `@@ -a,b +c,d @@` header, with the base
+ * lines `a` to `a+b-1` they replace.
+ */
 export const hunkRange = (header: string): LineRange | undefined => {
   const match = HUNK_HEADER.exec(header)
   if (match === null) return undefined
-  const start = Number(match[1])
-  const count = match[2] === undefined ? 1 : Number(match[2])
-  return count === 0 ? undefined : { start, end: start + count - 1 }
+  const start = Number(match[3])
+  const count = countOf(match[4])
+  return count === 0
+    ? undefined
+    : {
+        start,
+        end: start + count - 1,
+        replaces: { start: Number(match[1]), count: countOf(match[2]) },
+      }
 }
 
 const ESCAPES: Readonly<Record<string, number>> = {

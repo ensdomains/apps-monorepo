@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatReport, summarizeUntyped } from '../src/report.ts'
-import type { RatedFinding, UntypedFile } from '../src/types.ts'
+import type { Finding, RatedFinding, UntypedFile } from '../src/types.ts'
 
 const none = { base: 'abcdef1234567', checked: 3, findings: [], errors: [] }
 
@@ -196,5 +196,61 @@ describe('formatReport', () => {
       '  src/b.tsx:3  error',
       '  src/b.tsx:9  error',
     ])
+  })
+})
+
+describe('findings that were there before the change', () => {
+  const old = (line: number): Finding => ({
+    tool: 'eslint',
+    rule: 'agent/no-unchecked-cast',
+    path: 'src/old.ts',
+    line,
+    endLine: line,
+    message: 'This cast narrows `unknown` without a check.',
+    reason: 'changed-line',
+  })
+
+  it('says in one line how many were left out, and lists none of them', () => {
+    const text = formatReport({
+      ...none,
+      untyped: [],
+      preExisting: [old(52), old(60)],
+    })
+    const lines = text.split('\n')
+    expect(
+      lines.filter((line) => line.includes('already there before the change')),
+    ).toEqual([
+      '2 finding(s) on the changed lines were already there before the change and are not counted.',
+    ])
+    expect(text).not.toContain('src/old.ts')
+    expect(text).not.toContain('no-unchecked-cast')
+  })
+
+  it('says nothing of them when there were none', () => {
+    const text = formatReport({ ...none, untyped: [], preExisting: [] })
+    expect(text).not.toContain('already there before the change')
+  })
+
+  it('says plainly that compiler findings are not compared with the base, when one is listed', () => {
+    const compiler: RatedFinding = {
+      ...finding('src/a.ts', 'error'),
+      tool: 'tsc',
+      rule: 'TS2532',
+      message: "Object is possibly 'undefined'.",
+    }
+    const withCompiler = formatReport({
+      ...none,
+      findings: [compiler],
+      untyped: [],
+    })
+    const withoutCompiler = formatReport({
+      ...none,
+      findings: [finding('src/a.ts', 'error')],
+      untyped: [],
+    })
+    expect(withCompiler).toContain(
+      'The compiler stage (TS codes) is not run on the base version, so it still counts every finding on a changed line, also one that was there before.',
+    )
+    expect(withoutCompiler).not.toContain('The compiler stage')
   })
 })

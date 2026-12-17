@@ -22,6 +22,8 @@ A problem counts as the change's own when:
 - it comes from a whole-file rule, such as file naming, on a file the change added or renamed;
 - it is elsewhere in a changed file, but that file now has more problems of that rule than it had at the base (deleting the last use of an import leaves the import unused, on a line the change never touched).
 
+A problem on a changed line does not count when the base version already had it there: Biome, ESLint and the text checks also lint the base versions of the changed files, and a problem is left out when its hunk replaced base lines holding at least as many problems of the same rule, which the report gives as one count and `--json` lists under `preExisting`. Everything less certain counts in full: a new file, a pure insertion, a base version that does not parse, more problems of a rule than the replaced lines had, and every compiler finding, since the compiler stage is not run on the base.
+
 A file moved with plain `mv` and left untracked counts as moved, not as new, when git pairs it by content with the path it left, as it does for a committed or staged move: only the lines the change added there are new.
 
 Class order (`lint/nursery/useSortedClasses`) is a finding Biome fixes by itself: the report lists those findings together under one command that sorts the classes in the files concerned, with absolute paths so that it runs from any folder. The agent settings mark that fix as safe, so the command needs only `--write`. agent-lint itself changes no file.

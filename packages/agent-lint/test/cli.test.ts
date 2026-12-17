@@ -47,6 +47,13 @@ type Report = {
     readonly message: string
   }>
   readonly errors: ReadonlyArray<string>
+  readonly preExisting: ReadonlyArray<{
+    readonly path: string
+    readonly rule: string
+    readonly line: number
+    readonly preExisting: boolean
+  }>
+  readonly notComparedWithBase: ReadonlyArray<string>
   readonly untyped: unknown
   readonly selfFixes: ReadonlyArray<{
     readonly rule: string
@@ -454,5 +461,181 @@ describe('a rule only for tests', () => {
       }),
     )
     expect(status).toBe(1)
+  })
+})
+
+describe('only what the change added counts', () => {
+  const TSCONFIG = JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+    },
+    include: ['src'],
+  })
+  const CAST = 'agent/no-unchecked-cast'
+  const ANY = 'lint/suspicious/noExplicitAny'
+  const at = (
+    found: ReadonlyArray<{
+      readonly path: string
+      readonly rule: string
+      readonly line: number
+    }>,
+  ) => found.map((f) => [f.path, f.rule, f.line])
+
+  it('counts nothing for a rename on a line that already had an unchecked cast, with lines added above it', () => {
+    const before = [
+      'type Send = (method: string) => Promise<unknown>',
+      'export const follow = (client: { readonly request: unknown }): Send => {',
+      '  const forward = client.request as Send',
+      '  return forward',
+      '}',
+      '',
+    ].join('\n')
+    const { root, base } = commitRepo({
+      'tsconfig.json': TSCONFIG,
+      'src/follow.ts': before,
+    })
+    write(root, {
+      'src/follow.ts': [
+        '/** Sends what the wallet is asked. */',
+        '// The client is the connector client.',
+        'type Send = (method: string) => Promise<unknown>',
+        'export const follow = (client: { readonly request: unknown }): Send => {',
+        '  const send = client.request as Send',
+        '  return send',
+        '}',
+        '',
+      ].join('\n'),
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(at(report.findings)).toEqual([])
+    expect(at(report.preExisting)).toEqual([['src/follow.ts', CAST, 5]])
+    expect(report.preExisting.every((f) => f.preExisting)).toBe(true)
+    expect(report.notComparedWithBase).toEqual(['tsc'])
+    expect(status).toBe(0)
+  })
+
+  it('counts only the new finding on a line that already had another one', () => {
+    const { root, base } = commitRepo({
+      'src/loose.ts':
+        'declare const flag: boolean\nexport const loose: any = "one"\n',
+    })
+    write(root, {
+      'src/loose.ts':
+        'declare const flag: boolean\nexport const looser: any = flag ? "a" : flag ? "b" : "c"\n',
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(at(report.findings)).toEqual([
+      ['src/loose.ts', 'lint/style/noNestedTernary', 2],
+    ])
+    expect(at(report.preExisting)).toEqual([['src/loose.ts', ANY, 2]])
+  })
+
+  it('counts nothing for an old finding on a line the change did not touch, and lists it nowhere', () => {
+    const { root, base } = commitRepo({
+      'src/loose.ts':
+        'export const loose: any = "one"\nexport const kept = "one"\n',
+    })
+    write(root, {
+      'src/loose.ts':
+        'export const loose: any = "one"\nexport const kept = "two"\n',
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(report.findings).toEqual([])
+    expect(report.preExisting).toEqual([])
+  })
+
+  it('counts every finding in a new file, even one the same as in an old file', () => {
+    const { root, base } = commitRepo({
+      'src/loose.ts': 'export const loose: any = "one"\n',
+    })
+    write(root, { 'src/copy.ts': 'export const loose: any = "one"\n' })
+
+    const report = runCli(root, base)
+
+    expect(at(report.findings)).toEqual([['src/copy.ts', ANY, 1]])
+    expect(report.preExisting).toEqual([])
+  })
+
+  it('in a moved file, counts the added line and not the renamed old one', () => {
+    const KEPT = Array.from(
+      { length: 10 },
+      (_, line) => `export const kept${line} = ${line}\n`,
+    ).join('')
+    const { root, base } = commitRepo({
+      'src/loose.ts': `export const loose: any = "one"\n${KEPT}`,
+    })
+    mkdirSync(join(root, 'src/moved'))
+    renameSync(join(root, 'src/loose.ts'), join(root, 'src/moved/loose.ts'))
+    write(root, {
+      'src/moved/loose.ts': `export const looseValue: any = "one"\n${KEPT}export const looser: any = "two"\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(at(report.findings)).toEqual([['src/moved/loose.ts', ANY, 12]])
+    expect(at(report.preExisting)).toEqual([['src/moved/loose.ts', ANY, 1]])
+  })
+
+  it('counts the findings when the base version does not parse', () => {
+    const { root, base } = commitRepo({
+      'tsconfig.json': TSCONFIG,
+      'src/broken.ts': [
+        'type Send = () => void',
+        'declare const request: unknown',
+        'export const forward = request as Send',
+        'export const loose: any = "one"',
+        'export const broken = (',
+        '',
+      ].join('\n'),
+    })
+    write(root, {
+      'src/broken.ts': [
+        'type Send = () => void',
+        'declare const request: unknown',
+        'export const send = request as Send',
+        'export const looseValue: any = "one"',
+        'export const broken = "two"',
+        '',
+      ].join('\n'),
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(at(report.findings)).toEqual([
+      ['src/broken.ts', CAST, 3],
+      ['src/broken.ts', ANY, 4],
+    ])
+    expect(report.preExisting).toEqual([])
+  })
+
+  it('counts nothing for a rename on a line whose comment the text check already flagged', () => {
+    const { root, base } = commitRepo({
+      'src/done.ts': 'export const kept = "one" // done \u2705\n',
+    })
+    write(root, {
+      'src/done.ts': 'export const keptValue = "one" // done \u2705\n',
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(report.findings).toEqual([])
+    expect(at(report.preExisting)).toEqual([
+      ['src/done.ts', 'text/no-emoji-in-comments', 1],
+    ])
   })
 })

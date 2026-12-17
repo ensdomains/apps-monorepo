@@ -173,6 +173,7 @@ describe('runEslint', () => {
       diagnostics: [],
       errors: [],
       untyped: [],
+      base: { diagnostics: [], measured: [], unparsed: [] },
     })
   })
 })

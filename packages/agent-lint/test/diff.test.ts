@@ -18,11 +18,27 @@ describe('hunkRange', () => {
     expect(hunkRange('@@ -10,2 +10,3 @@ const x = 1')).toEqual({
       start: 10,
       end: 12,
+      replaces: { start: 10, count: 2 },
     })
   })
 
   it('treats a missing count as one line', () => {
-    expect(hunkRange('@@ -40 +41 @@')).toEqual({ start: 41, end: 41 })
+    expect(hunkRange('@@ -40 +41 @@')).toEqual({
+      start: 41,
+      end: 41,
+      replaces: { start: 40, count: 1 },
+    })
+  })
+
+  it('keeps the base lines a hunk replaced, and none for a pure insertion', () => {
+    expect(hunkRange('@@ -7,0 +8,2 @@')?.replaces).toEqual({
+      start: 7,
+      count: 0,
+    })
+    expect(hunkRange('@@ -52 +52 @@ const x = 1')?.replaces).toEqual({
+      start: 52,
+      count: 1,
+    })
   })
 
   it('has no range for a hunk that only deletes', () => {
@@ -59,8 +75,8 @@ describe('parseDiff', () => {
         path: 'src/a.ts',
         status: 'modified',
         ranges: [
-          { start: 10, end: 12 },
-          { start: 41, end: 41 },
+          { start: 10, end: 12, replaces: { start: 10, count: 2 } },
+          { start: 41, end: 41, replaces: { start: 40, count: 1 } },
         ],
       },
     ])
@@ -81,7 +97,11 @@ describe('parseDiff', () => {
       '+5',
     ].join('\n')
     expect(parseDiff(diff)).toEqual([
-      { path: 'src/new.ts', status: 'added', ranges: [{ start: 1, end: 5 }] },
+      {
+        path: 'src/new.ts',
+        status: 'added',
+        ranges: [{ start: 1, end: 5, replaces: { start: 0, count: 0 } }],
+      },
     ])
   })
 
@@ -114,7 +134,7 @@ describe('parseDiff', () => {
         path: 'src/c.ts',
         status: 'renamed',
         oldPath: 'src/b.ts',
-        ranges: [{ start: 3, end: 4 }],
+        ranges: [{ start: 3, end: 4, replaces: { start: 3, count: 1 } }],
       },
     ])
   })
@@ -180,7 +200,9 @@ describe('parseDiff', () => {
         ].join('\n')
         const expected = starts.flatMap((s, i) => {
           const n = counts[i] ?? 0
-          return n === 0 ? [] : [{ start: s, end: s + n - 1 }]
+          return n === 0
+            ? []
+            : [{ start: s, end: s + n - 1, replaces: { start: s, count: 1 } }]
         })
         expect(parseDiff(text)[0]?.ranges).toEqual(expected)
       }),
@@ -219,6 +241,41 @@ describe('parseDiff', () => {
           l.startsWith('new ') ? [i + 1] : [],
         )
         expect(marked).toEqual(expected)
+      }),
+      { numRuns: 60 },
+    )
+  })
+
+  it('says a hunk replaced only base lines the change took away', () => {
+    const edit = fc
+      .tuple(
+        fc.array(fc.boolean(), { maxLength: 25 }),
+        fc.array(fc.nat({ max: 30 }), { maxLength: 10 }),
+      )
+      .map(([keep, inserts]) => {
+        const kept = keep.flatMap((isKept, i) => (isKept ? [`old ${i}`] : []))
+        const withNew = inserts.reduce<ReadonlyArray<string>>((acc, at, n) => {
+          const i = Math.min(at, acc.length)
+          return [...acc.slice(0, i), `new ${n}`, ...acc.slice(i)]
+        }, kept)
+        return { keep, after: withNew }
+      })
+    const dir = mkdtempSync(join(tmpdir(), 'agent-lint-diff-'))
+    fc.assert(
+      fc.property(edit, ({ keep, after }) => {
+        const a = join(dir, 'before.ts')
+        const b = join(dir, 'after.ts')
+        writeFileSync(a, keep.map((_, i) => `old ${i}\n`).join(''))
+        writeFileSync(b, after.map((l) => `${l}\n`).join(''))
+        const ranges = parseDiff(gitDiffNoIndex(a, b))[0]?.ranges ?? []
+        const replaced = ranges.flatMap((range) =>
+          Array.from(
+            { length: range.replaces?.count ?? 0 },
+            (_, i) => (range.replaces?.start ?? 0) + i,
+          ),
+        )
+        expect(ranges.every((range) => range.replaces !== undefined)).toBe(true)
+        expect(replaced.every((line) => keep[line - 1] === false)).toBe(true)
       }),
       { numRuns: 60 },
     )

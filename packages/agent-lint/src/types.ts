@@ -1,5 +1,19 @@
-/** An inclusive, 1-based range of lines in the new version of a file. */
-export type LineRange = { readonly start: number; readonly end: number }
+/**
+ * The lines of the base version a hunk replaced: `count` lines from `start`
+ * (1-based). A pure insertion replaced none: its count is 0.
+ */
+export type BaseLines = { readonly start: number; readonly count: number }
+
+/**
+ * An inclusive, 1-based range of lines in the new version of a file, and the
+ * base lines its hunk replaced. A range that does not say which base lines it
+ * replaced is matched to none, so every finding on it counts.
+ */
+export type LineRange = {
+  readonly start: number
+  readonly end: number
+  readonly replaces?: BaseLines
+}
 
 export type FileStatus = 'added' | 'modified' | 'renamed'
 
@@ -45,6 +59,25 @@ export type Finding = Diagnostic & {
 export type BaseCounts = {
   readonly measured: ReadonlySet<string>
   readonly counts: ReadonlyMap<string, number>
+}
+
+/**
+ * Problems found on the base versions of the changed files, located at each
+ * file's new path. `measured` holds the tool-and-path pairs whose base version
+ * was checked and parsed; for any other pair the base is unknown.
+ */
+export type BaseFindings = {
+  readonly measured: ReadonlySet<string>
+  readonly diagnostics: ReadonlyArray<Diagnostic>
+}
+
+/**
+ * The problems a change is responsible for, and those on its changed lines
+ * that the base version already had at the matching place, which do not count.
+ */
+export type Selection = {
+  readonly counted: ReadonlyArray<Finding>
+  readonly preExisting: ReadonlyArray<Finding>
 }
 
 /**
