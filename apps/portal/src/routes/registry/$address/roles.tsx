@@ -24,7 +24,7 @@ import {
 import { RoleContractGate } from '@/features/roles/components/RoleContractGate'
 import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
-import { canManageRegistryRootRoles } from '@/lib/roles/permissions'
+import { canGrantRegistryRootRoles } from '@/lib/roles/permissions'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 
 export const Route = createFileRoute('/registry/$address/roles')({
@@ -58,7 +58,8 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
 
   const callerAddress = walletClient?.account?.address
 
-  const isAdmin = canManageRegistryRootRoles(
+  // Add user is the only control here; Edit is gated in RegistryRolesTable.
+  const isAdmin = canGrantRegistryRootRoles(
     useCallerAdminRoles({
       registryAddress: address,
       resource: ROOT_RESOURCE_ID,

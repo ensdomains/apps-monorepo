@@ -156,6 +156,14 @@ export const registryRootPermissions: readonly RegistryRootPermission[] = [
 export const registryRootGrantPermissions: readonly RegistryRootPermission[] =
   registryRootPermissions.filter(({ key }) => key !== null)
 
+/** Whether a caller holding `callerAdminRoles` at the registry root can grant any root role through Add user. */
+export const canGrantRegistryRootRoles = (
+  callerAdminRoles: ReadonlySet<Role>,
+): boolean =>
+  registryRootGrantPermissions.some(({ adminKey }) =>
+    callerAdminRoles.has(adminKey),
+  )
+
 /** Whether a caller holding `callerAdminRoles` at the registry root can manage any root role. */
 export const canManageRegistryRootRoles = (
   callerAdminRoles: ReadonlySet<Role>,
