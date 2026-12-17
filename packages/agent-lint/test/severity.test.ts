@@ -26,23 +26,28 @@ describe('severityOf', () => {
     'e2e/helpers/standIn.ts',
     'apps/manager/src/Button.stories.tsx',
     'apps/manager/src/features/migration/service/_fixtures/index.ts',
+    'apps/manager/src/features/profile/MOCK.ts',
+    'apps/manager/src/lib/smart-account/SmartAccountContext.mocks.ts',
+    'apps/manager/src/test-utils/safeWallet.fixture.ts',
+    'apps/manager/src/features/og/avatarImage.fixture.ts',
+    'apps/manager/src/utils/test-utils.tsx',
+    'apps/manager/src/utils/xstate-store.test-d.ts',
+    'workers/api-worker/test-db.setup.ts',
   ])('warns for a rule the settings switch on in the test kind %s', (path) => {
     expect(
       severityOf({ rule: 'lint/suspicious/noExplicitAny', path }, SWITCHED_ON),
     ).toBe('warning')
   })
 
-  it.each(['apps/portal/src/a.tsx', 'packages/utils/src/invariant.ts'])(
-    'fails for the same rule in the source file %s',
-    (path) => {
-      expect(
-        severityOf(
-          { rule: 'lint/suspicious/noExplicitAny', path },
-          SWITCHED_ON,
-        ),
-      ).toBe('error')
-    },
-  )
+  it.each([
+    'apps/portal/src/a.tsx',
+    'packages/utils/src/invariant.ts',
+    'apps/manager/.storybook/main.ts',
+  ])('fails for the same rule in the source file %s', (path) => {
+    expect(
+      severityOf({ rule: 'lint/suspicious/noExplicitAny', path }, SWITCHED_ON),
+    ).toBe('error')
+  })
 
   it("fails for a linter's own default rule in a test, as the repo's gate does", () => {
     expect(

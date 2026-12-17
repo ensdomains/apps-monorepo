@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { INVARIANT_PACKAGES } from '../src/eslintConfig.ts'
+import { eslintConfig, INVARIANT_PACKAGES } from '../src/eslintConfig.ts'
 import { biomeConfig, packageDir } from '../src/paths.ts'
 import { TEST_LIKE_GLOBS } from '../src/testLike.ts'
 
@@ -101,7 +101,67 @@ describe('the agent Biome config', () => {
   })
 })
 
+/** Names a test kind: a test, spec, end-to-end test, mock, story or fixture. */
+const NAMES_A_TEST_KIND = /test|spec|e2e|mock|stor|fixture/iu
+
 describe('the test-like file list', () => {
+  it("is main's: the root biome.jsonc's override where rules warn, each glob from **/", () => {
+    const root = readJsonc(join(repoRoot, 'biome.jsonc'))
+    const overrides =
+      isRecord(root) && Array.isArray(root.overrides) ? root.overrides : []
+    const warns = (override: unknown): boolean =>
+      isRecord(override) &&
+      Object.values(ruleGroups(override)).some((rules) =>
+        Object.values(rules).some((setting) => level(setting) === 'warn'),
+      )
+    const warning = overrides.filter(warns)
+    expect(warning).toHaveLength(1)
+    const includes = isRecord(warning[0]) ? warning[0].includes : undefined
+    expect(Array.isArray(includes)).toBe(true)
+    expect(
+      (Array.isArray(includes) ? includes : []).map((glob: unknown) =>
+        typeof glob === 'string' && !glob.startsWith('**/')
+          ? `**/${glob}`
+          : glob,
+      ),
+    ).toEqual([...TEST_LIKE_GLOBS])
+  })
+
+  it('is the only list of test kinds the plugin scopes exclude', () => {
+    const agent = readJsonc(biomeConfig)
+    const plugins =
+      isRecord(agent) && Array.isArray(agent.plugins) ? agent.plugins : []
+    const excluded = plugins.flatMap((plugin: unknown) =>
+      isRecord(plugin) && Array.isArray(plugin.includes)
+        ? plugin.includes.flatMap((glob: unknown) =>
+            typeof glob === 'string' && glob.startsWith('!')
+              ? [glob.slice(1)]
+              : [],
+          )
+        : [],
+    )
+    expect(excluded.length).toBeGreaterThan(0)
+    expect(
+      excluded.filter(
+        (glob) =>
+          NAMES_A_TEST_KIND.test(glob) && !TEST_LIKE_GLOBS.includes(glob),
+      ),
+    ).toEqual([])
+  })
+
+  it('is the only list of test kinds the ESLint rules ignore', () => {
+    const ignored = eslintConfig('/repo').flatMap((block) =>
+      block.rules === undefined ? [] : (block.ignores ?? []),
+    )
+    expect(ignored.length).toBeGreaterThan(0)
+    expect(
+      ignored.filter(
+        (glob) =>
+          NAMES_A_TEST_KIND.test(glob) && !TEST_LIKE_GLOBS.includes(glob),
+      ),
+    ).toEqual([])
+  })
+
   it('is the same in the Biome config and in src/testLike.ts', () => {
     const agent = readJsonc(biomeConfig)
     const overrides =

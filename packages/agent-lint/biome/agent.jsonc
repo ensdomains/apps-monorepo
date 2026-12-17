@@ -6,9 +6,10 @@
   // (src/runtimeConfig.ts): the repo's root and nested configs never apply.
   // Everything they enforce at error is repeated here (test/config.test.ts
   // checks that), and every glob starts with **/ so it matches in any
-  // checkout. "Test-like files" below are tests, specs, e2e code, test
-  // utilities, fixtures, mocks and stories; rules that only make tests harder
-  // to write are switched off there.
+  // checkout. "Test-like files" below are the root biome.jsonc's list of
+  // tests, end-to-end tests, their helpers and fixtures, mocks and stories
+  // (src/testLike.ts); agent-lint reports the rules it switches on there as
+  // warnings, and rules that only make tests harder to write are off there.
   "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
   "root": true,
   "vcs": { "enabled": false },
@@ -164,13 +165,16 @@
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
-        "!**/test-utils/**",
-        "!**/__tests__/**",
-        "!**/_fixtures/**",
-        "!**/*.mock.ts",
-        "!**/*.mock.tsx",
         "!**/*.stories.tsx",
-        "!**/.storybook/**"
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts"
       ]
     },
     "./plugins/no-yield-await.grit",
@@ -183,13 +187,16 @@
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
-        "!**/test-utils/**",
-        "!**/__tests__/**",
-        "!**/_fixtures/**",
-        "!**/*.mock.ts",
-        "!**/*.mock.tsx",
         "!**/*.stories.tsx",
-        "!**/.storybook/**"
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts"
       ]
     },
     "./plugins/no-effect-data-fetching.grit",
@@ -215,26 +222,23 @@
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
-        "!**/test-utils/**",
-        "!**/__tests__/**",
-        "!**/_fixtures/**",
-        "!**/*.mock.ts",
-        "!**/*.mock.tsx",
         "!**/*.stories.tsx",
-        "!**/.storybook/**"
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts"
       ]
     },
     {
       "path": "./plugins/readonly-members.grit",
       // Tests, mocks and stories too: Greptile's readonly-immutable-types
       // reviews every TypeScript file.
-      "includes": [
-        "**/*.ts",
-        "**/*.tsx",
-        "!**/*.d.ts",
-        "!**/_fixtures/**",
-        "!**/.storybook/**"
-      ]
+      "includes": ["**/*.ts", "**/*.tsx", "!**/*.d.ts", "!**/_fixtures/**"]
     },
     "./plugins/no-copied-mutation-state.grit",
     {
@@ -255,13 +259,16 @@
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
-        "!**/test-utils/**",
-        "!**/__tests__/**",
-        "!**/_fixtures/**",
-        "!**/*.mock.ts",
-        "!**/*.mock.tsx",
         "!**/*.stories.tsx",
-        "!**/.storybook/**"
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts"
       ]
     },
     {
@@ -330,12 +337,13 @@
         "**/*.tsx",
         "!**/*.test.*",
         "!**/*.spec.*",
-        "!**/__tests__/**",
-        "!**/_fixtures/**",
-        "!**/*.mock.ts",
-        "!**/*.mock.tsx",
         "!**/*.stories.tsx",
-        "!**/.storybook/**",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
         "!**/packages/utils/src/neverthrow/**",
         "!**/*.config.*"
       ]
@@ -350,12 +358,13 @@
         "**/*.tsx",
         "!**/*.test.*",
         "!**/*.spec.*",
-        "!**/__tests__/**",
-        "!**/_fixtures/**",
-        "!**/*.mock.ts",
-        "!**/*.mock.tsx",
         "!**/*.stories.tsx",
-        "!**/.storybook/**"
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts"
       ]
     },
     {
@@ -511,13 +520,16 @@
         "**/*.test.*",
         "**/*.spec.*",
         "**/e2e/**",
-        "**/test-utils/**",
-        "**/__tests__/**",
-        "**/_fixtures/**",
-        "**/*.mock.ts",
-        "**/*.mock.tsx",
         "**/*.stories.tsx",
-        "**/.storybook/**"
+        "**/*.mock.ts",
+        "**/*.mocks.ts",
+        "**/MOCK.ts",
+        "**/test-utils/**",
+        "**/test-utils.tsx",
+        "**/_fixtures/**",
+        "**/*.fixture.ts",
+        "**/*.test-d.ts",
+        "**/test-db.setup.ts"
       ],
       "linter": {
         "rules": {

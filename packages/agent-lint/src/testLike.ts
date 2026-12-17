@@ -1,22 +1,26 @@
+import { matchesGlob } from 'node:path'
+
 /**
- * Test-like files: tests, specs, e2e code, test utilities, fixtures, mocks
- * and stories. Rules that only make tests harder to write are off there; the
- * Biome config repeats this list (test/config.test.ts keeps them equal).
+ * Test kinds: tests, end-to-end tests, their helpers and fixtures, mocks and
+ * stories. The list is the root biome.jsonc's override where rules warn, each
+ * glob starting with **\/ so it matches in any checkout; the agent Biome config
+ * repeats it (test/config.test.ts keeps all three equal).
  */
 export const TEST_LIKE_GLOBS: ReadonlyArray<string> = [
   '**/*.test.*',
   '**/*.spec.*',
   '**/e2e/**',
-  '**/test-utils/**',
-  '**/__tests__/**',
-  '**/_fixtures/**',
-  '**/*.mock.ts',
-  '**/*.mock.tsx',
   '**/*.stories.tsx',
-  '**/.storybook/**',
+  '**/*.mock.ts',
+  '**/*.mocks.ts',
+  '**/MOCK.ts',
+  '**/test-utils/**',
+  '**/test-utils.tsx',
+  '**/_fixtures/**',
+  '**/*.fixture.ts',
+  '**/*.test-d.ts',
+  '**/test-db.setup.ts',
 ]
 
-const TEST_LIKE_PATH =
-  /(?:^|\/)(?:e2e|test-utils|__tests__|_fixtures|\.storybook)\/|\.(?:test|spec)\.[^/]+$|\.mock\.tsx?$|\.stories\.tsx$/u
-
-export const isTestLike = (path: string): boolean => TEST_LIKE_PATH.test(path)
+export const isTestLike = (path: string): boolean =>
+  TEST_LIKE_GLOBS.some((glob) => matchesGlob(path, glob))
