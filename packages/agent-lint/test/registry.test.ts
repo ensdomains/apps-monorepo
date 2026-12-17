@@ -66,6 +66,29 @@ describe('the rule registry', () => {
     expect(RULES.map((r) => r.id).toSorted()).toEqual(enabled.toSorted())
   })
 
+  it('cites for each rule the wiki page and heading that state it, as page › heading', () => {
+    const malformed = RULES.flatMap((entry) =>
+      entry.wiki.filter((citation) => !/^[\w/-]+\.md › \S/u.test(citation)),
+    )
+    expect(malformed).toEqual([])
+  })
+
+  it('cites STYLEGUIDE.md only for a rule the wiki does not state', () => {
+    expect(
+      RULES.filter(
+        (entry) => entry.wiki.length > 0 && entry.styleguide.length > 0,
+      ).map((entry) => entry.id),
+    ).toEqual([])
+  })
+
+  it('leaves uncited only the rule that neither the wiki nor STYLEGUIDE.md states yet', () => {
+    expect(
+      RULES.filter(
+        (entry) => entry.wiki.length === 0 && entry.styleguide.length === 0,
+      ).map((entry) => entry.id),
+    ).toEqual(['plugin/alias-xstate-from-promise'])
+  })
+
   it('lists each rule once', () => {
     const ids = RULES.map((r) => r.id)
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])

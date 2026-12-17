@@ -1,22 +1,57 @@
+import { match, P } from 'ts-pattern'
 import type { RuleEntry } from './registry.ts'
 
 const cell = (text: string): string => text.replaceAll('|', '\\|')
 
-const sourcesOf = (rule: RuleEntry): string =>
-  [
-    ...rule.wiki.map((ref) => `wiki: ${ref}`),
-    ...rule.styleguide.map((ref) => `STYLEGUIDE.md: ${ref}`),
-    ...rule.greptile.map((ref) => `Greptile: \`${ref}\``),
-  ].join('<br>')
+/** What holds a rule, read from its id. */
+export const holderOf = (id: string): string =>
+  match(id)
+    .with(P.string.startsWith('lint/'), () => 'Biome setting')
+    .with(
+      P.string.startsWith('plugin/'),
+      (plugin) =>
+        `Biome plugin \`biome/plugins/${plugin.slice('plugin/'.length)}.grit\``,
+    )
+    .with(P.string.startsWith('agent/'), () => 'ESLint rule in `rules/`')
+    .with(P.string.startsWith('tsc/'), () => 'Compiler flag')
+    .with(P.string.startsWith('text/'), () => 'Text check in `src/text.ts`')
+    .with(
+      P.string.startsWith('@typescript-eslint/'),
+      () => 'ESLint rule of typescript-eslint',
+    )
+    .with(
+      P.string.startsWith('@eslint-react/'),
+      () => 'ESLint rule of @eslint-react/eslint-plugin',
+    )
+    .with(
+      P.string.startsWith('@tanstack/query/'),
+      () => 'ESLint rule of @tanstack/eslint-plugin-query',
+    )
+    .with(
+      P.string.startsWith('testing-library/'),
+      () => 'ESLint rule of eslint-plugin-testing-library',
+    )
+    .otherwise(() => 'ESLint rule')
 
-/** The markdown table of every agent-lint rule and where it comes from. */
+/** Where the rule is stated: its wiki headings, or STYLEGUIDE.md where the wiki has none. */
+const statedIn = (rule: RuleEntry): string => {
+  if (rule.wiki.length > 0) return rule.wiki.join('<br>')
+  if (rule.styleguide.length > 0) {
+    return rule.styleguide
+      .map((ref) => `not in the wiki; STYLEGUIDE.md: ${ref}`)
+      .join('<br>')
+  }
+  return 'not stated in the wiki or STYLEGUIDE.md'
+}
+
+/** The markdown table of every agent-lint rule, what holds it and the wiki heading it follows. */
 export const ruleTable = (rules: ReadonlyArray<RuleEntry>): string =>
   [
-    '| Rule | What it holds | Sources |',
+    '| Rule | Held by | Wiki page › heading (under standards/engineering) |',
     '| --- | --- | --- |',
     ...rules.map(
       (rule) =>
-        `| \`${rule.id}\` | ${cell(rule.what)}${rule.scope === undefined ? '' : ` Applies to ${rule.scope}.`} | ${cell(sourcesOf(rule))} |`,
+        `| \`${rule.id}\` | ${cell(holderOf(rule.id))} | ${cell(statedIn(rule))} |`,
     ),
   ].join('\n')
 
