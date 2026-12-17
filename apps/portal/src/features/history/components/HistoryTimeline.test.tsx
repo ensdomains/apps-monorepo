@@ -93,7 +93,9 @@ describe('HistoryTimelineView', () => {
     )
     expect(rowCount()).toBe(1)
     expect(
-      screen.getByText(/only the latest on-chain registration/i),
+      screen.getByText(
+        /only the latest on-chain registration matching your filters/i,
+      ),
     ).toBeTruthy()
   })
 

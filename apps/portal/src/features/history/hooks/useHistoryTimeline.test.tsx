@@ -67,10 +67,27 @@ const renderFeed = (pages: readonly TimelinePage[]) => {
       },
     ),
     queryFn,
+    client,
   }
 }
 
 describe('useTimelinePagesModel', () => {
+  it('keeps the recovered actions visible after a failed refresh', async () => {
+    const { result, queryFn, client, rerender } = renderFeed([
+      { ...page(events(1)), isPartial: true },
+    ])
+    await waitFor(() => expect(result.current.actions).toHaveLength(1))
+    queryFn.mockImplementationOnce(() => {
+      throw new Error('503')
+    })
+    await act(() => client.refetchQueries())
+    expect(client.getQueryState(['timeline-window-test', 'a'])?.status).toBe(
+      'error',
+    )
+    rerender({ subject: 'a' })
+    expect(result.current.error).toBeNull()
+    expect(result.current.actions).toHaveLength(1)
+  })
   it('does not count the last partial page as a complete history', async () => {
     const { result } = renderFeed([{ ...page(events(1)), isPartial: true }])
 

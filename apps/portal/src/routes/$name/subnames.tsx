@@ -437,7 +437,7 @@ const SubregistrySubnames = ({
   }
 
   // A failed Load more keeps the subnames already shown.
-  if (subnamesError && !isFetchNextPageError) {
+  if (subnamesError && !subnamePages) {
     return (
       <ErrorMessage
         title="Failed to load subnames"

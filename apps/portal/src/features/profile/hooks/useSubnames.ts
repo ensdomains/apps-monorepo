@@ -54,7 +54,7 @@ import {
 import { getLogs, readContract } from 'viem/actions'
 import { getAction } from 'viem/utils'
 import { bigname } from '@/lib/bigname'
-import { v2LogRanges } from '@/lib/v2Logs'
+import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import {
   missingDataStaleTime,
@@ -240,14 +240,17 @@ const readChainSubnames = async (
   if (!address) return null
   if (address === zeroAddress) return toChainSubnames(name, [])
   const labels = new Map<Hex, string>()
-  for await (const range of v2LogRanges(client, signal)) {
-    const logs = await getLogs(client, {
+  const windows = readV2LogWindows(client, signal, (range) =>
+    getLogs(client, {
       address,
       event: labelRegisteredEventSnippet[0],
       strict: true,
       ...range,
-    })
-    for (const { args } of logs) {
+    }),
+  )
+  for await (const logs of windows) {
+    if (logs.isErr()) return null
+    for (const { args } of logs.value) {
       labels.set(args.labelHash, args.label)
       // Never pass a truncated scan off as a total or fan out over an entire large registry.
       if (labels.size > SUBNAMES_PAGE_SIZE) return null
@@ -272,7 +275,7 @@ const readChainSubnames = async (
 const readSubnames = (
   name: string,
   query: {
-    readonly pageSize: number
+    readonly mode: 'count' | 'list'
     readonly protocolVersion: ProtocolVersion
     readonly cursor?: string
     readonly withCounts?: boolean
@@ -288,7 +291,7 @@ const readSubnames = (
           namespace: 'ens',
           include_expired: query.includeExpired ? 'true' : 'false',
           sort: 'name',
-          page_size: query.pageSize,
+          page_size: query.mode === 'count' ? 1 : SUBNAMES_PAGE_SIZE,
           ...(query.cursor && { cursor: query.cursor }),
           ...(query.withCounts && { include: ['counts'] }),
         },
@@ -306,6 +309,7 @@ const readSubnames = (
     )
     .orElse((error) => {
       if (
+        query.mode === 'list' &&
         isStale(error) &&
         !signal?.aborted &&
         query.protocolVersion === 'ENSv2' &&
@@ -359,7 +363,7 @@ export const getSubnamePagesQueryOptions = ({
       readSubnames(
         name,
         {
-          pageSize: SUBNAMES_PAGE_SIZE,
+          mode: 'list',
           protocolVersion,
           cursor: pageParam,
           // V1 deletes are refused for a subname with subnames of its own.
@@ -384,11 +388,14 @@ export const getSubnamesCount = (
   signal?: AbortSignal,
 ) =>
   // A query cannot resolve to undefined, so an uncounted list reads as null.
-  readSubnames(
-    name,
-    { pageSize: 1, includeExpired, protocolVersion },
-    signal,
-  ).map(({ totalCount }) => totalCount ?? null)
+  readSubnames(name, { mode: 'count', includeExpired, protocolVersion }, signal)
+    .map(({ totalCount }) => totalCount ?? null)
+    // Keep failed inclusive checks explicit for the V1 delete preflight.
+    .orElse((error) =>
+      !includeExpired && !signal?.aborted && isStale(error.cause)
+        ? okAsync(null)
+        : errAsync(error),
+    )
 
 export const getSubnamesCountQueryOptions = (params: GetSubnamesParameters) =>
   resultQueryOptions({
