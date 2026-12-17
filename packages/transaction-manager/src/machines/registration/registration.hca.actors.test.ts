@@ -13,6 +13,7 @@ import { GAS_COVERAGE_REFUSAL } from '@ens-apps/smart-account/test-fixtures'
 import { defaultReverseRegistrarAdapterSetNameWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/defaultReverseRegistrarAdapter'
 import { reverseRegistrarAdapterClaimWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
 import { RhinestoneSDK } from '@rhinestone/sdk'
+import { errAsync, okAsync } from 'neverthrow'
 import type { Address, Hex, PublicClient } from 'viem'
 import {
   ContractFunctionRevertedError,
@@ -47,6 +48,7 @@ import type { PermitSignature } from './registration.actors'
 import {
   awaitL2BridgeActor,
   estimateHcaBudgetActor,
+  type ReadL2BridgeEscrow,
   readHcaUsdcBalanceAtLeastActor,
   readUsdcSpend,
   rejectPermitValue,
@@ -892,6 +894,67 @@ describe('awaitL2BridgeActor', () => {
     const result = await awaitL2BridgeActor({ intentId: 9n, claimableUntil: 0 })
 
     expect(result.isErr()).toBe(true)
+  })
+
+  describe('a dead bridge that paid into an escrow', () => {
+    const escrow = {
+      chainId: 8453,
+      portal: '0xec000769a73b70e16f361a442292500b3bcf4a85',
+      intentHash: `0x${'ab'.repeat(32)}`,
+      refundableAt: Date.UTC(2026, 11, 24),
+    } as const
+    const settle = (readEscrow?: ReadL2BridgeEscrow) =>
+      awaitL2BridgeActor({
+        intentId: 9n,
+        claimableUntil: 0,
+        fetchIntentStatus: async () => 'FAILED',
+        escrow,
+        readEscrow,
+        pollIntervalMs: 0,
+      })
+
+    it('is not paid again while the escrow holds the payment', async () => {
+      const error = (await settle(() => okAsync('held')))._unsafeUnwrapErr()
+
+      expect(error).toMatchObject({ _tag: 'L2BridgeHeldError', escrow })
+      expect(error.message).toContain(
+        'refunded to your wallet after 2026-12-24',
+      )
+    })
+
+    it('still explains a held payment whose refund date cannot be shown', async () => {
+      const result = await awaitL2BridgeActor({
+        intentId: 9n,
+        claimableUntil: 0,
+        fetchIntentStatus: async () => 'FAILED',
+        escrow: { ...escrow, refundableAt: Number(2n ** 64n - 1n) * 1000 },
+        readEscrow: () => okAsync('held'),
+      })
+
+      expect(result._unsafeUnwrapErr().message).toMatch(
+        /not asked to pay again\. If it does not arrive, it is refunded to your wallet\.$/,
+      )
+    })
+
+    it('landed once the escrow paid out', async () => {
+      expect((await settle(() => okAsync('delivered')))._unsafeUnwrap()).toBe(
+        'landed',
+      )
+    })
+
+    it('is dead once the escrow no longer holds it', async () => {
+      const readEscrow = vi.fn<ReadL2BridgeEscrow>(() => okAsync('released'))
+
+      expect((await settle(readEscrow))._unsafeUnwrap()).toBe('dead')
+      expect(readEscrow).toHaveBeenCalledWith(escrow)
+    })
+
+    it('is not paid again when the escrow cannot be read', async () => {
+      expect((await settle()).isErr()).toBe(true)
+      expect(
+        (await settle(() => errAsync(new Error('rpc down')))).isErr(),
+      ).toBe(true)
+    })
   })
 })
 

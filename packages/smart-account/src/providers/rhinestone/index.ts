@@ -91,6 +91,12 @@ export {
   submitL2Bridge,
 } from './l2-bridge'
 export {
+  L2BridgeEscrowReadError,
+  type L2BridgeEscrowState,
+  readL2BridgeEscrowState,
+} from './l2-bridge-eco'
+export type { L2BridgeEscrow } from './l2-bridge-values'
+export {
   computeResolverSalt,
   DEFAULT_SESSION_VALIDITY_SECONDS,
   DESTINATION_CONTRACTS,
