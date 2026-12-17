@@ -14,7 +14,7 @@ import {
   type GetAddressRecordErrorType,
   getAddressRecord,
 } from '@ensdomains/ensjs/public'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getWalletClient } from '@wagmi/core/actions'
 import { fromPromise, ok } from 'neverthrow'
 import { useEffect, useRef, useState } from 'react'
@@ -54,6 +54,7 @@ import {
   shouldShowResolverSetup,
 } from '../helpers/primaryNamePlan'
 import { primaryNameForwardAddressKey } from '../primaryNameForwardAddressKey'
+import { useResolverSetupCheck } from './useResolverSetupCheck'
 
 const CHAIN_ID = ensChain.id
 const ADDR_REVERSE_REGISTRAR = getRegistrarAddress(60, envConfig.network)
@@ -147,13 +148,11 @@ export const useSetPrimaryNameFlow = ({
     scope: { kind: 'address', coinType: 60n },
   })
 
-  const recheck = useMutation({
-    mutationFn: async () => {
-      await Promise.all([
-        ethAddressQuery.refetch(),
-        addressAuthority.refetchPermissions(),
-      ])
-    },
+  const recheck = useResolverSetupCheck({
+    name,
+    account,
+    refetchAddress: ethAddressQuery.refetch,
+    refetchPermissions: addressAuthority.refetchPermissions,
   })
 
   const plan = getPrimaryNamePlan({
@@ -344,14 +343,21 @@ export const useSetPrimaryNameFlow = ({
     attempt.start(account)
   }
 
+  const shouldShowSetup = shouldShowResolverSetup(
+    plan,
+    isInFlight,
+    scope,
+    recheck.status,
+  )
   return {
-    shouldShowResolverSetup: shouldShowResolverSetup(plan, isInFlight, scope),
+    shouldShowResolverSetup: shouldShowSetup,
     setupReason: getResolverSetupReason(addressAuthority.resolverAddress),
-    checkAgain: () => recheck.mutate(),
+    checkAgain: recheck.mutate,
     isChecking: recheck.isPending,
+    hasCheckError: recheck.isError,
     isOffered:
       plan.kind === 'ready' &&
-      recheck.isPending === false &&
+      shouldShowSetup === false &&
       (isInFlight === false || scope !== null),
     start,
     // Empty while idle: the page's other flows share the one modal.

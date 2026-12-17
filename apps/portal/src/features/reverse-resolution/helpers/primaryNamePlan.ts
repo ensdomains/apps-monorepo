@@ -37,12 +37,16 @@ const HIDDEN: PrimaryNamePlan = { kind: 'hidden' }
 export const getResolverSetupReason = (resolver: Address | null | undefined) =>
   resolver === null ? 'missing-resolver' : 'no-permission'
 
+// A refetch can hide the plan before the last read settles, including on failure.
 export const shouldShowResolverSetup = (
   plan: PrimaryNamePlan,
   isInFlight: boolean,
   scope: FlowScope | null,
+  status: 'idle' | 'pending' | 'error' | 'success' = 'idle',
 ): boolean =>
-  plan.kind === 'needs-resolver' && isInFlight === false && scope === null
+  isInFlight === false &&
+  scope === null &&
+  (plan.kind === 'needs-resolver' || status === 'pending' || status === 'error')
 
 /**
  * Whether the connected account can make `name` its primary name, and which

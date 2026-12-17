@@ -277,7 +277,9 @@ export function useCanEditRecords({
   return {
     refetchPermissions: async () => {
       await Promise.all(
-        queries.map((query) => (query.isEnabled ? query.refetch() : undefined)),
+        queries.map((query) =>
+          query.isEnabled ? query.refetch({ throwOnError: true }) : undefined,
+        ),
       )
     },
     canEdit,

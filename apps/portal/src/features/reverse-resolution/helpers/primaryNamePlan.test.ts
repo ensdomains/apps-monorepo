@@ -48,6 +48,18 @@ describe('getPrimaryNamePlan', () => {
     expect(shouldShowResolverSetup(plan(), false, null)).toBe(false)
   })
 
+  it('keeps setup through failed reads and releases it after a successful retry', () => {
+    const failed = plan({ ...subname, forwardAddress: undefined })
+    const ready = plan({ ...subname, forwardAddress: ACCOUNT })
+    expect(shouldShowResolverSetup(failed, false, null, 'error')).toBe(true)
+    expect(shouldShowResolverSetup(ready, false, null, 'pending')).toBe(true)
+    expect(shouldShowResolverSetup(ready, false, null, 'success')).toBe(false)
+    expect(shouldShowResolverSetup(failed, false, null, 'idle')).toBe(false)
+    expect(shouldShowResolverSetup(plan(subname), false, null, 'success')).toBe(
+      true,
+    )
+  })
+
   it('guides a subname owner through resolver setup before attempting any writes', () => {
     expect(plan(subname)).toEqual({ kind: 'needs-resolver' })
     expect(plan({ ...subname, canSetAddress: true })).toEqual({

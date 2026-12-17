@@ -29,6 +29,7 @@ import { canSetV1Resolver } from '@/features/transfer/v1/rules'
 import { type ResourceId, resourceIdForName } from '@/lib/resource/resourceId'
 
 type UseCanSetResolverReturn = {
+  readonly refetchPermission: () => Promise<void>
   readonly canSet: boolean
   readonly isLoading: boolean
   /**
@@ -153,6 +154,15 @@ export function useCanSetResolver({
     (!!registryAddress && !!resourceId && roleQuery.isLoading)
 
   return {
+    refetchPermission: async () => {
+      // A failed registry or id lookup keeps the role query disabled until it recovers.
+      for (const query of [registryQuery, readIdQuery]) {
+        if (query.isEnabled && query.isError)
+          await query.refetch({ throwOnError: true })
+      }
+      const permission = isV2 ? roleQuery : v1Query
+      if (permission.isEnabled) await permission.refetch({ throwOnError: true })
+    },
     canSet: deriveCanSet({ account, isV2, hasRole: roleQuery.data, v1Subject }),
     isLoading:
       ownerQuery.isLoading ||

@@ -54,7 +54,11 @@ vi.mock('@tanstack/react-query', async () => {
         .otherwise(idle)
 
       // `useNameResourceId` reads `isPending`, the rest read `isLoading`.
-      const withPending = { ...stub, isPending: stub.isLoading }
+      const withPending = {
+        ...stub,
+        isPending: stub.isLoading,
+        isEnabled: enabled !== false,
+      }
       return enabled === false
         ? { ...withPending, isLoading: false, isPending: false }
         : withPending
@@ -81,6 +85,30 @@ describe('useCanSetResolver', () => {
     roleQuery = idle()
     resourceIdQuery = idle()
     v1Query = idle()
+  })
+
+  it.each(['ENSv1', 'ENSv2'] as const)(
+    'refreshes only the active %s resolver permission',
+    async (protocolVersion) => {
+      ownerQuery = settled({ owner: OWNER, protocolVersion })
+      registriesQuery = settled([null, V2_REGISTRY])
+      const role = vi.fn()
+      const holder = vi.fn()
+      roleQuery = Object.assign(settled(false), { refetch: role })
+      v1Query = Object.assign(idle(), { refetch: holder })
+      await render('sub.alice.eth').refetchPermission()
+      expect(role).toHaveBeenCalledTimes(protocolVersion === 'ENSv2' ? 1 : 0)
+      expect(holder).toHaveBeenCalledTimes(protocolVersion === 'ENSv1' ? 1 : 0)
+    },
+  )
+
+  it('retries failed registry discovery when the resolver role cannot yet be read', async () => {
+    const refetch = vi.fn().mockRejectedValue(new Error('Registry unavailable'))
+    ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv2' })
+    registriesQuery = Object.assign(idle(), { isError: true, refetch })
+    await expect(render('sub.alice.eth').refetchPermission()).rejects.toThrow(
+      'Registry unavailable',
+    )
   })
 
   it('lets the registry owner of a V1 name set its resolver', () => {

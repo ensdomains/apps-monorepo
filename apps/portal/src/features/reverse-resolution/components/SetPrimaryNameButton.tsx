@@ -18,17 +18,25 @@ const ResolverSetupActions = ({
   name,
   isMissing,
   isChecking,
+  hasCheckError,
   checkAgain,
 }: {
   readonly name: string
   readonly isMissing: boolean
   readonly isChecking: boolean
-  readonly checkAgain: () => void
+  readonly hasCheckError: boolean
+  readonly checkAgain: (refetchPermission: () => Promise<void>) => void
 }) => {
-  const { canSet } = useCanSetResolver({ name })
+  const { canSet, refetchPermission } = useCanSetResolver({ name })
+  const shouldShowChange = isChecking || hasCheckError ? false : canSet
   return (
     <>
-      {canSet && isMissing === false && (
+      {hasCheckError && (
+        <p role="alert" className="text-sm text-destructive">
+          Couldn’t check the ETH address and permissions. Please try again.
+        </p>
+      )}
+      {shouldShowChange && isMissing === false && (
         <p className="text-sm">
           You can also switch to a resolver you control. Existing records won’t
           carry over automatically.
@@ -39,11 +47,11 @@ const ResolverSetupActions = ({
           type="button"
           variant="outline"
           disabled={isChecking}
-          onClick={checkAgain}
+          onClick={() => checkAgain(refetchPermission)}
         >
           {isChecking ? 'Checking…' : 'Check again'}
         </Button>
-        {canSet && (
+        {shouldShowChange && (
           <Button asChild>
             <Link to="/$name/change-resolver" params={{ name }}>
               {isMissing ? 'Set resolver' : 'Change resolver'}
@@ -72,6 +80,7 @@ export const SetPrimaryNameButton = ({
     setupReason,
     checkAgain,
     isChecking,
+    hasCheckError,
     start,
     transactions,
   } = useSetPrimaryNameFlow({
@@ -102,6 +111,7 @@ export const SetPrimaryNameButton = ({
               name={name}
               isMissing={isMissing}
               isChecking={isChecking}
+              hasCheckError={hasCheckError}
               checkAgain={checkAgain}
             />
           </DialogContent>

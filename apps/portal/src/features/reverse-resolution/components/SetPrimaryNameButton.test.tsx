@@ -8,11 +8,14 @@ const start = vi.fn()
 const checkAgain = vi.fn()
 const setupReason = vi.fn(() => 'no-permission')
 const canChange = vi.fn<() => boolean>()
+const refetchPermission = vi.fn()
+const hasCheckError = vi.fn(() => false)
 vi.mock('../hooks/useSetPrimaryNameFlow', () => ({
   useSetPrimaryNameFlow: () => ({
     shouldShowResolverSetup: true,
     setupReason: setupReason(),
     checkAgain,
+    hasCheckError: hasCheckError(),
     isOffered: false,
     transactions: [],
     start,
@@ -22,7 +25,7 @@ vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
   TransactionModal: () => null,
 }))
 vi.mock('@/features/resolver/hooks/useCanSetResolver', () => ({
-  useCanSetResolver: () => ({ canSet: canChange() }),
+  useCanSetResolver: () => ({ canSet: canChange(), refetchPermission }),
 }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
@@ -46,7 +49,20 @@ it('explains a missing resolver and rechecks setup without submitting a transact
   expect(screen.getByRole('dialog')).not.toHaveTextContent(/resolver manager/i)
   await user.click(screen.getByRole('button', { name: 'Check again' }))
   expect(checkAgain).toHaveBeenCalledOnce()
+  expect(checkAgain).toHaveBeenCalledWith(refetchPermission)
   expect(start).not.toHaveBeenCalled()
+})
+
+it('keeps a failed check actionable without offering a stale resolver change', async () => {
+  hasCheckError.mockReturnValue(true)
+  canChange.mockReturnValue(true)
+  const user = userEvent.setup()
+  render(<SetPrimaryNameButton name="sub.alice.eth" isExpired={false} />)
+  await user.click(screen.getByRole('button', { name: 'Set primary name' }))
+  expect(screen.getByRole('alert')).toHaveTextContent(/try again/i)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled()
+  hasCheckError.mockReturnValue(false)
 })
 
 it.each([true, false])(
