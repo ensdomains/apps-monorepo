@@ -60,9 +60,9 @@ const Emancipated = () => (
   <Alert className="p-5 gap-2" variant="success">
     <AlertTitle>Emancipated</AlertTitle>
     <AlertDescription>
-      No one holds registry-wide Unregister, Set Resolver or Set Subregistry. A
-      name here can only be deleted or changed through roles granted on that
-      name.
+      No one holds registry-wide Unregister, Set Resolver or Set Subregistry.
+      Only roles granted on a name can delete it or change its resolver or
+      subregistry.
     </AlertDescription>
   </Alert>
 )
