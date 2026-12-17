@@ -182,7 +182,7 @@ const RegistryRootAuthority = ({
             in it rather than being granted on this one. They are not listed
             above and can't be changed from this page.
             {holders.some(({ powers }) => powers.includes('ROLE_UPGRADE')) &&
-              " Upgrade counts until the registry is emancipated, since until then it can replace the registry's code."}
+              " Upgrade is listed because it can replace the registry's code until the registry is emancipated."}
           </p>
           <ul className="flex flex-col gap-2">
             {holders.map(({ account, powers }) => (

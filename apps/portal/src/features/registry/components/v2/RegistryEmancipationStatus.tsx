@@ -25,7 +25,7 @@ const NotEmancipated = ({
     <AlertDescription className="flex flex-col gap-3">
       {blockers.length > 0 ? (
         <>
-          <p>These registry-wide roles keep it from being emancipated:</p>
+          <p>These registry-wide roles block emancipation:</p>
           <ul className="flex flex-col gap-2">
             {blockers.map(({ account, switches }) => (
               <li key={account} className="flex flex-col gap-1">
@@ -39,16 +39,18 @@ const NotEmancipated = ({
         </>
       ) : (
         <p>
-          Some accounts hold registry-wide roles that keep it from being
-          emancipated.
+          Some accounts hold registry-wide roles that block emancipation.
           {isHoldersError && " Couldn't load which accounts they are."}
         </p>
       )}
       <p>
         Unregister, Set Resolver and Set Subregistry let their holders delete or
-        change any name here. To emancipate the registry, an admin turns these
-        roles off with Edit on each account, User before the last Admin of the
-        same role. Upgrade can stay: it doesn't stop emancipation.
+        change any name in this registry.
+      </p>
+      <p>
+        To emancipate it, turn these roles off with Edit on each account. Turn
+        off User before Admin: once no one has a role's Admin, its User can't be
+        turned off. Upgrade can stay, as it doesn't block emancipation.
       </p>
     </AlertDescription>
   </Alert>
@@ -58,9 +60,9 @@ const Emancipated = () => (
   <Alert className="p-5 gap-2" variant="success">
     <AlertTitle>Emancipated</AlertTitle>
     <AlertDescription>
-      No account holds registry-wide Unregister, Set Resolver or Set
-      Subregistry, so no one can delete a name here or change its resolver or
-      subregistry except through roles granted on that name.
+      No one holds registry-wide Unregister, Set Resolver or Set Subregistry. A
+      name here can only be deleted or changed through roles granted on that
+      name.
     </AlertDescription>
   </Alert>
 )

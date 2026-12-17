@@ -124,7 +124,7 @@ export const registryRootPermissions: readonly RegistryRootPermission[] = [
     adminKey: 'ROLE_CAN_TRANSFER_ADMIN',
     title: 'Can Transfer',
     description:
-      'Admin only. Holding it here keeps the registry from being emancipated',
+      "Admin only. While anyone holds it, the registry can't be emancipated",
   },
   {
     key: 'ROLE_RENEW',
