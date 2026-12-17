@@ -88,7 +88,12 @@ export const getRegistryEmancipation = ({
     blockers: (holders ?? [])
       .map(({ account, roles }) => ({
         account,
-        switches: toSwitches(roles.filter(isBlockingRole)),
+        // A role the chain counts no holder of is indexing lag, so it has no switch left.
+        switches: toSwitches(
+          roles
+            .filter(isBlockingRole)
+            .filter((role) => rootRoleCounts?.[role] !== 0),
+        ),
       }))
       .filter(({ switches }) => switches.length > 0),
     stuckRoles: toStuckRoles(rootRoleCounts),
