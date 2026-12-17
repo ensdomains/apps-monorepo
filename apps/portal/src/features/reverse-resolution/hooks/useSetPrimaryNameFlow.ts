@@ -10,17 +10,13 @@ import {
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
-import {
-  type GetAddressRecordErrorType,
-  getAddressRecord,
-} from '@ensdomains/ensjs/public'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getWalletClient } from '@wagmi/core/actions'
 import { fromPromise, ok } from 'neverthrow'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { match } from 'ts-pattern'
-import { type Address, isAddress, type ReadContractErrorType } from 'viem'
+import type { Address, ReadContractErrorType } from 'viem'
 import { useConfig, useConnection, usePublicClient } from 'wagmi'
 import { envConfig } from '@/config'
 import { useIsNameOwner } from '@/features/ownership/hooks/useIsNameOwner'
@@ -53,35 +49,18 @@ import {
   shouldBundlePrimaryNameCalls,
   shouldShowResolverSetup,
 } from '../helpers/primaryNamePlan'
-import { primaryNameForwardAddressKey } from '../primaryNameForwardAddressKey'
+import {
+  getPrimaryNameForwardAddressQueryOptions,
+  primaryNameForwardAddressKey,
+} from '../queries/getPrimaryNameForwardAddress'
 import { useResolverSetupCheck } from './useResolverSetupCheck'
 
 const CHAIN_ID = ensChain.id
 const ADDR_REVERSE_REGISTRAR = getRegistrarAddress(60, envConfig.network)
 
-class EthAddressReadError extends TaggedError('EthAddressReadError')<{
-  cause: GetAddressRecordErrorType
-}> {}
-
 class AddrReverseReadError extends TaggedError('AddrReverseReadError')<{
   cause: ReadContractErrorType
 }> {}
-
-/** The name's coin-60 record through the UniversalResolver; `null` when unset. */
-const getEthAddressQueryOptions = (params: { readonly name: string }) =>
-  resultQueryOptions({
-    queryKey: primaryNameForwardAddressKey(params),
-    queryFn: ResultFn(async function* () {
-      const client = yield* safeGetClient()
-      const record = yield* fromPromise(
-        getAddressRecord(client, { name: params.name, coin: 60 }),
-        (e) =>
-          new EthAddressReadError({ cause: e as GetAddressRecordErrorType }),
-      )
-      const value = record?.value
-      return ok(value && isAddress(value) ? value : null)
-    }),
-  })
 
 const getHasAddrReverseQueryKey = createQueryKey<
   'get-has-addr-reverse',
@@ -135,7 +114,9 @@ export const useSetPrimaryNameFlow = ({
   const isInFlight = isTransactionInFlight(useActiveTransactionState())
 
   const primaryNameQuery = useQuery(getPrimaryNameQueryOptions(account))
-  const ethAddressQuery = useQuery(getEthAddressQueryOptions({ name }))
+  const ethAddressQuery = useQuery(
+    getPrimaryNameForwardAddressQueryOptions({ name }),
+  )
   const hasAddrReverseQuery = useQuery({
     ...getHasAddrReverseQueryOptions({ address: account ?? '0x' }),
     enabled: !!account,

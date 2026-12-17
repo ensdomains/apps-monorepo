@@ -6,7 +6,7 @@ import {
 import { nameDetailQueryKey } from '@/features/profile/hooks/useNameDetail'
 import { nameHasOwnResolverQueryKey } from '@/features/records/hooks/useNameHasOwnResolver'
 import { getNameResolverAddressQueryKey } from '@/features/records/hooks/useNameResolverAddress'
-import { primaryNameForwardAddressKey } from '@/features/reverse-resolution/primaryNameForwardAddressKey'
+import { primaryNameForwardAddressKey } from '@/features/reverse-resolution/queries/getPrimaryNameForwardAddress'
 import { resolverNodesQueryKey } from '../hooks/useResolverOverview'
 import { userPermissionedResolversQueryKey } from '../hooks/useUserPermissionedResolvers'
 
