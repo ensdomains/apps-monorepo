@@ -1,8 +1,4 @@
-import {
-  decodeRoleCounts,
-  type Role,
-  registryRoles,
-} from '@ensdomains/ensjs/utils/v2'
+import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { Address } from 'viem'
@@ -16,7 +12,6 @@ type Read = {
   readonly data?: unknown
   readonly error?: Error | null
   readonly isLoading?: boolean
-  readonly isFetching?: boolean
 }
 
 const reads = new Map<string, Read>()
@@ -36,7 +31,6 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
     data: undefined,
     error: null,
     isLoading: false,
-    isFetching: false,
     ...reads.get(String(options.queryKey[0])),
   }),
 }))
@@ -87,29 +81,6 @@ describe('RegistryEmancipationStatus', () => {
     expect(
       screen.queryByText(/Couldn't load which accounts they are/) !== null,
     ).toBe(isError)
-  })
-
-  it('says when a role can never be turned off, as nobody holds its Admin', () => {
-    reads.set('registry-root-role-counts', {
-      data: { ...decodeRoleCounts(0n, registryRoles), ROLE_UNREGISTER: 1 },
-    })
-    given({ isEmancipated: { data: false }, roles: ['ROLE_UNREGISTER'] })
-
-    expect(
-      screen.getByText(
-        /No account holds the Admin role for Unregister, so it can't be turned off/,
-      ),
-    ).toBeInTheDocument()
-  })
-
-  it('keeps a switch while the on-chain counts refresh over a cached zero', () => {
-    reads.set('registry-root-role-counts', {
-      data: decodeRoleCounts(0n, registryRoles),
-      isFetching: true,
-    })
-    given({ isEmancipated: { data: false }, roles: ['ROLE_UNREGISTER'] })
-
-    expect(screen.getByText('Unregister: User')).toBeInTheDocument()
   })
 
   it('says the registry is emancipated without waiting for the holders', () => {

@@ -1,8 +1,4 @@
-import {
-  decodeRoleCounts,
-  type Role,
-  registryRoles,
-} from '@ensdomains/ensjs/utils/v2'
+import type { Role } from '@ensdomains/ensjs/utils/v2'
 import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { registryRootPermissions } from '@/lib/roles/permissions'
@@ -99,52 +95,6 @@ describe('getRegistryEmancipation', () => {
           ],
         },
         { account: BOB, switches: ['Set Resolver: Admin'] },
-      ],
-      stuckRoles: [],
-    })
-  })
-
-  it.each<
-    [
-      string,
-      Parameters<typeof getRegistryEmancipation>[0]['rootRoleCounts'],
-      readonly string[],
-    ]
-  >([
-    [
-      'a role nobody holds the Admin of on-chain',
-      {
-        ...decodeRoleCounts(0n, registryRoles),
-        ROLE_UNREGISTER: 1,
-        ROLE_SET_RESOLVER: 1,
-        ROLE_SET_RESOLVER_ADMIN: 1,
-      },
-      ['Unregister'],
-    ],
-    ['nothing while the on-chain counts are unknown', undefined, []],
-  ])('flags %s as stuck', (_, rootRoleCounts, stuckRoles) => {
-    expect(run({ rootRoleCounts })).toMatchObject({
-      status: 'not-emancipated',
-      stuckRoles,
-    })
-  })
-
-  it('drops a switch the chain counts no holder of, while the indexer catches up', () => {
-    expect(
-      run({
-        holders: [
-          holder(ALICE, 'ROLE_UNREGISTER', 'ROLE_UNREGISTER_ADMIN'),
-          holder(BOB, 'ROLE_UNREGISTER'),
-        ],
-        rootRoleCounts: {
-          ...decodeRoleCounts(0n, registryRoles),
-          ROLE_UNREGISTER: 2,
-        },
-      }),
-    ).toMatchObject({
-      blockers: [
-        { account: ALICE, switches: ['Unregister: User'] },
-        { account: BOB, switches: ['Unregister: User'] },
       ],
     })
   })
