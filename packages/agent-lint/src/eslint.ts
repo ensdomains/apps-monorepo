@@ -2,8 +2,8 @@ import { join, relative } from 'node:path'
 import { ESLint, type Linter } from 'eslint'
 import type { CheckerRun } from './biome.ts'
 import { eslintConfig, untypedEslintConfig } from './eslintConfig.ts'
-import { splitByTsconfig } from './tsconfigCoverage.ts'
-import type { Diagnostic } from './types.ts'
+import { splitByTsconfig, uncoveredReason } from './tsconfigCoverage.ts'
+import type { Diagnostic, UntypedFile } from './types.ts'
 
 const TYPED = /\.[cm]?tsx?$/u
 
@@ -29,8 +29,12 @@ export type EslintRun = CheckerRun & {
    * project service rebuilds every program it holds before it gives up. These
    * get the rules that need no types.
    */
-  readonly untyped: ReadonlyArray<string>
+  readonly untyped: ReadonlyArray<UntypedFile>
 }
+
+/** Why a file the coverage check placed in a project got no types after all. */
+const NO_PROJECT_FOUND =
+  "typescript-eslint's project service found no project for it"
 
 const toRun = (
   root: string,
@@ -72,7 +76,7 @@ const toRun = (
     // A file the project service rejects after all has no types either.
     untyped: messages.flatMap(({ path, message }) =>
       message.fatal === true && NOT_IN_A_PROJECT.test(message.message)
-        ? [path]
+        ? [{ path, reason: NO_PROJECT_FOUND }]
         : [],
     ),
   }
@@ -126,10 +130,19 @@ export const runEslint = async (opts: {
     await withoutIgnored(eslint, opts.root, typed),
   )
   const withTypes = toRun(opts.root, await lint(eslint, covered))
-  const untyped = [...new Set([...uncovered, ...withTypes.untyped])]
+  const untyped: ReadonlyArray<UntypedFile> = [
+    ...uncovered.map((path) => ({
+      path,
+      reason: uncoveredReason(opts.root, path),
+    })),
+    ...withTypes.untyped.filter((file) => !uncovered.includes(file.path)),
+  ]
   const withoutTypes = toRun(
     opts.root,
-    await lint(eslintWith(opts.root, untypedEslintConfig(opts.root)), untyped),
+    await lint(
+      eslintWith(opts.root, untypedEslintConfig(opts.root)),
+      untyped.map((file) => file.path),
+    ),
   )
   return {
     diagnostics: [...withTypes.diagnostics, ...withoutTypes.diagnostics],

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, matchesGlob, relative } from 'node:path'
 import ts from 'typescript'
 
 const CONFIG_FILE = 'tsconfig.json'
@@ -186,4 +186,45 @@ export const splitByTsconfig = (
     covered: files.filter((file) => !outside.has(file)),
     uncovered: files.filter((file) => outside.has(file)),
   }
+}
+
+/** Whether a tsconfig's own `exclude` list names `file` (repo-relative). */
+const excludedBy = (
+  root: string,
+  configPath: string,
+  file: string,
+): boolean => {
+  const read = ts.readConfigFile(join(root, configPath), ts.sys.readFile)
+  const exclude: unknown =
+    typeof read.config === 'object' && read.config !== null
+      ? Reflect.get(read.config, 'exclude')
+      : undefined
+  const inConfigFolder = relative(dirname(configPath), file)
+  return (
+    Array.isArray(exclude) &&
+    exclude.some(
+      (pattern: unknown) =>
+        typeof pattern === 'string' &&
+        (matchesGlob(inConfigFolder, pattern) ||
+          matchesGlob(inConfigFolder, `${pattern}/**`)),
+    )
+  )
+}
+
+/**
+ * Why no tsconfig.json covers `file` (repo-relative), in one line: there is
+ * none above it, or the nearest one excludes it, or lists neither it nor a
+ * file that imports it.
+ */
+export const uncoveredReason = (root: string, file: string): string => {
+  const folder = foldersAbove(file).find((above) =>
+    existsSync(join(root, above, CONFIG_FILE)),
+  )
+  if (folder === undefined) {
+    return 'no tsconfig.json in its folder or any folder above it'
+  }
+  const configPath = join(folder, CONFIG_FILE)
+  return excludedBy(root, configPath, file)
+    ? `${configPath} excludes it`
+    : `${configPath} does not include it, and no file it includes imports it`
 }

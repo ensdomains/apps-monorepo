@@ -139,7 +139,14 @@ describe('agent-lint command', () => {
         { folder: '.', count: 1 },
         { folder: 'src', count: 1 },
       ],
-      files: ['src/flags.test.ts', 'vitest.config.ts'],
+      files: [
+        { path: 'src/flags.test.ts', reason: 'tsconfig.json excludes it' },
+        {
+          path: 'vitest.config.ts',
+          reason:
+            'tsconfig.json does not include it, and no file it includes imports it',
+        },
+      ],
     })
   })
 })

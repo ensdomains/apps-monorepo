@@ -92,7 +92,14 @@ describe('runEslint', () => {
       'src/ids.test.ts agent/no-foreign-testid',
       'vitest.config.ts agent/no-silent-fallback',
     ])
-    expect(run.untyped).toEqual(['src/ids.test.ts', 'vitest.config.ts'])
+    expect(run.untyped).toEqual([
+      { path: 'src/ids.test.ts', reason: 'tsconfig.json excludes it' },
+      {
+        path: 'vitest.config.ts',
+        reason:
+          'tsconfig.json does not include it, and no file it includes imports it',
+      },
+    ])
     expect(run.errors).toEqual([])
   })
 
@@ -119,7 +126,7 @@ describe('runEslint', () => {
     const run = await runEslint({ root: repo(), files: ['vitest.config.ts'] })
     expect(lint.mock.calls).toEqual([[['vitest.config.ts']]])
     expect(found(run)).toEqual(['vitest.config.ts agent/no-silent-fallback'])
-    expect(run.untyped).toEqual(['vitest.config.ts'])
+    expect(run.untyped.map((file) => file.path)).toEqual(['vitest.config.ts'])
   })
 
   it('still lints a file a tsconfig lists, with types', async () => {
@@ -142,7 +149,12 @@ describe('runEslint', () => {
     )
     const run = await runEslint({ root: repo(), files: ['src/mixed.ts'] })
     expect(found(run)).toEqual(['src/mixed.ts agent/no-silent-fallback'])
-    expect(run.untyped).toEqual(['src/mixed.ts'])
+    expect(run.untyped).toEqual([
+      {
+        path: 'src/mixed.ts',
+        reason: "typescript-eslint's project service found no project for it",
+      },
+    ])
     expect(run.errors).toEqual([])
   })
 

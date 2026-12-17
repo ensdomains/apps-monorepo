@@ -54,3 +54,6 @@ export type BaseCounts = {
 export type Severity = 'error' | 'warning'
 
 export type RatedFinding = Finding & { readonly severity: Severity }
+
+/** A file ESLint linted without type information, and why it had none. */
+export type UntypedFile = { readonly path: string; readonly reason: string }

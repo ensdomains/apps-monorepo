@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
-import { type ParsedConfig, splitByTsconfig } from '../src/tsconfigCoverage.ts'
+import {
+  type ParsedConfig,
+  splitByTsconfig,
+  uncoveredReason,
+} from '../src/tsconfigCoverage.ts'
 
 /** Writes a small repository to a scratch folder and returns its root. */
 const repo = (files: Readonly<Record<string, string>>): string => {
@@ -196,6 +200,38 @@ describe('splitByTsconfig', () => {
         expect(uncovered).toEqual(files.filter((f) => !listed.has(f)))
       }),
       { numRuns: 25 },
+    )
+  })
+})
+
+describe('uncoveredReason', () => {
+  it("names the tsconfig whose exclude list leaves a test out, as transaction-manager's does", () => {
+    const root = repo({
+      'pkg/tsconfig.json': config({
+        include: ['src'],
+        exclude: ['node_modules', '**/*.test.ts'],
+      }),
+      'pkg/src/a.test.ts': 'export const a = 1',
+    })
+    expect(uncoveredReason(root, 'pkg/src/a.test.ts')).toBe(
+      'pkg/tsconfig.json excludes it',
+    )
+  })
+
+  it('names the nearest tsconfig when its include list does not reach the file', () => {
+    const root = repo({
+      'pkg/tsconfig.json': config({ include: ['src'] }),
+      'pkg/vitest.config.ts': 'export default {}',
+    })
+    expect(uncoveredReason(root, 'pkg/vitest.config.ts')).toBe(
+      'pkg/tsconfig.json does not include it, and no file it includes imports it',
+    )
+  })
+
+  it('says when no tsconfig stands above the file', () => {
+    const root = repo({ 'tools/build.ts': 'export {}' })
+    expect(uncoveredReason(root, 'tools/build.ts')).toBe(
+      'no tsconfig.json in its folder or any folder above it',
     )
   })
 })
