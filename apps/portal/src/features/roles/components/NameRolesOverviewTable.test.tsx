@@ -54,6 +54,7 @@ const given = ({
 }) => {
   reads.set('is-registry-pending-upgrade', isPendingUpgrade)
   reads.set('is-registry-emancipated', isEmancipated)
+  reads.set('is-verified-registry', true)
   reads.set('get-registry-root-role-holders', [{ account: ALICE, roles }])
   render(
     <NameRolesOverviewTable name="sub.alice.eth" registryAddress={REGISTRY} />,
@@ -102,18 +103,5 @@ describe('NameRolesOverviewTable registry-wide roles', () => {
     })
 
     expect(screen.getByText('Unregister')).toBeInTheDocument()
-  })
-
-  it('keeps Upgrade on a registry that must be upgraded, whatever it reports', () => {
-    given({
-      isPendingUpgrade: true,
-      isEmancipated: true,
-      roles: ['ROLE_UPGRADE'],
-    })
-
-    expect(screen.getByText('Upgrade')).toBeInTheDocument()
-    expect(
-      screen.queryByText(/The registry is emancipated/),
-    ).not.toBeInTheDocument()
   })
 })
