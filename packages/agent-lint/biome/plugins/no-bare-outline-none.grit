@@ -2,14 +2,14 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: react.md "Build accessible, semantic, keyboard-operable UI", STYLEGUIDE.md
-// "Focus Visible", Greptile focus-visible-rings. Reads the whole className or cn, cva,
-// clsx, tw or twm call, so a ring in a sibling string counts, and accepts focus-visible,
-// focus-within and focus: styles.
+// "Focus Visible", Greptile focus-visible-rings. Reads the whole className or cn or cva
+// call (cn is the one class helper, cva builds variants), so a ring in a sibling string
+// counts, and accepts focus-visible, focus-within and focus: styles.
 
 or {
   JsxAttribute() as $n where { $n <: r"(?s)^className=.*" },
   JsCallExpression() as $n where {
-    $n <: r"(?s)^(?:cn|cva|clsx|tw|twm)\(.*",
+    $n <: r"(?s)^(?:cn|cva)\(.*",
     $n <: not within JsxAttribute()
   }
 } where {
