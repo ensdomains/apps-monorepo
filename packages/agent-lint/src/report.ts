@@ -58,6 +58,28 @@ const skippedNotice = (
         ...files.map((file) => `  ${file.path}: ${file.reason}`),
       ]
 
+/**
+ * The report's first line: a check that could not finish comes first, so the
+ * report never says there are no new problems when a check did not run.
+ */
+const headLine = (input: {
+  readonly base: string
+  readonly checked: number
+  readonly findings: ReadonlyArray<RatedFinding>
+  readonly errors: ReadonlyArray<string>
+  readonly files: number
+  readonly warnings: number
+}): string => {
+  const since = input.base.slice(0, 9)
+  if (input.errors.length > 0) {
+    return `agent-lint could not finish ${input.errors.length} check(s), so this report is incomplete: ${input.findings.length} new problem(s) in ${input.files} file(s) since ${since} in the checks that ran.`
+  }
+  if (input.findings.length === 0) {
+    return `agent-lint: no new problems in ${input.checked} changed file(s) since ${since}.`
+  }
+  return `agent-lint: ${input.findings.length} new problem(s) in ${input.files} file(s) since ${since}: ${input.findings.length - input.warnings} error(s), ${input.warnings} warning(s).`
+}
+
 /** The plain-text report an agent reads after a run. */
 export const formatReport = (input: {
   readonly base: string
@@ -80,14 +102,11 @@ export const formatReport = (input: {
     (f) => f.path,
   )
   const warnings = input.findings.filter((f) => f.severity === 'warning')
-  const failing = input.findings.length - warnings.length
-  const since = input.base.slice(0, 9)
-  const head =
-    input.errors.length > 0
-      ? `agent-lint could not finish ${input.errors.length} check(s), so this report is incomplete: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${since} in the checks that ran.`
-      : input.findings.length === 0
-        ? `agent-lint: no new problems in ${input.checked} changed file(s) since ${input.base.slice(0, 9)}.`
-        : `agent-lint: ${input.findings.length} new problem(s) in ${byPath.size} file(s) since ${input.base.slice(0, 9)}: ${failing} error(s), ${warnings.length} warning(s).`
+  const head = headLine({
+    ...input,
+    files: byPath.size,
+    warnings: warnings.length,
+  })
   const body = [...listed.entries()].flatMap(([path, findings]) => [
     '',
     path,
