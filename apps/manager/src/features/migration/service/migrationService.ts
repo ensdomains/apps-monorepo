@@ -1,6 +1,7 @@
 import { requireChainId } from '@ens-apps/config'
 import {
   buildHcaDeploymentCall,
+  getDestinationContracts,
   verifyStandaloneHca,
 } from '@ens-apps/smart-account'
 import {
@@ -44,6 +45,10 @@ import {
   assertLockedResolverReplacementRecordSafety,
   type MigrationPlan,
 } from './buildMigrationPlan'
+import {
+  buildStepDescriptors,
+  type MigrationStepDescriptor,
+} from './buildStepDescriptors'
 import type {
   CopyClassifiedName,
   DirectClassifiedName,
@@ -53,6 +58,10 @@ import {
   assertCopyMigrationReadiness,
   assertCopySourcesFresh,
 } from './copyMigrationReadiness'
+import {
+  copyParentNames,
+  readCurrentParentRegistries,
+} from './currentParentRegistries'
 import { decodeMigrationError } from './decodeMigrationError'
 import { resolveDirectMigrationRoutes } from './directMigrationRoutes'
 import { approvalNeedsFor } from './migrationApprovalNeeds'
@@ -101,12 +110,21 @@ import {
   resolverWriterFor,
 } from './migrationInvariants'
 import {
+  createMigrationProgress,
+  getMigrationProgress,
+  migrationOperationDescriptor,
+  migrationProgressStepId,
+  updateMigrationProgress,
+} from './migrationProgress'
+import {
   describeRecoveredOperations,
   describeUpgradeOperations,
   nameCount,
 } from './migrationProgressCopy'
+import { assertMigrationRecipientsCanReceive } from './migrationRecipient'
+import { getMigrationRecipientAddresses } from './migrationRecipientPolicy'
 import { planSetupBundles } from './planSetupBundles'
-
+import type { RpcSubnameInventory } from './readRpcSubnameInventory'
 import { checkRetainedManagerResolvers } from './retainedManagerResolver'
 import {
   assertSubnameRecreationUnchanged,
@@ -221,6 +239,7 @@ export type MigrationProgress = {
   readonly migratedCount?: number
   readonly copiedCount?: number
   readonly isRecovering?: boolean
+  readonly stepDescriptors?: readonly MigrationStepDescriptor[]
 }
 
 export type MigrationResult = {
@@ -240,16 +259,64 @@ type Tracker = {
     operations?: readonly MigrationJournalOperation[],
     isRecovering?: boolean,
   ) => void
-  next: () => void
+  finishStep: (descriptor: MigrationStepDescriptor) => void
+  registerBatch: (batch: AtomicMigrationBatch) => void
+  finishBatchStep: (
+    batch: AtomicMigrationBatch,
+    type: 'atomic-batch' | 'record-replay',
+  ) => void
+  recover: (operations: readonly MigrationJournalOperation[]) => void
   complete: (description: string, txHash?: Hex) => void
 }
 
+const planStepDescriptors = (
+  plan: MigrationPlan,
+): readonly MigrationStepDescriptor[] =>
+  plan.stepDescriptors.length > 0
+    ? plan.stepDescriptors
+    : buildStepDescriptors({
+        hcaDeploymentRequired: plan.hcaDeploymentRequired,
+        approvals: plan.preflight.migrationApprovals ?? [],
+        atomicBatches: plan.atomicBatches,
+        registrationApprovalTargets: [],
+        canBatchAtomically: plan.canBatchAtomically,
+      })
+
+const progressStep = (
+  descriptor: MigrationStepDescriptor,
+  batch?: AtomicMigrationBatch,
+) => ({
+  descriptor,
+  operations: batch
+    ? batch.operations.filter(
+        ({ name }) =>
+          descriptor.type !== 'record-replay' ||
+          walletReplayNames(batch).includes(name),
+      )
+    : [],
+})
+
+const batchProgressSteps = (batch: AtomicMigrationBatch) =>
+  buildStepDescriptors({
+    hcaDeploymentRequired: false,
+    approvals: [],
+    atomicBatches: [batch],
+    registrationApprovalTargets: [],
+  }).map((descriptor) => progressStep(descriptor, batch))
+
 const createTracker = (
   onProgress: (progress: MigrationProgress) => void,
-  totalSteps: number,
+  plan: MigrationPlan,
 ): Tracker => {
-  let currentStep = 0
-  const normalizedTotal = Math.max(totalSteps, 1)
+  let steps = createMigrationProgress(
+    planStepDescriptors(plan).map((descriptor) => {
+      const batchIndex = migrationOperationDescriptor(descriptor)?.index
+      return progressStep(
+        descriptor,
+        batchIndex === undefined ? undefined : plan.atomicBatches[batchIndex],
+      )
+    }),
+  )
   const emit = (
     description: string,
     txHash?: Hex,
@@ -261,8 +328,7 @@ const createTracker = (
       ({ action }) => action === 'migrate',
     ).length
     onProgress({
-      currentStep,
-      totalSteps: normalizedTotal,
+      ...getMigrationProgress(steps),
       description,
       txHash,
       ...(isAwaitingConfirmation ? { isAwaitingConfirmation } : {}),
@@ -281,12 +347,36 @@ const createTracker = (
     submitted(description, txHash) {
       emit(description, txHash, undefined, false, true)
     },
-    next() {
-      currentStep = Math.min(currentStep + 1, normalizedTotal)
+    finishStep(descriptor) {
+      steps = updateMigrationProgress(steps, {
+        type: 'step-complete',
+        id: migrationProgressStepId(progressStep(descriptor)),
+      })
+    },
+    registerBatch(batch) {
+      steps = updateMigrationProgress(steps, {
+        type: 'batch-built',
+        operations: batch.operations,
+        steps: batchProgressSteps(batch),
+      })
+    },
+    finishBatchStep(batch, type) {
+      for (const step of batchProgressSteps(batch).filter(
+        ({ descriptor }) => descriptor.type === type,
+      ))
+        steps = updateMigrationProgress(steps, {
+          type: 'step-complete',
+          id: migrationProgressStepId(step),
+        })
+    },
+    recover(operations) {
+      steps = updateMigrationProgress(steps, {
+        type: 'operations-recovered',
+        operations,
+      })
     },
     complete(description, txHash) {
-      if (currentStep >= normalizedTotal) return
-      currentStep = normalizedTotal
+      steps = updateMigrationProgress(steps, { type: 'complete' })
       emit(description, txHash)
     },
   }
@@ -572,7 +662,7 @@ const ensureHcaDeployment = async (params: {
         chainId: requireChainId(ctx.publicClient, 'migration'),
       })
       await refreshAccount()
-      ctx.tracker.next()
+      ctx.tracker.finishStep({ type: 'deploy-hca' })
       ctx.tracker.emit('Ready', hash)
       return hash
     } catch (error) {
@@ -590,7 +680,7 @@ const ensureHcaDeployment = async (params: {
   // still contains the deployment descriptor, so consume that planned step
   // even though no second transaction is sent.
   if (plannedDeployment) {
-    ctx.tracker.next()
+    ctx.tracker.finishStep({ type: 'deploy-hca' })
     ctx.tracker.emit('Already set up')
   }
   return null
@@ -1032,7 +1122,7 @@ const assertMigrationApprovalPlanCurrent = async (params: {
   return missing
 }
 
-/** Planned approvals in preview order (with what is still missing), then unplanned ones. */
+/** Planned approvals in preview order, with what is still missing. */
 const orderMigrationApprovals = (
   plan: MigrationPlan,
   missing: readonly MigrationApproval[],
@@ -1043,22 +1133,10 @@ const orderMigrationApprovals = (
   const missingById = new Map(
     missing.map((approval) => [migrationApprovalKey(approval), approval]),
   )
-  const plannedApprovals = plan.preflight.migrationApprovals ?? []
-  return [
-    ...plannedApprovals.map((approval) => ({
-      approval,
-      missing: missingById.get(migrationApprovalKey(approval)),
-    })),
-    ...missing
-      .filter(
-        (approval) =>
-          !plannedApprovals.some(
-            (planned) =>
-              migrationApprovalKey(planned) === migrationApprovalKey(approval),
-          ),
-      )
-      .map((approval) => ({ approval, missing: approval })),
-  ]
+  return (plan.preflight.migrationApprovals ?? []).map((approval) => ({
+    approval,
+    missing: missingById.get(migrationApprovalKey(approval)),
+  }))
 }
 
 /**
@@ -1105,7 +1183,10 @@ const ensureBundledSetup = async (params: {
     })
 
     const hashes: Hex[] = []
-    for (const bundle of bundles) {
+    for (const [index, bundle] of bundles.entries()) {
+      const descriptor = planStepDescriptors(plan).filter(
+        (step) => migrationOperationDescriptor(step) === undefined,
+      )[index]
       const calls = bundle.flatMap((step): Call[] =>
         match(step)
           .with({ type: 'deploy-hca' }, () => [
@@ -1124,7 +1205,7 @@ const ensureBundledSetup = async (params: {
       )
       if (calls.length === 0) {
         // A retry can find setup already done; consume its planned step.
-        ctx.tracker.next()
+        if (descriptor) ctx.tracker.finishStep(descriptor)
         ctx.tracker.emit('Already set up')
         continue
       }
@@ -1134,7 +1215,7 @@ const ensureBundledSetup = async (params: {
         await params.refreshAccount()
       }
       hashes.push(hash)
-      ctx.tracker.next()
+      if (descriptor) ctx.tracker.finishStep(descriptor)
       ctx.tracker.emit('Ready', hash)
     }
     return {
@@ -1151,11 +1232,10 @@ const ensureBundledSetup = async (params: {
 const ensureMigrationApprovals = async (params: {
   readonly ctx: MigrationCtx
   readonly plan: MigrationPlan
-  readonly currentMissing?: readonly MigrationApproval[]
+  readonly currentMissing: readonly MigrationApproval[]
 }): Promise<readonly Hex[]> => {
   const { ctx, plan } = params
-  const missing =
-    params.currentMissing ?? (await getCurrentMigrationApprovals({ ctx, plan }))
+  const missing = params.currentMissing
 
   const hashes: Hex[] = []
   for (const { approval, missing: missingApproval } of orderMigrationApprovals(
@@ -1163,7 +1243,13 @@ const ensureMigrationApprovals = async (params: {
     missing,
   )) {
     if (!missingApproval) {
-      ctx.tracker.next()
+      ctx.tracker.finishStep({
+        type: 'approval',
+        approvalId: approval.id,
+        ...(approval.kind === 'erc721-token'
+          ? { tokenId: approval.tokenId }
+          : {}),
+      })
       ctx.tracker.emit('Permission already granted')
       continue
     }
@@ -1242,7 +1328,13 @@ const ensureMigrationApprovals = async (params: {
         })
       }
       hashes.push(hash)
-      ctx.tracker.next()
+      ctx.tracker.finishStep({
+        type: 'approval',
+        approvalId: approval.id,
+        ...(approval.kind === 'erc721-token'
+          ? { tokenId: approval.tokenId }
+          : {}),
+      })
       ctx.tracker.emit('Permission granted', hash)
     } catch (error) {
       if (
@@ -1313,6 +1405,12 @@ const releaseChangedHelperRecovery = async (params: {
     readonly hash: Hex
   }[] = []
   try {
+    const currentParentRegistries = await readJournalParentRegistries({
+      publicClient: params.ctx.publicClient,
+      scope,
+      submissions: initialJournal.submitted,
+      signal: params.ctx.submissionGate.signal,
+    })
     for (const submission of initialJournal.submitted) {
       const relation = classifyMigrationRecoverySubmission({
         registryOperations: initialSnapshot.registryOperations,
@@ -1330,6 +1428,7 @@ const releaseChangedHelperRecovery = async (params: {
         operations: submission.operations,
         migrationHelper: submission.migrationHelper ?? previousHelper,
         signal: params.ctx.submissionGate.signal,
+        currentParentRegistries,
       })
       if (status === 'success') {
         persistSubmittedAtomicMigrationBatch(scope, {
@@ -1501,7 +1600,6 @@ const reconcileSubmittedAtomicBatch = async (params: {
         domains: params.plan.registryContext
           .filter(({ domain }) => submission.names.includes(domain.name))
           .map(({ domain }) => domain),
-        toBlock: receipt.blockNumber,
         ownTransactionHash: submission.hash,
       })
     await verifyAtomicMigrationBatch({
@@ -1601,6 +1699,25 @@ const reconcileJournaledSubmission = async (params: {
   }
 }
 
+/** The current registries of the parents these journaled submissions copied names under. */
+const readJournalParentRegistries = (params: {
+  readonly publicClient: PublicClient
+  readonly scope: MigrationBatchJournalScope
+  readonly submissions: readonly {
+    readonly operations: readonly MigrationJournalOperation[]
+  }[]
+  readonly signal?: AbortSignal
+}): Promise<ReadonlyMap<string, Address>> =>
+  readCurrentParentRegistries({
+    publicClient: params.publicClient,
+    contracts: getDestinationContracts(params.scope.chainId),
+    hca: params.scope.hca,
+    parentNames: copyParentNames(
+      params.submissions.flatMap(({ operations }) => operations),
+    ),
+    signal: params.signal,
+  })
+
 const discardJournalEntriesAlreadyInRecoverySnapshot = async (params: {
   readonly onCurrentDeploymentCheckpoint: () => void
   readonly publicClient: PublicClient
@@ -1652,21 +1769,30 @@ const discardJournalEntriesAlreadyInRecoverySnapshot = async (params: {
   }
   for (const submission of params.submissions) {
     assertActionsMatch(submission.operations, 'submission')
-    if (isHistoricalMigrationSubmission(submission)) continue
-    if (
+  }
+  const completed = params.submissions.filter(
+    (submission) =>
+      !isHistoricalMigrationSubmission(submission) &&
       !includesCurrentName(submission.names) &&
-      submission.operations.every(isDurablyCompleted)
-    ) {
-      await verifyAndPersistMigrationCompletionCheckpoint({
-        publicClient: params.publicClient,
-        scope: params.scope,
-        transactionHash: submission.hash,
-        operations: submission.operations,
-      })
-      params.onCurrentDeploymentCheckpoint()
-      removeSubmittedAtomicMigrationBatch(params.scope, submission.hash)
-      removePendingAtomicMigrationIntent(params.scope, submission.intentId)
-    }
+      submission.operations.every(isDurablyCompleted),
+  )
+  // The plan only knows the parents it still plans under; these may sit under others.
+  const currentParentRegistries = await readJournalParentRegistries({
+    publicClient: params.publicClient,
+    scope: params.scope,
+    submissions: completed,
+  })
+  for (const submission of completed) {
+    await verifyAndPersistMigrationCompletionCheckpoint({
+      publicClient: params.publicClient,
+      scope: params.scope,
+      transactionHash: submission.hash,
+      operations: submission.operations,
+      currentParentRegistries,
+    })
+    params.onCurrentDeploymentCheckpoint()
+    removeSubmittedAtomicMigrationBatch(params.scope, submission.hash)
+    removePendingAtomicMigrationIntent(params.scope, submission.intentId)
   }
   return {
     intents: params.intents.filter((intent) =>
@@ -2059,6 +2185,7 @@ const buildNextAtomicBatch = async (params: {
     wallet: ctx.walletAddress,
     remaining,
     registryContext: plan.registryContext,
+    currentParentRegistries: plan.currentParentRegistries,
   })
   const resolverReadiness = await checkDeterministicMigrationResolverReadiness({
     publicClient: ctx.publicClient,
@@ -2089,6 +2216,7 @@ const buildNextAtomicBatch = async (params: {
     wallet: ctx.walletAddress,
     classified: remaining,
     registryContext: plan.registryContext,
+    currentParentRegistries: plan.currentParentRegistries,
     directRoutes,
     profiles: plan.profiles,
     defaultResolver: V2_CONTRACTS.DefaultResolver,
@@ -2213,7 +2341,7 @@ const prepareExecutionPlan = async (params: {
 
     for (const { names, operations, hash } of recoveredSubmissions) {
       params.onBatchComplete?.(operations, hash)
-      params.ctx.tracker.next()
+      params.ctx.tracker.recover(operations)
       params.ctx.tracker.emit(
         describeRecoveredOperations(names, operations),
         hash,
@@ -2254,7 +2382,7 @@ const prepareExecutionPlan = async (params: {
 
     for (const { names, operations } of completedGroups) {
       params.onBatchComplete?.(operations)
-      params.ctx.tracker.next()
+      params.ctx.tracker.recover(operations)
       params.ctx.tracker.emit(
         describeRecoveredOperations(names, operations),
         undefined,
@@ -2311,7 +2439,7 @@ const replayWalletRecords = async (params: {
   const replayNames = walletReplayNames(batch)
   const description = `Copying records for ${nameCount(replayNames.length)}`
   if (await walletReplayAlreadyApplied(params)) {
-    params.ctx.tracker.next()
+    params.ctx.tracker.finishBatchStep(batch, 'record-replay')
     params.ctx.tracker.emit('Records already copied')
     return
   }
@@ -2323,23 +2451,8 @@ const replayWalletRecords = async (params: {
     undefined,
     withGasBuffer(batch.walletEstimatedGas),
   )
-  params.ctx.tracker.next()
+  params.ctx.tracker.finishBatchStep(batch, 'record-replay')
   params.ctx.tracker.emit('Records copied')
-}
-
-const assertSubnameRecreationEnabled = (
-  plan: MigrationPlan,
-  canRecreateSubnames?: () => boolean,
-): void => {
-  if (
-    plan.subnameRecreation &&
-    (plan.isSubnameRecreationEnabled === false ||
-      canRecreateSubnames?.() === false)
-  ) {
-    throw new Error(
-      'Subname migration is not enabled for this session. Your transaction history has been reconciled; remaining imports are preserved for later.',
-    )
-  }
 }
 
 const executeRemainingAtomicBatches = async (params: {
@@ -2348,15 +2461,14 @@ const executeRemainingAtomicBatches = async (params: {
   readonly publicClient: PublicClient
   readonly onBatchComplete?: OnBatchComplete
   readonly retryPermissionHeadLag: boolean
-  readonly canRecreateSubnames?: () => boolean
 }): Promise<readonly Hex[]> => {
   const hashes: Hex[] = []
   let remaining = [...params.plan.classified]
   const journalScope = batchJournalScope(params.ctx)
   let retryPermissionHeadLag = params.retryPermissionHeadLag
+  let subnameInventory: RpcSubnameInventory | undefined
 
   while (remaining.length > 0) {
-    assertSubnameRecreationEnabled(params.plan, params.canRecreateSubnames)
     const batch = await buildNextAtomicBatch({
       ctx: params.ctx,
       plan: params.plan,
@@ -2364,6 +2476,16 @@ const executeRemainingAtomicBatches = async (params: {
       retryPermissionHeadLag,
     })
     retryPermissionHeadLag = false
+    const recipients = getMigrationRecipientAddresses(
+      remaining.filter(({ domain }) => batch.names.includes(domain.name)),
+      params.ctx.walletAddress,
+    )
+    if (batch.walletCall)
+      await assertMigrationRecipientsCanReceive({
+        publicClient: params.publicClient,
+        recipients,
+        signal: params.ctx.submissionGate.signal,
+      })
     // Estimation can be separated from the wallet prompt by user interaction
     // and RPC latency. Re-freeze the V1 source and V2 target invariants after
     // building the calldata, immediately before recording/submitting it.
@@ -2373,13 +2495,19 @@ const executeRemainingAtomicBatches = async (params: {
       wallet: params.ctx.walletAddress,
       remaining,
       registryContext: params.plan.registryContext,
+      currentParentRegistries: params.plan.currentParentRegistries,
     })
     await assertSupportedSubnameMigration({
       publicClient: params.publicClient,
-      ownerAddress: params.plan.migrationOwner,
       classified: remaining,
+      signal: params.ctx.submissionGate.signal,
+      inventory: subnameInventory,
+      onInventory: (inventory) => {
+        subnameInventory = inventory
+      },
+      unknownLabelNames: params.plan.subnameRecreation?.skipped,
     })
-    assertSubnameRecreationEnabled(params.plan, params.canRecreateSubnames)
+    params.ctx.tracker.registerBatch(batch)
     const description = describeUpgradeOperations(batch.operations)
     try {
       await replayWalletRecords({
@@ -2398,12 +2526,16 @@ const executeRemainingAtomicBatches = async (params: {
           .filter(({ domain }) => batch.names.includes(domain.name))
           .map(({ domain }) => domain),
       })
+    await assertMigrationRecipientsCanReceive({
+      publicClient: params.publicClient,
+      recipients,
+      signal: params.ctx.submissionGate.signal,
+    })
     const intent = {
       id: createAtomicMigrationIntentId(),
       names: batch.names,
       operations: batch.operations,
     }
-    assertSubnameRecreationEnabled(params.plan, params.canRecreateSubnames)
     params.ctx.submissionGate.signal.throwIfAborted()
     persistPendingAtomicMigrationAttempt(journalScope, {
       recovery: recoverySnapshotFor(
@@ -2447,7 +2579,6 @@ const executeRemainingAtomicBatches = async (params: {
           domains: params.plan.registryContext
             .filter(({ domain }) => batch.names.includes(domain.name))
             .map(({ domain }) => domain),
-          toBlock: receipt.blockNumber,
           ownTransactionHash: hash,
         })
       await verifyAtomicMigrationBatch({
@@ -2477,7 +2608,7 @@ const executeRemainingAtomicBatches = async (params: {
       hashes.push(hash)
       params.onBatchComplete?.(batch.operations, hash)
       remaining = nextRemaining
-      params.ctx.tracker.next()
+      params.ctx.tracker.finishBatchStep(batch, 'atomic-batch')
       params.ctx.tracker.emit('Batch confirmed', hash, batch.operations)
     } catch (error) {
       if (!submittedHash && isUserRejection(error)) {
@@ -2528,7 +2659,6 @@ export const executeMigration = async (params: {
   readonly onBatchComplete?: OnBatchComplete
   /** Set on retry to reconcile a receipt whose post-state polling was uncertain. */
   readonly reconcileBeforeSubmit?: boolean
-  readonly canRecreateSubnames?: () => boolean
 }): Promise<MigrationResult> => {
   const {
     plan,
@@ -2569,7 +2699,7 @@ export const executeMigration = async (params: {
     signer,
     walletAddress: plan.migrationOwner,
     hcaAddress: plan.hcaAddress,
-    tracker: createTracker(onProgress, plan.stepDescriptors.length),
+    tracker: createTracker(onProgress, plan),
     canBatchAtomically:
       plan.registrationApprovalStrategy !== 'temporary-operator' &&
       plan.canBatchAtomically === true,
@@ -2588,6 +2718,14 @@ export const executeMigration = async (params: {
       })
 
   if (executionPlan.classified.length > 0) {
+    await assertMigrationRecipientsCanReceive({
+      publicClient,
+      recipients: getMigrationRecipientAddresses(
+        executionPlan.classified,
+        executionPlan.migrationOwner,
+      ),
+      signal: ctx.submissionGate.signal,
+    })
     // A reviewed resolver may have lost certification since the estimate.
     // Refuse before setup can request any wallet transaction.
     await assertLockedMigrationResolversUnchanged({
@@ -2597,7 +2735,6 @@ export const executeMigration = async (params: {
     // Reconcile mined work before checking capabilities: completed recovery
     // does not need a wallet bundle and must not resubmit completed migrations.
     await assertAtomicBatchingAvailable(ctx)
-    assertSubnameRecreationEnabled(executionPlan, params.canRecreateSubnames)
     // Re-read every destination pointer this plan writes, immediately before
     // the first wallet prompt. Preflight checks it too, but that verdict is as
     // old as the preview the user has been reading — and a retry rebuilds the
@@ -2619,6 +2756,7 @@ export const executeMigration = async (params: {
         wallet: executionPlan.migrationOwner,
         remaining: executionPlan.classified,
         registryContext: executionPlan.registryContext,
+        currentParentRegistries: executionPlan.currentParentRegistries,
       })
     } catch (cause) {
       throw new MigrationSourceChangedError({
@@ -2638,7 +2776,6 @@ export const executeMigration = async (params: {
   })
 
   if (executionPlan.classified.length > 0) {
-    assertSubnameRecreationEnabled(executionPlan, params.canRecreateSubnames)
     const setup = await ensureMigrationSetup({
       ctx,
       plan: executionPlan,
@@ -2660,7 +2797,6 @@ export const executeMigration = async (params: {
         publicClient,
         onBatchComplete,
         retryPermissionHeadLag: setup.hasGrantedApprovals,
-        canRecreateSubnames: params.canRecreateSubnames,
       })),
     )
   }

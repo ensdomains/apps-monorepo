@@ -21,6 +21,7 @@ import type { Address } from 'viem'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { ListLoader } from '@/components/ListLoader/ListLoader'
 import { LoadingMessage } from '@/components/LoadingMessage'
+import { STICKY_BELOW_MOBILE_HEADER_CLASS } from '@/components/MobileHeader'
 import { NoResultsMessage } from '@/components/NoResultsMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { PageHeading } from '@/components/PageHeading'
@@ -57,12 +58,15 @@ import {
   isExtendable2LD,
   toSelectedName,
 } from '@/features/renew/utils/nameExtension'
+import { SetPrimaryNameButton } from '@/features/reverse-resolution/components/SetPrimaryNameButton'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import {
   isTransactionInFlight,
   useActiveTransactionState,
 } from '@/features/transaction-manager/hooks/useActiveTransactionState'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { useIsConnectedAddress } from '@/hooks/useIsConnectedAddress'
+import { cn } from '@/lib/utils'
 import { queryClient } from '@/utils/queryClient'
 
 const NO_NAMES: NameRow[] = []
@@ -133,6 +137,8 @@ const NamesList = ({
     transactions: renewalTransactions,
     startFlow,
     startMultiFlow,
+    analyticsView,
+    beginAnalyticsFlow,
     clearIncompatibleRenewalState,
     openModal: openRenewalModal,
   } = useRenewalTransactions({
@@ -181,6 +187,9 @@ const NamesList = ({
 
   const selectedRows = table.getSelectedRowModel().rows
   const rowCount = selectedRows.length
+  const isOwnAddress = useIsConnectedAddress(address)
+  const primaryCandidate =
+    isOwnAddress && rowCount === 1 ? selectedRows[0].original : null
   const selectedNames = selectedRows.flatMap(
     ({ original }) => toSelectedName(original) ?? [],
   )
@@ -212,7 +221,12 @@ const NamesList = ({
 
   return (
     <>
-      <header className="bg-background flex flex-col gap-4 sticky top-0 z-20">
+      <header
+        className={cn(
+          'bg-background flex flex-col gap-4 sticky z-20',
+          STICKY_BELOW_MOBILE_HEADER_CLASS,
+        )}
+      >
         <div className="flex flex-row justify-between">
           <PageHeading parent={{ type: 'addr', addr: address }}>
             {match({ hasActiveFilters, isSearching })
@@ -239,34 +253,49 @@ const NamesList = ({
               </button>
               {rowCount} selected
             </div>
-            <Button
-              variant="default"
-              size="sm"
-              disabled={extendableNames.length === 0 || renewabilityLoading}
-              onClick={() => {
-                if (isTransactionInFlight(activeTxState)) {
-                  // Reopening an attempt that is already running: reuse the
-                  // scope it was started with rather than naming a new one.
-                  openRenewalModal()
-                  return
-                }
-                // A terminal actor from a previous attempt is stale for a new
-                // one, and the step ids are scoped, so it no longer shadows
-                // the fresh attempt. Cancelling is still wanted to keep the
-                // manager's list from growing, and it is the one actor the
-                // modal's `activeTxState` lookup points at.
-                if (activeTxState) {
-                  transactionManager.cancelTransaction(activeTxState.txId)
-                }
-                clearIncompatibleRenewalState(
-                  extendableNames.length === 1 ? 'single' : 'multi',
-                )
-                setExtendModalOpen(true)
-              }}
-            >
-              <FastForward className="size-4" />
-              Extend
-            </Button>
+            <div className="flex flex-wrap gap-2 max-lg:[&>button]:flex-1">
+              {primaryCandidate?.name && (
+                <SetPrimaryNameButton
+                  key={primaryCandidate.name}
+                  name={primaryCandidate.name}
+                  isExpired={primaryCandidate.status !== 'active'}
+                  size="sm"
+                  fallbackTransactions={renewalTransactions}
+                />
+              )}
+              <Button
+                variant="default"
+                size="sm"
+                disabled={extendableNames.length === 0 || renewabilityLoading}
+                onClick={() => {
+                  if (isTransactionInFlight(activeTxState)) {
+                    // Reopening an attempt that is already running: reuse the
+                    // scope it was started with rather than naming a new one.
+                    openRenewalModal()
+                    return
+                  }
+                  // A terminal actor from a previous attempt is stale for a new
+                  // one, and the step ids are scoped, so it no longer shadows
+                  // the fresh attempt. Cancelling is still wanted to keep the
+                  // manager's list from growing, and it is the one actor the
+                  // modal's `activeTxState` lookup points at.
+                  if (activeTxState) {
+                    transactionManager.cancelTransaction(activeTxState.txId)
+                  }
+                  clearIncompatibleRenewalState(
+                    extendableNames.length === 1 ? 'single' : 'multi',
+                  )
+                  beginAnalyticsFlow(
+                    extendableNames,
+                    extendableNames.length > 1,
+                  )
+                  setExtendModalOpen(true)
+                }}
+              >
+                <FastForward className="size-4" />
+                Extend
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -301,6 +330,7 @@ const NamesList = ({
       {extendableNames.length === 1 && (
         <ExtendNameModal
           open={extendModalOpen && !isTransactionModalOpen}
+          analyticsView={analyticsView}
           onClose={() => setExtendModalOpen(false)}
           selectedName={extendableNames[0]}
           onExtend={(config) => {
@@ -312,6 +342,7 @@ const NamesList = ({
       {extendableNames.length > 1 && (
         <MultiNameExtendModal
           open={extendModalOpen && !isTransactionModalOpen}
+          analyticsView={analyticsView}
           onClose={() => setExtendModalOpen(false)}
           selectedNames={extendableNames}
           onExtend={(config) => {
@@ -324,7 +355,9 @@ const NamesList = ({
           }}
         />
       )}
-      <TransactionModal transactions={renewalTransactions} />
+      {!primaryCandidate?.name && (
+        <TransactionModal transactions={renewalTransactions} />
+      )}
     </>
   )
 }
@@ -366,7 +399,12 @@ function RouteComponent() {
   if (allNames.length === 0)
     return (
       <>
-        <header className="bg-background flex flex-col gap-4 sticky top-0 z-20">
+        <header
+          className={cn(
+            'bg-background flex flex-col gap-4 sticky z-20',
+            STICKY_BELOW_MOBILE_HEADER_CLASS,
+          )}
+        >
           <PageHeading parent={{ type: 'addr', addr: address }}>
             Names
           </PageHeading>

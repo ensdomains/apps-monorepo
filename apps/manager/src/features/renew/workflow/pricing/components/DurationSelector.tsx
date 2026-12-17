@@ -1,3 +1,4 @@
+import { Trans } from '@lingui/react/macro'
 import { useQueries } from '@tanstack/react-query'
 import { useSelector } from '@xstate/react'
 import { useMemo } from 'react'
@@ -78,7 +79,7 @@ export const DurationSelector = () => {
   )
 
   return (
-    <Card className="h-full justify-between gap-3 p-3">
+    <Card className="h-full min-w-0 justify-between gap-3 p-3">
       {presetDurations.map((data, idx) => {
         const query = presetPricingQueries[idx]
         if (!query) {
@@ -98,6 +99,7 @@ export const DurationSelector = () => {
               })
             }
             price={query.data}
+            priceLabel={<Trans>total</Trans>}
           />
         )
       })}

@@ -32,7 +32,7 @@ const HIDDEN_STATUSES: readonly AddressName['status'][] = [
   'unregistered',
 ]
 
-export class GetV1NamesError extends TaggedError('GetV1NamesError')<{
+class GetV1NamesError extends TaggedError('GetV1NamesError')<{
   cause: BignameError | BignameLookupError | Error
 }> {}
 

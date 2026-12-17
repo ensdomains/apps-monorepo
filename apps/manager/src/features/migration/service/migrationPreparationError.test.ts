@@ -1,10 +1,13 @@
 import { setupI18n } from '@lingui/core'
+import { TimeoutError } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
   migrationPreparationFailure,
   migrationPreparationMessage,
   runMigrationPreparationStage,
+  shouldRetryMigrationPreparation,
 } from './migrationPreparationError'
+import { MigrationRecipientCheckError } from './migrationRecipientError'
 
 const i18n = setupI18n({ locale: 'en', messages: { en: {} } })
 const failure = (name: string, properties: Record<string, unknown> = {}) =>
@@ -18,7 +21,70 @@ const message = (
 ) =>
   i18n._(migrationPreparationMessage(migrationPreparationFailure(error, stage)))
 
+describe('migration preparation retry policy', () => {
+  const timeout = new TimeoutError({ url: 'https://rpc.example', body: {} })
+
+  it('allows only one retry for direct and stage-wrapped transport failures', async () => {
+    const error = await runMigrationPreparationStage('preflight', () =>
+      Promise.reject(timeout),
+    ).catch((error: unknown) => error)
+    expect(shouldRetryMigrationPreparation(0, timeout)).toBe(true)
+    expect(shouldRetryMigrationPreparation(0, error)).toBe(true)
+    expect(shouldRetryMigrationPreparation(1, error)).toBe(false)
+  })
+
+  it('does not retry a semantic failure with a transient diagnostic cause', async () => {
+    const cause = failure('DirectMigrationRouteError', {
+      reason: 'conflicting-wrapper',
+      cause: timeout,
+    })
+    const error = await runMigrationPreparationStage('plan', () =>
+      Promise.reject(cause),
+    ).catch((error: unknown) => error)
+    expect(shouldRetryMigrationPreparation(0, error)).toBe(false)
+  })
+})
+
 describe('migration preparation errors', () => {
+  it.each([
+    ['incompatible', 'recipient-incompatible'],
+    ['unavailable', 'recipient-unavailable'],
+  ] as const)(
+    'preserves a %s recipient failure before fee fallback',
+    (reason, want) => {
+      const cause = new MigrationRecipientCheckError({
+        recipient: '0x00000000000000000000000000000000000000AB',
+        reason,
+        cause: new Error('private RPC diagnostic'),
+      })
+      expect(migrationPreparationFailure(cause, 'fee').reason).toBe(want)
+      expect(message(cause, 'fee')).toContain(
+        '0x00000000000000000000000000000000000000AB',
+      )
+      expect(message(cause, 'fee')).not.toContain('private RPC diagnostic')
+    },
+  )
+
+  it.each(['plan', 'fee'] as const)(
+    'preserves an actual invalid receiver during %s preparation',
+    (stage) => {
+      const data =
+        '0x57f447ce00000000000000000000000000000000000000000000000000000000000000ab'
+      const causes = [
+        failure('ContractFunctionRevertedError', { data }),
+        new Error(`WrappedError::${data}`),
+      ]
+      for (const cause of causes) {
+        expect(migrationPreparationFailure(cause, stage).reason).toBe(
+          'recipient-incompatible',
+        )
+        expect(message(cause, stage)).toContain(
+          '0x00000000000000000000000000000000000000AB',
+        )
+      }
+    },
+  )
+
   it.each([
     [
       'MigrationContractInvariantError',
@@ -115,6 +181,31 @@ describe('migration preparation errors', () => {
       })
     },
   )
+
+  it.each(['plan', 'fee'] as const)(
+    'identifies an oversized atomic tree during %s and names what to deselect',
+    (stage) => {
+      const cause = failure('AtomicMigrationNameGasLimitExceededError', {
+        ensName: 'walletmail.eth',
+        estimatedGas: 25_125_000n,
+        maxOuterGas: 15_000_000n,
+      })
+      const wrapped = failure('OuterError', { cause })
+      expect(migrationPreparationFailure(wrapped, stage).reason).toBe(
+        'atomic-name-gas-limit',
+      )
+      expect(message(wrapped, stage)).toBe(
+        'The estimated gas for walletmail.eth and its subnames exceeds the per-transaction limit. Deselect this name to upgrade the rest.',
+      )
+      expect(message(wrapped, stage)).not.toMatch(/secret|deadbeef/)
+    },
+  )
+
+  it('keeps oversized-plan diagnostics private when the name is unavailable', () => {
+    expect(message(failure('AtomicMigrationNameGasLimitExceededError'))).toBe(
+      'The estimated gas for a name and its subnames exceeds the per-transaction limit. Deselect the name to upgrade the rest.',
+    )
+  })
 
   it('reserves the fee message for failed fee lookups', () => {
     const cause = failure('HttpRequestError')

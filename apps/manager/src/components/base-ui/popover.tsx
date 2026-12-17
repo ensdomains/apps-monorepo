@@ -1,5 +1,4 @@
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
-import type * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
@@ -57,16 +56,6 @@ function PopoverContent({
   )
 }
 
-function PopoverHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn('flex flex-col gap-0.5 text-sm', className)}
-      data-slot="popover-header"
-      {...props}
-    />
-  )
-}
-
 function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   return (
     <PopoverPrimitive.Title
@@ -77,30 +66,4 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   )
 }
 
-function PopoverDescription({
-  className,
-  ...props
-}: PopoverPrimitive.Description.Props) {
-  return (
-    <PopoverPrimitive.Description
-      className={cn('text-muted-foreground', className)}
-      data-slot="popover-description"
-      {...props}
-    />
-  )
-}
-
-export {
-  Popover,
-  Popover as Root,
-  PopoverContent,
-  PopoverContent as Content,
-  PopoverDescription,
-  PopoverDescription as Description,
-  PopoverHeader,
-  PopoverHeader as Header,
-  PopoverTitle,
-  PopoverTitle as Title,
-  PopoverTrigger,
-  PopoverTrigger as Trigger,
-}
+export { Popover, PopoverContent, PopoverTitle, PopoverTrigger }

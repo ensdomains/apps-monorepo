@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { match } from 'ts-pattern'
 import { type Address, keccak256, labelhash, toHex } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient } from '@/test-utils/providers'
@@ -35,28 +36,33 @@ vi.mock('wagmi', async (importOriginal) => {
 })
 
 let protocolVersion: 'ENSv1' | 'ENSv2' = 'ENSv2'
+let isRegistered = true
 vi.mock('@/features/profile/hooks/useEnsOwner', () => ({
   getEnsOwnerQueryOptions: () => ({
-    queryKey: ['ensOwner', NAME, protocolVersion],
-    queryFn: () => ({ protocolVersion, owner: CONNECTED }),
+    queryKey: ['ensOwner', NAME, protocolVersion, isRegistered],
+    queryFn: () =>
+      isRegistered ? { protocolVersion, owner: CONNECTED } : null,
   }),
 }))
 
 // Served as `initialData`, so the gate is settled on the first render and a
 // missing Create link can't just mean "not read yet". `null` fails the read.
 let v1State: Record<string, unknown> | null = null
+// Serves the name with no owner, which reads as no state at all.
+let isV1Unowned = false
 vi.mock('@/features/transfer/v1/getV1NameState', () => ({
   getV1NameStateQueryOptions: () => ({
     queryKey: ['v1NameState', NAME],
-    queryFn: () => Promise.reject(new Error('rpc down')),
+    queryFn: () => (isV1Unowned ? null : Promise.reject(new Error('rpc down'))),
     ...(v1State ? { initialData: v1State } : {}),
   }),
 }))
 
+let isAvailable = false
 vi.mock('@/features/profile/hooks/useNameAvailability', () => ({
   getNameAvailabilityQueryOptions: () => ({
-    queryKey: ['availability', NAME],
-    queryFn: () => ({ isAvailable: false }),
+    queryKey: ['availability', NAME, isAvailable],
+    queryFn: () => ({ isAvailable }),
   }),
 }))
 
@@ -69,11 +75,15 @@ const ENCODED_SUBNAME = `${ENCODED_LABEL}.${NAME}`
 const ENCODED_SUBNAME_LABELHASH = keccak256(toHex(ENCODED_LABEL))
 
 let subnames: readonly Record<string, unknown>[] = []
+let subnamesFail = false
 
 vi.mock('@/features/profile/hooks/useSubnames', () => ({
   getSubnamePagesQueryOptions: () => ({
     queryKey: ['subnames', NAME],
-    queryFn: () => ({ subnames, totalCount: subnames.length }),
+    queryFn: () =>
+      subnamesFail
+        ? Promise.reject(new Error('bigname down'))
+        : { subnames, totalCount: subnames.length },
     initialPageParam: 0,
     getNextPageParam: () => undefined,
   }),
@@ -86,6 +96,14 @@ vi.mock('@/features/profile/hooks/useSubnames', () => ({
 }))
 
 let registriesFail = false
+const isRegistryPendingUpgrade = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@/features/registry/queries/getIsRegistryPendingUpgrade', () => ({
+  getIsRegistryPendingUpgradeQueryOptions: () => ({
+    queryKey: ['isRegistryPendingUpgrade'],
+    queryFn: () => isRegistryPendingUpgrade(),
+  }),
+}))
+
 vi.mock('@/features/registry/hooks/useNameRegistryDiscovery', () => ({
   getNameRegistriesQueryOptions: () => ({
     queryKey: ['nameRegistries', NAME],
@@ -120,6 +138,8 @@ vi.mock('@/features/registry/hooks/useIsRegistry', () => ({
  * worth asking at all.
  */
 let hasRootUnregister = false
+/** Whether the caller holds ROLE_RENEW registry-wide, which gates changing an expiration. */
+let hasRootRenew = true
 const hasRolesParams = vi.fn()
 vi.mock('@/features/registry/hooks/useHasRoles', () => ({
   getHasRolesQueryOptions: (params: Record<string, unknown>) => {
@@ -133,9 +153,10 @@ vi.mock('@/features/registry/hooks/useHasRoles', () => ({
         ),
       ],
       queryFn: () =>
-        roles?.[0] === 'ROLE_UNREGISTER'
-          ? hasRootUnregister
-          : !('label' in params),
+        match(roles?.[0])
+          .with('ROLE_UNREGISTER', () => hasRootUnregister)
+          .with('ROLE_RENEW', () => hasRootRenew)
+          .otherwise(() => !('label' in params)),
     }
   },
 }))
@@ -202,6 +223,15 @@ vi.mock(
   },
 )
 
+/** The parent's own expiry, which every ENSv2 subname here lapses with. */
+const PARENT_EXPIRY_SECONDS = Date.UTC(2029, 9, 13, 12) / 1000
+vi.mock('@/features/profile/hooks/useRegistrationData', () => ({
+  getRegistrationDataQueryOptions: ({ name }: { name: string }) => ({
+    queryKey: ['registrationData', name],
+    queryFn: () => ({ expiry: PARENT_EXPIRY_SECONDS }),
+  }),
+}))
+
 vi.mock('@/features/registry/hooks/useDeleteSubname', () => ({
   useDeleteSubname: () => ({ deleteSubname: vi.fn(), isPending: false }),
 }))
@@ -246,6 +276,7 @@ const renderRoute = (queryClient = createTestQueryClient()) => {
 }
 
 beforeEach(() => {
+  isRegistryPendingUpgrade.mockReturnValue(true)
   hasRolesParams.mockReset()
   rootRoleParams.mockReset()
   rootRoles = ['ROLE_REGISTRAR']
@@ -253,9 +284,14 @@ beforeEach(() => {
   resourceRolesFetched.mockReset()
   subnames = []
   hasRootUnregister = false
+  hasRootRenew = true
   allowedResources = null
   protocolVersion = 'ENSv2'
+  isRegistered = true
+  isAvailable = false
   v1State = null
+  isV1Unowned = false
+  subnamesFail = false
   subregistryIsRegistry = true
   isRegistryParams.mockReset()
   registriesFail = false
@@ -477,6 +513,112 @@ describe('V1 subname deletion', () => {
   })
 })
 
+// WEB-2345: a deleted V1 name's subnames keep their owners, and only they can delete them.
+describe('subnames of a name that is not registered', () => {
+  const row = (label: string, protocol: 'v1' | 'v2') => ({
+    name: `${label}.${NAME}`,
+    labelName: label,
+    labelhash: labelhash(label),
+    owner: CONNECTED,
+    protocol,
+    v1Wrapping: protocol === 'v1' ? { isWrapped: false } : null,
+    subnameCount: 0,
+  })
+  const notice = () => screen.queryByText(/still have owners/i)
+  const notRegistered = /so there are no subnames to display/i
+
+  beforeEach(() => {
+    isRegistered = false
+    isV1Unowned = true
+  })
+
+  it('lists the V1 subnames left under it, and offers only their own holder a delete', async () => {
+    subnames = [
+      row('rainbow', 'v1'),
+      { ...row('cloud', 'v1'), owner: PARENT_REGISTRY },
+    ]
+    const queryClient = createTestQueryClient()
+    renderRoute(queryClient)
+
+    expect(
+      (
+        await screen.findAllByRole('button', {
+          name: `Delete rainbow.${NAME}`,
+        })
+      ).length,
+    ).toBeGreaterThan(0)
+    expect(
+      screen.queryByRole('button', { name: `Delete cloud.${NAME}` }),
+    ).not.toBeInTheDocument()
+    expect(notice()).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /create subname/i }),
+    ).not.toBeInTheDocument()
+    // A parent with no owner reads as no state, not as a failed check.
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['v1NameState', NAME])?.status).not.toBe(
+        'pending',
+      ),
+    )
+    expect(
+      screen.queryByText(/couldn’t check whether you can create or delete/i),
+    ).not.toBeInTheDocument()
+  })
+
+  it('lists them for a name past grace that still has a registry owner', async () => {
+    isRegistered = true
+    isAvailable = true
+    subnames = [row('rainbow', 'v1')]
+    renderRoute()
+
+    expect(
+      (
+        await screen.findAllByRole('button', {
+          name: `Delete rainbow.${NAME}`,
+        })
+      ).length,
+    ).toBeGreaterThan(0)
+    expect(notice()).toBeInTheDocument()
+  })
+
+  it.each([
+    ['no subnames are left', []],
+    ['only V2 subnames are left', [row('rainbow', 'v2')]],
+  ])('says it is not registered when %s', async (_, served) => {
+    subnames = served
+    renderRoute()
+
+    expect(await screen.findByText(notRegistered)).toBeInTheDocument()
+    expect(notice()).not.toBeInTheDocument()
+  })
+
+  it('says it is not registered, and that it could not check its subnames', async () => {
+    subnamesFail = true
+    renderRoute()
+
+    expect(await screen.findByText(notRegistered)).toBeInTheDocument()
+    expect(
+      screen.getByText(/couldn’t check for subnames left under it/i),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the list once its last subname is deleted', async () => {
+    subnames = [row('rainbow', 'v1')]
+    const queryClient = createTestQueryClient()
+    renderRoute(queryClient)
+    await screen.findAllByText(`rainbow.${NAME}`)
+
+    subnames = []
+    await act(() => queryClient.invalidateQueries({ queryKey: ['subnames'] }))
+
+    await waitFor(() =>
+      expect(screen.queryByText(`rainbow.${NAME}`)).not.toBeInTheDocument(),
+    )
+    expect(notice()).toBeInTheDocument()
+    expect(screen.queryByText(notRegistered)).not.toBeInTheDocument()
+  })
+})
+
 describe('subnames route role checks', () => {
   // WEB-1249 QA: an account granted every role on the subregistry still saw no
   // "Create subname" button, because the checks passed `label: ''` and so asked
@@ -629,6 +771,15 @@ describe('subnames route role checks', () => {
     ).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('offers subname creation once the registry is not pending an upgrade', async () => {
+    isRegistryPendingUpgrade.mockReturnValue(false)
+    renderRoute()
+
+    expect(
+      await screen.findByRole('link', { name: /create subname/i }),
+    ).toBeInTheDocument()
+  })
+
   // A reserved label is registered under ROLE_REGISTER_RESERVED alone.
   it('shows paused subname creation to a reserved-registration holder', async () => {
     rootRoles = ['ROLE_REGISTER_RESERVED']
@@ -661,6 +812,113 @@ describe('subnames route role checks', () => {
   // WEB-1458 follow-up: with the delete gate now per row, selection has to
   // follow it. A table-wide checkbox over per-row permissions would let an
   // operator tick ten names and silently delete two.
+  it.each([
+    ['with ROLE_RENEW on the registry', true, null, ['dated']],
+    [
+      'with ROLE_RENEW on that subname only, which renew ignores',
+      false,
+      new Set([BigInt(labelhash('dated')).toString()]),
+      [],
+    ],
+    ['without ROLE_RENEW', false, new Set<string>(), []],
+  ])(
+    'offers to change the expiration %s, only where its own expiry is still ahead',
+    async (_, hasRenewRole, allowed, offered) => {
+      hasRootRenew = hasRenewRole
+      allowedResources = allowed
+      const DAY_MS = 86_400_000
+      subnames = [
+        { expiryDate: new Date(Date.now() + 30 * DAY_MS), label: 'dated' },
+        { expiryDate: null, label: 'undated' },
+        { expiryDate: new Date(Date.now() - DAY_MS), label: 'lapsed' },
+      ].map(({ expiryDate, label }) => ({
+        name: `${label}.${NAME}`,
+        labelhash: labelhash(label),
+        owner: CONNECTED,
+        protocol: 'v2',
+        expiryDate,
+      }))
+
+      renderRoute()
+
+      const table = await screen.findByRole('table')
+      await waitFor(() =>
+        expect(hasRolesParams).toHaveBeenCalledWith(
+          expect.objectContaining({ roles: ['ROLE_RENEW'] }),
+        ),
+      )
+      await waitFor(() =>
+        expect(
+          within(table)
+            .queryAllByRole('button', { name: /^Change the expiration of / })
+            .map((button) => button.getAttribute('aria-label')),
+        ).toEqual(
+          offered.map((label) => `Change the expiration of ${label}.${NAME}`),
+        ),
+      )
+    },
+  )
+
+  it.each([
+    [
+      'tells a renewer to extend this name instead',
+      true,
+      `Can’t change the expiration of undated.${NAME}: This subname has no expiration date of its own. It stays active as long as ${NAME} does. To keep it longer, extend ${NAME}.`,
+    ],
+    ['says nothing to an account without ROLE_RENEW', false, null],
+  ])(
+    'on a subname with no expiry of its own, %s',
+    async (_, hasRenewRole, hint) => {
+      hasRootRenew = hasRenewRole
+      subnames = [
+        {
+          name: `undated.${NAME}`,
+          labelhash: labelhash('undated'),
+          owner: CONNECTED,
+          protocol: 'v2',
+          expiryDate: null,
+        },
+      ]
+
+      renderRoute()
+
+      const table = await screen.findByRole('table')
+      await waitFor(() =>
+        expect(
+          within(table).getByText(`undated.${NAME}`).closest('tr'),
+        ).toHaveTextContent(`Expires with ${NAME}`),
+      )
+      await waitFor(() =>
+        expect(
+          within(table)
+            .queryAllByLabelText(/^Can’t change the expiration of /)
+            .map((element) => element.getAttribute('aria-label')),
+        ).toEqual(hint ? [hint] : []),
+      )
+    },
+  )
+
+  it('shows a subname with no expiry of its own as lapsing with this name', async () => {
+    subnames = [
+      {
+        name: `undated.${NAME}`,
+        labelhash: labelhash('undated'),
+        owner: CONNECTED,
+        protocol: 'v2',
+        expiryDate: null,
+      },
+    ]
+
+    renderRoute()
+
+    const table = await screen.findByRole('table')
+    await waitFor(() =>
+      expect(
+        within(table).getByText(`undated.${NAME}`).closest('tr'),
+      ).toHaveTextContent(`October 13, 2029 · Expires with ${NAME}`),
+    )
+  })
+
   it('offers selection only for the rows the account can delete', async () => {
     const otherLabelhash = labelhash('cold')
     subnames = [

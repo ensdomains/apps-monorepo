@@ -1,10 +1,27 @@
 import { useActorRef, useSelector } from '@xstate/react'
 import { createContext, use, useEffect, useRef } from 'react'
-import type { Actor, ActorRefFrom, SnapshotFrom } from 'xstate'
+import type { Actor, SnapshotFrom } from 'xstate'
+import { HcaFundingApprovalDialog } from '@/components/HcaFundingApprovalDialog'
+import {
+  type AnalyticsView,
+  useAnalyticsFlowView,
+} from '@/lib/posthog/useAnalyticsFlowView'
 import { useHcaFundingPrompt } from '@/lib/smart-account'
-import { RenewalFundingDialog } from '../components/RenewalFundingDialog'
 import type { RenewalProtocol } from '../utils/renewalProtocol'
 import { renewalUiMachine } from './renewalUi.machine'
+
+const getAnalyticsView = (
+  snapshot: RenewalUiSnapshot,
+): AnalyticsView | undefined => {
+  if (!snapshot.matches('pricing')) return undefined
+  return {
+    flow: 'renewal',
+    protocol_version: snapshot.context.protocol,
+    flow_id: snapshot.context.analytics.flow_id,
+    ens_name: snapshot.context.analytics.ens_name,
+    step: snapshot.matches({ pricing: 'duration' }) ? 'duration' : 'payment',
+  }
+}
 
 const RenewalUiContext = createContext<{
   uiActor: Actor<typeof renewalUiMachine>
@@ -13,7 +30,6 @@ const RenewalUiContext = createContext<{
   protocol: RenewalProtocol
 } | null>(null)
 
-export type RenewalUiActor = ActorRefFrom<typeof renewalUiMachine>
 export type RenewalUiSnapshot = SnapshotFrom<typeof renewalUiMachine>
 
 export const RenewalUiProvider = ({
@@ -27,19 +43,31 @@ export const RenewalUiProvider = ({
   currentExpiry: bigint
   protocol: RenewalProtocol
 }) => {
-  // The renewal intent is quoted inside the submit call, and only then is the
-  // funding amount known — so the machine parks on this promise and the dialog
-  // below resolves it. Nothing else asks the wallet for a signature first.
+  // The payment screen's debit is checked against the intent's own quote; an
+  // increase is reviewed on that screen, so only the approval fallback's
+  // consent is rendered here.
   const {
-    prompt: fundingPrompt,
-    confirmFunding,
+    confirmApproval,
+    confirmApprovalRecovery,
+    approvalState,
+    onApprovalState,
     approve: approveFunding,
     decline: declineFunding,
   } = useHcaFundingPrompt()
 
   const uiActor = useActorRef(renewalUiMachine, {
-    input: { currentExpiry, protocol, confirmFunding },
+    input: {
+      analyticsName: `${label}.eth`,
+      currentExpiry,
+      protocol,
+      approvalFallback: {
+        confirmApproval,
+        confirmApprovalRecovery,
+        onState: onApprovalState,
+      },
+    },
   })
+  useAnalyticsFlowView(uiActor, getAnalyticsView)
   const previousLabel = useRef(label)
 
   useEffect(() => {
@@ -58,18 +86,19 @@ export const RenewalUiProvider = ({
     }
 
     previousLabel.current = label
-    uiActor.send({ type: 'label.changed' })
-  }, [label, uiActor])
+    uiActor.send({ type: 'label.changed', analyticsName: `${label}.eth` })
+    declineFunding()
+  }, [declineFunding, label, uiActor])
 
   return (
     <RenewalUiContext.Provider
       value={{ uiActor, label, currentExpiry, protocol }}
     >
       {children}
-      <RenewalFundingDialog
+      <HcaFundingApprovalDialog
         onApprove={approveFunding}
         onDecline={declineFunding}
-        prompt={fundingPrompt}
+        state={approvalState}
       />
     </RenewalUiContext.Provider>
   )
@@ -90,11 +119,3 @@ export const createRenewalUiSelector =
   ) =>
   (uiActor: Actor<typeof renewalUiMachine>) =>
     useSelector(uiActor, selector, compare)
-
-export const useRenewalUiSelector = <T,>(
-  selector: (snapshot: RenewalUiSnapshot) => T,
-  compare?: (a: T, b: T) => boolean,
-) => {
-  const { uiActor } = useRenewalUiContext()
-  return useSelector(uiActor, selector, compare)
-}

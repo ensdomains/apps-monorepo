@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   assertLockedResolverReplacementRecordSafety: vi.fn(),
   verifyMigrationRecoveryTransaction: vi.fn(),
   restoreMigrationCompletionCheckpoint: vi.fn(),
+  readCurrentParentRegistries: vi.fn(),
 }))
 
 vi.mock('./buildMigrationPlan', async (importOriginal) => ({
@@ -103,6 +104,11 @@ vi.mock('./migrationCompletionCheckpoint', async (importOriginal) => ({
     mocks.restoreMigrationCompletionCheckpoint,
 }))
 
+vi.mock('./currentParentRegistries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./currentParentRegistries')>()),
+  readCurrentParentRegistries: mocks.readCurrentParentRegistries,
+}))
+
 vi.mock('./verifyAtomicMigrationBatch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./verifyAtomicMigrationBatch')>()),
   reconcileAtomicMigrationBatch: mocks.reconcileAtomicMigrationBatch,
@@ -110,6 +116,7 @@ vi.mock('./verifyAtomicMigrationBatch', async (importOriginal) => ({
 }))
 
 import type { V1Domain } from '@ens-apps/migration'
+import { makeRpcSubnameInventory } from './_fixtures/rpcSubnameInventory'
 import type {
   AtomicMigrationBatch,
   AtomicMigrationNameExecution,
@@ -191,6 +198,33 @@ const PUBLIC_CLIENT = {
   getBlock: getBlockMock,
   waitForTransactionReceipt: waitForReceiptMock,
 } as unknown as PublicClient
+
+const mockUndeployedHca = () => {
+  const hcaCode = vi
+    .fn()
+    .mockResolvedValueOnce('0x')
+    .mockResolvedValue('0x6000')
+  getCodeMock.mockImplementation(
+    ({ address }: { readonly address: Address }) =>
+      address.toLowerCase() === HCA.toLowerCase()
+        ? hcaCode()
+        : Promise.resolve('0x6000'),
+  )
+}
+
+const mockRecipientCodeRead = (readOwner: () => Promise<Hex>) => {
+  getCodeMock.mockImplementation(
+    ({ address }: { readonly address: Address }) =>
+      address.toLowerCase() === OWNER.toLowerCase()
+        ? readOwner()
+        : Promise.resolve(
+            address.toLowerCase() ===
+              '0x00000000000000000000000000000000000000ab'
+              ? '0x'
+              : '0x6000',
+          ),
+  )
+}
 
 const setHcaApprovalActive = () => {
   mocks.checkMigrationApprovals.mockResolvedValue({
@@ -573,7 +607,6 @@ const runExecute = async (
     onBatchComplete?: OnBatchComplete
     reconcileBeforeSubmit?: boolean
     onProgress?: (progress: MigrationProgress) => void
-    canRecreateSubnames?: () => boolean
     readonly submissionSignal?: AbortSignal
   } = {},
 ) => {
@@ -595,7 +628,6 @@ const runExecute = async (
     },
     onBatchComplete: overrides.onBatchComplete,
     reconcileBeforeSubmit: overrides.reconcileBeforeSubmit,
-    canRecreateSubnames: overrides.canRecreateSubnames,
   })
   return { progressEvents, refreshAccount, result }
 }
@@ -684,6 +716,7 @@ beforeEach(() => {
     },
   )
   mocks.verifyMigrationRecoveryTransaction.mockResolvedValue('success')
+  mocks.readCurrentParentRegistries.mockResolvedValue(new Map())
   mocks.restoreMigrationCompletionCheckpoint.mockResolvedValue(null)
   mocks.reconcileAtomicMigrationBatch.mockResolvedValue({
     status: 'complete',
@@ -717,6 +750,144 @@ beforeEach(() => {
 })
 
 describe('executeMigration HCA orchestration', () => {
+  it('refuses a delegation that changes before the batch submission', async () => {
+    const recipientCode = vi
+      .fn()
+      .mockResolvedValueOnce('0x')
+      .mockResolvedValue('0xef010000000000000000000000000000000000000000ab')
+    mockRecipientCodeRead(recipientCode)
+
+    await expect(runExecute()).rejects.toMatchObject({
+      name: 'MigrationRecipientCheckError',
+      reason: 'incompatible',
+      recipient: OWNER,
+    })
+    expect(mocks.startTransaction).not.toHaveBeenCalled()
+  })
+
+  it('rechecks a delegated recipient before requesting setup transactions', async () => {
+    mockRecipientCodeRead(() =>
+      Promise.resolve('0xef010000000000000000000000000000000000000000ab'),
+    )
+
+    await expect(runExecute()).rejects.toMatchObject({
+      name: 'MigrationRecipientCheckError',
+      reason: 'incompatible',
+      recipient: OWNER,
+    })
+    expect(mocks.startTransaction).not.toHaveBeenCalled()
+  })
+
+  it('counts live split batches before their prompts and emits completion after both verify', async () => {
+    const preview = planFor(['alice', 'bob'])
+    const plan = {
+      ...preview,
+      stepDescriptors: buildStepDescriptors({
+        hcaDeploymentRequired: false,
+        approvals: [],
+        atomicBatches: preview.atomicBatches,
+        registrationApprovalTargets: [],
+      }),
+    }
+    mocks.buildAtomicMigrationBatches.mockImplementation(
+      async ({ classified }: BuildAtomicMigrationBatchesParams) => ({
+        resolver: RESOLVER,
+        batches: planFromClassified(classified.slice(0, 1)).atomicBatches,
+      }),
+    )
+
+    const { result, progressEvents } = await runExecute({ plan })
+
+    expect(result.completed).toBe(2)
+    expect(mocks.startTransaction).toHaveBeenCalledTimes(2)
+    expect(
+      progressEvents
+        .filter(({ isAwaitingConfirmation }) => isAwaitingConfirmation)
+        .map(({ currentStep, totalSteps }) => [currentStep, totalSteps]),
+    ).toEqual([
+      [0, 2],
+      [1, 2],
+    ])
+    expect(progressEvents.at(-1)).toMatchObject({
+      currentStep: 2,
+      totalSteps: 2,
+      description: 'Upgrade complete',
+    })
+  })
+
+  it('revalidates each batch using the inventory confirmed by the previous batch', async () => {
+    const controller = new AbortController()
+    const parent = classifiedFor('alice')
+    const copy = copyClassifiedFor()
+    const plan = planFromClassified([parent, copy], [parent, copy])
+    const inventory = makeRpcSubnameInventory({
+      domains: [parent.domain, copy.domain],
+      rootNames: [parent.domain.name],
+    })
+    const observations: unknown[] = []
+    mocks.assertSupportedSubnameMigration.mockImplementation(
+      async (params: {
+        readonly inventory?: unknown
+        readonly onInventory?: (value: typeof inventory) => void
+      }) => {
+        observations.push(params.inventory)
+        params.onInventory?.(inventory)
+      },
+    )
+    mocks.buildAtomicMigrationBatches.mockImplementation(
+      async ({
+        hca,
+        classified,
+        estimateBatchGas,
+      }: BuildAtomicMigrationBatchesParams) => {
+        const first = classified.slice(0, 1)
+        const names = first.map(({ domain }) => domain.name)
+        const outerCall = { to: hca, data: OUTER_DATA, value: 0n }
+        const { outerGas } = await estimateBatchGas({
+          call: outerCall,
+          names,
+          innerExecutions: [],
+          walletCall: null,
+          walletExecutions: [],
+        })
+        return {
+          resolver: RESOLVER,
+          batches: [
+            {
+              index: 0,
+              names,
+              operations: first.map(({ domain, action }) => ({
+                name: domain.name,
+                action,
+              })),
+              nameExecutions: [],
+              innerExecutions: [],
+              outerCall,
+              walletCall: null,
+              estimatedGas: outerGas,
+              walletEstimatedGas: 0n,
+              verificationExpectations: [],
+            },
+          ],
+        }
+      },
+    )
+    const { result } = await runExecute({
+      plan,
+      submissionSignal: controller.signal,
+    })
+    expect(result.completed).toBe(2)
+    expect(observations).toEqual([undefined, inventory])
+    expect(mocks.assertSupportedSubnameMigration).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ signal: controller.signal }),
+    )
+    expect(mocks.assertSupportedSubnameMigration).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ signal: controller.signal }),
+    )
+  })
+
   it.each([false, true])(
     'leaves bulk permission for manual removal when migration fails: %s',
     async (hasMigrationFailed) => {
@@ -1269,6 +1440,12 @@ describe('executeMigration HCA orchestration', () => {
       mocks.verifyMigrationRecoveryTransaction.mockResolvedValue(
         status === 'reverted' ? 'reverted' : 'success',
       )
+      const currentParentRegistries = new Map([
+        ['example.eth', '0x00000000000000000000000000000000000000c1' as const],
+      ])
+      mocks.readCurrentParentRegistries.mockResolvedValue(
+        currentParentRegistries,
+      )
       const plan: MigrationPlan = {
         ...bulkPlan(),
         classified: [],
@@ -1312,6 +1489,7 @@ describe('executeMigration HCA orchestration', () => {
         expect.objectContaining({
           transactionHash: submissionHash,
           migrationHelper: recordedHelper,
+          currentParentRegistries,
         }),
       )
       const updated = loadMigrationBatchJournal({
@@ -1745,7 +1923,7 @@ describe('executeMigration HCA orchestration', () => {
   })
 
   it('deploys an undeployed HCA directly from the wallet and refreshes account state', async () => {
-    getCodeMock.mockResolvedValueOnce('0x')
+    mockUndeployedHca()
     const refreshAccount = vi.fn(() => Promise.resolve())
 
     const { result } = await runExecute({ refreshAccount })
@@ -1780,7 +1958,7 @@ describe('executeMigration HCA orchestration', () => {
   })
 
   it('rejects mismatched HCA deployment data before opening a wallet transaction', async () => {
-    getCodeMock.mockResolvedValueOnce('0x')
+    mockUndeployedHca()
     mocks.buildHcaDeploymentCall.mockImplementationOnce(() => {
       throw new Error('HCA deployment clientHca mismatch')
     })
@@ -1824,7 +2002,7 @@ describe('executeMigration HCA orchestration', () => {
     expect(progressEvents.at(-1)).toMatchObject({
       currentStep: 2,
       totalSteps: 2,
-      description: 'Batch confirmed',
+      description: 'Upgrade complete',
     })
   })
 
@@ -1902,6 +2080,48 @@ describe('executeMigration HCA orchestration', () => {
       from: OWNER,
       gas: 132_000n,
     })
+  })
+
+  it('blocks a delegation installed while the separate record replay confirms', async () => {
+    mocks.reconcileAtomicMigrationBatch.mockResolvedValueOnce({
+      status: 'incomplete',
+      verification: { batchIndex: 0, status: 'confirmed', results: [] },
+      mismatches: [],
+    })
+    mocks.buildAtomicMigrationBatches.mockImplementation(
+      async ({ hca, classified }: BuildAtomicMigrationBatchesParams) => ({
+        resolver: RESOLVER,
+        batches: [
+          walletReplayBatch({
+            names: classified.map(({ domain }) => domain.name),
+            outerCall: { to: hca, data: OUTER_DATA, value: 0n },
+          }),
+        ],
+      }),
+    )
+    mocks.waitForTransaction.mockImplementationOnce(async () => {
+      mockRecipientCodeRead(() =>
+        Promise.resolve('0xef010000000000000000000000000000000000000000ab'),
+      )
+      return { hash: hashFor(1) }
+    })
+
+    await expect(runExecute()).rejects.toMatchObject({
+      name: 'MigrationRecipientCheckError',
+      reason: 'incompatible',
+      recipient: OWNER,
+    })
+    expect(mocks.startTransaction).toHaveBeenCalledOnce()
+    expect(mocks.startTransaction.mock.calls[0]?.[0].request).toMatchObject({
+      to: RESOLVER,
+    })
+    expect(
+      loadPendingAtomicMigrationIntents({
+        chainId: 11155111,
+        owner: OWNER,
+        hca: HCA,
+      }),
+    ).toEqual([])
   })
 
   it('skips the replay when its records already landed on the resolver', async () => {
@@ -2284,7 +2504,7 @@ describe('executeMigration HCA orchestration', () => {
   })
 
   it('blocks a stale permission preview before opening the first wallet prompt', async () => {
-    getCodeMock.mockResolvedValueOnce('0x')
+    mockUndeployedHca()
     const plan = {
       ...planFor(),
       hcaDeploymentRequired: true,
@@ -2448,40 +2668,6 @@ describe('executeMigration HCA orchestration', () => {
     expect(mocks.buildHcaDeploymentCall).not.toHaveBeenCalled()
     expect(mocks.startTransaction).not.toHaveBeenCalled()
   })
-
-  it.each([
-    { canBatchAtomically: false, hasFlagChangedAfterReadiness: false },
-    { canBatchAtomically: false, hasFlagChangedAfterReadiness: true },
-    { canBatchAtomically: true, hasFlagChangedAfterReadiness: false },
-    { canBatchAtomically: true, hasFlagChangedAfterReadiness: true },
-  ])(
-    'blocks recreation when the rollout flag turns off (%j)',
-    async ({ canBatchAtomically, hasFlagChangedAfterReadiness }) => {
-      mocks.getAtomicBatchSupport.mockResolvedValue(true)
-      const plan: MigrationPlan = {
-        ...planFor(),
-        canBatchAtomically,
-        isSubnameRecreationEnabled: true,
-        subnameRecreation: {
-          version: 5,
-          roots: ['alice.eth'],
-          names: ['alice.eth'],
-          blockNumber: '100',
-          timestamp: '1000',
-          blockHash: `0x${'11'.repeat(32)}`,
-          chainId: 11155111,
-          inventoryDigest: `0x${'22'.repeat(32)}`,
-        },
-      }
-      const canRecreateSubnames = vi.fn(() => false)
-      if (hasFlagChangedAfterReadiness)
-        canRecreateSubnames.mockReturnValueOnce(true)
-      await expect(runExecute({ plan, canRecreateSubnames })).rejects.toThrow(
-        /not enabled/,
-      )
-      expect(mocks.startTransaction).not.toHaveBeenCalled()
-    },
-  )
 
   it('does not prompt for unplanned cleanup when an earlier read fails', async () => {
     setHcaApprovalActive()
@@ -3641,6 +3827,32 @@ describe('durable migration completion handoff', () => {
     expect(loadSubmittedAtomicMigrationBatches(scope)).toHaveLength(0)
     expect(mocks.startTransaction).not.toHaveBeenCalled()
   })
+})
+
+it("reads the current registry of a completed copy's parent before discarding its journal entry", async () => {
+  const scope = { chainId: 11155111, owner: OWNER, hca: HCA }
+  const completed = { name: 'foo.example.eth', action: 'copy' as const }
+  persistSubmittedAtomicMigrationBatch(scope, {
+    intentId: 'older-copy',
+    hash: hashFor(9),
+    names: [completed.name],
+    operations: [completed],
+  })
+  mocks.readCurrentParentRegistries.mockRejectedValue(new Error('stop'))
+
+  await expect(
+    runExecute({
+      plan: {
+        ...planFor([]),
+        registryContext: [classifiedFor('alice')],
+        priorCompletedOperations: [completed],
+      },
+      reconcileBeforeSubmit: true,
+    }),
+  ).rejects.toBeDefined()
+  expect(mocks.readCurrentParentRegistries).toHaveBeenCalledWith(
+    expect.objectContaining({ parentNames: ['example.eth'] }),
+  )
 })
 
 it.each([false, true])(

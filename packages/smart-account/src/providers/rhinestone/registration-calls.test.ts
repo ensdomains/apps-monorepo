@@ -4,6 +4,7 @@ import {
   permissionedResolverInitializeSnippet,
   permissionedResolverSetAddressSnippet,
 } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
+import { reverseRegistrarAdapterClaimWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
 import { verifiableFactoryDeployProxySnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
 import type { Address, Hex } from 'viem'
 import {
@@ -41,7 +42,7 @@ const EXPECTED_ROLES_ALL =
 describe('computeResolverAddress', () => {
   it('uses the pinned proxy logic to derive the exact CREATE2 address', () => {
     expect(computeResolverAddress({ chainId: sepolia.id, hca: HCA })).toBe(
-      '0x3f30117Db553fc15aB3FFBD1287f4E8838D53C14',
+      '0x17C5e9F05C45e664236050e5cC7778ffbcc58f8f',
     )
   })
 })
@@ -82,8 +83,8 @@ describe('buildRevealBatch ordering', () => {
     // HCAResolverPolicyLib.checkDeployment requires grants of exactly
     // [(hca, ALL_ROLES), (owner, ALL_ROLES)], re-encodes the call around its
     // own PERMITTED_RESOLVER_IMPL and compares keccak hashes. Reproduced here
-    // from the deployed validator's source (0x4bf64159, the build-info in
-    // contracts-v2 `deployments/sepolia` @ 95de2ee0), so drift in the grants,
+    // from the deployed validator's source (0xD7B6F9a5, the build-info in
+    // contracts-v2 `deployments/sepolia` @ 2d1a5f27), so drift in the grants,
     // the encoding or the impl address fails here rather than on chain as an
     // opaque PolicyRuleFailed()/InvalidSignature().
     const calls = buildRevealBatch({ ...base, resolverDeployed: false })
@@ -227,9 +228,8 @@ describe('buildRevealBatch ordering', () => {
     // claimWithHCA(address,address), with resolver 0 so it only clears.
     expect(last?.data).toBe(
       encodeFunctionData({
-        abi: parseAbi([
-          'function claimWithHCA(address addr, address resolver) returns (bytes32)',
-        ]),
+        abi: reverseRegistrarAdapterClaimWithHcaSnippet,
+        functionName: 'claimWithHCA',
         args: [WALLET, '0x0000000000000000000000000000000000000000'],
       }),
     )
@@ -254,6 +254,21 @@ describe('buildRevealBatch ordering', () => {
     expect(decoded.functionName).toBe('register')
     expect((decoded.args as any)[1].toLowerCase()).toBe(WALLET.toLowerCase())
     expect((decoded.args as any)[6].toLowerCase()).toBe(C.usdc.toLowerCase())
+  })
+
+  it('approves and pays the registrar in the given payment token', () => {
+    const circleUsdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+    const [approve, register] = buildRevealBatch({
+      ...base,
+      resolverDeployed: true,
+      paymentToken: circleUsdc,
+    })
+    expect(approve?.to).toBe(circleUsdc)
+    const decoded = decodeFunctionData({
+      abi: ethRegistrarAbi,
+      data: register?.data ?? '0x',
+    })
+    expect(decoded.args?.[6]).toBe(circleUsdc)
   })
 
   it('sets value 0 on every inner call', () => {

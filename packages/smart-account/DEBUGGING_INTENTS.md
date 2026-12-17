@@ -92,7 +92,7 @@ recovered and it is the very first check,
 
 `HCAResolverPolicyLib.checkDeployment` decodes `deployProxy`'s arguments,
 checks them, then **re-encodes the call around its own constants and compares
-keccak hashes** (validator `0x4bf64159`, the 2026-10-01 Sepolia deployment):
+keccak hashes** (validator `0xD7B6F9a5`, the 2026-12-07 Sepolia deployment):
 
 ```solidity
 (address impl, uint256 salt, bytes memory initData) = abi.decode(args, ...);
@@ -230,13 +230,18 @@ So the overhead cap is no longer a constant (`refund-caps.ts`):
   A miss on `refundAmount` or `exchangeRate` is a fixed bound and is refused.
 
 The same mismatch under-funds the HCA. `intentCost.tokensSpent` prices about
-`(destinationGasUnits + ~880k) × gasPrice` and does **not** include the relay
+`(destinationGasUnits + ~880k) × gasPrice` (2026-10-07, at Sepolia's ~1 Mwei gas
+price; on 2026-11-05 the added term was ~104k on Sepolia at 1 gwei and ~109k on
+mainnet at 0.36 gwei) and does **not** include the relay
 fee in `gasOverhead`: on 2026-10-07 a first commit pulled 0.010017 USDC while
 both legs had been quoted at 0.007681 together, and the reveal then failed
 simulation with `ERC20InsufficientBalance` 0.0023 USDC short of the price.
 `legFeeUsdc` (`budget.ts`) therefore budgets each leg at the larger of the
 spend and `(gasLimit + 2 × gasOverhead) × gasPrice × exchangeRate`, capped at
 the signed `refundAmount`. Reported to Rhinestone.
+
+A fill whose `pulled` exceeds the signed `refundAmount` reverts
+`ExcessiveGasRefund()` (§9).
 
 To see what the orchestrator would quote right now, `POST /intents/route` with
 the API key and read
@@ -246,7 +251,7 @@ the `relayFeeUsd`, token prices and gas prices it used.
 
 ## 7. Every session signature carries the owner's authorization
 
-The deployed validator (`0x4bf64159`, contracts-v2 #426) is **stateless**.
+The deployed validator (`0xD7B6F9a5` on Sepolia, contracts-v2 #426) is **stateless**.
 There is no `enableSessionWithRefund`, no `revokeSessions()`, and
 `isPermissionEnabled` always returns `false`. The only session envelopes it
 accepts carry the owner's multi-chain authorization inline:
@@ -269,6 +274,11 @@ Anything else — including the old `0x01`/`0x02` steady-state modes — reverts
   execution that targets the validator.
 - **No validator call in the batch.** `_checkRegistrationExecutions` has no
   branch for the validator itself, so such a call reverts `ActionNotAllowed`.
+- **The authorization's EIP-712 domain is per validator.** Sepolia's
+  (contracts-v2 #498) recovers the owner under `{ name: 'ENS HCA Authorization',
+  version: '1' }`; mainnet's still uses the SDK's `SmartSessionEmissary` domain.
+  `sessionAuthorizationDomain` in `manifest.ts` picks it; a mismatch recovers
+  the wrong signer, so the validator rejects the authorization.
 
 The SDK patch (`patches/@rhinestone%2Fsdk@1.8.0.patch`) must be the one
 contracts-v2 ships for this validator (`patches/` at the deployment commit).
@@ -359,3 +369,168 @@ error resurfaces, check that gate first.
 Note that `checkingHcaFunding` reads the **HCA's** balance, not the wallet's —
 it decides whether a permit is needed at all, and never validated that the
 wallet could honour one.
+
+## 9. `ExcessiveGasRefund()` — the gas price moved after the quote
+
+```
+Simulation failed: ExcessiveGasRefund()
+  errorSelector: 0xda334754  category: EXECUTION_FAILED  retryable: false
+```
+
+This comes from Rhinestone's IntentExecutor, not from our contracts. The check
+lives in `StandaloneIntent.sol` of the implementation behind
+`0x00000000005ad9ce…` (`0x194DE341…`, verified on Sourcify; the public
+`warp-router` repo predates it). After running the ops, the executor prices the
+refund and caps it at what was signed:
+
+```solidity
+uint256 gasAmount = getCostInToken(gasUsed * tx.gasprice, tx.gasprice, exchangeRate, overhead);
+require(gasAmount <= maxGasRefund, ExcessiveGasRefund());
+```
+
+`overhead` packs `maxGasRefund << 128 | gasOverhead`, the same packing as the
+quote's `refundAmount` (§6). Read both from the fill's calldata:
+
+```bash
+cast decode-calldata \
+  'executeSinglechainOpsWithGasRefund_ERC20((address,uint256,(bytes),bytes),(address,uint256,uint256),address)' \
+  "$(cat calldata.hex)"
+# second tuple: (token, exchangeRate, overhead)
+# maxGasRefund = overhead >> 128, gasOverhead = overhead & (2^128 - 1)
+```
+
+`maxGasRefund ≈ 1.8 × (1.5M + gasOverhead) × quotedGasPrice × exchangeRate`
+(§6), so the gas price the intent was quoted at is
+`maxGasRefund ÷ (1.8 × (1.5M + gasOverhead) × exchangeRate)`. Quoted at 1 Mwei,
+`gasOverhead` is ~3.3M (the relay fee in gas units), and the fill trips the cap
+once the relayer's gas price is about 2.5× the quoted one.
+
+A `cast call` replay (§2) does not reproduce it. The call runs at `tx.gasprice`
+0 even with `--gas-price`, so the refund is 0 and the fill passes. Compare gas
+prices instead. The relayer (`0x46565eed…`) fills at exactly the gas price it
+quoted, so its recent fills show what it is quoting:
+
+```bash
+TOPIC=$(cast keccak 'IntentExecuted(address,uint256)')
+cast logs --from-block <n-5000> --to-block <n> \
+  --address 0x00000000005ad9ce1f5035fd62ca96cef16adaaf "$TOPIC" \
+  --rpc-url "$RPC" --json \
+  | jq -r '.[].transactionHash' \
+  | while read -r h; do cast receipt "$h" effectiveGasPrice --rpc-url "$RPC"; done
+```
+
+On 2026-11-03 these jumped between 1 Mwei, 50 Mwei and 1 gwei from one intent to
+the next. A renewal quoted at ~1 Mwei (`maxGasRefund` 19830, `gasOverhead`
+3.34M) failed while the fills just before it paid 50 Mwei, and Try again failed
+the same way once before a third attempt filled. Rhinestone confirmed the cause:
+the gas cost rose above the limit set when the user approved, and the rise is
+not necessarily temporary.
+
+`retryable: false` only means the same signed intent fails again. The
+orchestrator refused it at submit (HTTP 400), so nothing was accepted that could
+still fill, and a new quote is priced at the current gas price. The transaction
+machine therefore resends it (`isStaleGasQuoteError` in `retry-policy.ts`),
+which runs `prepareTransaction` again, up to the transaction's `retryCount`.
+An owner-signed intent (a renewal, a primary name) asks the wallet to sign again
+on each resend; a session-signed one does not. A failure at fill time never
+matches: the SDK reports it as `IntentFailedError`, which carries only the
+intent id.
+
+## 10. Same-chain swaps: why Pay with ETH does not use Rhinestone
+
+Paying for a registration with ETH (`helpers/eth-usdc-swap.ts` in
+transaction-manager) does **not** go through an intent. The wallet buys the
+USDC it is short on Uniswap v3 in one transaction (wrap, exact-output swap,
+refund of unused ETH), held to the Chainlink ETH/USD feed, and the HCA is then
+funded with the usual EIP-2612 permit. Rhinestone was tried first and ruled
+out for testnets; the findings are kept here for whoever tries again.
+
+**No testnet offers a same-chain swap.** On Sepolia, Base Sepolia, Arbitrum
+Sepolia and OP Sepolia, every pair (ETH, WETH, USDC either way) and every venue
+(`1inch`, `0x`, `velora`, `kyberswap`, `fynd`, `fynd-hosted`, `bebop`,
+`relay`) answers `SWAP_INPUTS_REJECTED` / `chain_not_available`, although
+`/chains` lists the tokens (checked 2026-11-03). The venues are DEX
+aggregators, and none of them serves ETH → USDC on Sepolia: Relay is the only
+one with a testnet deployment, and there it only wraps and unwraps ETH. LI.FI,
+not a Rhinestone venue, has no Sepolia quote either. Uniswap does route it, but
+is a single DEX, not a venue Rhinestone offers. Cross-chain testnet routes do
+quote, ETH in and USDC out (e.g. Base Sepolia ETH → Sepolia USDC), because
+Across fills them: `ACROSS` / `PERMIT2`, paid from a wallet on the other chain,
+with a `wrap` and a WETH `approval` requirement on that chain.
+
+**On mainnet a same-chain swap from the HCA does quote** (2026-11-03): one
+`INTENT_EXECUTOR` element (`fundingMethod: NO_FUNDING`) delivering to the HCA,
+with the gas refund in native ETH (`token` zero, `exchangeRate` 1e18). The swap
+itself is the HCA's **destination op**: a call to the venue's router carrying
+the ETH as value, with the HCA as recipient. `preClaimOps` holds the
+orchestrator's Permit2 approval of the input token, which for native ETH is an
+`approve` sent to the zero address and does nothing. `tokenRequirements` lists
+a `wrap` for the ETH, which the SDK only acts on for EOA accounts. Exact input
+is honoured, and the fee comes out of the ETH. Only the owner can sign such an
+intent: the session policy (`_checkRegistrationExecutions`) rejects any
+execution with value or outside the registration allowlist, while a 65-byte
+owner signature skips the policy entirely, so the quote must be checked in
+full before it is signed.
+
+## 11. L2 payments: the quote is refused before anything is signed
+
+Paying from USDC on an L2 (`l2-bridge.ts`) fails differently from everything
+above. Nothing is submitted, so there is no simulation and no revert to decode:
+the orchestrator answers the quote, and `validateL2BridgeQuote` refuses it.
+
+**How it looks.** The L2 row in the payment sheet says "Paying from \<chain\>
+isn't available right now", while the `POST /intents/route` request in the
+network tab returns 200. A failed request is the orchestrator; a 200 with that
+message is one of our rules. The quote query's `L2BridgeRejectedError` names
+the rule in its message.
+
+**Read the quote response.** Two fields decide the common cases:
+
+- `intentOp.elements[0].mandate.qualifier.settlementContext`: rule 2 wants one
+  element with `settlementLayer: 'ACROSS'` and `fundingMethod: 'PERMIT2'`.
+- `tokenRequirements[<source chain id>][<source USDC>]`: the Permit2 `approval`
+  the route needs, with or without a `permit` (the EIP-2612 typed data the
+  wallet signs in place of an approve transaction).
+
+**The default route is not Across.** Since the orchestrator update of
+2026-11-19 an L2 to mainnet USDC quote without `settlementLayers` comes back as
+`SAME_CHAIN` with an `ECO` bridge fill, on the same API version
+(`2026-01.alps`). `quoteL2Bridge` therefore sends
+`settlementLayers: ['ACROSS']`; Rhinestone confirmed Across stays available
+when asked for. If every L2 source turns unavailable at once, check this first.
+
+**A delegated payer may get no permit.** The `approval` requirement carries a
+`permit` for a wallet with no code. For a wallet with an EIP-7702 delegation it
+may not, although the SDK sends `accountType: 'EOA'`. Two accounts from
+2026-11-20, which do not fully agree:
+
+- Rhinestone said a delegated payer needs the onchain approve for now, and that
+  a permit for MetaMask-delegated payers was still to be built.
+- Quotes run on Base later that day against eleven delegates returned a permit
+  only for MetaMask's `EIP7702StatelessDeleGator` (`0x63c0c19a…`), and none for
+  the others, Calibur (Rainbow, Uniswap) included, whose ERC-1271 accepts the
+  permit (`HCA_7702_WALLETS.md` in transaction-manager).
+
+So read `permit` in the quote rather than assume it from the wallet. A quote
+without one is accepted with `needsOnchainApproval`, and the pay path sends
+`approve(Permit2, max)` on the L2 before quoting again; that takes a little ETH
+there, once per L2.
+
+**The requirement is the allowance check.** It is listed only while the
+wallet's Permit2 allowance falls short; an approved wallet gets none. So the
+picker reads no allowance itself. The pay path waits two confirmations of the
+approve before quoting again, and a fresh quote that still lists the approval
+is refused rather than signed: the orchestrator has not seen the approval yet,
+and the intent would fail at claim. Paying again skips the approve.
+
+**Check the payer, not only the app.** A wallet can gain a delegation between
+two tests (a wallet's own upgrade prompt is enough), which changes the quote
+with no change on our side:
+
+```bash
+cast code <payer> --rpc-url <l2 rpc>
+# 0xef0100… followed by 20 bytes: delegated. 0x: a plain wallet.
+```
+
+When reporting a quote to Rhinestone, include the payer address, the source
+chain and the quote id (`quote:<uuid>`).

@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useState } from 'react'
 import { useEnsAvatar } from 'wagmi'
 import { LogoSVG } from '@/assets/logo'
+import { useVersionedRecordImage } from '@/features/records/helpers/recordImageCache'
 import { cn } from '@/lib/utils'
 
 export const NameAvatar = ({
@@ -24,13 +25,16 @@ export const NameAvatar = ({
       enabled: name.endsWith('.eth'),
     },
   })
+  const avatarSrc = useVersionedRecordImage(avatar)
+  // The src that failed to load; a new avatar URL gets its own attempt.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
 
   const sizeStyle = {
     '--height': height,
     '--width': width,
   } as CSSProperties
 
-  if (error || isLoading) {
+  if (isLoading) {
     return (
       <div
         style={sizeStyle}
@@ -43,12 +47,17 @@ export const NameAvatar = ({
     )
   }
 
-  if (avatar)
+  if (error === null && avatarSrc && avatarSrc !== failedSrc)
     return (
       <img
-        src={avatar}
+        src={avatarSrc}
+        onError={() => setFailedSrc(avatarSrc)}
         alt="avatar"
-        className={cn('shrink-0', rounded)}
+        style={sizeStyle}
+        className={cn(
+          'shrink-0 w-(--width) h-(--height) object-cover',
+          rounded,
+        )}
         height={height}
         width={width}
       />

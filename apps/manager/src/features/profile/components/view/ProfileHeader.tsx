@@ -4,6 +4,7 @@ import type { ProfileRecords } from '@/features/profile/types'
 import { ProfileAbout } from './ProfileAbout'
 import { ProfileAvatar } from './ProfileAvatar'
 import { ProfileDetails, ProfileNameBadge } from './ProfileDetails'
+import { getProfileParentName } from './ProfileView.helpers'
 
 // The about card's content sets the row height. The avatar copies that height
 // so it stays square without stretching the card.
@@ -32,10 +33,11 @@ const useAboutSide = () => {
 type ProfileHeaderProps = {
   readonly avatarUrl?: string
   readonly avatarLoading: boolean
-  readonly displayExpiryDate?: Date | null
   readonly canEdit?: boolean
-  readonly desktopActions?: React.ReactNode
-  readonly mobileActions?: React.ReactNode
+  /** Favorite, share, explore and renew for visitors: beside the details on desktop, below them on mobile. */
+  readonly actions?: React.ReactNode
+  readonly expiryDate?: Date | null
+  readonly graceEndDate?: Date | null
   readonly name: string
   readonly owner?: Address
   readonly ownerReverseName?: string | null
@@ -44,12 +46,12 @@ type ProfileHeaderProps = {
 }
 
 export const ProfileHeader = ({
+  actions,
   avatarLoading,
   avatarUrl,
-  displayExpiryDate,
   canEdit,
-  desktopActions,
-  mobileActions,
+  expiryDate,
+  graceEndDate,
   name,
   owner,
   ownerReverseName,
@@ -59,34 +61,38 @@ export const ProfileHeader = ({
   const { aboutRef, side } = useAboutSide()
 
   return (
-    <div className="relative min-h-130.75 rounded-none bg-transparent pt-0 shadow-none xl:min-h-0 xl:space-y-[21.7px] xl:px-8 xl:pt-0">
+    <div className="relative min-h-130.75 rounded-none bg-transparent pt-0 shadow-none lg:min-h-0 lg:space-y-[21.7px] lg:px-8 lg:pt-0">
       <ProfileAvatar
         avatarLoading={avatarLoading}
         avatarUrl={avatarUrl}
-        className="mx-auto mb-6 xl:hidden"
+        className="mx-auto mb-6 lg:hidden"
         name={name}
       />
-      <div className="flex flex-col items-center xl:block xl:space-y-3.25">
+      <div className="flex flex-col items-center lg:block lg:space-y-3.25">
         <ProfileNameBadge name={name} />
-        {mobileActions ? (
-          <div className="mt-6 w-full px-5 xl:hidden">{mobileActions}</div>
-        ) : null}
-        <div className="mt-8 flex w-full items-start justify-between gap-4 px-5 xl:mt-0 xl:px-0">
+        <div className="mt-8 flex w-full items-start justify-between gap-4 px-5 lg:mt-0 lg:px-0">
           <ProfileDetails
-            displayExpiryDate={displayExpiryDate}
+            expiryDate={expiryDate}
+            graceEndDate={graceEndDate}
             owner={owner}
             ownerReverseName={ownerReverseName}
+            parentName={getProfileParentName(name)}
             registrationDate={registrationDate}
           />
-          {desktopActions}
+          {actions ? (
+            <div className="hidden shrink-0 lg:block">{actions}</div>
+          ) : null}
         </div>
-        <div className="mt-6 w-[calc(100%-40px)] border-ens-quartz-200 border-t xl:hidden" />
+        {actions ? (
+          <div className="mt-4 flex justify-center lg:hidden">{actions}</div>
+        ) : null}
+        <div className="mt-6 w-[calc(100%-40px)] border-ens-quartz-200 border-t lg:hidden" />
       </div>
-      <div className="mt-6 flex flex-col gap-6 px-5 xl:mt-0 xl:flex-row xl:items-start xl:px-0">
+      <div className="mt-6 flex flex-col gap-6 px-5 lg:mt-0 lg:flex-row lg:items-start lg:px-0">
         <ProfileAvatar
           avatarLoading={avatarLoading}
           avatarUrl={avatarUrl}
-          className="hidden shrink-0 xl:block"
+          className="hidden shrink-0 lg:block"
           name={name}
           style={side ? { width: side, height: side } : undefined}
         />

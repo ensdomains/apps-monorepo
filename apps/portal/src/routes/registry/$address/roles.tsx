@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { Address } from 'viem'
 import { useWalletClient } from 'wagmi'
+import { EntityBadge } from '@/components/EntityBadge'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
@@ -11,7 +12,14 @@ import { PageHeading } from '@/components/PageHeading'
 import { Button } from '@/components/ui/button'
 import { RegistryAddUserSheet } from '@/features/registry/components/v2/RegistryAddUserSheet'
 import { RegistryRolesTable } from '@/features/registry/components/v2/RegistryRolesTable'
+import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { getRegistryInfoQueryOptions } from '@/features/registry/hooks/useRegistry'
+import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
+import {
+  getRoleEditing,
+  getUpgradeGate,
+  settledData,
+} from '@/features/registry/utils/pendingUpgradeRegistry'
 import { RoleContractGate } from '@/features/roles/components/RoleContractGate'
 import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
@@ -57,6 +65,15 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
     }),
   )
 
+  const pendingUpgrade = useQuery(
+    getIsRegistryPendingUpgradeQueryOptions({ registryAddress: address }),
+  )
+  const roleGate = getUpgradeGate(settledData(pendingUpgrade))
+  const { canEdit: canEditRoles } = getRoleEditing({
+    isAdmin,
+    gate: roleGate,
+  })
+
   if (isLoading) return <LoadingSpinner title="Loading registry" />
 
   if (error)
@@ -82,21 +99,29 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between">
-        <PageHeading parent={{ type: 'registry', address }}>Roles</PageHeading>
-        {isAdmin && (
-          <Button
-            variant="default"
-            className="flex items-center gap-2"
-            onClick={() => setIsAddUserOpen(true)}
-          >
-            <Plus className="size-4" />
-            Add User
-          </Button>
-        )}
+      <div className="flex flex-col">
+        <div className="flex items-center justify-between">
+          <PageHeading parent={{ type: 'registry', address }}>
+            Roles
+          </PageHeading>
+          {canEditRoles && (
+            <Button
+              variant="default"
+              className="flex items-center gap-2"
+              onClick={() => setIsAddUserOpen(true)}
+            >
+              <Plus className="size-4" />
+              Add User
+            </Button>
+          )}
+        </div>
+        <EntityBadge variant="contract" address={address} isRegistry>
+          {truncateAddress(address)}
+        </EntityBadge>
       </div>
-      <RegistryRolesTable address={address} />
-      {isAdmin && (
+      <RegistryUpgradeStatus address={address} name={registry.name} />
+      <RegistryRolesTable address={address} disableEdit={roleGate !== 'open'} />
+      {canEditRoles && (
         <RegistryAddUserSheet
           open={isAddUserOpen}
           onOpenChange={setIsAddUserOpen}

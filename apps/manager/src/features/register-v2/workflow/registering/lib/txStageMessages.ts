@@ -25,8 +25,16 @@ export type StageMessages = {
 export const getRegistrationStageMessages = (
   tx: RegisteringTxSnapshot,
   txState: TransactionState,
+  highestProgressStage?: RegistrationStage,
 ): StageMessages =>
-  match({ stage: tx.value, txState, l2ChainName: tx.l2FundingChainName })
+  match({
+    stage:
+      tx.value === 'reauthorizingSession'
+        ? tx.value
+        : (highestProgressStage ?? tx.value),
+    txState,
+    l2ChainName: tx.l2FundingChainName,
+  })
     .returnType<StageMessages>()
     .with(
       {
@@ -46,6 +54,10 @@ export const getRegistrationStageMessages = (
         stageDescription: msg`Waiting for the payment you already signed to arrive`,
       }),
     )
+    .with({ stage: 'swappingEth' }, () => ({
+      stageLabel: msg`Swapping ETH for USDC`,
+      stageDescription: msg`Confirm the swap in your wallet, then wait for it to complete`,
+    }))
     .with({ stage: 'idle' }, () => ({
       stageLabel: msg`Idle`,
       stageDescription: msg`The registration flow is idle`,

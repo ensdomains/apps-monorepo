@@ -64,6 +64,7 @@ beforeEach(() => {
 })
 
 const { EntityBadge } = await import('./EntityBadge')
+const { AddressHighlightProvider } = await import('./AddressHighlight')
 
 const TEST_ADDRESS = '0x1234567890123456789012345678901234567890' as Address
 const TEST_TX_URL = 'https://etherscan.io/tx/0xabc'
@@ -357,5 +358,192 @@ describe('EntityBadge name display', () => {
     const name = `${'long'.repeat(40)}.eth`
     render(<EntityBadge variant="name" name={name} format="truncate" />)
     expect(screen.getByTitle(name)).toContainElement(screen.getByText(name))
+  })
+})
+
+describe('EntityBadge address highlight', () => {
+  const MOUSE = { pointerType: 'mouse' }
+  const OWNER = '0xC28d000000000000000000000000000000AbC20D' as Address
+  const OTHER = '0xa708000000000000000000000000000000008AAa' as Address
+
+  const badge = (text: string) => {
+    const element = screen
+      .getByText(text)
+      .closest<HTMLElement>('[data-entity-badge]')
+    if (!element) throw new Error(`No badge around "${text}"`)
+    return element
+  }
+  const highlighted = () =>
+    ['owner', 'owner-lower', 'owner-name', 'other'].filter(
+      (text) => badge(text).dataset.addressHighlighted === 'true',
+    )
+
+  const renderBadges = () =>
+    render(
+      <AddressHighlightProvider>
+        <EntityBadge variant="address" address={OWNER}>
+          owner
+        </EntityBadge>
+        <EntityBadge variant="address" address={OWNER.toLowerCase() as Address}>
+          owner-lower
+        </EntityBadge>
+        <EntityBadge variant="name" name="owner.eth" address={OWNER}>
+          owner-name
+        </EntityBadge>
+        <EntityBadge variant="contract" address={OTHER}>
+          other
+        </EntityBadge>
+      </AddressHighlightProvider>,
+    )
+
+  it('highlights every copy of the hovered address and no other', () => {
+    renderBadges()
+    expect(highlighted()).toEqual([])
+
+    fireEvent.pointerEnter(badge('owner'), MOUSE)
+    expect(highlighted()).toEqual(['owner', 'owner-lower', 'owner-name'])
+
+    fireEvent.pointerLeave(badge('owner'), MOUSE)
+    expect(highlighted()).toEqual([])
+  })
+
+  it('highlights on keyboard focus too', () => {
+    renderBadges()
+    const link = screen.getByRole('link', { name: 'owner' })
+    fireEvent.focus(link)
+    expect(highlighted()).toEqual(['owner', 'owner-lower', 'owner-name'])
+
+    fireEvent.blur(link)
+    expect(highlighted()).toEqual([])
+  })
+
+  it('keeps the newly hovered address when the previous one leaves late', () => {
+    renderBadges()
+    fireEvent.pointerEnter(badge('owner'), MOUSE)
+    fireEvent.pointerEnter(badge('other'), MOUSE)
+    fireEvent.pointerLeave(badge('owner'), MOUSE)
+    expect(highlighted()).toEqual(['other'])
+  })
+
+  it('keeps the highlight while the pointer stays after focus leaves', () => {
+    renderBadges()
+    const link = screen.getByRole('link', { name: 'owner' })
+    fireEvent.pointerEnter(badge('owner'), MOUSE)
+    fireEvent.focus(link)
+    fireEvent.blur(link)
+    expect(highlighted()).toEqual(['owner', 'owner-lower', 'owner-name'])
+  })
+
+  it('clears the highlight when the hovered badge is removed', () => {
+    const rows = (texts: readonly string[]) => (
+      <AddressHighlightProvider>
+        {texts.map((text) => (
+          <EntityBadge key={text} variant="address" address={OWNER}>
+            {text}
+          </EntityBadge>
+        ))}
+      </AddressHighlightProvider>
+    )
+    const view = render(rows(['hovered', 'kept']))
+    fireEvent.pointerEnter(badge('hovered'), MOUSE)
+    expect(badge('kept')).toHaveAttribute('data-address-highlighted')
+
+    view.rerender(rows(['kept']))
+    expect(badge('kept')).not.toHaveAttribute('data-address-highlighted')
+  })
+
+  it('ignores touch, whose tap never sends a leave', () => {
+    renderBadges()
+    fireEvent.pointerEnter(badge('owner'), { pointerType: 'touch' })
+    expect(highlighted()).toEqual([])
+  })
+
+  it('never highlights outside a provider', () => {
+    render(
+      <>
+        <EntityBadge variant="address" address={OWNER}>
+          a
+        </EntityBadge>
+        <EntityBadge variant="address" address={OWNER}>
+          b
+        </EntityBadge>
+      </>,
+    )
+    fireEvent.pointerEnter(badge('a'), MOUSE)
+    expect(badge('b')).not.toHaveAttribute('data-address-highlighted')
+  })
+})
+
+describe('EntityBadge touch chips', () => {
+  const TOUCH = { pointerType: 'touch' }
+
+  const tap = (element: HTMLElement) => {
+    fireEvent.pointerDown(element, TOUCH)
+    return fireEvent.click(element, { detail: 1 })
+  }
+  const badge = () =>
+    screen.getByText('alice-content').closest('[data-entity-badge]')
+
+  const renderBadge = () =>
+    render(
+      <>
+        <EntityBadge variant="name" name="alice.eth">
+          alice-content
+        </EntityBadge>
+        <p>elsewhere</p>
+      </>,
+    )
+
+  it('opens the chips on a tap instead of following the pill, and closes them on the next', () => {
+    const onPageClick = vi.fn()
+    document.body.addEventListener('click', onPageClick)
+    renderBadge()
+
+    const isFollowed = tap(screen.getByText('alice-content'))
+    expect(isFollowed).toBe(false)
+    expect(onPageClick).not.toHaveBeenCalled()
+    expect(badge()).toHaveAttribute('data-chips-open')
+
+    tap(screen.getByText('alice-content'))
+    expect(badge()).not.toHaveAttribute('data-chips-open')
+    document.body.removeEventListener('click', onPageClick)
+  })
+
+  it('runs a tapped chip, then closes the chips', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    renderBadge()
+    tap(screen.getByText('alice-content'))
+
+    await act(async () => {
+      tap(screen.getByRole('button', { name: 'Copy' }))
+    })
+    expect(writeText).toHaveBeenCalledWith('alice.eth')
+    expect(badge()).not.toHaveAttribute('data-chips-open')
+  })
+
+  it('lets a keyboard click follow the pill after a tap, a cancelled touch or a touch that never clicked', () => {
+    renderBadge()
+    const pill = screen.getByText('alice-content')
+    tap(pill)
+    expect(fireEvent.click(pill)).toBe(true)
+
+    fireEvent.pointerDown(pill, TOUCH)
+    fireEvent.pointerCancel(pill)
+    expect(fireEvent.click(pill)).toBe(true)
+
+    fireEvent.pointerDown(pill, TOUCH)
+    expect(fireEvent.click(pill)).toBe(true)
+  })
+
+  it('closes the chips on a tap elsewhere', () => {
+    renderBadge()
+    tap(screen.getByText('alice-content'))
+
+    fireEvent.pointerDown(screen.getByText('elsewhere'), TOUCH)
+    expect(badge()).not.toHaveAttribute('data-chips-open')
   })
 })

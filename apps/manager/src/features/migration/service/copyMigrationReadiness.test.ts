@@ -599,8 +599,10 @@ describe('assertCopyMigrationReadiness — V2 route safety', () => {
             throw new Error('Unexpected read')
           },
         })
-        vi.mocked(client.readContract).mockImplementation(async (request) =>
-          request.functionName === 'nameExpires'
+        vi.mocked(client.readContract).mockImplementation(async (request) => {
+          if (request.functionName === 'owner') return WALLET
+          if (request.functionName === 'resolver') return zeroAddress
+          return request.functionName === 'nameExpires'
             ? WRAPPED_EXPIRY - 7776000n
             : {
                 status: 1,
@@ -608,8 +610,8 @@ describe('assertCopyMigrationReadiness — V2 route safety', () => {
                 latestOwner: zeroAddress,
                 tokenId: 0n,
                 resource: 2n,
-              },
-        )
+              }
+        })
         const expiries = await assertCopyMigrationReadiness({
           publicClient: client,
           hca: HCA,
@@ -861,6 +863,128 @@ describe('assertCopyMigrationReadiness — V2 route safety', () => {
     )
   })
 
+  const upgradedParentReadiness = (
+    currentParentRegistries?: ReadonlyMap<string, Address>,
+  ) => {
+    const read = retryRead({
+      routes: [
+        {
+          registry: CONFLICT,
+          parentRegistry: V2_CONTRACTS.ETHRegistry,
+          label: root.label,
+        },
+        {
+          registry: rootRegistry,
+          parentRegistry: V2_CONTRACTS.ETHRegistry,
+          label: root.label,
+        },
+      ],
+      targetRegistry: CONFLICT,
+      targetState: {
+        status: 0,
+        expiry: 0n,
+        latestOwner: zeroAddress,
+        tokenId: 1n,
+        resource: 2n,
+      },
+    })
+    return assertCopyMigrationReadiness({
+      publicClient: makeClient({
+        getCode: contractCodeAt([
+          V2_CONTRACTS.ETHRegistry,
+          rootRegistry,
+          CONFLICT,
+        ]),
+        read: (request) =>
+          request.functionName === 'verifyContract' &&
+          sameAddress(request.args?.[0] as Address, rootRegistry)
+            ? OTHER
+            : read(request),
+      }),
+      hca: HCA,
+      wallet: WALLET,
+      remaining: [copy],
+      registryContext: [root, copy],
+      currentParentRegistries,
+    })
+  }
+
+  it('rejects the outdated computed registry of a parent upgraded elsewhere', async () => {
+    await expectReason(upgradedParentReadiness(), 'uncertified-registry')
+  })
+
+  it('accepts a parent upgraded to a certified replacement registry', async () => {
+    await expect(
+      upgradedParentReadiness(new Map([[root.domain.name, CONFLICT]])),
+    ).resolves.toBeInstanceOf(Map)
+  })
+
+  const grandchildReadiness = (isChildMoved: boolean) => {
+    const grandchild = registryCopy({
+      id: '0x04',
+      name: 'bar.foo.example.eth',
+      label: 'bar',
+      parentName: 'foo.example.eth',
+    })
+    const childRegistry = computeUserRegistryAddress({
+      hca: HCA,
+      parentName: copy.domain.name,
+    })
+    const read = retryRead({
+      routes: [
+        {
+          registry: CONFLICT,
+          parentRegistry: V2_CONTRACTS.ETHRegistry,
+          label: root.label,
+        },
+        {
+          registry: childRegistry,
+          parentRegistry: CONFLICT,
+          label: copy.label,
+        },
+      ],
+      targetRegistry: childRegistry,
+      targetState: {
+        status: 0,
+        expiry: 0n,
+        latestOwner: zeroAddress,
+        tokenId: 1n,
+        resource: 2n,
+      },
+    })
+    return assertCopyMigrationReadiness({
+      publicClient: makeClient({
+        getCode: contractCodeAt([
+          V2_CONTRACTS.ETHRegistry,
+          rootRegistry,
+          CONFLICT,
+          childRegistry,
+        ]),
+        read: (request) =>
+          !isChildMoved &&
+          request.functionName === 'getParent' &&
+          sameAddress(request.address, childRegistry)
+            ? [rootRegistry, copy.label]
+            : read(request),
+      }),
+      hca: HCA,
+      wallet: WALLET,
+      remaining: [grandchild],
+      registryContext: [root, copy, grandchild],
+      currentParentRegistries: new Map([[root.domain.name, CONFLICT]]),
+    })
+  }
+
+  it('accepts a completed child the upgrade moved onto the replacement registry', async () => {
+    await expect(grandchildReadiness(true)).resolves.toBeInstanceOf(Map)
+  })
+
+  it('rejects a completed child still pointing at the registry it was upgraded from', async () => {
+    await expect(grandchildReadiness(false)).rejects.toMatchObject({
+      reason: 'registry-parent-mismatch',
+    })
+  })
+
   it('rejects an available target with prior V2 history', async () => {
     const client = makeClient({
       getCode: contractCodeAt([V2_CONTRACTS.ETHRegistry, rootRegistry]),
@@ -893,5 +1017,124 @@ describe('assertCopyMigrationReadiness — V2 route safety', () => {
       }),
       'v2-name-history',
     )
+  })
+})
+
+describe('assertCopyMigrationReadiness — direct name V1 source', () => {
+  const planned = (
+    overrides: Partial<
+      Pick<
+        DirectClassifiedName,
+        'registryController' | 'managerAddress' | 'v1ResolverAddress'
+      >
+    > = {},
+  ): DirectClassifiedName => {
+    const root = migratingRoot('unwrapped')
+    return {
+      ...root,
+      domain: { ...root.domain, registrant: { id: WALLET } },
+      ...overrides,
+    }
+  }
+
+  const liveClient = (live: {
+    readonly owner: Address
+    readonly resolver: Address
+  }): PublicClient =>
+    makeClient({
+      read: ({ functionName }) => {
+        if (functionName === 'owner') return live.owner
+        if (functionName === 'resolver') return live.resolver
+        throw new Error(`Unexpected read: ${functionName}`)
+      },
+    })
+
+  const run = (name: DirectClassifiedName, client: PublicClient) =>
+    assertCopyMigrationReadiness({
+      publicClient: client,
+      hca: HCA,
+      wallet: WALLET,
+      remaining: [name],
+      registryContext: [name],
+    })
+
+  it('accepts a direct name whose live controller and resolver match the plan', async () => {
+    const name = planned({
+      registryController: OTHER,
+      managerAddress: OTHER,
+      v1ResolverAddress: KNOWN_RESOLVER,
+    })
+
+    await expect(
+      run(name, liveClient({ owner: OTHER, resolver: KNOWN_RESOLVER })),
+    ).resolves.toBeInstanceOf(Map)
+  })
+
+  it.each([
+    {
+      case: 'the opted-in controller was revoked before submit',
+      name: { registryController: OTHER, managerAddress: OTHER },
+      live: { owner: WALLET, resolver: zeroAddress },
+      reason: 'source-manager-changed',
+    },
+    {
+      case: 'the opted-in controller was replaced before submit',
+      name: { registryController: OTHER, managerAddress: OTHER },
+      live: { owner: CONFLICT, resolver: zeroAddress },
+      reason: 'source-manager-changed',
+    },
+    {
+      case: 'a controller appeared after the plan was built',
+      name: {},
+      live: { owner: CONFLICT, resolver: zeroAddress },
+      reason: 'source-manager-changed',
+    },
+    {
+      case: 'the V1 resolver was swapped after the plan was built',
+      name: { v1ResolverAddress: KNOWN_RESOLVER },
+      live: { owner: WALLET, resolver: CUSTOM_RESOLVER },
+      reason: 'source-resolver-changed',
+    },
+  ] as const)(
+    'rejects the batch when $case',
+    async ({ name, live, reason }) => {
+      await expectReason(run(planned(name), liveClient(live)), reason)
+    },
+  )
+
+  it('checks a child that can extend its own expiry against its ENSv1 expiry', async () => {
+    const fuses = FUSES.PARENT_CANNOT_CONTROL | FUSES.CAN_EXTEND_EXPIRY
+    const child = makeClassified({
+      action: 'migrate',
+      tokenType: 'detached-child',
+      id: '0x04',
+      name: 'sub.example.eth',
+      label: 'sub',
+      parentName: 'example.eth',
+      tokenHolder: WALLET,
+      fuses,
+    })
+    const name: DirectClassifiedName = {
+      ...child,
+      domain: {
+        ...child.domain,
+        wrappedDomain: {
+          expiryDate: WRAPPED_EXPIRY.toString(),
+          fuses: Number(fuses),
+        },
+      },
+    }
+    const client = makeClient({
+      read: ({ functionName }) => {
+        if (functionName === 'getData') return [WALLET, fuses, WRAPPED_EXPIRY]
+        if (functionName === 'owner') return WALLET
+        if (functionName === 'resolver') return zeroAddress
+        throw new Error(`Unexpected read: ${functionName}`)
+      },
+    })
+
+    const expiries = await run(name, client)
+
+    expect(expiries.get(name.domain.name)).toBe(WRAPPED_EXPIRY)
   })
 })

@@ -49,7 +49,15 @@ import {
   withManagerRestorationOptIn,
 } from './classifyNames'
 import type { MigrationPreflight } from './computeMigrationPreflight'
-import { assertCopyMigrationReadiness } from './copyMigrationReadiness'
+import {
+  assertCopyMigrationReadiness,
+  CopyMigrationReadinessError,
+} from './copyMigrationReadiness'
+import {
+  completedCopyParentNames,
+  ParentRegistryReadError,
+  readCurrentParentRegistries,
+} from './currentParentRegistries'
 import {
   type DirectMigrationRoute,
   resolveDirectMigrationRoutes,
@@ -71,6 +79,10 @@ import {
   type TemporaryRegistrationApproval,
 } from './migrationBatchJournal'
 import {
+  type MigrationEstimateObserver,
+  namesNotRequiringProfileRead,
+} from './migrationEstimateProgress'
+import {
   assertRequiredMigrationContractCode,
   checkDeterministicMigrationResolverReadiness,
   checkMigrationHcaReadiness,
@@ -78,6 +90,8 @@ import {
   resolveLockedMigrationResolvers,
   resolverWriterFor,
 } from './migrationInvariants'
+import { assertMigrationRecipientsCanReceive } from './migrationRecipient'
+import { getMigrationRecipientAddresses } from './migrationRecipientPolicy'
 import { checkRetainedManagerResolvers } from './retainedManagerResolver'
 import {
   applySubnameRecreation,
@@ -92,14 +106,14 @@ export type MigrationPlan = {
   readonly temporaryRegistrationApproval?: TemporaryRegistrationApproval
   readonly requiresFreshDeploymentPreview?: true
   readonly subnameRecreation?: SubnameRecreationSnapshot
-  /** Recovery may reconcile receipts even while rollout is off. */
-  readonly isSubnameRecreationEnabled?: boolean
   readonly hcaAddress: Address
   readonly hcaDeploymentRequired: boolean
   readonly migrationOwner: Address
   readonly classified: readonly ClassifiedName[]
   /** Immutable selected tree used to keep deterministic registry routes on retry. */
   readonly registryContext: readonly ClassifiedName[]
+  /** Completed parents whose name now points at a certified replacement registry. */
+  readonly currentParentRegistries?: ReadonlyMap<string, Address>
   readonly ineligible: readonly IneligibleName[]
   readonly groups: GroupedNames
   readonly preflight: MigrationPreflight
@@ -132,7 +146,9 @@ const fetchProfilesForNames = async (params: {
   namesToOwnedPermRes: readonly ClassifiedName[]
   preflight: MigrationPreflight
   publicClient: PublicClient
+  readonly verificationClient?: PublicClient
   signal?: AbortSignal
+  readonly onNamesRead?: (names: readonly string[]) => void | Promise<void>
 }): Promise<Map<Hex, Profile>> => {
   const { namesToOwnedPermRes, preflight, publicClient, signal } = params
   signal?.throwIfAborted()
@@ -149,6 +165,8 @@ const fetchProfilesForNames = async (params: {
       })),
     publicClient,
     profileKeys: preflight.profileKeys,
+    verificationClient: params.verificationClient,
+    ...(params.onNamesRead && { onNamesRead: params.onNamesRead }),
     signal,
   })
 }
@@ -444,6 +462,7 @@ export const assertLockedResolverReplacementRecordSafety = async (
   classified: readonly ClassifiedName[],
   publicClient: PublicClient,
   signal?: AbortSignal,
+  verificationClient?: PublicClient,
 ): Promise<void> => {
   signal?.throwIfAborted()
   const candidates = lockedResolverReplacementsWithoutAtomicReplay(classified)
@@ -455,7 +474,12 @@ export const assertLockedResolverReplacementRecordSafety = async (
       name: name.domain.name,
       resolver: v1Resolver,
     })),
-    { signal, chainId: publicClient.chain?.id },
+    {
+      signal,
+      chainId: publicClient.chain?.id,
+      publicClient,
+      verificationClient,
+    },
   )
   signal?.throwIfAborted()
   if (result.isErr()) {
@@ -492,12 +516,14 @@ export const buildMigrationPlan = async (params: {
   /** Names whose ENSv1 registry controller the owner chose to keep as manager. */
   managerRestorationNames?: readonly string[]
   publicClient: PublicClient
+  readonly verificationClient?: PublicClient
   preflight: MigrationPreflight
   /** The owner wallet bundles calls atomically (EIP-5792). */
   canBatchAtomically?: boolean
   /** Names whose expiry projects a pending renewal; only fee previews pass this. */
   projectedExpiryNames?: ReadonlySet<string>
   signal?: AbortSignal
+  readonly onProgress?: MigrationEstimateObserver
 }): Promise<MigrationPlan> => {
   const {
     domains,
@@ -535,9 +561,15 @@ export const buildMigrationPlan = async (params: {
         owner: migrationOwner,
       })
     : ordinaryClassified
+  await assertMigrationRecipientsCanReceive({
+    publicClient,
+    recipients: getMigrationRecipientAddresses(classified, migrationOwner),
+    signal,
+  })
   if (params.subnameRecreation)
     await assertSubnameRecreationUnchanged({
       publicClient,
+      verificationClient: params.verificationClient,
       snapshot: params.subnameRecreation.snapshot,
       domains,
     })
@@ -548,6 +580,7 @@ export const buildMigrationPlan = async (params: {
     classified,
     publicClient,
     signal,
+    params.verificationClient,
   )
   signal?.throwIfAborted()
   const directRoutes =
@@ -571,6 +604,8 @@ export const buildMigrationPlan = async (params: {
       publicClient,
       contracts: [
         'UserRegistryImpl',
+        'UserRegistryFactory',
+        'UserRegistryFactoryProxyLogic',
         'VerifiableFactoryProxyLogic',
         'PermissionedResolverImpl',
       ],
@@ -594,14 +629,29 @@ export const buildMigrationPlan = async (params: {
       })
   }
 
+  await params.onProgress?.({ stage: 'reading-records', names: [] })
+  const noProfileRead = namesNotRequiringProfileRead(classified)
+  await params.onProgress?.({ stage: 'reading-records', names: noProfileRead })
   const profiles = await fetchProfilesForNames({
+    onNamesRead: params.onProgress
+      ? (names) =>
+          params.onProgress?.({
+            stage: 'reading-records',
+            names: [...noProfileRead, ...names],
+          })
+      : undefined,
     namesToOwnedPermRes,
     preflight,
     publicClient,
+    verificationClient: params.verificationClient,
     signal,
   })
   signal?.throwIfAborted()
 
+  await params.onProgress?.({
+    stage: 'reading-records',
+    names: classified.map(({ domain }) => domain.name),
+  })
   const classifiedByName = new Map(
     classified.map((name) => [name.domain.name, name] as const),
   )
@@ -610,7 +660,11 @@ export const buildMigrationPlan = async (params: {
     preflight.hcaResolverReadiness?.status === 'verified' &&
     preflight.hcaResolverReadiness.walletHasWildcardRoles
   const resolverWriter = resolverWriterFor(preflight.hcaResolverReadiness)
+  await params.onProgress?.({ stage: 'preparing-upgrade', names: [] })
   const atomicPlan = await buildAtomicMigrationBatches({
+    onNamesEstimated: params.onProgress
+      ? (names) => params.onProgress?.({ stage: 'preparing-upgrade', names })
+      : undefined,
     directMigrationExpiries,
     chainId: requireChainId(publicClient, 'migration'),
     hca: hcaAddress,
@@ -947,6 +1001,7 @@ export const buildMigrationRecoveryPlan = async (params: {
   readonly publicClient: PublicClient
   readonly canBatchAtomically?: boolean
   readonly signal?: AbortSignal
+  readonly onProgress?: MigrationEstimateObserver
 }): Promise<MigrationPlan> => {
   const { snapshot, hcaAddress, migrationOwner, publicClient, signal } = params
   const canBatchAtomically =
@@ -1077,6 +1132,29 @@ export const buildMigrationRecoveryPlan = async (params: {
   })
   signal?.throwIfAborted()
 
+  // A parent whose registry can't be read stops the plan with a retryable error, not a wrong verdict.
+  const currentParentRegistries = await readCurrentParentRegistries({
+    publicClient,
+    contracts: {
+      userRegistryFactory: V2_CONTRACTS.UserRegistryFactory,
+      userRegistryImpl: V2_CONTRACTS.UserRegistryImpl,
+    },
+    hca: hcaAddress,
+    parentNames: completedCopyParentNames({
+      registryContext,
+      remaining: classified,
+    }),
+    signal,
+  }).catch((cause: unknown) => {
+    if (!(cause instanceof ParentRegistryReadError)) throw cause
+    throw new CopyMigrationReadinessError({
+      message: `Could not read the current registry of "${cause.parentName}"`,
+      reason: 'read-failed',
+      ensName: cause.parentName,
+      cause,
+    })
+  })
+  signal?.throwIfAborted()
   const directMigrationExpiries =
     classified.length > 0
       ? await assertCopyMigrationReadiness({
@@ -1086,6 +1164,7 @@ export const buildMigrationRecoveryPlan = async (params: {
           remaining: classified,
           registryContext,
           recordedAttemptNames,
+          currentParentRegistries,
         })
       : new Map<string, bigint>()
   signal?.throwIfAborted()
@@ -1093,13 +1172,22 @@ export const buildMigrationRecoveryPlan = async (params: {
   const classifiedByName = new Map(
     classified.map((name) => [name.domain.name, name] as const),
   )
+  await params.onProgress?.({
+    stage: 'checking-names',
+    names: classified.map(({ domain }) => domain.name),
+  })
+  await params.onProgress?.({ stage: 'preparing-upgrade', names: [] })
   const atomicPlan = await buildAtomicMigrationBatches({
+    onNamesEstimated: params.onProgress
+      ? (names) => params.onProgress?.({ stage: 'preparing-upgrade', names })
+      : undefined,
     directMigrationExpiries,
     chainId,
     hca: hcaAddress,
     wallet: migrationOwner,
     classified,
     registryContext,
+    currentParentRegistries,
     directRoutes,
     profiles: snapshot.profiles,
     defaultResolver: V2_CONTRACTS.DefaultResolver,
@@ -1159,6 +1247,7 @@ export const buildMigrationRecoveryPlan = async (params: {
     migrationOwner,
     classified,
     registryContext,
+    currentParentRegistries,
     ineligible: [],
     groups,
     preflight: {

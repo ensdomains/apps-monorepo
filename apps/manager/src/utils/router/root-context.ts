@@ -4,11 +4,11 @@ import { createIsomorphicFn } from '@tanstack/react-start'
 /**
  * Returns the router on client, undefined on server
  */
-export const getRouterInstance = createIsomorphicFn().client(
+const getRouterInstance = createIsomorphicFn().client(
   (): RegisteredRouter | undefined => window.__TSR_ROUTER__,
 )
 
-export const getRootContext = () => {
+const getRootContext = () => {
   const router = getRouterInstance()
   if (!router) {
     return undefined

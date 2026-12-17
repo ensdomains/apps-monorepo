@@ -14,7 +14,6 @@ import { fromPromise, ok } from 'neverthrow'
 import { type Address, zeroAddress } from 'viem'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
-import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
 
 // ============================================================================
 // Types
@@ -22,6 +21,12 @@ import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
 
 export type GetNameResolverAddressParams = {
   name: string
+}
+
+/** `v1-registry`: lookups no longer reach it, so records written there don't resolve. */
+export type NameResolver = {
+  readonly address: Address
+  readonly source: 'lookup' | 'v1-registry'
 }
 
 // ============================================================================
@@ -39,9 +44,9 @@ class GetNameResolverAddressError extends TaggedError(
 // ============================================================================
 
 /**
- * Get the resolver address for a name via the UniversalResolver.
+ * Get the resolver for a name via the UniversalResolver.
  */
-export const getNameResolverAddress = ResultFn(async function* (
+export const getNameResolver = ResultFn(async function* (
   params: GetNameResolverAddressParams,
 ) {
   const { name } = params
@@ -53,16 +58,10 @@ export const getNameResolverAddress = ResultFn(async function* (
   )
 
   if (resolverAddress && resolverAddress !== zeroAddress) {
-    return ok<Address | null>(resolverAddress)
-  }
-
-  // A V2 name with no resolver has none; its leftover V1 entry is stale.
-  if (name.endsWith('.eth')) {
-    const v2Owner = yield* fromPromise(
-      resolveV2EthOwner(client, name),
-      (e) => new GetNameResolverAddressError({ cause: e }),
-    )
-    if (v2Owner) return ok<Address | null>(null)
+    return ok<NameResolver | null>({
+      address: resolverAddress,
+      source: 'lookup',
+    })
   }
 
   // A lapsed ENSv1 name leaves the UniversalResolver walk when its v2
@@ -72,7 +71,9 @@ export const getNameResolverAddress = ResultFn(async function* (
     (e) => new GetNameResolverAddressError({ cause: e }),
   )
 
-  return ok<Address | null>(legacyResolver)
+  return ok<NameResolver | null>(
+    legacyResolver ? { address: legacyResolver, source: 'v1-registry' } : null,
+  )
 })
 
 // ============================================================================
@@ -84,13 +85,20 @@ export const getNameResolverAddressQueryKey = createQueryKey<
   GetNameResolverAddressParams
 >('get-name-resolver-address')
 
-export const getNameResolverAddressQueryOptions = (
+export const getNameResolverQueryOptions = (
   params: GetNameResolverAddressParams,
 ) =>
   resultQueryOptions({
     queryKey: getNameResolverAddressQueryKey(params),
-    queryFn: ({ queryKey: [, params] }) => getNameResolverAddress(params),
+    queryFn: ({ queryKey: [, params] }) => getNameResolver(params),
   })
+
+export const getNameResolverAddressQueryOptions = (
+  params: GetNameResolverAddressParams,
+) => ({
+  ...getNameResolverQueryOptions(params),
+  select: (resolver: NameResolver | null) => resolver?.address ?? null,
+})
 
 // ============================================================================
 // Hook

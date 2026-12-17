@@ -55,28 +55,38 @@
       "preset": "recommended",
       "suspicious": {
         "noUnknownAtRules": "off",
-        "noExplicitAny": "warn"
+        "noExplicitAny": "error",
+        "noConfusingVoidType": "error",
+        "noDocumentCookie": "error"
       },
       "style": {
-        "noNonNullAssertion": "warn"
+        "noNonNullAssertion": "error"
       },
       "a11y": {
-        "noLabelWithoutControl": "warn",
-        "noStaticElementInteractions": "warn",
-        "useButtonType": "warn",
-        "useKeyWithClickEvents": "warn"
+        "noLabelWithoutControl": "error",
+        "noStaticElementInteractions": "error",
+        "useButtonType": "error",
+        "useKeyWithClickEvents": "error"
       },
       "complexity": {
         "noUselessSwitchCase": "off",
-        "noExcessiveCognitiveComplexity": "warn"
+        // 70: just above the most complex function today (68), so that none has to be split for this rule.
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 70 }
+        },
+        "useOptionalChain": "error"
       },
       "correctness": {
-        "noNestedComponentDefinitions": "warn"
+        "noNestedComponentDefinitions": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "noUnusedFunctionParameters": "error"
       },
       "nursery": {
         // Flags dependencies that have leaner/native alternatives
         // (e18e replacement data). e.g. dotenv -> Node's --env-file.
-        "noRestrictedDependencies": "warn"
+        "noRestrictedDependencies": "error"
       }
     }
   },
@@ -112,6 +122,63 @@
         "rules": {
           "correctness": {
             "noEmptyPattern": "off"
+          }
+        }
+      }
+    },
+    {
+      // Tools for our design reviews: an overlay for preview builds and its
+      // server, deployed only for those reviews. Neither reaches users, so
+      // they are formatted but not linted.
+      "includes": ["packages/dqa-server/**", "packages/dev-dqa-overlay/**"],
+      "linter": {
+        "enabled": false
+      }
+    },
+    {
+      // The styleguide exempts tests, mocks and stories from complexity limits;
+      // e2e/** holds the end-to-end tests with their fixtures and helpers.
+      // Rules fail in source code only; in tests, their helpers and fixtures, mocks and stories they warn.
+      "includes": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "e2e/**",
+        "**/*.stories.tsx",
+        "**/*.mock.ts",
+        "**/*.mocks.ts",
+        "**/MOCK.ts",
+        "**/test-utils/**",
+        "**/test-utils.tsx",
+        "**/_fixtures/**",
+        "**/*.fixture.ts",
+        "**/*.test-d.ts",
+        "**/test-db.setup.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "warn",
+            "noConfusingVoidType": "warn",
+            "noDocumentCookie": "warn"
+          },
+          "style": {
+            "noNonNullAssertion": "warn"
+          },
+          "a11y": {
+            "noLabelWithoutControl": "warn",
+            "noStaticElementInteractions": "warn",
+            "useButtonType": "warn",
+            "useKeyWithClickEvents": "warn"
+          },
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off",
+            "useOptionalChain": "warn"
+          },
+          "correctness": {
+            "noNestedComponentDefinitions": "warn",
+            "noUnusedImports": "warn",
+            "noUnusedVariables": "warn",
+            "noUnusedFunctionParameters": "warn"
           }
         }
       }

@@ -29,13 +29,14 @@ import {
   FUSES,
   hasFuse,
   is2LD,
+  registryControllerOf,
   wrappedCopyExpiry,
 } from './classifyNames'
+import { parentUserRegistryFor } from './currentParentRegistries'
 import {
   directMigrationExpiry,
   MIGRATION_EXPIRY_BONUS_SECONDS,
 } from './migrationExpiry'
-import { computeUserRegistryAddress } from './userRegistryMigration'
 
 const MAX_UINT64 = (1n << 64n) - 1n
 const DOT_ETH_GRACE_PERIOD_SECONDS = 90n * 24n * 60n * 60n
@@ -60,6 +61,7 @@ type CopyMigrationReadinessFailure =
   | 'reservation-expiry-mismatch'
   | 'source-lock-changed'
   | 'source-resolver-changed'
+  | 'source-manager-changed'
   | 'unsupported-resolver'
   | 'unexpected-registry'
   | 'missing-registry'
@@ -70,7 +72,7 @@ type CopyMigrationReadinessFailure =
   | 'v2-name-history'
   | 'read-failed'
 
-class CopyMigrationReadinessError extends TaggedError(
+export class CopyMigrationReadinessError extends TaggedError(
   'CopyMigrationReadinessError',
 )<{
   readonly message: string
@@ -312,6 +314,124 @@ export const assertCopySourcesFresh = async (params: {
   )
 }
 
+type DirectSourceDrift = Extract<
+  CopyMigrationReadinessFailure,
+  'source-manager-changed' | 'source-resolver-changed'
+>
+
+const isSameOptionalAddress = (
+  left: Address | null,
+  right: Address | null,
+): boolean =>
+  left === null || right === null ? left === right : isAddressEqual(left, right)
+
+/** The planned V1 controller or resolver a direct name no longer matches, or null. */
+const directSourceDrift = (
+  name: DirectClassifiedName,
+  live: {
+    /** Read only for unwrapped names, the one case with a registry controller. */
+    readonly registryOwner: Address | null
+    readonly resolver: Address
+  },
+): DirectSourceDrift | null => {
+  if (live.registryOwner !== null) {
+    const controller = registryControllerOf({
+      ...name.domain,
+      owner: { id: live.registryOwner },
+    })
+    if (
+      !isSameOptionalAddress(controller, name.registryController) ||
+      (name.managerAddress !== null &&
+        !isSameOptionalAddress(controller, name.managerAddress))
+    ) {
+      return 'source-manager-changed'
+    }
+  }
+  return isAddressEqual(live.resolver, expectedSourceResolver(name))
+    ? null
+    : 'source-resolver-changed'
+}
+
+const DIRECT_SOURCE_DRIFT_MESSAGES = {
+  'source-manager-changed': (ensName: string) =>
+    `The V1 manager of "${ensName}" changed after selection`,
+  'source-resolver-changed': (ensName: string) =>
+    `The V1 resolver of "${ensName}" changed after selection`,
+} as const satisfies Record<DirectSourceDrift, (ensName: string) => string>
+
+const readDirectSource = async (
+  publicClient: PublicClient,
+  name: DirectClassifiedName,
+): Promise<{
+  readonly registryOwner: Address | null
+  readonly resolver: Address
+}> => {
+  const node = namehash(name.domain.name)
+  try {
+    const [registryOwner, resolver] = await Promise.all([
+      name.tokenType === 'unwrapped'
+        ? publicClient.readContract({
+            address: V1_CONTRACTS.LegacyRegistry,
+            abi: registryOwnerSnippet,
+            functionName: 'owner',
+            args: [node],
+          })
+        : null,
+      publicClient.readContract({
+        address: V1_CONTRACTS.LegacyRegistry,
+        abi: registryResolverSnippet,
+        functionName: 'resolver',
+        args: [node],
+      }),
+    ])
+    return { registryOwner, resolver }
+  } catch (cause) {
+    throw new CopyMigrationReadinessError({
+      message: `Could not verify the current V1 state of "${name.domain.name}"`,
+      reason: 'read-failed',
+      ensName: name.domain.name,
+      cause,
+    })
+  }
+}
+
+const assertDirectSourceFresh = async (params: {
+  readonly publicClient: PublicClient
+  readonly name: DirectClassifiedName
+}): Promise<void> => {
+  const { publicClient, name } = params
+  const drift = directSourceDrift(
+    name,
+    await readDirectSource(publicClient, name),
+  )
+  if (drift) {
+    throw sourceError(
+      name,
+      drift,
+      DIRECT_SOURCE_DRIFT_MESSAGES[drift](name.domain.name),
+    )
+  }
+}
+
+/** Re-read the V1 controller and resolver every unsubmitted direct name is encoded from. */
+const assertDirectSourcesFresh = async (params: {
+  readonly publicClient: PublicClient
+  readonly remaining: readonly ClassifiedName[]
+  readonly recordedAttemptNames?: ReadonlySet<string>
+}): Promise<void> => {
+  await Promise.all(
+    params.remaining
+      .filter(
+        (name): name is DirectClassifiedName =>
+          name.action === 'migrate' &&
+          !params.recordedAttemptNames?.has(name.domain.name),
+      )
+      .map((name) =>
+        assertDirectSourceFresh({ publicClient: params.publicClient, name }),
+      ),
+  )
+}
+
 const requiredMigratingRoots = (
   registryContext: readonly ClassifiedName[],
 ): readonly DirectClassifiedName[] => {
@@ -466,6 +586,7 @@ type PlannedRegistry = {
 const plannedRegistries = (params: {
   readonly hca: Address
   readonly registryContext: readonly ClassifiedName[]
+  readonly currentParentRegistries: ReadonlyMap<string, Address>
 }): readonly PlannedRegistry[] => {
   const byName = new Map(
     params.registryContext.map(
@@ -491,16 +612,18 @@ const plannedRegistries = (params: {
       }
       return {
         name,
-        registry: computeUserRegistryAddress({
+        registry: parentUserRegistryFor({
           hca: params.hca,
           parentName: name.domain.name,
+          currentParentRegistries: params.currentParentRegistries,
         }),
         parentRegistry:
           normalizedName(name.parentName ?? '') === 'eth'
             ? V2_CONTRACTS.ETHRegistry
-            : computeUserRegistryAddress({
+            : parentUserRegistryFor({
                 hca: params.hca,
                 parentName: name.parentName ?? '',
+                currentParentRegistries: params.currentParentRegistries,
               }),
       }
     })
@@ -592,7 +715,7 @@ const assertExistingRegistry = async (params: {
   const [implementation, hcaRoles, walletRoles, parent, attached] =
     await Promise.all([
       publicClient.readContract({
-        address: V2_CONTRACTS.VerifiableFactory,
+        address: V2_CONTRACTS.UserRegistryFactory,
         abi: factoryReadAbi,
         functionName: 'verifyContract',
         args: [planned.registry],
@@ -659,6 +782,7 @@ const assertCopyTargetPristine = async (params: {
   readonly publicClient: PublicClient
   readonly hca: Address
   readonly copy: CopyClassifiedName
+  readonly currentParentRegistries: ReadonlyMap<string, Address>
   readonly hasCode: HasCode
 }): Promise<void> => {
   const parentName = params.copy.parentName
@@ -669,9 +793,10 @@ const assertCopyTargetPristine = async (params: {
       ensName: params.copy.domain.name,
     })
   }
-  const parentRegistry = computeUserRegistryAddress({
+  const parentRegistry = parentUserRegistryFor({
     hca: params.hca,
     parentName,
+    currentParentRegistries: params.currentParentRegistries,
   })
   if (!(await params.hasCode(parentRegistry))) return
 
@@ -718,6 +843,7 @@ const assertRegistryRoutesReady = async (params: {
   readonly hca: Address
   readonly wallet: Address
   readonly registryContext: readonly ClassifiedName[]
+  readonly currentParentRegistries: ReadonlyMap<string, Address>
   readonly remainingNames: ReadonlySet<string>
   readonly recordedAttemptNames?: ReadonlySet<string>
   readonly hasCode: HasCode
@@ -754,6 +880,7 @@ const assertRemainingCopyTargetsPristine = async (params: {
   readonly publicClient: PublicClient
   readonly hca: Address
   readonly copies: readonly CopyClassifiedName[]
+  readonly currentParentRegistries: ReadonlyMap<string, Address>
   readonly recordedAttemptNames?: ReadonlySet<string>
   readonly hasCode: HasCode
 }): Promise<void> => {
@@ -765,6 +892,7 @@ const assertRemainingCopyTargetsPristine = async (params: {
           publicClient: params.publicClient,
           hca: params.hca,
           copy,
+          currentParentRegistries: params.currentParentRegistries,
           hasCode: params.hasCode,
         })
       } catch (cause) {
@@ -874,8 +1002,12 @@ export const assertCopyMigrationReadiness = async (params: {
   readonly recordedAttemptNames?: ReadonlySet<string>
   /** Fee previews of a pending renewal: their expiry is projected, not on chain yet. */
   readonly projectedExpiryNames?: ReadonlySet<string>
+  /** Completed parents whose name now points at a certified replacement registry. */
+  readonly currentParentRegistries?: ReadonlyMap<string, Address>
 }): Promise<ReadonlyMap<string, bigint>> => {
   assertCopyMigrationTopology(params.registryContext)
+  const currentParentRegistries =
+    params.currentParentRegistries ?? new Map<string, Address>()
   const remainingNames = new Set(
     params.remaining.map((name) => normalizedName(name.domain.name)),
   )
@@ -909,11 +1041,17 @@ export const assertCopyMigrationReadiness = async (params: {
       wallet: params.wallet,
       copies: remainingCopies,
     }),
+    assertDirectSourcesFresh({
+      publicClient: params.publicClient,
+      remaining: params.remaining,
+      recordedAttemptNames: params.recordedAttemptNames,
+    }),
     assertRegistryRoutesReady({
       publicClient: params.publicClient,
       hca: params.hca,
       wallet: params.wallet,
       registryContext: params.registryContext,
+      currentParentRegistries,
       remainingNames,
       recordedAttemptNames: params.recordedAttemptNames,
       hasCode,
@@ -922,6 +1060,7 @@ export const assertCopyMigrationReadiness = async (params: {
       publicClient: params.publicClient,
       hca: params.hca,
       copies: remainingCopies,
+      currentParentRegistries,
       recordedAttemptNames: params.recordedAttemptNames,
       hasCode,
     }),

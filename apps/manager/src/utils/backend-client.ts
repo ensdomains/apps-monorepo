@@ -106,13 +106,13 @@ export const isBackendAuthed = backendAuthStore.select(
 export const DEFAULT_BACKEND_API_URL =
   import.meta.env.VITE_API_URL || envConfig.appApiUrl
 
-export const ALLOWED_SIWE_DOMAINS = [
+const ALLOWED_SIWE_DOMAINS = [
   'sepolia.app.ens.domains',
   'app.ens.dev',
   'app.ens.domains',
 ] as const
 export type AllowedSiweDomain = (typeof ALLOWED_SIWE_DOMAINS)[number]
-export const DEFAULT_SIWE_DOMAIN: AllowedSiweDomain = isTestnet
+const DEFAULT_SIWE_DOMAIN: AllowedSiweDomain = isTestnet
   ? 'sepolia.app.ens.domains'
   : 'app.ens.domains'
 
@@ -185,15 +185,23 @@ const authFetch: typeof fetch = async (input, init) => {
   return response
 }
 
+const getAnalyticsHeaders = (): Readonly<Record<string, string>> => {
+  try {
+    return hasAnalyticsConsent(posthog)
+      ? { 'X-PostHog-Distinct-ID': posthog.get_distinct_id() }
+      : {}
+  } catch {
+    return {}
+  }
+}
+
 export const backendClient = hc<AppRouter>(DEFAULT_BACKEND_API_URL, {
   headers: (): Record<string, string> => {
     const auth = backendAuthStore.get().context.authKey
     return {
       ...(auth ? { Authorization: `Bearer ${auth}` } : {}),
       // Links backend requests to analytics, only for visitors who accepted.
-      ...(hasAnalyticsConsent(posthog)
-        ? { 'X-PostHog-Distinct-ID': posthog.get_distinct_id() }
-        : {}),
+      ...getAnalyticsHeaders(),
     }
   },
 

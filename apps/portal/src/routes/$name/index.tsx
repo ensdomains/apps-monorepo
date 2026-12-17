@@ -13,9 +13,9 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { InvalidNameMessage } from '@/components/InvalidNameMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { NameHeading } from '@/components/NameHeading'
 import { NonNormalizedNameWarning } from '@/components/NonNormalizedNameWarning'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
-import { nameHeadingClassName, PageHeading } from '@/components/PageHeading'
 import { DnsClaimableMessage } from '@/features/dns-import/components/DnsClaimableMessage'
 import { DnsOutOfSyncBanner } from '@/features/dns-import/components/DnsOutOfSyncBanner'
 import { SyncManagerBanner } from '@/features/dns-import/components/SyncManagerBanner'
@@ -38,6 +38,7 @@ import { RecordCount } from '@/features/profile/components/RecordCount'
 import { RegistryCard } from '@/features/profile/components/RegistryCard'
 import { ResolverCard } from '@/features/profile/components/ResolverCard'
 import { SubnameCount } from '@/features/profile/components/SubnameCount'
+import { V1WrapperRow } from '@/features/profile/components/V1WrapperRow'
 import { getDnsSecEnabledQueryOptions } from '@/features/profile/hooks/useDnsSecEnabled'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
@@ -45,9 +46,12 @@ import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNam
 import { getProfileQueryOptions } from '@/features/profile/hooks/useProfile'
 import { RegistrationSuccessBanner } from '@/features/register/components/RegistrationSuccessBanner'
 import { readRegistrationSuccessState } from '@/features/register/types/registrationSuccessState'
+import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
 import { ExtendNameButton } from '@/features/renew/components/ExtendNameButton'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
+import { SetPrimaryNameButton } from '@/features/reverse-resolution/components/SetPrimaryNameButton'
 import { universalResolverAddress } from '@/lib/constants/universalResolver'
+import { cn } from '@/lib/utils'
 import {
   getTLD,
   is2LD,
@@ -63,6 +67,8 @@ import { validateNameLength } from '@/utils/token/nameValidation'
 export const Route = createFileRoute('/$name/')({
   component: App,
   notFoundComponent: () => <NotFoundMessage />,
+  // The loader waits on the profile, so show a shell instead of a blank page.
+  pendingComponent: () => <LoadingSpinner title="Loading profile..." />,
   loader: ({ params }) => {
     const tld = getTLD(params.name)
     return Promise.all([
@@ -75,9 +81,11 @@ export const Route = createFileRoute('/$name/')({
 })
 
 // Profile | metadata | counters. A multi-track template has no Tailwind token:
-// the profile card column is fixed at 240px and the counter column at 300px.
+// the profile card column hugs its content up to 240px, leaving the metadata
+// the rest, and the counter column is 300px. minmax(0,1fr) lets the metadata
+// column shrink below its content width.
 const profileGridClassName =
-  'grid grid-cols-1 lg:grid-cols-[240px_minmax(min-content,1fr)] xl:grid-cols-[240px_auto_300px] xl:justify-between gap-3'
+  'grid grid-cols-1 lg:grid-cols-[fit-content(240px)_minmax(0,1fr)] xl:grid-cols-[fit-content(240px)_minmax(0,1fr)_300px] gap-3'
 
 /** A name with no registry entry has only what its resolver returns. */
 const OffchainNameProfile = ({
@@ -90,7 +98,7 @@ const OffchainNameProfile = ({
   readonly records?: GetRecordsReturnType
 }) => (
   <div className="flex flex-col gap-8">
-    <PageHeading className={nameHeadingClassName}>{name}</PageHeading>
+    <NameHeading name={name} />
     <div className={profileGridClassName}>
       <NameProfileCard name={name} stacked />
       <div className="flex flex-col flex-1">
@@ -321,7 +329,7 @@ const Profile = ({
             canExtend={graceCanExtend}
           />
           <div className="flex flex-row justify-between items-center">
-            <PageHeading className={nameHeadingClassName}>{name}</PageHeading>
+            <NameHeading name={name} />
             <ExtendNameButton name={name} protocolVersion="ENSv2" />
           </div>
         </div>
@@ -433,13 +441,23 @@ const Profile = ({
         />
       )}
 
+      <SubnameOwnerNotice
+        name={name}
+        owner={ownerQuery.data.owner}
+        registryAddress={ownerQuery.data.registryAddress}
+        protocolVersion={resolvedProtocolVersion}
+      />
+
       {/* Header */}
       <div className="flex flex-row justify-between items-center">
-        <PageHeading className={nameHeadingClassName}>{name}</PageHeading>
-        <ExtendNameButton
-          name={name}
-          protocolVersion={resolvedProtocolVersion}
-        />
+        <NameHeading name={name} />
+        <div className={cn('flex flex-row flex-wrap justify-end gap-2')}>
+          <SetPrimaryNameButton name={name} isExpired={grace.isExpired} />
+          <ExtendNameButton
+            name={name}
+            protocolVersion={resolvedProtocolVersion}
+          />
+        </div>
       </div>
 
       {/* Profile | metadata | counters at xl; counters wrap to their own row below that */}
@@ -475,7 +493,10 @@ const Profile = ({
             protocolVersion={resolvedProtocolVersion}
           />
           {resolvedProtocolVersion === 'ENSv1' ? (
-            <V1ProtocolRow name={name} />
+            <>
+              <V1ProtocolRow name={name} />
+              <V1WrapperRow name={name} />
+            </>
           ) : (
             <ProtocolRow protocolVersion={resolvedProtocolVersion} />
           )}

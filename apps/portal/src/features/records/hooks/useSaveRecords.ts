@@ -6,14 +6,10 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import {
-  useAccount,
-  usePublicClient,
-  useSwitchChain,
-  useWalletClient,
-} from 'wagmi'
+import { useAccount, usePublicClient, useSwitchChain } from 'wagmi'
 import { profileQueryKey } from '@/features/profile/hooks/useProfile'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { type SaveRecordsParameters, saveRecords } from '../helpers/saveRecords'
@@ -40,7 +36,7 @@ export function useSaveRecords(options: UseSaveRecordsOptions = {}) {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
   const { chain, isConnected } = useAccount()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
   const { switchChain, isPending: isSwitchingChain } = useSwitchChain()
   const [isSyncing, setIsSyncing] = useState(false)
@@ -78,33 +74,38 @@ export function useSaveRecords(options: UseSaveRecordsOptions = {}) {
 
   const mutation = useMutation({
     mutationFn: async (params: UseSaveRecordsParameters) => {
-      if (!isConnected) {
-        throw new Error('No account connected')
-      }
-
-      if (!walletClient || !publicClient) {
-        if (isWrongChain) {
-          throw new Error(
-            `Wrong network. Switch to ${ensChain.name} to save records.`,
-          )
+      try {
+        if (!isConnected) {
+          throw new Error('No account connected')
         }
 
-        throw new Error('Wallet not connected')
+        if (!walletClient || !publicClient) {
+          if (isWrongChain) {
+            throw new Error(
+              `Wrong network. Switch to ${ensChain.name} to save records.`,
+            )
+          }
+
+          throw new Error('Wallet not connected')
+        }
+
+        if (!walletClient.account) {
+          throw new Error('No account connected')
+        }
+
+        const signer = createEOASigner(walletClient)
+
+        return await saveRecords({
+          ...params,
+          walletClient,
+          publicClient,
+          signer,
+          chainId,
+        })
+      } catch (error) {
+        params.analyticsAttempt?.fail('preparation')
+        throw error
       }
-
-      if (!walletClient.account) {
-        throw new Error('No account connected')
-      }
-
-      const signer = createEOASigner(walletClient)
-
-      return saveRecords({
-        ...params,
-        walletClient,
-        publicClient,
-        signer,
-        chainId,
-      })
     },
     onSuccess: (_data, variables) => {
       // Start refetching with retry logic (don't await - let it run in background)

@@ -1,5 +1,13 @@
 import { isEvmCoinType } from '@ensdomains/address-encoder/utils'
 import {
+  differenceInDays,
+  differenceInHours,
+  differenceInMinutes,
+  differenceInMonths,
+  differenceInYears,
+} from 'date-fns'
+import { mainnet } from 'viem/chains'
+import {
   getAddressPresentation,
   getRecordDef,
   getRecordDisplayValue,
@@ -100,6 +108,28 @@ export const formatProfileDetailDate = (
   return `${month} ${dayOfMonth}, ${fullYear}`
 }
 
+/** Rounds down so it never promises more time than is left. */
+export const formatProfileTimeLeft = (
+  date: Date | null | undefined,
+  now: Date,
+  locale = 'en',
+) => {
+  if (!date || Number.isNaN(date.getTime())) return undefined
+
+  const units: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
+    ['year', differenceInYears(date, now)],
+    ['month', differenceInMonths(date, now)],
+    ['day', differenceInDays(date, now)],
+    ['hour', differenceInHours(date, now)],
+  ]
+  const [unit, value] = units.find(([, n]) => n !== 0) ?? [
+    'minute',
+    differenceInMinutes(date, now),
+  ]
+
+  return new Intl.RelativeTimeFormat(locale).format(value, unit)
+}
+
 const toSafeHttpHref = (value: string): string | undefined => {
   const strictHref = safeHttpHref(value)
   if (strictHref) return strictHref
@@ -111,6 +141,24 @@ const toSafeHttpHref = (value: string): string | undefined => {
 }
 
 export const getSafeProfileHref = toSafeHttpHref
+
+/** The name's site on eth.limo, which shows its own error page for a content hash it can't serve. */
+export const getContentHashHref = ({
+  name,
+  chainId,
+}: {
+  readonly name: string
+  readonly chainId: number
+}): string | undefined => {
+  // eth.limo serves mainnet .eth names; any other name would point at a different site.
+  if (chainId !== mainnet.id || !name.endsWith('.eth')) return undefined
+  const href = safeHttpHref(`https://${name}.limo`)
+  if (!href) return undefined
+  const { hostname, pathname, search, hash } = new URL(href)
+  return hostname.endsWith('.eth.limo') && pathname === '/' && !search && !hash
+    ? href
+    : undefined
+}
 
 export const getDisplayHost = (href: string): string => {
   try {
@@ -187,6 +235,12 @@ export const getSecondarySocialRecords = (
       record.value.trim() !== '' && !primaryContactKeys.has(record.key),
   )
 }
+
+// A row still missing its key or value while being edited is not a record yet.
+export const getOtherRecords = (records: ProfileRecords): TextRecordValue[] =>
+  records.unknown.filter(
+    ({ key, value }) => key.trim() !== '' && value.trim() !== '',
+  )
 
 const toAddressItem = (
   address: AddressRecordValue,
@@ -281,4 +335,10 @@ export const getChainSpecificAddresses = (
         !mainAddress || !sharesReceivingAddress(address, mainAddress),
     )
     .map(omitSourceIndex)
+}
+
+/** The parent a subname shows under its details; a second-level name's TLD isn't one. */
+export const getProfileParentName = (name: string): string | null => {
+  const labels = name.split('.')
+  return labels.length > 2 ? labels.slice(1).join('.') : null
 }

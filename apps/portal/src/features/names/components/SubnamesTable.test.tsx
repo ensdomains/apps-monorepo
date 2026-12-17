@@ -1,5 +1,5 @@
 import { encodeLabelhash } from '@ensdomains/ensjs/utils'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type Address, type Hex, keccak256, labelhash, toHex } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
@@ -50,26 +50,45 @@ vi.mock('@/features/profile/components/NameAvatar', () => ({
   ),
 }))
 
-vi.mock('@/components/EntityBadge', () => ({
-  EntityBadge: ({
-    children,
-    name,
-    variant,
-    showAvatar,
-  }: {
-    children: React.ReactNode
-    name?: string
-    variant?: string
-    showAvatar?: boolean
-  }) => (
-    <span data-testid="entity-badge" data-name={name}>
-      {showAvatar && variant === 'name' && name ? (
-        <span data-testid="name-avatar">{name}</span>
-      ) : null}
-      {children}
-    </span>
-  ),
-}))
+// The real highlight hook, so the tests below see whether the table mounts its
+// provider.
+vi.mock('@/components/EntityBadge', async () => {
+  const { useAddressHighlight } = await vi.importActual<
+    typeof import('@/components/AddressHighlight')
+  >('@/components/AddressHighlight')
+  return {
+    EntityBadge: ({
+      children,
+      name,
+      address,
+      variant,
+      showAvatar,
+    }: {
+      children: React.ReactNode
+      name?: string
+      address?: Address
+      variant?: string
+      showAvatar?: boolean
+    }) => {
+      const highlight = useAddressHighlight(address)
+      return (
+        <button
+          type="button"
+          data-testid="entity-badge"
+          data-name={name}
+          data-address-highlighted={highlight.isHighlighted || undefined}
+          onPointerEnter={highlight.onPointerEnter}
+          onPointerLeave={highlight.onPointerLeave}
+        >
+          {showAvatar && variant === 'name' && name ? (
+            <span data-testid="name-avatar">{name}</span>
+          ) : null}
+          {children}
+        </button>
+      )
+    },
+  }
+})
 
 vi.mock('@/utils/formatting/truncateAddress', () => ({
   truncateAddress: (address: string) => `${address.slice(0, 6)}...`,
@@ -241,7 +260,7 @@ describe('SubnamesTable', () => {
         subnames={[]}
         name="test.eth"
         canCreateSubname
-        isCreationPaused={false}
+        creationGate="open"
       />,
     )
 
@@ -272,6 +291,25 @@ describe('SubnamesTable', () => {
       )
     },
   )
+
+  it('explains that an older registry must be upgraded before creating subnames', async () => {
+    render(
+      <SubnamesTable
+        subnames={[]}
+        name="test.eth"
+        canCreateSubname
+        creationGate="needs-upgrade"
+      />,
+    )
+
+    await userEvent
+      .setup()
+      .hover(screen.getByRole('button', { name: 'Create subname' }))
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'This registry must be upgraded before new subnames can be created.',
+    )
+  })
 
   it('does not render create button when canCreateSubname is false', () => {
     render(
@@ -364,5 +402,215 @@ describe('SubnamesTable', () => {
         screen.queryByRole('button', { name: 'Load more subnames' }),
       ).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('SubnamesTable expiration', () => {
+  // Midday UTC, so the shown UTC day is the same in every zone.
+  const OWN_EXPIRY = new Date(Date.UTC(2027, 5, 26, 12))
+
+  it('lists each ENSv2 subname’s own expiration, or that it has none', () => {
+    render(
+      <SubnamesTable
+        subnames={[
+          { ...createMockSubname('dated.test.eth'), expiryDate: OWN_EXPIRY },
+          { ...createMockSubname('undated.test.eth'), expiryDate: null },
+        ]}
+        name="test.eth"
+      />,
+    )
+
+    const table = within(screen.getByRole('table'))
+    expect(table.getByText('Expiration')).toBeInTheDocument()
+    expect(table.getByText('June 26, 2027')).toBeInTheDocument()
+    expect(table.getByText('No expiry of its own')).toBeInTheDocument()
+  })
+
+  it('shows when each row stops resolving under a parent, naming the parent when it comes first', () => {
+    const PARENT_EXPIRY = new Date(Date.UTC(2028, 0, 15, 12))
+    render(
+      <SubnamesTable
+        subnames={[
+          { ...createMockSubname('soon.test.eth'), expiryDate: OWN_EXPIRY },
+          {
+            ...createMockSubname('later.test.eth'),
+            expiryDate: new Date(Date.UTC(2031, 0, 1, 12)),
+          },
+          { ...createMockSubname('undated.test.eth'), expiryDate: null },
+        ]}
+        name="test.eth"
+        parentExpiry={{
+          status: 'ready',
+          parentExpiryDate: PARENT_EXPIRY,
+          parentExpiryName: 'test.eth',
+        }}
+      />,
+    )
+
+    const rowText = (name: string) =>
+      within(screen.getByRole('table')).getAllByText(name)[0]?.closest('tr')
+    expect(rowText('soon.test.eth')).toHaveTextContent('June 26, 2027')
+    expect(rowText('soon.test.eth')).not.toHaveTextContent('Expires with')
+    expect(rowText('later.test.eth')).toHaveTextContent(
+      'January 15, 2028 · Expires with test.eth',
+    )
+    expect(rowText('undated.test.eth')).toHaveTextContent(
+      'January 15, 2028 · Expires with test.eth',
+    )
+  })
+
+  it('holds back each expiration while the parent’s is loading', () => {
+    render(
+      <SubnamesTable
+        subnames={[
+          { ...createMockSubname('dated.test.eth'), expiryDate: OWN_EXPIRY },
+        ]}
+        name="test.eth"
+        parentExpiry={{ status: 'loading' }}
+      />,
+    )
+
+    const row = within(screen.getByRole('table'))
+      .getAllByText('dated.test.eth')[0]
+      ?.closest('tr')
+    expect(row).toHaveTextContent('Loading')
+    expect(row).not.toHaveTextContent('2027')
+  })
+
+  it('explains, instead of offering the change, why a subname’s expiration can’t move', () => {
+    const reason =
+      'This subname has no expiration date of its own. It stays active as long as test.eth does. To keep it longer, extend test.eth.'
+    render(
+      <SubnamesTable
+        subnames={[
+          {
+            ...createMockSubname('undated.test.eth'),
+            expiryDate: null,
+            canChangeExpiration: false,
+            changeExpirationBlockedReason: reason,
+          },
+        ]}
+        name="test.eth"
+        onChangeExpiration={vi.fn()}
+      />,
+    )
+
+    const table = within(screen.getByRole('table'))
+    expect(
+      table.queryByRole('button', {
+        name: 'Change the expiration of undated.test.eth',
+      }),
+    ).toBeNull()
+    expect(
+      table.getByLabelText(
+        'Can’t change the expiration of undated.test.eth: This subname has no expiration date of its own. It stays active as long as test.eth does. To keep it longer, extend test.eth.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('leaves the expiration out for ENSv1 rows, which carry none', () => {
+    render(
+      <SubnamesTable
+        subnames={[createMockSubname('v1.test.eth')]}
+        name="test.eth"
+      />,
+    )
+
+    expect(
+      within(screen.getByRole('table')).queryByText('Expiration'),
+    ).toBeNull()
+  })
+
+  it('offers the change only on rows that can move later, and hands over the row', async () => {
+    const onChangeExpiration = vi.fn()
+    render(
+      <SubnamesTable
+        subnames={[
+          {
+            ...createMockSubname('dated.test.eth'),
+            expiryDate: OWN_EXPIRY,
+            canChangeExpiration: true,
+          },
+          {
+            ...createMockSubname('undated.test.eth'),
+            expiryDate: null,
+            canChangeExpiration: false,
+          },
+        ]}
+        name="test.eth"
+        onChangeExpiration={onChangeExpiration}
+      />,
+    )
+
+    const table = within(screen.getByRole('table'))
+    expect(
+      table.queryByRole('button', {
+        name: 'Change the expiration of undated.test.eth',
+      }),
+    ).toBeNull()
+    await userEvent.click(
+      table.getByRole('button', {
+        name: 'Change the expiration of dated.test.eth',
+      }),
+    )
+    expect(onChangeExpiration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'dated.test.eth',
+        expiryDate: OWN_EXPIRY,
+      }),
+    )
+  })
+})
+
+describe('SubnamesTable owner highlight', () => {
+  // onshow.eth as the ticket saw it: seven subnames under one owner, delegate
+  // and gov under another.
+  const OWNER: Address = '0xC28d000000000000000000000000000000Abc20D'
+  const OTHER: Address = '0xA708000000000000000000000000000000008AAa'
+  const OWNED = [
+    'admin',
+    'art',
+    'contract',
+    'fire',
+    'namechain',
+    'team',
+    'vault',
+  ]
+  const subnames = [
+    ...OWNED.map((label) => createMockSubname(`${label}.onshow.eth`, OWNER)),
+    createMockSubname('delegate.onshow.eth', OTHER),
+    createMockSubname('gov.onshow.eth', OTHER),
+  ]
+
+  const MOUSE = { pointerType: 'mouse' }
+
+  const ownerBadgeOf = (row: HTMLElement) => {
+    const badge = within(row)
+      .getAllByTestId('entity-badge')
+      .find((el) => el.dataset.name === undefined)
+    if (!badge) throw new Error('Row has no owner badge')
+    return badge
+  }
+  const highlightedRows = () =>
+    within(screen.getByRole('table'))
+      .getAllByRole('row')
+      .filter((row) => row.querySelector('[data-address-highlighted]'))
+      .map((row) => row.querySelector('[data-name]')?.getAttribute('data-name'))
+
+  it('lights up every row the hovered owner holds, and no other', () => {
+    render(<SubnamesTable subnames={subnames} name="onshow.eth" />)
+    const row = screen
+      .getAllByText('admin.onshow.eth')
+      .map((el) => el.closest('tr'))
+      .find((el) => el !== null)
+    if (!row) throw new Error('No table row for admin.onshow.eth')
+
+    fireEvent.pointerEnter(ownerBadgeOf(row), MOUSE)
+    expect(highlightedRows()).toEqual(
+      OWNED.map((label) => `${label}.onshow.eth`),
+    )
+
+    fireEvent.pointerLeave(ownerBadgeOf(row), MOUSE)
+    expect(highlightedRows()).toEqual([])
   })
 })

@@ -34,6 +34,7 @@
     "e2e:portal": "pnpm --filter @ens-apps/e2e test:portal",
     "e2e:cross-app": "pnpm --filter @ens-apps/e2e test:cross-app",
     "e2e:smoke:portal": "pnpm --filter @ens-apps/e2e test:portal-smoke",
+    "e2e:smoke:manager": "pnpm --filter @ens-apps/e2e test:manager-smoke",
     "e2e:check:addresses": "pnpm --filter @ens-apps/e2e check:addresses",
     "e2e:infra:up": "pnpm --filter @ens-apps/e2e infra:up",
     "e2e:infra:down": "pnpm --filter @ens-apps/e2e infra:down",
@@ -42,7 +43,7 @@
     "dev:manager:mainnet": "pnpm --filter=manager dev:mainnet",
     "dev:portal:mainnet": "pnpm --filter=portal dev:mainnet"
   },
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.27.0",
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
     "@vitest/coverage-v8": "catalog:",

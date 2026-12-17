@@ -17,6 +17,7 @@ import { type Database, getDatabase, TABLE } from '#core/database/index.js'
 import { resolveDeliveryChannel } from '#services/delivery/channel.js'
 import { createNotification } from '#services/notifications/create.js'
 import { makeMockEnv, makeMockQueue } from '#test-utils/env.js'
+import { OTHER_PUSH_KEYS, PUSH_KEYS } from '#test-utils/push.js'
 import { runQueue } from '#test-utils/queue.js'
 import { requireLocalTestDatabase } from '#test-utils/real-db-config.js'
 import type { BaseDeliveryJob } from '#types/delivery.js'
@@ -406,13 +407,11 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
       const bystander = await seedUser()
       const recipient = await seedUser()
       const other = await addChannel(bystander.id, 'push', endpoint, {
-        auth: 'bystander-auth',
-        p256dh: 'bystander-key',
+        ...OTHER_PUSH_KEYS,
         expirationTime: null,
       })
       const source = await addChannel(recipient.id, 'push', endpoint, {
-        auth: 'recipient-auth',
-        p256dh: 'recipient-key',
+        ...PUSH_KEYS,
         expirationTime: null,
       })
       const [job] = await notify(recipient.id)
@@ -426,7 +425,7 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
         expect.anything(),
         expect.objectContaining({
           endpoint,
-          keys: { auth: 'recipient-auth', p256dh: 'recipient-key' },
+          keys: PUSH_KEYS,
         }),
         expect.anything(),
       )

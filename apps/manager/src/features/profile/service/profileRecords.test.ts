@@ -7,6 +7,7 @@ import {
   publicResolverSingleAddrSnippet,
   publicResolverTextSnippet,
 } from '@ensdomains/ensjs-abi/v1/publicResolver'
+import { QueryClient } from '@tanstack/react-query'
 import { errAsync, okAsync } from 'neverthrow'
 import {
   BaseError,
@@ -31,7 +32,6 @@ const mocks = vi.hoisted(() => ({
   readNameResolver: vi.fn(),
   hasV2NameEntry: vi.fn(),
   readContract: vi.fn(),
-  isOffchainName: vi.fn(),
   isExtendedResolver: false,
 }))
 
@@ -53,7 +53,10 @@ vi.mock('@/lib/wagmi/helpers', async () => {
   const { ok } = await import('neverthrow')
   return { safeGetClient: () => ok(mocks.client) }
 })
-vi.mock('@/utils/debug-features', () => ({ isDebugProfileName: () => false }))
+vi.mock('@/utils/debug-features', () => ({
+  loadDebugProfiles: undefined,
+  isMaybeDebugName: () => false,
+}))
 vi.mock('./changeResolver', () => {
   class NameRegistryNotFoundError extends Error {}
   return {
@@ -63,21 +66,15 @@ vi.mock('./changeResolver', () => {
     hasV2NameEntry: mocks.hasV2NameEntry,
   }
 })
-vi.mock('./resolverRecordCalls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./resolverRecordCalls')>()),
-  isOffchainName: mocks.isOffchainName,
-}))
 vi.mock('../data/records', () => ({
-  addressRecords: [{ coinType: 60 }, { coinType: 121 }, { coinType: 501 }],
-  alwaysProbeAddressRecords: [],
-  forceFetchRecords: { always: [], whenNotIndexed: [] },
-  offchainProfileRecords: { texts: ['description'], coins: [60] },
-  staticTextRecords: ['avatar', 'theme'],
-  textRecords: [],
+  mainProfileRecords: {
+    texts: ['avatar', 'theme', 'links'],
+    coins: [60, 121, 501],
+  },
 }))
 
 import { NameRegistryNotFoundError } from './changeResolver'
-import { getProfileRecords } from './profileRecords'
+import { getProfileRecords, profileRecordsQuery } from './profileRecords'
 
 const resolverAddress = '0x2222222222222222222222222222222222222222'
 const ethAddress = '0x1111111111111111111111111111111111111111'
@@ -181,7 +178,6 @@ describe('profile records', () => {
     mocks.readNameResolver.mockResolvedValue(resolverAddress)
     mocks.call.mockReset().mockImplementation(directRead)
     mocks.hasV2NameEntry.mockResolvedValue(true)
-    mocks.isOffchainName.mockResolvedValue(false)
     mocks.isExtendedResolver = false
   })
 
@@ -382,42 +378,44 @@ describe('profile records', () => {
     ).toHaveLength(4)
   })
 
-  it.each([
-    { isOffchain: false, texts: ['avatar', 'theme', 'links'], coins: 3 },
-    // Every key would not fit one gateway request, so only the profile keys.
-    { isOffchain: true, texts: ['description'], coins: 1 },
-  ])(
-    'reads the default keys for a name bigname has not indexed (offchain: $isOffchain)',
-    async ({ isOffchain, texts, coins }) => {
-      mocks.nameRecords.mockReturnValue(
-        errAsync(
-          new BignameError({
-            code: 'not_found',
-            status: 404,
-            message: 'missing',
-          }),
-        ),
-      )
-      mocks.isOffchainName.mockResolvedValue(isOffchain)
-      mocks.resolveNameData.mockResolvedValue(null)
+  it('keeps reading a cached custom key that bigname has not indexed yet', async () => {
+    mocks.resolveNameData.mockResolvedValue(null)
+    const queryClient = new QueryClient()
+    const query = profileRecordsQuery('saved.eth')
+    queryClient.setQueryData(query.queryKey, {
+      texts: [{ key: 'inphinity.symbol', value: 'AIBLD' }],
+      coins: [],
+    })
 
-      const result = await getProfileRecords('unindexed.eth')
+    await queryClient.fetchQuery(query)
 
-      expect(result.isOk()).toBe(true)
-      expect(requestedTextKeys()).toEqual(texts)
-      expect(
-        requestedCalls().filter((call) => call.functionName === 'addr'),
-      ).toHaveLength(coins)
-    },
-  )
+    expect(requestedTextKeys()).toEqual([
+      'avatar',
+      'theme',
+      'links',
+      'inphinity.symbol',
+    ])
+  })
 
-  it('reads only the profile keys for an offchain name bigname indexed without keys', async () => {
-    mocks.isOffchainName.mockResolvedValue(true)
+  it('reads the main keys for a name bigname has not indexed', async () => {
+    mocks.nameRecords.mockReturnValue(
+      errAsync(
+        new BignameError({
+          code: 'not_found',
+          status: 404,
+          message: 'missing',
+        }),
+      ),
+    )
     mocks.resolveNameData.mockResolvedValue(null)
 
-    await getProfileRecords('offchain.eth')
+    const result = await getProfileRecords('unindexed.eth')
 
-    expect(requestedTextKeys()).toEqual(['description'])
+    expect(result.isOk()).toBe(true)
+    expect(requestedTextKeys()).toEqual(['avatar', 'theme', 'links'])
+    expect(
+      requestedCalls().filter((call) => call.functionName === 'addr'),
+    ).toHaveLength(3)
   })
 
   const gatewayError = (status: number) => ({
@@ -447,6 +445,18 @@ describe('profile records', () => {
     { gateway: 'denies access', item: gatewayError(403), isOk: false },
     { gateway: 'does not know the name', item: gatewayError(400), isOk: true },
     { gateway: 'reverts with no reason', item: emptyResult, isOk: true },
+    {
+      gateway: 'reports the name unreachable',
+      item: {
+        success: false,
+        returnData: encodeErrorResult({
+          abi: parseAbi(['error UnreachableName(bytes name)']),
+          errorName: 'UnreachableName',
+          args: ['0x0a67616d657468656f727903657468'],
+        }),
+      },
+      isOk: true,
+    },
   ])(
     'when a gateway $gateway on every read, reads ok: $isOk',
     async ({ item, isOk }) => {

@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { tw } from '@/utils/tailwind'
+import { cn } from '@/lib/utils'
 import { DesktopAccountSection } from '../account/DesktopAccountSection'
 import { DesktopNavigation } from '../navigation/DesktopNavigation'
 import { DesktopSearch } from '../search/DesktopSearch'
@@ -9,6 +9,8 @@ import { DisconnectedRightBlock } from './DisconnectedRightBlock'
 type DesktopHeaderProps = {
   readonly isConnected: boolean
   readonly connectionSettled: boolean
+  /** Connected wallet theme. Recolors the ENS mark and leaves the chevron alone. */
+  readonly landingThemeColor?: string
   readonly profileThemeColor?: string
   readonly transparentBackground?: boolean
 }
@@ -16,6 +18,7 @@ type DesktopHeaderProps = {
 export const DesktopHeader = ({
   isConnected,
   connectionSettled,
+  landingThemeColor,
   profileThemeColor,
   transparentBackground = false,
 }: DesktopHeaderProps) => {
@@ -23,7 +26,7 @@ export const DesktopHeader = ({
 
   return (
     <nav
-      className={tw(
+      className={cn(
         'sticky top-0 z-10 flex h-[54px] min-w-0 items-center justify-between gap-2 px-4 py-2 md:h-20 md:px-8 md:py-1.5',
         transparentBackground && 'md:px-[30px]',
       )}
@@ -32,6 +35,7 @@ export const DesktopHeader = ({
         <DesktopNavigation
           anchorRef={leftBlockRef}
           isConnected={isConnected}
+          landingThemeColor={landingThemeColor}
           profileHeader={transparentBackground}
           profileThemeColor={profileThemeColor}
         />

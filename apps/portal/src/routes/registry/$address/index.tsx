@@ -23,12 +23,16 @@ import {
 } from '@/features/history/countRecentEvents'
 import { InfoRow } from '@/features/profile/components/InfoRow'
 import { getRegistryHistoryQueryOptions } from '@/features/registry/components/v2/RegistryHistory'
+import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { describeRegistryContract } from '@/features/registry/describeRegistryContract'
+import { getIsUntrustedRegistryQueryOptions } from '@/features/registry/hooks/useIsUntrustedRegistry'
+import { getIsVerifiedRegistryQueryOptions } from '@/features/registry/hooks/useIsVerifiedRegistry'
 import { getNameRegistriesQueryOptions } from '@/features/registry/hooks/useNameRegistryDiscovery'
 import {
   getRegistryInfoQueryOptions,
   type RegistryInfo,
 } from '@/features/registry/hooks/useRegistry'
+import { settledVerification } from '@/features/registry/utils/verifiedRegistry'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { ensChain } from '@/lib/wagmi'
 import { useBlockExplorerTxUrl } from '@/utils/blockExplorer/useBlockExplorerUrl'
@@ -57,6 +61,10 @@ function RouteComponent() {
   const { data: ethRegistries, isPending: isRootPending } = useQuery(
     getNameRegistriesQueryOptions({ name: 'eth' }),
   )
+  const { data: isUntrusted } = useQuery(
+    getIsUntrustedRegistryQueryOptions({ address }),
+  )
+  const verifiedQuery = useQuery(getIsVerifiedRegistryQueryOptions({ address }))
   if (isLoading) return <LoadingSpinner title="Loading registry" />
   if (error)
     return (
@@ -78,9 +86,11 @@ function RouteComponent() {
       />
     )
 
-  const { type, docsHref } = describeRegistryContract({
+  const { type, isVerified, docsHref } = describeRegistryContract({
     address,
     rootAddress: ethRegistries?.at(-1) ?? null,
+    isUntrusted,
+    isVerified: settledVerification(verifiedQuery),
   })
   const deployedDate = registry.createdAt
     ? formatTimestampDate(registry.createdAt)
@@ -90,9 +100,11 @@ function RouteComponent() {
     <div className="flex flex-col gap-8">
       <PageHeading className="font-serif">Registry contract</PageHeading>
 
+      <RegistryUpgradeStatus address={address} name={registry.name} />
+
       <div className="flex flex-col">
         <InfoRow label="Type">
-          <ContractTypeValue isVerified>
+          <ContractTypeValue isVerified={isVerified}>
             {isRootPending ? <span className="text-neutral-4">…</span> : type}
           </ContractTypeValue>
         </InfoRow>
@@ -178,7 +190,14 @@ const UsedByValue = ({ registry }: { readonly registry: RegistryInfo }) => {
   return (
     <div className="flex flex-wrap gap-2 sm:py-2">
       {names.map((name) => (
-        <EntityBadge key={name} variant="name" name={name} showAvatar compact>
+        <EntityBadge
+          key={name}
+          variant="name"
+          name={name}
+          showAvatar
+          compact
+          format="truncate"
+        >
           {name}
         </EntityBadge>
       ))}

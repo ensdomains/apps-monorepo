@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -11,7 +12,8 @@ import {
 } from 'react'
 import { match } from 'ts-pattern'
 import {
-  editBottomBarContentClassName,
+  ownerBarContentClassName,
+  ownerBarEditActionsClassName,
   profileBarActionsClassName,
 } from '@/features/profile/components/view/ProfileAction.styles'
 import { useIntercomClearance } from '@/hooks/useIntercomClearance'
@@ -94,10 +96,35 @@ const useMeasuredHeight = (ref: RefObject<HTMLElement | null>) => {
   return height
 }
 
+// The bar is inert while the editor is open, so focus would drop to <body> on close
+const useEditorFocusReturn = ({
+  editorRef,
+  isOpen,
+}: {
+  readonly editorRef: RefObject<HTMLElement | null>
+  readonly isOpen: boolean
+}) => {
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (isOpen) {
+      editorRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const returnFocus = returnFocusRef.current
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
+  }, [editorRef, isOpen])
+
+  return (event: FocusEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement)
+      returnFocusRef.current = event.target
+  }
+}
+
 // Figma-spec card: the 12px radius, 0.25px border and layered shadows have no
 // matching tokens. The open shadow is the elevated state while the editor is up.
 const containerClassName =
-  'pointer-events-auto relative mx-auto w-full max-w-97.5 overflow-hidden border-ens-quartz-200 border-t bg-white shadow-[0_-3px_2px_rgba(220,220,220,0.25)] transition-shadow duration-300 xs:rounded-xl xs:border-[0.25px] xs:border-ens-quartz-300 xs:border-solid xs:shadow-[0_2px_12px_rgba(0,0,0,0.06)] xs:data-[open=true]:shadow-[0_24px_64px_rgba(7,28,47,0.16)] xl:max-w-226.25'
+  'pointer-events-auto relative mx-auto w-full max-w-97.5 overflow-hidden border-ens-quartz-200 border-t bg-white shadow-[0_-3px_2px_rgba(220,220,220,0.25)] transition-shadow duration-300 xs:rounded-xl xs:border-[0.25px] xs:border-ens-quartz-300 xs:border-solid xs:shadow-[0_2px_12px_rgba(0,0,0,0.06)] xs:data-[open=true]:shadow-[0_24px_64px_rgba(7,28,47,0.16)] lg:max-w-226.25'
 
 // Figma-spec offset: the bar floats 30px above the bottom (plus the device
 // safe area), which has no matching spacing token.
@@ -128,9 +155,7 @@ export const EditProfileFloatingBar = ({
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   useIntercomClearance(container)
 
-  useEffect(() => {
-    if (isOpen) editorRef.current?.focus({ preventScroll: true })
-  }, [isOpen])
+  const handleBarFocus = useEditorFocusReturn({ editorRef, isOpen })
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !isOpen) return
@@ -162,13 +187,14 @@ export const EditProfileFloatingBar = ({
         <motion.div
           animate={{ opacity: isOpen ? 0 : 1 }}
           inert={isOpen}
+          onFocus={handleBarFocus}
           ref={barRef}
           transition={barTransition}
         >
           <AnimatePresence initial={false} mode="wait">
             <motion.div
               animate={fadeMotion.animate}
-              className={editBottomBarContentClassName}
+              className={ownerBarContentClassName}
               exit={fadeMotion.exit}
               initial={fadeMotion.initial}
               key={leftActions ? 'bar' : 'preview'}
@@ -176,9 +202,7 @@ export const EditProfileFloatingBar = ({
               {leftActions ? (
                 <div className={profileBarActionsClassName}>{leftActions}</div>
               ) : null}
-              <div className="flex min-w-0 flex-1 items-center justify-end gap-3 xl:ml-auto xl:flex-none">
-                {rightActions}
-              </div>
+              <div className={ownerBarEditActionsClassName}>{rightActions}</div>
             </motion.div>
           </AnimatePresence>
         </motion.div>

@@ -7,6 +7,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Suspense } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditProfileDialog } from '@/features/profile/components/dialogs/edit-profile/EditProfileDialog'
+import type { ProfileExpiryResult } from '@/features/profile/service/profileExpiry'
 import type { ProfileRecordsResult } from '@/features/profile/service/profileRecords'
 import type { ProfileRecords } from '@/features/profile/types'
 import { getDefaultHeaderCover } from '@/features/profile/utils/defaultHeaderCover'
@@ -16,6 +17,11 @@ import { ProfileView } from './ProfileView'
 const mocks = vi.hoisted(() => ({
   getProfileRecords: vi.fn<() => Promise<ProfileRecordsResult>>(),
   expiryFails: false,
+  expiry: null as ProfileExpiryResult | null,
+  // Overrides `expiry` for the names it lists, such as a subname's parent.
+  expiryByName: new Map<string, ProfileExpiryResult>(),
+  // Names whose expiry read fails, such as a subname's parent.
+  expiryFailsFor: new Set<string>(),
   includeEditor: false,
 }))
 
@@ -62,7 +68,7 @@ vi.mock('@/features/profile/service/profileExpiry', async (importOriginal) => ({
     typeof import('@/features/profile/service/profileExpiry')
   >()),
   profileExpiryQuery: (name: string) =>
-    mocks.expiryFails
+    mocks.expiryFails || mocks.expiryFailsFor.has(name)
       ? {
           queryKey: ['profile-expiry', name],
           queryFn: () => Promise.reject(new Error('indexer down')),
@@ -70,7 +76,7 @@ vi.mock('@/features/profile/service/profileExpiry', async (importOriginal) => ({
       : {
           queryKey: ['profile-expiry', name],
           queryFn: skipToken,
-          initialData: null,
+          initialData: mocks.expiryByName.get(name) ?? mocks.expiry,
         },
 }))
 vi.mock('@/features/profile/service/profileRegistration', () => ({
@@ -140,10 +146,10 @@ const imageRecords = (
 const profileLoaded = () =>
   screen.findByRole('button', { name: 'Save profile' })
 
-const renderProfile = () =>
+const renderProfile = (name = 'example.eth') =>
   render(
     <Suspense fallback={<p>Loading profile</p>}>
-      <ProfileView name="example.eth" />
+      <ProfileView name={name} />
     </Suspense>,
   )
 
@@ -347,6 +353,154 @@ describe('ProfileView expiry read failure', () => {
     expect(
       screen.queryByText('Failed to load registration data for this name.'),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('ProfileView expiry details', () => {
+  const expiresAt = new Date('2026-08-29T12:00:00Z')
+
+  const detailValue = (label: string) =>
+    screen.getByText(label).parentElement?.nextElementSibling
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    mocks.expiry = {
+      expiry: BigInt(expiresAt.getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v1',
+    }
+    mocks.getProfileRecords.mockReset()
+    mocks.getProfileRecords.mockResolvedValue({ texts: [], coins: [] })
+  })
+
+  afterEach(() => {
+    mocks.expiry = null
+    mocks.expiryByName.clear()
+    mocks.expiryFailsFor.clear()
+    vi.useRealTimers()
+  })
+
+  it('shows when a name in grace expired, and beside it when grace ends', async () => {
+    vi.setSystemTime(new Date('2026-11-03T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
+    expect(detailValue('Grace period ends')).toHaveTextContent('Nov 27, 2026')
+  })
+
+  it('shows only the expiry for an active name', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
+    expect(screen.queryByText('Grace period ends')).not.toBeInTheDocument()
+  })
+
+  it('shows the expiry date, with the time left on hover', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    const expiry = screen.getByText('Aug 29, 2026')
+    expect(expiry).toHaveAttribute('dateTime', expiresAt.toISOString())
+
+    fireEvent.pointerMove(expiry, { pointerType: 'mouse' })
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('in 28 days')
+  })
+
+  it('shows the time left on keyboard focus', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    const expiry = screen.getByRole('button', {
+      name: /^Aug 29, 2026\s*, in 28 days$/,
+    })
+    expect(expiry).toHaveAttribute('type', 'button')
+    act(() => expiry.focus())
+
+    expect(document.activeElement).toBe(expiry)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('in 28 days')
+  })
+
+  it('keeps the time left current while the page stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-08-29T11:30:00Z'))
+    renderProfile()
+    await profileLoaded()
+    expect(detailValue('Expires')).toHaveTextContent('in 30 minutes')
+
+    act(() => vi.advanceTimersByTime(60_000))
+
+    expect(detailValue('Expires')).toHaveTextContent('in 29 minutes')
+  })
+
+  it('shows how long ago a name in grace expired', async () => {
+    vi.setSystemTime(new Date('2026-11-03T12:00:00Z'))
+    renderProfile()
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('2 months ago')
+  })
+
+  it('shows a subname’s parent’s expiry when the parent expires first', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    mocks.expiryByName.set('sub.example.eth', {
+      expiry: BigInt(new Date('2030-12-02T12:00:00Z').getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v2',
+      isSubname: true,
+    })
+    mocks.expiryByName.set('example.eth', {
+      expiry: BigInt(expiresAt.getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v2',
+    })
+    renderProfile('sub.example.eth')
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
+  })
+
+  it('shows a subname’s parent’s expiry when the subname never expires on its own', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    // ENSv2 reads uint64 max for a subname with no expiry of its own.
+    mocks.expiryByName.set('sub.example.eth', {
+      expiry: 2n ** 64n - 1n,
+      isNonExpiring: false,
+      protocol: 'v2',
+      isSubname: true,
+    })
+    mocks.expiryByName.set('example.eth', {
+      expiry: BigInt(expiresAt.getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v2',
+    })
+    renderProfile('sub.example.eth')
+    await profileLoaded()
+
+    expect(detailValue('Expires')).toHaveTextContent('Aug 29, 2026')
+  })
+
+  it('shows no expiry for a subname whose parent’s expiry couldn’t be read, rather than its own', async () => {
+    vi.setSystemTime(new Date('2026-08-01T12:00:00Z'))
+    mocks.expiryByName.set('sub.example.eth', {
+      expiry: BigInt(new Date('2030-12-02T12:00:00Z').getTime() / 1000),
+      isNonExpiring: false,
+      protocol: 'v2',
+      isSubname: true,
+    })
+    mocks.expiryFailsFor.add('example.eth')
+    renderProfile('sub.example.eth')
+    await profileLoaded()
+
+    // Let the parent's failed read settle before checking.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(screen.queryByText('Expires')).not.toBeInTheDocument()
+    expect(screen.queryByText('Dec 2, 2030')).not.toBeInTheDocument()
   })
 })
 

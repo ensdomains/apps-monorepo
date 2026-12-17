@@ -45,7 +45,7 @@
     },
     {
       "id": "no-any",
-      "rule": "Never use `any`. Use `unknown` for unknown shapes (narrow with type guards) or `Record<string, unknown>` for objects with unknown structure. `Record<string, any>` only with a justifying comment.",
+      "rule": "Never use `any`. Use `unknown` for unknown shapes (narrow with type guards) or `Record<string, unknown>` for objects with unknown structure.",
       "scope": ["**/*.ts", "**/*.tsx"],
       "severity": "high"
     },
@@ -125,7 +125,7 @@
 
     {
       "id": "no-mutation",
-      "rule": "Don't mutate data structures. Use spreads, `map`, `filter` over `push`/`splice`/direct field assignment on shared state.",
+      "rule": "Never mutate data the code did not create: inputs, shared state or cached state. Use spreads, `map`, `filter` over `push`/`splice`/direct field assignment on it. A function may build and change values it created itself before returning them.",
       "scope": ["apps/**/*.ts", "apps/**/*.tsx"],
       "severity": "high"
     },
@@ -286,7 +286,7 @@
 
     {
       "id": "cn-class-helper",
-      "rule": "Use `cn` from `@/lib/utils` for conflict-resolving Tailwind class merges. Don't introduce `tw`/`twm` unless the surrounding area already uses them.",
+      "rule": "Use `cn` from `@/lib/utils` to build every Tailwind class list; it is the only class helper.",
       "scope": ["apps/**/*.tsx"],
       "severity": "medium"
     },

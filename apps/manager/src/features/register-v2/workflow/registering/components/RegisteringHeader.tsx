@@ -3,6 +3,7 @@ import { Calligraph } from 'calligraph'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { match } from 'ts-pattern'
 import type { useRegisteringStage } from '../../../state/registrationUi.selectors'
+import { KEEP_BROWSER_OPEN } from '../lib/keepBrowserOpen'
 import { RegistrationCompletionBanner } from './RegistrationCompletionBanner'
 import { WeaveTrackPlaceholder } from './WeaveTrackPlaceholder'
 
@@ -29,14 +30,12 @@ const useTrailingDots = (max = 3) => {
 const RegisteringTitle = ({ label }: { label: string }) => {
   const dots = useTrailingDots()
   return (
-    <Calligraph
-      animation="smooth"
-      as="p"
-      className="text-base text-ens-blue"
-      initial
-    >
-      {`${label}${dots}`}
-    </Calligraph>
+    <p className="max-w-full text-base text-ens-blue">
+      {label}
+      <Calligraph animation="smooth" as="span" initial>
+        {dots}
+      </Calligraph>
+    </p>
   )
 }
 
@@ -64,7 +63,7 @@ export const RegisteringHeader = ({
   }
 
   const label = match(uiStage?.transaction)
-    .with('pendingRegistration', () => t`Registering name`)
+    .with('pendingRegistration', () => t(KEEP_BROWSER_OPEN))
     .with(undefined, () => t`Loading...`)
     .otherwise(() => stageLabel)
 

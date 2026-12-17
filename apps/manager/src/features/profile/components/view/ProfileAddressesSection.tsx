@@ -37,8 +37,11 @@ const addressCardClassName = cn(
   'h-auto min-h-16 w-full flex-row items-center justify-between gap-3 p-6 transition hover:bg-ens-quartz-50',
 )
 
+// Last, so tailwind-merge drops the field's font-sans
 const AddressValue = ({ value }: { readonly value: string }) => (
-  <span className={cn('min-w-0 truncate', profileFieldValueClassName)}>
+  <span
+    className={cn('min-w-0 truncate', profileFieldValueClassName, 'font-mono')}
+  >
     {formatProfileAddress(value)}
   </span>
 )
@@ -54,11 +57,13 @@ const ReceivingChainBadge = ({
     <span
       className={cn(
         'inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-ens-quartz-50 text-ens-quartz-600 text-xs',
-        isCompact ? 'p-1' : 'px-2 py-1',
+        // Left padding matches py so the icon sits as close as the vertical edge.
+        isCompact ? 'p-1' : 'py-1 ps-1 pe-2',
       )}
     >
       <AddressIcon
         coinType={chain.coinType}
+        isFramed={false}
         shouldShowFallbackLabel={isCompact}
         size="lg"
       />
@@ -174,12 +179,12 @@ export const ProfileAddressesSection = ({
 
   return (
     <ProfileCard title={<Trans>Addresses</Trans>}>
-      <div className="flex flex-col gap-3 xl:gap-6">
+      <div className="flex flex-col gap-3 lg:gap-6">
         {mainAddress ? (
           <MainAddressCard address={mainAddress} chains={receivingChains} />
         ) : null}
         {chainAddresses.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3 xl:gap-6">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-6">
             {chainAddresses.map((address) => (
               <ChainAddressCard
                 address={address}

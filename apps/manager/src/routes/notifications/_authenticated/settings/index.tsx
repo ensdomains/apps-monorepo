@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/card'
 import { ContactMethods } from '@/features/notifications/settings/contact-methods'
 import { NotificationPreferences } from '@/features/notifications/settings/preferences'
 
-export const NotificationSettingsPage = () => {
+const NotificationSettingsPage = () => {
   return (
     <div className="mx-auto w-full max-w-5xl px-2 py-8 lg:my-5">
       <div className="flex flex-col gap-4 pb-6">

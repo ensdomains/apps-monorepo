@@ -3,7 +3,6 @@ import type { ClassifiedName } from '@ens-apps/migration'
 export {
   type ClassifiedName,
   type CopyClassifiedName,
-  type CopyTokenType,
   classifyName,
   classifyNames,
   type DirectClassifiedName,

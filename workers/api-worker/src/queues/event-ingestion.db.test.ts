@@ -14,6 +14,7 @@ import {
 import pushApp from '#app/routes/notifications/channels/push.js'
 import { type Database, getDatabase, TABLE } from '#core/database/index.js'
 import { makeMockEnv, makeMockQueue } from '#test-utils/env.js'
+import { PUSH_KEYS } from '#test-utils/push.js'
 import { runQueue } from '#test-utils/queue.js'
 import { requireLocalTestDatabase } from '#test-utils/real-db-config.js'
 import type { BaseDeliveryJob } from '#types/delivery.js'
@@ -21,6 +22,7 @@ import type { ExpiryEvent } from '#types/events/index.js'
 import {
   buildIdempotencyKey,
   DATABASE_WRITE_BATCH_SIZE,
+  MAX_CHANNEL_FIELD_BYTES,
   processRecipientPage,
   QUEUE_BATCH_SIZE,
   RECIPIENT_PAGE_SIZE,
@@ -509,13 +511,60 @@ describe.skipIf(testEnv.RUN_REAL_DB_TESTS !== '1')(
             body: JSON.stringify({
               endpoint: `https://fcm.googleapis.com/${crypto.randomUUID()}`,
               expirationTime: null,
-              keys: { auth: 'auth', p256dh: 'key' },
+              keys: PUSH_KEYS,
             }),
           },
           bindings,
         )
       expect((await register()).status).toBe(201)
       expect((await register()).status).toBe(409)
+    })
+
+    it('delivers only to unexpired channels of bounded size', async () => {
+      await seedRecipients(2)
+      const [watcher, other] = users
+      if (!watcher || !other) throw new Error('Missing fixtures')
+      const push = (target: string, data: object) => ({
+        user_id: other.id,
+        channel: 'push' as const,
+        target: `https://fcm.googleapis.com/${target}`,
+        status: 'verified' as const,
+        data: { ...PUSH_KEYS, expirationTime: null, ...data },
+      })
+      await db.insert(TABLE.userChannels).values([
+        push('active', { expirationTime: Date.now() + 3_600_000 }),
+        push('expired', { expirationTime: 1 }),
+        push('long-data', {
+          p256dh: 'A'.repeat(MAX_CHANNEL_FIELD_BYTES),
+        }),
+        push('A'.repeat(MAX_CHANNEL_FIELD_BYTES), {}),
+      ])
+      await db
+        .insert(TABLE.favorites)
+        .values({ user_id: other.id, name: event.name })
+
+      await runQueue(
+        'app-api-worker-event-ingestion',
+        [{ ...event, includeFavorites: true }],
+        bindings,
+      )
+
+      const { deliveries } = await state()
+      const channels = await db.query.userChannels.findMany({
+        where: inArray(
+          TABLE.userChannels.id,
+          deliveries.flatMap((delivery) =>
+            delivery.channel_id ? [delivery.channel_id] : [],
+          ),
+        ),
+      })
+      expect(channels.map((channel) => channel.target).sort()).toEqual(
+        [
+          `${watcher.id}@example.com`,
+          `${other.id}@example.com`,
+          'https://fcm.googleapis.com/active',
+        ].sort(),
+      )
     })
   },
 )

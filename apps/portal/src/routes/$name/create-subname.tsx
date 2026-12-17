@@ -1,9 +1,13 @@
-import { isTimeTravelEnabled } from '@ens-apps/dev-time-travel'
-import { scopeTransactionId } from '@ens-apps/transaction-manager'
+import {
+  scopeTransactionId,
+  useAtomicBatchSupport,
+  useHasDeclinedAtomicUpgrade,
+} from '@ens-apps/transaction-manager'
 import { useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
   Link,
+  Navigate,
   redirect,
   useNavigate,
 } from '@tanstack/react-router'
@@ -15,7 +19,7 @@ import {
   Lock,
   ShieldX,
 } from 'lucide-react'
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { match, P } from 'ts-pattern'
 import { type Address, zeroAddress } from 'viem'
 import { normalize } from 'viem/ens'
@@ -32,32 +36,51 @@ import { AddressNameInput } from '@/features/address/components/AddressNameInput
 import { useAddressResolution } from '@/features/address/hooks/useAddressResolution'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { getSubnameLabelStatusQueryOptions } from '@/features/profile/hooks/useSubnames'
+import { getStartOfToday } from '@/features/register/utils/registrationDuration'
+import { SubnameExpiryField } from '@/features/registry/components/SubnameExpiryField'
 import { prepareCreateSubnameSubmit } from '@/features/registry/helpers/prepareCreateSubnameSubmit'
 import { useCreateSubname } from '@/features/registry/hooks/useCreateSubname'
 import { getNameRegistriesQueryOptions } from '@/features/registry/hooks/useNameRegistryDiscovery'
+import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
 import {
   type CreateSubnameTarget,
   type CreateSubnameWrite,
+  getCreateSubnameTransactions,
   getMissingRegistrarRole,
   getRegistrarAccess,
   getV1SubnameCreateGate,
-  prepareCreateSubnameTransaction,
+  prepareCreateSubnameTransactions,
   type RegistrarAccess,
 } from '@/features/registry/utils/create-subname.helpers'
+import {
+  getUpgradeGate,
+  settledData,
+} from '@/features/registry/utils/pendingUpgradeRegistry'
+import {
+  DEFAULT_SUBNAME_EXPIRY,
+  getSubnameExpirySeconds,
+  type SubnameExpiry,
+} from '@/features/registry/utils/subnameExpiry'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import type {
+  IntentContext,
+  Transaction,
+} from '@/features/transaction-manager/types'
 import { getV1NameStateQueryOptions } from '@/features/transfer/v1/getV1NameState'
+import { ConnectWalletAlert } from '@/features/wallet/ConnectWalletAlert'
 import { useDebouncedValue } from '@/hooks/useDebounce'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
+import { ensChain } from '@/lib/wagmi'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { getLabelRegistrationError } from '@/utils/token/isNormalized'
 
 export const Route = createFileRoute('/$name/create-subname')({
-  // Only ENSv2 subname creation is paused; an unknown protocol counts as ENSv2.
+  // ENSv2 is checked per registry below; an unknown protocol can't be.
   beforeLoad: ({ params: { name }, context: { protocolVersion } }) => {
-    if (protocolVersion === 'ENSv1') return
+    if (protocolVersion !== undefined) return
     throw redirect({
       to: '/$name/subnames',
       params: { name },
@@ -111,18 +134,75 @@ interface CreateSubnameFormProps {
 const CREATE_SUBNAME_TRANSACTION_ID = 'tx-create-ens-subname'
 const LABEL_LOOKUP_DEBOUNCE_MS = 300
 
-// One-year (in seconds) default expiry, matching ensjs'
-// `createSubnameWriteParameters` default. When time-travel is active Anvil's
-// block time can be far ahead of `Date.now()`, so use a 100-year window to
-// ensure the expiry is never stale on-chain.
-const ONE_YEAR_SECONDS = 31536000n
-const HUNDRED_YEARS_SECONDS = 3153600000n
+/** A V1 create sent as separate transactions can stop after the first, leaving the subname with no resolver. */
+const UnfinishedCreateHint = ({ subname }: { readonly subname: string }) => (
+  <p className="text-p text-muted-foreground">
+    If you started creating it and it did not finish, you hold it without a
+    resolver.{' '}
+    <Link to="/$name" params={{ name: subname }} className="underline">
+      Open {subname}
+    </Link>{' '}
+    to check it.
+  </p>
+)
 
-const computeSubnameExpires = (): bigint => {
-  const nowSeconds = BigInt(Math.floor(Date.now() / 1000))
-  return isTimeTravelEnabled()
-    ? nowSeconds + HUNDRED_YEARS_SECONDS
-    : nowSeconds + ONE_YEAR_SECONDS
+type CreateSubnameSubmission = {
+  readonly write: CreateSubnameWrite
+  readonly expires: bigint
+  readonly owner: Address
+  readonly canBatchAtomically: boolean
+}
+
+interface ToCreateTransactionsParams {
+  readonly submission: CreateSubnameSubmission | null
+  readonly isBundled: boolean
+  readonly parentName: string
+  readonly label: string
+  readonly stepTxId: (index: number) => string
+  readonly startStep: (index: number) => void
+  readonly finish: () => void
+}
+
+/** The modal's transactions for a create; each starts the next, the last finishes. */
+const toCreateTransactions = ({
+  submission,
+  isBundled,
+  parentName,
+  label,
+  stepTxId,
+  startStep,
+  finish,
+}: ToCreateTransactionsParams): Transaction[] => {
+  const described = getCreateSubnameTransactions(submission?.write, {
+    isBundled,
+    subname: `${label}.${parentName}`,
+    owner: submission?.owner ?? zeroAddress,
+  })
+  // Only the first is estimated ahead: a later one reverts until the one before
+  // it has landed.
+  const prepareFirst = submission
+    ? ({ walletClient, chainId }: IntentContext) =>
+        prepareCreateSubnameTransactions({
+          write: submission.write,
+          parentName,
+          label,
+          owner: submission.owner,
+          walletClient,
+          chainId,
+          expires: submission.expires,
+          canBatchAtomically: isBundled,
+        })[0]
+    : undefined
+  return described.map(
+    (transaction, index): Transaction => ({
+      id: stepTxId(index),
+      ...transaction,
+      ...(index === 0 && { intent: { prepare: prepareFirst } }),
+      onStart: () => startStep(index),
+      onDone:
+        index + 1 < described.length ? () => startStep(index + 1) : finish,
+    }),
+  )
 }
 
 const CreateSubnameForm = ({
@@ -136,12 +216,13 @@ const CreateSubnameForm = ({
   const [label, setLabel] = useState('')
   const [ownerInput, setOwnerInput] = useState(connectedAddress ?? '')
   const [prepareError, setPrepareError] = useState<string | null>(null)
+  const [expiry, setExpiry] = useState<SubnameExpiry>(DEFAULT_SUBNAME_EXPIRY)
   // Settled at submit: V1 after the label recheck, V2 with the parent's resolver.
-  const [write, setWrite] = useState<CreateSubnameWrite | null>(null)
-  // A stable expiry for the pre-start gas estimate. Gas is independent of the
-  // expiry value, so this need not match the fresh one the submit computes — it
-  // just has to be stable across renders so the estimate query doesn't churn.
-  const estimateExpires = useMemo(() => computeSubnameExpires(), [])
+  // The expiry, owner and bundling are frozen with it, so the estimate, the
+  // transactions and the send match.
+  const [submission, setSubmission] = useState<CreateSubnameSubmission | null>(
+    null,
+  )
   const hasUserEditedOwner = useRef(false)
 
   const ownerResolution = useAddressResolution(ownerInput)
@@ -197,6 +278,7 @@ const CreateSubnameForm = ({
   })
   const labelStatus = isLookupCurrent ? labelStatusQuery.data : undefined
   const isLabelTaken = labelStatus === 'registered'
+  const isLabelTakenError = isLabelTaken && !isSuccess && !isSubmitting
   const hasLookupFailed = isLookupCurrent && labelStatusQuery.isError
   // V1 `setSubnodeRecord` overwrites an existing subname, and V2 `register`
   // checks a different role for a reserved label, so both wait for the answer.
@@ -206,18 +288,32 @@ const CreateSubnameForm = ({
       ? getMissingRegistrarRole(registrarAccess, labelStatus)
       : null
 
-  const handleStartTransaction = () => {
-    if (!ownerAddress || !write || labelError) {
+  // A declined account upgrade sent nothing from the bundle, so the create
+  // continues as separate transactions.
+  const canBatchAtomically = useAtomicBatchSupport(ensChain.id)
+  const hasDeclinedUpgrade = useHasDeclinedAtomicUpgrade(ensChain.id)
+  const isBundled = Boolean(
+    submission?.canBatchAtomically && !hasDeclinedUpgrade,
+  )
+
+  // The first transaction keeps the plain id; a V1 create's later ones number theirs.
+  const stepTxId = (index: number) =>
+    index === 0 ? createSubnameTxId : `${createSubnameTxId}-${index}`
+
+  const handleStartStep = (stepIndex: number) => {
+    if (!submission || labelError) {
       return
     }
 
     createSubname({
-      write,
+      write: submission.write,
       label: label.trim(),
-      owner: ownerAddress,
+      owner: submission.owner,
       parentName: name,
-      id: createSubnameTxId,
-      expires: computeSubnameExpires(),
+      id: stepTxId(stepIndex),
+      stepIndex,
+      expires: submission.expires,
+      canBatchAtomically: isBundled,
     })
   }
 
@@ -228,7 +324,7 @@ const CreateSubnameForm = ({
       return
     }
 
-    if (!ownerAddress) {
+    if (!ownerAddress || !connectedAddress) {
       return
     }
 
@@ -244,16 +340,37 @@ const CreateSubnameForm = ({
       return
     }
 
-    setWrite(writeResult.value)
-    if (connectedAddress) attempt.start(connectedAddress)
+    setSubmission({
+      write: writeResult.value,
+      expires: getSubnameExpirySeconds(expiry, getStartOfToday()),
+      owner: ownerAddress,
+      canBatchAtomically,
+    })
+    attempt.start(connectedAddress)
   }
+
+  const subname = `${trimmedLabel}.${name}`
+  const transactions = toCreateTransactions({
+    submission,
+    isBundled,
+    parentName: name,
+    label: trimmedLabel,
+    stepTxId,
+    startStep: handleStartStep,
+    finish: () => {
+      closeTransactionModal()
+      clearTransaction()
+      attempt.end()
+      navigate({ to: '/$name', params: { name: subname } })
+    },
+  })
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-160 mx-auto">
       <PageHeader name={name} />
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-        <Field data-invalid={isLabelTaken || Boolean(labelError)}>
+        <Field data-invalid={isLabelTakenError || Boolean(labelError)}>
           <FieldLabel htmlFor="label">Subname</FieldLabel>
           <div className="flex items-center gap-2">
             <Input
@@ -262,16 +379,21 @@ const CreateSubnameForm = ({
               placeholder="subname"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="flex-1"
+              className="min-w-32 flex-1"
               disabled={isSubmitting || isSuccess}
               required
             />
-            <span className="text-base">.{name}</span>
+            <span className="min-w-0 text-base wrap-anywhere">.{name}</span>
           </div>
-          {isLabelTaken && (
-            <p className="text-p text-danger">
-              {trimmedLabel}.{name} is already registered.
-            </p>
+          {isLabelTakenError && (
+            <>
+              <p className="text-p text-danger">
+                {trimmedLabel}.{name} is already registered.
+              </p>
+              {target.protocol === 'ENSv1' && (
+                <UnfinishedCreateHint subname={`${trimmedLabel}.${name}`} />
+              )}
+            </>
           )}
           {labelError && <p className="text-p text-danger">{labelError}</p>}
           {match(missingRole)
@@ -324,12 +446,16 @@ const CreateSubnameForm = ({
           />
         </Field>
 
+        {target.protocol === 'ENSv2' && (
+          <SubnameExpiryField
+            expiry={expiry}
+            onExpiryChange={setExpiry}
+            disabled={isSubmitting || isSuccess}
+          />
+        )}
+
         {match({ isConnected, prepareError })
-          .with({ isConnected: false }, () => (
-            <p className="text-p text-warning">
-              Please connect your wallet to create a subname.
-            </p>
-          ))
+          .with({ isConnected: false }, () => <ConnectWalletAlert />)
           .with({ prepareError: P.string.minLength(1) }, ({ prepareError }) => (
             <p className="text-p text-danger">Error: {prepareError}</p>
           ))
@@ -359,43 +485,7 @@ const CreateSubnameForm = ({
         </Button>
       </form>
 
-      <TransactionModal
-        transactions={[
-          {
-            id: createSubnameTxId,
-            title: 'Create subname',
-            transactionName: `Create ${label.trim()}.${name}`,
-            // The prepared createSubname transaction for the pre-start gas
-            // estimate. Undefined until the form is ready (write settled,
-            // owner set) — the modal shows "Estimating…" until then.
-            intent: {
-              prepare:
-                ownerAddress && write
-                  ? ({ walletClient, chainId }) =>
-                      prepareCreateSubnameTransaction({
-                        write,
-                        parentName: name,
-                        label: label.trim(),
-                        owner: ownerAddress,
-                        walletClient,
-                        chainId,
-                        expires: estimateExpires,
-                      })
-                  : undefined,
-            },
-            onStart: handleStartTransaction,
-            onDone: () => {
-              closeTransactionModal()
-              clearTransaction()
-              attempt.end()
-              navigate({
-                to: '/$name',
-                params: { name: `${trimmedLabel}.${name}` },
-              })
-            },
-          },
-        ]}
-      />
+      <TransactionModal transactions={transactions} />
     </div>
   )
 }
@@ -445,7 +535,29 @@ const V2CreateSubname = ({ name }: CreateSubnameContentProps) => {
     )
   }
 
-  return <V2RegistrarGate name={name} registryAddress={subregistryAddress} />
+  return (
+    <V2PendingUpgradeGate name={name} registryAddress={subregistryAddress} />
+  )
+}
+
+/** Back to the subnames list until the registry is confirmed not to be pending an upgrade. */
+const V2PendingUpgradeGate = ({
+  name,
+  registryAddress,
+}: {
+  readonly name: string
+  readonly registryAddress: Address
+}) => {
+  const pendingUpgrade = useQuery(
+    getIsRegistryPendingUpgradeQueryOptions({ registryAddress }),
+  )
+
+  if (pendingUpgrade.isPending) return <LoadingMessage />
+
+  if (getUpgradeGate(settledData(pendingUpgrade)) !== 'open')
+    return <Navigate to="/$name/subnames" params={{ name }} replace />
+
+  return <V2RegistrarGate name={name} registryAddress={registryAddress} />
 }
 
 interface V2RegistrarGateProps {

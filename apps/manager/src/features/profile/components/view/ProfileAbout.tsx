@@ -97,19 +97,31 @@ const ProfileDescription = ({
 
 const AboutMetaItem = ({
   icon,
+  shouldWrap = false,
   value,
 }: {
   readonly icon: React.ReactNode
+  readonly shouldWrap?: boolean
   readonly value: string | undefined
 }) => {
   if (!value) return null
 
   return (
-    <div className="flex min-w-0 items-center gap-1 text-ens-quartz-700">
+    <div
+      className={cn(
+        'flex min-w-0 gap-1 text-ens-quartz-700',
+        shouldWrap ? 'items-start' : 'items-center',
+      )}
+    >
       <span className="flex size-5 shrink-0 items-center justify-center text-ens-quartz-500 leading-none">
         {icon}
       </span>
-      <span className="min-w-0 truncate font-sans text-[13px] leading-none tracking-[0.2px]">
+      <span
+        className={cn(
+          'min-w-0 font-sans text-[13px] tracking-[0.2px]',
+          shouldWrap ? 'leading-5' : 'truncate leading-none',
+        )}
+      >
         {value}
       </span>
     </div>
@@ -148,7 +160,7 @@ export const ProfileAbout = ({
       className={cn(
         profileTileClassName,
         'wrap-anywhere flex min-h-0 w-full min-w-0 flex-1',
-        primaryName ? 'min-h-47 p-6 xl:min-h-45' : 'p-6 xl:min-h-45.5',
+        primaryName ? 'min-h-47 p-6 lg:min-h-45' : 'p-6 lg:min-h-45.5',
         className,
       )}
     >
@@ -158,7 +170,8 @@ export const ProfileAbout = ({
             'grid w-full min-w-0',
             primaryName
               ? 'gap-3'
-              : 'gap-8 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start xl:justify-between xl:gap-8',
+              : // fit-content(40%) sizes the meta column to its content but caps it, so a long location wraps instead of squeezing the text column.
+                'gap-8 lg:grid-cols-[minmax(0,1fr)_fit-content(40%)] lg:items-start lg:justify-between lg:gap-8',
           )}
         >
           <div className="min-w-0">
@@ -177,7 +190,7 @@ export const ProfileAbout = ({
               )}
               {websiteHref ? (
                 <a
-                  className="mt-1 inline-flex max-w-[50%] shrink-0 items-center gap-1 font-sans text-(--theme-color) text-sm leading-normal hover:opacity-80 xl:hidden"
+                  className="mt-1 inline-flex max-w-[50%] shrink-0 items-center gap-1 font-sans text-(--theme-color) text-sm leading-normal hover:opacity-80 lg:hidden"
                   href={websiteHref}
                   rel="noopener noreferrer"
                   target="_blank"
@@ -186,7 +199,7 @@ export const ProfileAbout = ({
                     {getDisplayHost(websiteHref)}
                   </span>
                   <MSymbol
-                    className="ms-opsz-20 ms-wght-300 shrink-0 text-[20px] leading-none xl:ms-opsz-14 xl:text-[14px]"
+                    className="ms-opsz-20 ms-wght-300 shrink-0 text-[20px] leading-none lg:ms-opsz-14 lg:text-[14px]"
                     symbol="arrow_outward"
                   />
                 </a>
@@ -202,14 +215,14 @@ export const ProfileAbout = ({
             ) : null}
             {websiteHref ? (
               <a
-                className="mt-3 hidden max-w-full items-center gap-1 font-sans text-(--theme-color) text-sm leading-normal hover:opacity-80 xl:inline-flex"
+                className="mt-3 hidden max-w-full items-center gap-1 font-sans text-(--theme-color) text-sm leading-normal hover:opacity-80 lg:inline-flex"
                 href={websiteHref}
                 rel="noopener noreferrer"
                 target="_blank"
               >
                 <span className="min-w-0">{getDisplayHost(websiteHref)}</span>
                 <MSymbol
-                  className="ms-opsz-20 ms-wght-300 shrink-0 text-[20px] leading-none xl:ms-opsz-14 xl:text-[14px]"
+                  className="ms-opsz-20 ms-wght-300 shrink-0 text-[20px] leading-none lg:ms-opsz-14 lg:text-[14px]"
                   symbol="arrow_outward"
                 />
               </a>
@@ -218,10 +231,10 @@ export const ProfileAbout = ({
           {primaryName ? null : (
             <div
               className={cn(
-                'flex min-w-0 items-start gap-4 xl:flex-col xl:items-start xl:gap-1.5 xl:justify-self-end',
+                'flex min-w-0 items-start gap-4 lg:flex-col lg:items-start lg:gap-1.5 lg:justify-self-end',
                 location &&
                   (timezone || language) &&
-                  'max-xl:flex-row-reverse max-xl:justify-between',
+                  'max-lg:flex-row-reverse max-lg:justify-between',
               )}
             >
               {timezone || language ? (
@@ -253,6 +266,7 @@ export const ProfileAbout = ({
                     symbol="distance"
                   />
                 }
+                shouldWrap
                 value={location}
               />
             </div>

@@ -7,6 +7,20 @@
       "compiler": "solc 0.8.26, optimizer on, 200 runs (forge build --use 0.8.26 --optimize --optimizer-runs 200)",
       "fields": ["abi", "bytecode"],
       "bytecode_sha256": "3744db2ea30683b983bb54c57a7e7cd7ce605fe7d7aca5ca825992e37216530b"
+    },
+    {
+      "artifact": "LegacyUserRegistry.json",
+      "source": "eth_getCode on mainnet at block 26542928 (2026-12-02) for the v0 (0xFAA23592ACA10A6d8875b18eA86954e8EB6d8d72) and v2 (0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d) UserRegistry implementations; runtime code unmodified",
+      "fields": [
+        "v0.mainnetAddress",
+        "v0.runtimeBytecode",
+        "v2.mainnetAddress",
+        "v2.runtimeBytecode"
+      ],
+      "bytecode_sha256": {
+        "v0": "ec319411a1349debb80d923a8aab3300b063eee663fda8adc4552c50b92e8000",
+        "v2": "db59ebc1365308eb1c92f5a4943e28f6d396e8ef9db9061cb700b6a5f0cee6a0"
+      }
     }
   ]
 }

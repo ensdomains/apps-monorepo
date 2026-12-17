@@ -23,5 +23,11 @@ export { readNameDetail } from './nameDetail'
 export { readNamesForAddress } from './namesForAddress'
 export { readAllCollectionPages, readAllEnvelopes } from './paging'
 export { parseRecordKey } from './recordKeys'
+export {
+  decodeRegistryRoleBitmap,
+  REGISTRY_ROLE_ORDER,
+  type RegistryRole,
+  registryPowersToRoles,
+} from './registryRoles'
 export { MAX_PAGE_SIZE, secondsToTimestamp } from './time'
 export type * from './types'

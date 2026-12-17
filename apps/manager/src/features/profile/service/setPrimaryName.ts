@@ -1,8 +1,11 @@
+import { getDestinationContracts } from '@ens-apps/smart-account'
 import {
   type Call,
   getSmartAccountAddress,
+  HCA_INTENT_FEE_MARGIN_BPS,
   type HcaFundingPrompt,
   planHcaIntentFunding,
+  quoteHcaIntentFeeUsdc,
   type RhinestoneSigner,
   type RhinestoneTransactionRequest,
   type Signer,
@@ -15,8 +18,17 @@ import {
   reverseRegistrarSetNameSnippet,
 } from '@ensdomains/ensjs/contracts'
 import {
+  defaultReverseRegistrarAdapterSetNameSnippet,
+  defaultReverseRegistrarAdapterSetNameWithHcaSnippet,
+} from '@ensdomains/ensjs-abi/v2/defaultReverseRegistrarAdapter'
+import {
+  reverseRegistrarAdapterClaimSnippet,
+  reverseRegistrarAdapterClaimWithHcaSnippet,
+} from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
+import {
   type Address,
   encodeFunctionData,
+  erc20Abi,
   type Hex,
   isAddressEqual,
   namehash,
@@ -25,8 +37,14 @@ import {
   type WalletClient,
   zeroAddress,
 } from 'viem'
+import type { Connector } from 'wagmi'
 import { envConfig } from '@/config'
 import { assertPrimaryNameForwardResolution } from './primaryNameForwardAddress'
+import {
+  type PrimaryNamePaymentInputs,
+  selectPrimaryNamePayment,
+  walletEthCost,
+} from './primaryNamePayment'
 import { requireCanonicalPrimaryName } from './profileName'
 
 export interface SetPrimaryNameParams {
@@ -41,14 +59,21 @@ export interface SetPrimaryNameParams {
   walletClient: WalletClient
   publicClient: PublicClient
   chainId: number
+  /** The wallet's wagmi connector. A Safe{Wallet} one answers with safeTxHashes. */
+  readonly connector?: Connector
   /** Called with each submitted txId so the UI can track it via a selector */
   onTxId?: (txId: string) => void
 }
 
-const reverseAdapterAbi = parseAbi([
-  'function setNameWithHCA(address addr, string name)',
-  'function claimWithHCA(address addr, address resolver) returns (bytes32)',
-])
+const defaultReverseAdapterAbi = [
+  ...defaultReverseRegistrarAdapterSetNameSnippet,
+  ...defaultReverseRegistrarAdapterSetNameWithHcaSnippet,
+] as const
+
+const reverseAdapterAbi = [
+  ...reverseRegistrarAdapterClaimSnippet,
+  ...reverseRegistrarAdapterClaimWithHcaSnippet,
+] as const
 
 const registryResolverAbi = parseAbi([
   'function resolver(bytes32 node) view returns (address)',
@@ -73,7 +98,7 @@ export const addrReverseNode = (address: Address): Hex =>
  * the resolver-lookup step of reverse resolution keys on: clearing it is what
  * lets resolution fall through to `default.reverse`.
  */
-export async function hasStaleAddrReverse(input: {
+async function hasStaleAddrReverse(input: {
   publicClient: PublicClient
   ownerAddress: Address
 }): Promise<boolean> {
@@ -111,6 +136,43 @@ export interface SetPrimaryNameWithHcaParams {
    */
   confirmFunding?: (prompt: HcaFundingPrompt) => Promise<boolean> | boolean
 }
+
+/** The adapters' entry points: the HCA's, or the owner's own (keyed on `msg.sender`). */
+const ADAPTER_FUNCTIONS = {
+  hca: { setName: 'setNameWithHCA', claim: 'claimWithHCA' },
+  owner: { setName: 'setName', claim: 'claim' },
+} as const
+
+/** Write `default.reverse`, and clear a stale `addr.reverse` when asked. */
+const primaryNameAdapterCalls = (
+  caller: keyof typeof ADAPTER_FUNCTIONS,
+  ownerAddress: Address,
+  cleanName: string,
+  clearsStaleAddrReverse: boolean,
+): readonly Call[] => [
+  {
+    to: envConfig.chain.contracts.ensDefaultReverseRegistrarAdapter.address,
+    value: 0n,
+    data: encodeFunctionData({
+      abi: defaultReverseAdapterAbi,
+      functionName: ADAPTER_FUNCTIONS[caller].setName,
+      args: [ownerAddress, cleanName],
+    }),
+  },
+  ...(clearsStaleAddrReverse
+    ? [
+        {
+          to: envConfig.chain.contracts.ensReverseRegistrarAdapter.address,
+          value: 0n,
+          data: encodeFunctionData({
+            abi: reverseAdapterAbi,
+            functionName: ADAPTER_FUNCTIONS[caller].claim,
+            args: [ownerAddress, zeroAddress],
+          }),
+        },
+      ]
+    : []),
+]
 
 /**
  * Set a primary name through the HCA in one owner-signed intent:
@@ -159,30 +221,12 @@ export async function setPrimaryNameWithHca(
     ownerAddress,
   })
 
-  const calls: readonly Call[] = [
-    {
-      to: envConfig.chain.contracts.ensDefaultReverseRegistrarAdapter.address,
-      value: 0n,
-      data: encodeFunctionData({
-        abi: reverseAdapterAbi,
-        functionName: 'setNameWithHCA',
-        args: [ownerAddress, cleanName],
-      }),
-    },
-    ...(clearsStaleAddrReverse
-      ? [
-          {
-            to: envConfig.chain.contracts.ensReverseRegistrarAdapter.address,
-            value: 0n,
-            data: encodeFunctionData({
-              abi: reverseAdapterAbi,
-              functionName: 'claimWithHCA',
-              args: [ownerAddress, zeroAddress],
-            }),
-          },
-        ]
-      : []),
-  ]
+  const calls = primaryNameAdapterCalls(
+    'hca',
+    ownerAddress,
+    cleanName,
+    clearsStaleAddrReverse,
+  )
 
   // Owner-signed on purpose: changing the primary identity warrants an
   // explicit wallet approval. The owner-signed path takes the 65-byte ECDSA
@@ -198,6 +242,7 @@ export async function setPrimaryNameWithHca(
     publicClient,
     chainId,
     calls,
+    feeMarginBps: HCA_INTENT_FEE_MARGIN_BPS,
     // The USDC cost is quoted here, not at any earlier screen, so this is the
     // only place it can be shown before the permit signature is requested.
     ...(confirmFunding ? { confirmFunding } : {}),
@@ -211,6 +256,7 @@ export async function setPrimaryNameWithHca(
       calls: funding.calls,
       // User-paid in USDC, like every intent on this route.
       feeAsset: 'USDC',
+      paymentToken: funding.paymentToken,
       ...(funding.auxiliaryFunds
         ? { auxiliaryFunds: funding.auxiliaryFunds }
         : {}),
@@ -317,15 +363,18 @@ export async function submitPrimaryNameReverse(input: {
 }
 
 /**
- * EOA fallback (USE_EOA / no smart account): the owner sends two sequential
- * gas-paying transactions. HCA accounts use `setPrimaryNameWithHca` instead.
+ * EOA fallback (USE_EOA / no smart account / a Safe{Wallet}): the owner sends two
+ * sequential gas-paying transactions. HCA accounts use `setPrimaryNameWithHca` instead.
  */
-export async function setPrimaryName(
-  params: SetPrimaryNameParams,
-): Promise<void> {
-  const { name, ownerAddress, walletClient, publicClient, chainId, onTxId } =
-    params
-
+export async function setPrimaryName({
+  name,
+  ownerAddress,
+  walletClient,
+  publicClient,
+  chainId,
+  connector,
+  onTxId,
+}: SetPrimaryNameParams): Promise<void> {
   // The wallet client and the owner address come from the account context
   // separately and can momentarily diverge while the wallet reconnects or the
   // user switches accounts. Require a bound account that matches the owner:
@@ -340,7 +389,7 @@ export async function setPrimaryName(
     )
   }
 
-  const signer: Signer = { type: 'eoa', walletClient }
+  const signer: Signer = { type: 'eoa', walletClient, connector }
 
   const forwardTxId = await submitPrimaryNameForward({
     name,
@@ -361,4 +410,143 @@ export async function setPrimaryName(
   })
   onTxId?.(reverseTxId)
   await waitForTransaction(reverseTxId)
+}
+
+/** Wei the wallet wants for the owner's adapter calls, stale `addr.reverse` included. */
+const estimateOwnerPrimaryNameCost = async (
+  publicClient: PublicClient,
+  ownerAddress: Address,
+  cleanName: string,
+): Promise<bigint> => {
+  const calls = primaryNameAdapterCalls('owner', ownerAddress, cleanName, true)
+  const [gas, { baseFeePerGas }] = await Promise.all([
+    Promise.all(
+      calls.map(({ to, data }) =>
+        publicClient.estimateGas({ account: ownerAddress, to, data }),
+      ),
+    ),
+    publicClient.getBlock(),
+  ])
+  if (baseFeePerGas === null) throw new Error('No base fee on this chain')
+  return walletEthCost(
+    gas.reduce((sum, units) => sum + units, 0n),
+    baseFeePerGas,
+  )
+}
+
+/** Balances, the USDC fee and the ETH cost {@link selectPrimaryNamePayment} decides on. */
+const readPrimaryNamePaymentInputs = async ({
+  name,
+  signer,
+  ownerAddress,
+  publicClient,
+  chainId,
+}: SetPrimaryNameWithHcaParams): Promise<PrimaryNamePaymentInputs> => {
+  const cleanName = requireCanonicalPrimaryName(name)
+  const usdc = getDestinationContracts(chainId).usdc
+  const readUsdc = (holder: Address) =>
+    publicClient.readContract({
+      address: usdc,
+      abi: erc20Abi,
+      functionName: 'balanceOf',
+      args: [holder],
+    })
+
+  // Only the HCA read is required: the USDC route reads it too. An unread wallet balance counts nothing.
+  const [hcaUsdc, walletUsdc, walletEth, ethCost] = await Promise.all([
+    readUsdc(getSmartAccountAddress(signer)),
+    readUsdc(ownerAddress).catch(() => null),
+    publicClient.getBalance({ address: ownerAddress }).catch(() => null),
+    estimateOwnerPrimaryNameCost(publicClient, ownerAddress, cleanName).catch(
+      () => null,
+    ),
+  ])
+
+  // Quoted on the larger batch, so the fee is never under-read; skipped when no USDC can pay it.
+  const feeUsdc =
+    hcaUsdc + (walletUsdc ?? 0n) === 0n
+      ? null
+      : await quoteHcaIntentFeeUsdc({
+          signer: { ...signer, session: undefined },
+          ownerAddress,
+          publicClient,
+          chainId,
+          calls: primaryNameAdapterCalls('hca', ownerAddress, cleanName, true),
+          feeMarginBps: HCA_INTENT_FEE_MARGIN_BPS,
+        }).catch(() => null)
+
+  return { hcaUsdc, walletUsdc, feeUsdc, walletEth, ethCost }
+}
+
+export interface SetPrimaryNameWithEthFallbackParams
+  extends SetPrimaryNameWithHcaParams {
+  /** The wallet's wagmi connector, for the direct transactions. */
+  readonly connector?: Connector
+}
+
+/** The ETH route: the owner sends the HCA batch's adapter calls itself, one transaction each. */
+async function setPrimaryNameFromOwner({
+  name,
+  ownerAddress,
+  walletClient,
+  publicClient,
+  chainId,
+  connector,
+  onTxId,
+}: SetPrimaryNameWithEthFallbackParams): Promise<void> {
+  const cleanName = requireCanonicalPrimaryName(name)
+
+  if (
+    !walletClient.account ||
+    !isAddressEqual(walletClient.account.address, ownerAddress)
+  ) {
+    throw new Error(
+      'Cannot set primary name - the connected wallet does not control the owner address.',
+    )
+  }
+
+  const calls = primaryNameAdapterCalls(
+    'owner',
+    ownerAddress,
+    cleanName,
+    await hasStaleAddrReverse({ publicClient, ownerAddress }),
+  )
+  const signer: Signer = { type: 'eoa', walletClient, connector }
+
+  for (const { to, data, value } of calls) {
+    // Rechecked per transaction, so a name that stops resolving never clears addr.reverse.
+    await assertPrimaryNameForwardResolution(
+      publicClient,
+      cleanName,
+      ownerAddress,
+    )
+    const txId = transactionManager.startTransaction(
+      {
+        type: 'custom',
+        request: { type: 'eoa', from: ownerAddress, to, data, value, chainId },
+      },
+      signer,
+      {
+        description: `Set primary name to ${cleanName}`,
+        publicClient,
+        chainId,
+        operation: 'set-primary-name',
+        name: cleanName,
+      },
+    )
+    onTxId?.(txId)
+    await waitForTransaction(txId)
+  }
+}
+
+/** The HCA intent in USDC, or the owner's direct adapter calls in ETH when only ETH can pay. */
+export async function setPrimaryNameWithEthFallback(
+  params: SetPrimaryNameWithEthFallbackParams,
+): Promise<void> {
+  const payment = selectPrimaryNamePayment(
+    await readPrimaryNamePaymentInputs(params),
+  )
+  return payment === 'usdc'
+    ? setPrimaryNameWithHca(params)
+    : setPrimaryNameFromOwner(params)
 }

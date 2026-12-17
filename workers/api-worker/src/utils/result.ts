@@ -1,3 +1,4 @@
+import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { err, fromPromise, ok, type Result, ResultAsync } from 'neverthrow'
 
 const AppErrorSymbol = Symbol('AppError')
@@ -91,6 +92,27 @@ export function getFirstOrFallback<
  */
 export function asyncRes<T, E>(promise: Promise<Result<T, E>>) {
   return new ResultAsync<T, E>(promise)
+}
+
+class UnexpectedThrowError extends TaggedError('UNEXPECTED_THROW')<{
+  cause: unknown
+}> {}
+
+/**
+ * Runs a function that returns a Result and turns a throw or rejection into an
+ * Err, so a caller that handles the Err also handles the throw.
+ */
+export function catchThrown<T, E>(
+  run: () => PromiseLike<Result<T, E>>,
+): ResultAsync<T, E | UnexpectedThrowError> {
+  return ResultAsync.fromThrowable(
+    async () => run(),
+    (error) =>
+      new UnexpectedThrowError({
+        message: error instanceof Error ? error.message : String(error),
+        cause: error,
+      }),
+  )().andThen((result) => result)
 }
 
 /**

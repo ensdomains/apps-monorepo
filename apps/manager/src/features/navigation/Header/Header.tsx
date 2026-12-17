@@ -1,11 +1,12 @@
 import { useMediaQuery } from '@ens-apps/utils/useMediaQuery'
 import { useHydrated } from '@tanstack/react-router'
 import { useConnection } from 'wagmi'
+import { useConnectedAvatar } from '@/features/wallet/hooks/useConnectedAvatar'
 import { DesktopHeader } from './desktop/Desktop'
 import { MobileHeader } from './mobile/MobileHeader'
 
 type HeaderProps = {
-  readonly desktopBreakpoint?: 'md' | 'xl'
+  readonly desktopBreakpoint?: 'md' | 'lg'
   readonly hasMobileBlurredBackground?: boolean
   readonly profileThemeColor?: string
   readonly transparentBackground?: boolean
@@ -18,10 +19,13 @@ export const Header = ({
   transparentBackground = false,
 }: HeaderProps) => {
   const isDesktop = useMediaQuery(
-    desktopBreakpoint === 'xl' ? '(min-width: 1280px)' : '(min-width: 768px)',
+    desktopBreakpoint === 'lg' ? '(min-width: 1024px)' : '(min-width: 768px)',
   )
   const isHydrated = useHydrated()
   const { isConnected, isConnecting, isReconnecting } = useConnection()
+  // Connected wallet's primary-name theme for the desktop mark on non-profile
+  // pages. The mobile mark stays dark. Profile pages keep profileThemeColor.
+  const { themeColor: connectedThemeColor } = useConnectedAvatar()
 
   // Show a loading placeholder (not "Connect") until hydrated and nothing is
   // mid-connect, so the slot doesn't flash during reconnection.
@@ -46,6 +50,9 @@ export const Header = ({
     <DesktopHeader
       connectionSettled={connectionSettled}
       isConnected={isConnected}
+      landingThemeColor={
+        transparentBackground ? undefined : connectedThemeColor
+      }
       profileThemeColor={profileThemeColor}
       transparentBackground={transparentBackground}
     />

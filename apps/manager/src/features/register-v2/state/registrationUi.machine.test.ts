@@ -1,4 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: focused machine tests use compact fixtures
+import type { RegistrationVerification } from '@ens-apps/transaction-manager/machines/registration/registration.verification'
 import type { Address } from 'viem'
 import { baseSepolia } from 'viem/chains'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,11 +14,19 @@ import { assign, createActor, createMachine } from 'xstate'
 type RegistrationStubEvent =
   | {
       type: 'START_REGISTRATION'
+      onRegistrationQueued?: (
+        txId: string,
+        verification?: RegistrationVerification,
+      ) => void
       primaryName?: string
       referrer?: `0x${string}`
       l2Funding?: { chain: { id: number } }
+      ethFunding?: { displayedCharge?: bigint }
+      pendingEthSwap?: { hash: `0x${string}`; deadline: bigint }
+      paymentTokenAddress?: Address
     }
   | { type: 'RESUME'; stage: string; context: any; deps: any }
+  | { type: 'FORCE_REGISTRATION' }
   | { type: 'FORCE_SUCCESS' }
   | { type: 'FORCE_APPROVAL_SUCCESS' }
   | { type: 'FORCE_COMMITMENT_WITHOUT_TX_ID' }
@@ -35,6 +44,7 @@ vi.mock('@ens-apps/transaction-manager', () => ({
     id: 'registrationStub',
     types: {} as { events: RegistrationStubEvent },
     on: {
+      FORCE_REGISTRATION: '.registeringDomain',
       FORCE_COMMITMENT_WITHOUT_TX_ID: {
         actions: assign({
           commitment: () => ({}),
@@ -49,6 +59,9 @@ vi.mock('@ens-apps/transaction-manager', () => ({
     },
     context: {
       suspended: false,
+      onRegistrationQueued: undefined as
+        | ((txId: string, verification?: RegistrationVerification) => void)
+        | undefined,
       resolverAddress: undefined as Address | undefined,
       resolverTxId: 'tx-resolver',
       commitment: undefined as object | undefined,
@@ -64,6 +77,14 @@ vi.mock('@ens-apps/transaction-manager', () => ({
       referrer: undefined as `0x${string}` | undefined,
       /** The L2 the run was handed to pay from. */
       l2FundingChainId: undefined as number | undefined,
+      /** The ETH payment the run was handed. */
+      ethFunding: undefined as { displayedCharge?: bigint } | undefined,
+      /** The USDC the run was told to pay in, when not the deployment's. */
+      paymentTokenAddress: undefined as Address | undefined,
+      /** The swap an abandoned run sent, as the run was handed it. */
+      pendingEthSwap: undefined as
+        | { hash: `0x${string}`; deadline: bigint }
+        | undefined,
       /** Captures the RESUME payload so tests can assert what was forwarded. */
       resumed: undefined as
         | { stage: string; context: any; deps: any }
@@ -76,6 +97,14 @@ vi.mock('@ens-apps/transaction-manager', () => ({
           START_REGISTRATION: {
             target: 'running',
             actions: assign({
+              onRegistrationQueued: ({
+                event,
+              }: {
+                readonly event: Extract<
+                  RegistrationStubEvent,
+                  { type: 'START_REGISTRATION' }
+                >
+              }) => event.onRegistrationQueued,
               referrer: ({ event }) => event.referrer,
               primaryName: ({ event }) =>
                 event.type === 'START_REGISTRATION'
@@ -84,6 +113,18 @@ vi.mock('@ens-apps/transaction-manager', () => ({
               l2FundingChainId: ({ event }) =>
                 event.type === 'START_REGISTRATION'
                   ? event.l2Funding?.chain.id
+                  : undefined,
+              ethFunding: ({ event }) =>
+                event.type === 'START_REGISTRATION'
+                  ? event.ethFunding
+                  : undefined,
+              pendingEthSwap: ({ event }) =>
+                event.type === 'START_REGISTRATION'
+                  ? event.pendingEthSwap
+                  : undefined,
+              paymentTokenAddress: ({ event }) =>
+                event.type === 'START_REGISTRATION'
+                  ? event.paymentTokenAddress
                   : undefined,
             }),
           },
@@ -103,6 +144,23 @@ vi.mock('@ens-apps/transaction-manager', () => ({
           RETRY: {
             actions: assign({
               retryCount: ({ context }) => context.retryCount + 1,
+            }),
+          },
+        },
+      },
+      registeringDomain: {
+        on: {
+          FORCE_ERROR: {
+            target: 'error',
+            actions: assign({
+              error: ({ event }) =>
+                event.type === 'FORCE_ERROR' ? event.error : undefined,
+              nameUnavailable: ({ event }) =>
+                event.type === 'FORCE_ERROR'
+                  ? event.nameUnavailable
+                  : undefined,
+              retryTarget: ({ event }) =>
+                event.type === 'FORCE_ERROR' ? event.retryTarget : undefined,
             }),
           },
         },
@@ -206,11 +264,14 @@ vi.mock('../service/registrationPersistence', () => ({
 }))
 
 import { waitForTransaction } from '@ens-apps/transaction-manager'
+import { OrchestratorError } from '@rhinestone/sdk/errors'
+import { ENS_LABS_REFERRER } from '@/lib/referrer'
 import type { SmartAccountContextValue } from '@/lib/smart-account/SmartAccountContext'
 import {
   submitPrimaryNameForward,
   submitPrimaryNameReverse,
 } from '../../profile/service/setPrimaryName'
+import { savePendingEthSwap } from '../service/pendingEthSwap'
 import { clearStoredRegistrationIfUnchanged } from '../service/registrationPersistence'
 import { startSyncEthAddressRecordTransaction } from '../service/syncEthAddressRecord'
 import {
@@ -226,6 +287,7 @@ const startPrimaryNameReverse = vi.mocked(submitPrimaryNameReverse)
 
 const HCA_ADDRESS = '0x1111111111111111111111111111111111111111' as const
 const EOA_ADDRESS = '0x2222222222222222222222222222222222222222' as const
+const CIRCLE_USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' as const
 
 const startEvent = (
   account: SmartAccountContextValue,
@@ -568,6 +630,24 @@ describe('registrationV2UiMachine — explicit post-registration states', () => 
     walletClient: { account: { address: EOA_ADDRESS } } as any,
   } as unknown as SmartAccountContextValue
 
+  it('reports a registration failure against the observed child stage', async () => {
+    const actor = startActorInTokens()
+    actor.send(startEvent(eoaAccount))
+    const capture = vi.spyOn(actor.getSnapshot().context.analytics, 'capture')
+    sendToChild(actor, { type: 'FORCE_REGISTRATION' })
+    await flush()
+    sendToChild(actor, {
+      type: 'FORCE_ERROR',
+      error: new Error('registration failed'),
+    })
+    await flush()
+    expect(capture).toHaveBeenCalledWith(
+      'registration:stage_fail',
+      expect.objectContaining({ stage: 'registration' }),
+    )
+    actor.stop()
+  })
+
   describe.each(['EOA', 'HCA'])(
     '%s canonical primary-name registration',
     (mode) => {
@@ -593,6 +673,21 @@ describe('registrationV2UiMachine — explicit post-registration states', () => 
       )
     },
   )
+
+  it('pins the submitted name on the detached completion owner after the UI stops', () => {
+    const actor = startActorInTokens()
+    actor.send(startEvent(eoaAccount))
+    const completion = actor.getSnapshot().context.registrationAnalytics
+    const queued = getChild(actor).getSnapshot().context.onRegistrationQueued
+    actor.stop()
+    expect(completion?.properties).toEqual({
+      flow_id: actor.getSnapshot().context.analytics.flow_id,
+      ens_name: 'example.eth',
+      chain_id: 11155111,
+      execution_method: 'eoa',
+    })
+    expect(queued).toBe(completion?.observe)
+  })
 
   it('keeps the registered Unicode label in both EOA primary-name legs', async () => {
     const actor = startActorInTokens()
@@ -625,6 +720,8 @@ describe('registrationV2UiMachine — explicit post-registration states', () => 
     startPrimaryNameForward.mockReturnValueOnce(verification.promise)
     const actor = startActorInTokens()
     actor.send(startEvent(eoaAccount, { enabled: true }))
+    const analytics = actor.getSnapshot().context.analytics
+    const capture = vi.spyOn(analytics, 'capture')
     sendToChild(actor, { type: 'FORCE_SUCCESS' })
     await flush()
     expect(
@@ -632,6 +729,12 @@ describe('registrationV2UiMachine — explicit post-registration states', () => 
         .getSnapshot()
         .matches({ registering: { transaction: 'settingPrimaryNameForward' } }),
     ).toBe(true)
+    expect(capture).toHaveBeenCalledWith('registration:flow_complete', {
+      flow_id: analytics.flow_id,
+      ens_name: 'example.eth',
+      chain_id: 11155111,
+      execution_method: 'eoa',
+    })
     expect(waitForKnownTransaction).not.toHaveBeenCalled()
     expect(startPrimaryNameReverse).not.toHaveBeenCalled()
     verification.reject(new Error('Name does not resolve to owner'))
@@ -641,6 +744,19 @@ describe('registrationV2UiMachine — explicit post-registration states', () => 
     ).toBe(true)
     expect(actor.getSnapshot().context.postRegistrationSetupFailed).toBe(true)
     expect(startPrimaryNameReverse).not.toHaveBeenCalled()
+    expect(
+      capture.mock.calls.filter(
+        ([name]) => name === 'registration:flow_complete',
+      ),
+    ).toHaveLength(1)
+    expect(capture).toHaveBeenCalledWith('registration:stage_fail', {
+      flow_id: analytics.flow_id,
+      ens_name: 'example.eth',
+      chain_id: 11155111,
+      execution_method: 'eoa',
+      stage: 'post_registration',
+      is_retryable: false,
+    })
     actor.stop()
   })
 
@@ -1454,13 +1570,75 @@ describe('registrationV2UiMachine — name lost to another registrant', () => {
     expect(actor.getSnapshot().matches('registering')).toBe(true)
     expect(childRetryCount(actor)).toBe(1)
   })
+
+  it('names an emptied smart account on the failure screen, and clears it on retry', async () => {
+    const actor = startActorInTokens()
+    actor.send(startEvent(eoaAccount))
+    sendToChild(actor, {
+      type: 'FORCE_ERROR',
+      error: new OrchestratorError({
+        message: 'No viable route found for this intent.',
+        statusCode: 422,
+        context: { failureCodes: ['NO_ROUTE_SUPPORT', 'INSUFFICIENT_BALANCE'] },
+      }),
+    })
+    await flush()
+
+    expect(actor.getSnapshot().matches('failure')).toBe(true)
+    expect(actor.getSnapshot().context.failureReason).toBe('insufficientFunds')
+
+    actor.send({ type: 'retry' })
+    await flush()
+
+    expect(actor.getSnapshot().context.failureReason).toBeUndefined()
+  })
+})
+
+// A reset mid-run makes the orchestrator refuse the run's next intent with `InvalidSignature()`.
+describe('signature rejection on failure', () => {
+  const eoaAccount = {
+    signer: { type: 'eoa', walletClient: {} as never },
+    accountAddress: EOA_ADDRESS,
+    ownerAddress: EOA_ADDRESS,
+    walletClient: { account: { address: EOA_ADDRESS } },
+    // Only the fields the start reads; the full context value isn't needed.
+  } as unknown as SmartAccountContextValue
+
+  const failWith = async (error: Error) => {
+    const actor = startActorInTokens()
+    actor.send(startEvent(eoaAccount))
+    sendToChild(actor, { type: 'FORCE_ERROR', error })
+    await flush()
+    return actor
+  }
+
+  it('flags a refused signature and clears the flag on retry', async () => {
+    const actor = await failWith(
+      new Error(
+        'Failed to submit transaction: Simulation failed: InvalidSignature()',
+      ),
+    )
+    expect(actor.getSnapshot().context.isSignatureRejected).toBe(true)
+
+    actor.send({ type: 'retry' })
+    await flush()
+    expect(actor.getSnapshot().matches('registering')).toBe(true)
+    expect(actor.getSnapshot().context.isSignatureRejected).toBe(false)
+  })
+
+  it('leaves other failures unflagged', async () => {
+    const actor = await failWith(new Error('rpc down'))
+
+    expect(actor.getSnapshot().matches('failure')).toBe(true)
+    expect(actor.getSnapshot().context.isSignatureRejected).toBe(false)
+  })
 })
 
 describe('registration referrer boundary', () => {
   it.each([
     ['0x1234', `0x${'0'.repeat(60)}1234`],
-    ['0xgg', `0x${'0'.repeat(64)}`],
-    [undefined, `0x${'0'.repeat(64)}`],
+    ['0xgg', ENS_LABS_REFERRER],
+    [undefined, ENS_LABS_REFERRER],
   ])(
     'normalizes %s before saving confirmed data and starting the child',
     (referrer, expected) => {
@@ -1524,6 +1702,22 @@ describe('paying from an L2', () => {
     expect(actor.getSnapshot().context.fundingSourceOrigin).toBe('user')
   })
 
+  it.each([
+    ['the fallback picks a wallet coin', 'fallback', 'fallback'],
+    ['the user picks a wallet coin', undefined, 'user'],
+  ] as const)(
+    'remembers who picked the coin when %s',
+    (_case, origin, expected) => {
+      const actor = startActorInTokens()
+      actor.send({
+        type: 'pricing.fundingSource.select',
+        chainId: baseSepolia.id,
+      })
+      actor.send({ type: 'pricing.token.select', token: 'USDC', origin })
+      expect(actor.getSnapshot().context.fundingSourceOrigin).toBe(expected)
+    },
+  )
+
   it('hands the registration the L2 it pays from', () => {
     const actor = startActorInTokens()
     actor.send({
@@ -1556,6 +1750,183 @@ describe('paying from an L2', () => {
 
     const { resumed } = getChild(actor).getSnapshot().context as any
     expect(resumed.deps.l2Funding.chain.id).toBe(baseSepolia.id)
+    actor.stop()
+  })
+})
+
+describe('paying with ETH', () => {
+  // Partial: the UI machine only reads the signer type, addresses and the wallet's account.
+  const smartAccount = {
+    signer: {
+      type: 'rhinestone',
+      account: {} as never,
+      config: { accountAddress: HCA_ADDRESS },
+    },
+    accountAddress: HCA_ADDRESS,
+    ownerAddress: EOA_ADDRESS,
+    walletClient: { account: { address: EOA_ADDRESS } },
+  } as unknown as SmartAccountContextValue
+
+  it('picks ETH before the sheet opens, paying the registration in USDC', () => {
+    const actor = createActor(registrationV2UiMachine, {
+      input: { chainId: 11155111 },
+    })
+    actor.start()
+    actor.send({ type: 'pricing.paymentAsset.select', asset: 'eth' })
+    actor.send({ type: 'pricing.step.next' })
+
+    expect(actor.getSnapshot().context).toMatchObject({
+      paymentAsset: 'eth',
+      selectedToken: 'USDC',
+    })
+    actor.stop()
+  })
+
+  it('forgets the pick when the sheet closes, so the next open starts from the fallback', () => {
+    const actor = startActorInTokens()
+    actor.send({ type: 'pricing.paymentAsset.select', asset: 'eth' })
+
+    actor.send({ type: 'pricing.dialog.dismiss' })
+    actor.send({ type: 'pricing.step.next' })
+
+    expect(actor.getSnapshot().context).toMatchObject({
+      paymentAsset: 'stablecoin',
+      selectedToken: undefined,
+      fundingSourceChainId: undefined,
+      fundingSourceOrigin: undefined,
+    })
+    actor.stop()
+  })
+
+  it('takes over from an L2 row, and gives way to any other pick', () => {
+    const actor = startActorInTokens()
+    actor.send({
+      type: 'pricing.fundingSource.select',
+      chainId: baseSepolia.id,
+    })
+    actor.send({ type: 'pricing.paymentAsset.select', asset: 'eth' })
+    expect(actor.getSnapshot().context.fundingSourceChainId).toBeUndefined()
+
+    actor.send({
+      type: 'pricing.fundingSource.select',
+      chainId: baseSepolia.id,
+    })
+    expect(actor.getSnapshot().context.paymentAsset).toBe('stablecoin')
+
+    actor.send({ type: 'pricing.paymentAsset.select', asset: 'eth' })
+    actor.send({ type: 'pricing.token.select', token: 'USDC' })
+    expect(actor.getSnapshot().context.paymentAsset).toBe('stablecoin')
+    actor.stop()
+  })
+
+  it('hands the registration the ETH payment, bounded by what was shown', () => {
+    const actor = startActorInTokens()
+    actor.send({
+      ...startEvent(smartAccount),
+      ethFunding: { displayedCharge: 10n ** 16n },
+    })
+
+    expect(getChild(actor).getSnapshot().context.ethFunding).toEqual({
+      displayedCharge: 10n ** 16n,
+    })
+    actor.stop()
+  })
+
+  // Sepolia's MockUSDC has no Uniswap pool or bridge, so ETH and L2s bring in Circle's USDC.
+  it.each([
+    [
+      'an ETH payment in the USDC the swap buys',
+      { ethFunding: {} },
+      CIRCLE_USDC,
+    ],
+    [
+      'an L2 payment in the USDC the bridge delivers',
+      { l2FundingChainId: baseSepolia.id },
+      CIRCLE_USDC,
+    ],
+    [
+      'a chosen L2 with nothing to bridge in the USDC the account holds from it',
+      { isCirclePayment: true },
+      CIRCLE_USDC,
+    ],
+    ['any other payment in the deployment’s USDC', {}, undefined],
+  ])('has %s', (_case, funding, paymentTokenAddress) => {
+    const actor = startActorInTokens()
+    actor.send({ ...startEvent(smartAccount), ...funding })
+
+    expect(getChild(actor).getSnapshot().context.paymentTokenAddress).toBe(
+      paymentTokenAddress,
+    )
+    actor.stop()
+  })
+
+  it('keeps an EOA run in its own token whatever the screen says', () => {
+    const eoaAccount = {
+      signer: { type: 'eoa', walletClient: {} as never },
+      accountAddress: EOA_ADDRESS,
+      ownerAddress: EOA_ADDRESS,
+      walletClient: { account: { address: EOA_ADDRESS } },
+    } as unknown as SmartAccountContextValue
+    const actor = startActorInTokens()
+    actor.send({ ...startEvent(eoaAccount), isCirclePayment: true })
+
+    expect(
+      getChild(actor).getSnapshot().context.paymentTokenAddress,
+    ).toBeUndefined()
+    actor.stop()
+  })
+
+  it("hands the registration a cancelled run's ETH swap so it is not bought twice", () => {
+    const swap = {
+      hash: `0x${'de'.repeat(32)}` as const,
+      deadline: 1_800_000_000n,
+    }
+    savePendingEthSwap(11155111, EOA_ADDRESS, swap)
+    const actor = startActorInTokens()
+    actor.send({ ...startEvent(smartAccount), ethFunding: {} })
+
+    expect(getChild(actor).getSnapshot().context.pendingEthSwap).toEqual(swap)
+    actor.stop()
+  })
+
+  it('refuses to pay with ETH without an ENS account', () => {
+    const actor = startActorInTokens()
+    actor.send({
+      // Partial: an EOA account is refused before any wallet field is read.
+      ...startEvent({
+        signer: { type: 'eoa' },
+        accountAddress: EOA_ADDRESS,
+        ownerAddress: EOA_ADDRESS,
+        walletClient: {},
+      } as unknown as SmartAccountContextValue),
+      ethFunding: {},
+    })
+
+    expect(actor.getSnapshot().matches('failure')).toBe(true)
+    expect(getChild(actor).getSnapshot().matches('idle')).toBe(true)
+    actor.stop()
+  })
+
+  it('reopens the sheet on ETH when a run that never committed resumes', () => {
+    const actor = createActor(registrationV2UiMachine, {
+      input: { chainId: 11155111 },
+    })
+    actor.start()
+    const event = resumeEvent(smartAccount, { stage: 'swappingEth' })
+    actor.send({
+      ...event,
+      record: {
+        ...event.record,
+        context: {
+          ...event.record.context,
+          commitment: undefined,
+          ethFunding: {},
+        },
+      },
+    })
+
+    expect(actor.getSnapshot().matches({ pricing: 'tokens' })).toBe(true)
+    expect(actor.getSnapshot().context.paymentAsset).toBe('eth')
     actor.stop()
   })
 })

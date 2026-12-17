@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Address } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
+import type { UpgradeGate } from '@/features/registry/utils/pendingUpgradeRegistry'
 import { createTestWrapper } from '@/test-utils/providers'
 import type { TransferControls } from '../hooks/useTransferName'
 import type {
@@ -15,6 +16,14 @@ import { SendNameForm } from './SendNameForm'
 // empty transaction list; the form's gating is what's under test.
 vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
   TransactionModal: () => null,
+}))
+
+// Role holders render as entity badges, whose links need a router.
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  Link: ({ children }: { readonly children: React.ReactNode }) => (
+    <a href="/">{children}</a>
+  ),
 }))
 
 const OWNER = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as Address
@@ -436,7 +445,10 @@ describe('SendNameForm — third-party role grants (immunefi #89627)', () => {
     unrevocable: [],
   }
 
-  const renderWithRoles = (revocations: TransferRoleRevocations) => {
+  const renderWithRoles = (
+    revocations: TransferRoleRevocations,
+    roleGate: UpgradeGate = 'open',
+  ) => {
     const startTransfer = vi.fn()
     render(
       <SendNameForm
@@ -445,6 +457,7 @@ describe('SendNameForm — third-party role grants (immunefi #89627)', () => {
         parentWarning={null}
         registryDetachImpact={EMPTY_REGISTRY}
         roleRevocations={revocations}
+        roleGate={roleGate}
         transfer={controls({ startTransfer })}
       />,
       { wrapper: createTestWrapper() },
@@ -477,6 +490,72 @@ describe('SendNameForm — third-party role grants (immunefi #89627)', () => {
 
     expect(await screen.findByText(/0x1111/)).toBeInTheDocument()
     expect(screen.getByText(/Set Resolver/)).toBeInTheDocument()
+  })
+
+  // Shortened on screen, so the full address has to be one click away.
+  it('copies the delegate’s full address', async () => {
+    renderWithRoles(ONE_DELEGATE)
+    const user = await enterRecipient()
+
+    await user.click(await screen.findByRole('button', { name: 'Copy' }))
+
+    expect(await navigator.clipboard.readText()).toBe(DELEGATE)
+  })
+
+  // Unheaded, "Set Resolver" reads as something the transfer will set.
+  it('heads the list with what the transfer does to those accounts', async () => {
+    renderWithRoles(ONE_DELEGATE)
+    const user = await enterRecipient()
+
+    expect(
+      await screen.findByText(/these accounts will lose the permissions/i),
+    ).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('switch', { name: /revoke everyone else/i }),
+    )
+
+    expect(
+      screen.getByText(/these accounts will still have permissions/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/will lose the permissions/i),
+    ).not.toBeInTheDocument()
+  })
+
+  it('leaves the grants in place on a registry that must be upgraded first', async () => {
+    const startTransfer = renderWithRoles(ONE_DELEGATE, 'needs-upgrade')
+    const user = await enterRecipient()
+
+    expect(
+      await screen.findByText(
+        /must be upgraded before permissions can change/i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('switch', { name: /revoke everyone else/i }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /transfer name/i }))
+
+    expect(startTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({ revokeRoles: false }),
+        roleGrants: [],
+        hasRemainingRoleHolders: true,
+      }),
+    )
+  })
+
+  it("waits while it isn't known whether the registry must be upgraded", async () => {
+    renderWithRoles(ONE_DELEGATE, 'checking')
+    await enterRecipient()
+    // The options show once the recipient resolves, which alone would enable the button.
+    await screen.findAllByRole('switch')
+
+    expect(
+      screen.getByRole('button', { name: /transfer name/i }),
+    ).toBeDisabled()
   })
 
   it('warns, and sends no grants, when the sender turns it off', async () => {

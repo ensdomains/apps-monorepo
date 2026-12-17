@@ -2,7 +2,7 @@ import type { RegistrationMachineState } from '@ens-apps/transaction-manager'
 
 type RegistrationMachineStage = Extract<RegistrationMachineState, string>
 
-export type PostRegistrationStage =
+type PostRegistrationStage =
   | 'postRegistrationSetup'
   | 'syncingEthRecord'
   | 'waitingForEthRecordSync'
@@ -31,6 +31,8 @@ export const REGISTRATION_STAGE_PROGRESS = {
   waitingForL2Bridge: 29,
   awaitingL2Bridge: 29,
   awaitingPriorL2BridgeTx: 29,
+  // Paid with ETH: the wallet buys the USDC the permit then moves.
+  swappingEth: 28,
   signingFundingPermit: 29,
   submittingSetupBundle: 31,
   // A leg's quoted fee outgrew the session: one more wallet signature.
@@ -52,6 +54,10 @@ export const REGISTRATION_STAGE_PROGRESS = {
   submittingRhinestoneBundle: 55,
   waitingForRhinestoneBundle: 85,
   verifyingRegistration: 95,
+  // Explorer-only, like `submittingEoaSetupBundle`; manager never enters it.
+  checkingEthAddress: 95,
+  settingEthAddress: 96,
+  waitingForEthAddress: 98,
   postRegistrationSetup: 96,
   syncingEthRecord: 97,
   waitingForEthRecordSync: 98,

@@ -1,5 +1,7 @@
 import type { HcaSessionEnablePayload } from '@ens-apps/smart-account'
 import {
+  type EthFunding,
+  type HcaFundingApprovalCapability,
   type L2FundingSource,
   type PersistedRegistrationRecord,
   type RegistrationEvent,
@@ -9,6 +11,10 @@ import {
 } from '@ens-apps/transaction-manager'
 import { isUserRejectionError } from '@ens-apps/transaction-manager/errors/transaction.errors'
 import { getResumeTarget } from '@ens-apps/transaction-manager/machines/registration/registration.persistence'
+import { getRegistrationVerification } from '@ens-apps/transaction-manager/machines/registration/registration.verification'
+import type { RegistrationStage as AnalyticsRegistrationStage } from '@ens-apps/utils/posthog/eventContracts'
+import { getAnalyticsNameProperties } from '@ens-apps/utils/posthog/nameProperties'
+import { getRegistrationAnalyticsStep } from '@ens-apps/utils/posthog/registrationStage'
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { $qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { match, P } from 'ts-pattern'
@@ -31,9 +37,17 @@ import {
 import { getCanonicalPrimaryName } from '@/features/profile/service/profileName'
 import { profileReverseNameQuery } from '@/features/profile/service/profileReverseName'
 import { MIN_REGISTER_DURATION_SECONDS } from '@/features/shared/registration/pricing'
+import { track } from '@/lib/posthog/events'
+import {
+  type AnalyticsFlow,
+  bindAnalyticsFlow,
+  createAnalyticsFlow,
+  getAnalyticsExecutionMethod,
+} from '@/lib/posthog/flow'
+import { ENS_LABS_REFERRER } from '@/lib/referrer'
 import { buildIntentStatusFetcher } from '@/lib/smart-account/rhinestone'
 import type { SmartAccountContextValue } from '@/lib/smart-account/SmartAccountContext'
-import type { SUPPORTED_TOKEN } from '@/lib/tokens'
+import { getRunPaymentToken, type SUPPORTED_TOKEN } from '@/lib/tokens'
 import { publicClient as defaultPublicClient } from '@/lib/wagmi'
 import { getQueryClient } from '@/utils/router/root-context'
 import {
@@ -41,11 +55,16 @@ import {
   submitPrimaryNameReverse,
 } from '../../profile/service/setPrimaryName'
 import { getL2FundingSource } from '../service/l2FundingSource'
+import { readPendingEthSwap } from '../service/pendingEthSwap'
 import { readPendingL2Bridge } from '../service/pendingL2Bridge'
+import { createRegistrationCompletion } from '../service/registrationCompletionAnalytics'
 import {
   getRegistrationFailureMessage,
+  getRegistrationFailureReason,
+  isInvalidSignatureError,
   isNameNotAvailableError,
   isNameTakenByOther,
+  type RegistrationFailureReason,
 } from '../service/registrationFailure'
 import {
   acquireRegistrationLock,
@@ -66,7 +85,7 @@ import {
 } from './registration.stages'
 import type { RegistrationPostRegistrationSetup } from './registrationAutoSetup'
 
-export const REGISTRATION_V2_ACTOR_ID = 'registrationActor'
+const REGISTRATION_V2_ACTOR_ID = 'registrationActor'
 
 type RegistrationSnapshot = SnapshotFrom<typeof registrationMachine>
 type ApprovalOutcome = 'none' | 'failed' | 'rejected'
@@ -105,13 +124,26 @@ export type RegistrationConfirmedData = {
 
 export type FundingSourceOrigin = 'user' | 'fallback'
 
+/**
+ * What the wallet pays with. Either way the registration is paid in USDC:
+ * `eth` swaps the wallet's ETH into it first.
+ */
+export type PaymentAsset = 'stablecoin' | 'eth'
+
 type Context = {
+  readonly analytics: AnalyticsFlow
+  readonly registrationAnalytics?: ReturnType<
+    typeof createRegistrationCompletion
+  >
+  readonly lastAnalyticsStep?: AnalyticsRegistrationStage
+  readonly approvalFallback?: HcaFundingApprovalCapability
   chainId: number
   duration: number
   selectedToken: SUPPORTED_TOKEN | undefined
+  paymentAsset: PaymentAsset
   /** The L2 row picked to pay from; the registration still pays in `selectedToken`. */
   fundingSourceChainId?: number
-  /** A fallback pick gives way to the wallet once the wallet can pay again. */
+  /** Who picked the method being paid with: a wallet coin, an L2 or ETH. Only the app's own pick ever gives way. */
   fundingSourceOrigin?: FundingSourceOrigin
   lastErrorMessage?: string
   approvalOutcome: ApprovalOutcome
@@ -120,6 +152,8 @@ type Context = {
    * Nothing to retry — the failure screen offers only a way back.
    */
   nameUnavailable: boolean
+  /** The orchestrator refused the intent's signature (`InvalidSignature()`). */
+  isSignatureRejected: boolean
   /**
    * A start or resume was refused because the wallet is registering elsewhere.
    * Nothing ran and nothing failed, so the screen says so instead of offering
@@ -128,6 +162,7 @@ type Context = {
    * finishes in between, and the refusal still happened.
    */
   isWalletBusy: boolean
+  failureReason?: RegistrationFailureReason
   /**
    * Set while the failure screen shows a run that failed before this page
    * loaded: the stored write it was restored from. Its child machine never
@@ -160,15 +195,38 @@ type Context = {
   maxProgressReached?: MaxProgressReached
 }
 
+const getAnalyticsProperties = (context: Context) =>
+  context.registrationAnalytics?.properties ?? {
+    ...getAnalyticsNameProperties(
+      context.postRegistrationData
+        ? `${context.postRegistrationData.label}.eth`
+        : context.analytics.ens_name,
+    ),
+    flow_id: context.analytics.flow_id,
+    chain_id: context.chainId,
+    execution_method: getAnalyticsExecutionMethod(
+      context.postRegistrationData?.signer.type,
+    ),
+  }
+
 type Events =
   | { type: 'pricing.step.next' }
   | { type: 'pricing.step.previous' }
   | { type: 'pricing.dialog.dismiss' }
   | { type: 'pricing.duration.set'; duration: number }
-  | { type: 'pricing.token.select'; token: SUPPORTED_TOKEN | undefined }
+  | {
+      type: 'pricing.token.select'
+      token: SUPPORTED_TOKEN | undefined
+      origin?: FundingSourceOrigin
+    }
   | {
       type: 'pricing.fundingSource.select'
       chainId: number
+      origin?: FundingSourceOrigin
+    }
+  | {
+      type: 'pricing.paymentAsset.select'
+      asset: PaymentAsset
       origin?: FundingSourceOrigin
     }
   | {
@@ -191,13 +249,17 @@ type Events =
        * Standalone-HCA: the USDC (6dp) wallet debit the confirm screen showed.
        * Passed straight to the registration machine, which refuses to request a
        * funding-permit signature for materially more than this. Absent when the
-       * budget quote failed and only the rent was displayed.
+       * budget quote failed and only the price was displayed.
        */
       displayedWalletDebit?: bigint
       /** Standalone-HCA: the L2 whose USDC pays, instead of the wallet's here. */
       l2FundingChainId?: number
       /** What checkout showed that L2 being charged, fee included. */
       displayedL2Charge?: bigint
+      /** Standalone-HCA: the wallet's ETH pays, swapped into USDC first. */
+      ethFunding?: EthFunding
+      /** Standalone-HCA: ETH or the chosen L2 pays, so in Circle's USDC, even with nothing left to bridge. */
+      isCirclePayment?: boolean
     }
   | {
       /**
@@ -227,6 +289,7 @@ type Events =
       confirmedData: RegistrationConfirmedData
       /** The stored write the run was restored from. */
       run: StoredRegistrationKey
+      failureReason?: RegistrationFailureReason
     }
   | {
       /**
@@ -243,16 +306,20 @@ type Events =
       type: 'transaction.failed'
       message?: string
       nameUnavailable?: boolean
+      isSignatureRejected?: boolean
+      failureReason?: RegistrationFailureReason
       approvalOutcome?: ApprovalOutcome
       hasCommitment?: boolean
     }
   | { type: 'retry' }
   | { type: 'cancel' }
-  | { type: 'label.changed' }
+  | { type: 'label.changed'; readonly analyticsName?: string }
   | { type: '$error'; error: Error }
   | { type: '$walletBusy'; blockingName: string | null }
 
 type Input = {
+  readonly analyticsName?: string
+  readonly approvalFallback?: HcaFundingApprovalCapability
   chainId: number
 }
 
@@ -397,6 +464,81 @@ const machineSetup = setup({
     hasEthRecordSyncTxId: ({ context }) => !!context.ethRecordSyncTxId,
   },
   actions: {
+    analyticsPaymentSelect: ({ context, event }) => {
+      if (
+        !(
+          event.type === 'pricing.token.select' ||
+          event.type === 'pricing.fundingSource.select' ||
+          event.type === 'pricing.paymentAsset.select'
+        )
+      )
+        return
+      if (event.origin === 'fallback') return
+      track('registration:payment_option_select', {
+        ...getAnalyticsProperties(context),
+        payment_asset: context.paymentAsset,
+        funding_chain_id: context.fundingSourceChainId,
+      })
+    },
+    analyticsStart: ({ context }) =>
+      context.analytics.capture('registration:flow_start', {
+        ...getAnalyticsProperties(context),
+      }),
+    analyticsResume: ({ context }) =>
+      context.analytics.capture('registration:flow_resume', {
+        ...getAnalyticsProperties(context),
+      }),
+    analyticsExecution: ({ context }) =>
+      context.analytics.capture('registration:stage_enter', {
+        ...getAnalyticsProperties(context),
+        stage: 'execution',
+      }),
+    analyticsSetup: ({ context }) =>
+      context.analytics.capture('registration:stage_enter', {
+        ...getAnalyticsProperties(context),
+        stage: 'post_registration',
+      }),
+    analyticsSetupFailure: ({ context }) =>
+      context.analytics.capture('registration:stage_fail', {
+        ...getAnalyticsProperties(context),
+        stage: 'post_registration',
+        is_retryable: false,
+      }),
+    analyticsFailure: ({ context }) => {
+      if (context.isWalletBusy || context.restoredRun) return
+      context.analytics.capture('registration:stage_fail', {
+        ...getAnalyticsProperties(context),
+        stage: context.lastAnalyticsStep ?? 'execution',
+        is_retryable: !context.nameUnavailable,
+      })
+    },
+    resetAnalytics: assign({
+      registrationAnalytics: undefined,
+      analytics: ({ context, event }) =>
+        createAnalyticsFlow(
+          undefined,
+          event.type === 'label.changed'
+            ? event.analyticsName
+            : context.analytics.ens_name,
+        ),
+      lastAnalyticsStep: undefined,
+    }),
+    analyticsApprovalFailure: ({ context }) =>
+      context.analytics.capture('registration:stage_fail', {
+        ...getAnalyticsProperties(context),
+        stage: 'approval',
+        error_code:
+          context.approvalOutcome === 'rejected'
+            ? 'user_rejected'
+            : 'transaction_failed',
+        is_retryable: true,
+      }),
+    analyticsRetry: enqueueActions(({ context, enqueue }) => {
+      context.analytics.capture('registration:flow_retry', {
+        ...getAnalyticsProperties(context),
+      })
+      enqueue.assign({ lastAnalyticsStep: undefined })
+    }),
     setDuration: assign({
       duration: ({ event }) =>
         event.type === 'pricing.duration.set'
@@ -408,7 +550,28 @@ const machineSetup = setup({
         event.type === 'pricing.token.select'
           ? event.token
           : context.selectedToken,
+      paymentAsset: () => 'stablecoin' as const,
+      fundingSourceOrigin: ({ event }) =>
+        event.type === 'pricing.token.select'
+          ? (event.origin ?? 'user')
+          : undefined,
     }),
+    setPaymentAsset: assign(({ event, context }) =>
+      event.type === 'pricing.paymentAsset.select'
+        ? {
+            paymentAsset: event.asset,
+            // ETH is swapped into USDC, which is what the registration pays.
+            selectedToken:
+              event.asset === 'eth' ? ('USDC' as const) : context.selectedToken,
+            fundingSourceChainId:
+              event.asset === 'eth' ? undefined : context.fundingSourceChainId,
+            fundingSourceOrigin:
+              event.asset === 'eth'
+                ? (event.origin ?? ('user' as const))
+                : context.fundingSourceOrigin,
+          }
+        : {},
+    ),
     restorePricing: assign(({ event }) => {
       if (event.type !== 'registration.resume') return {}
       return {
@@ -418,6 +581,9 @@ const machineSetup = setup({
         postRegistrationSetup: event.postRegistrationSetup,
         hcaPrimaryName: event.record.context.primaryName,
         fundingSourceChainId: event.record.context.l2FundingChainId,
+        paymentAsset: event.record.context.ethFunding
+          ? ('eth' as const)
+          : ('stablecoin' as const),
       }
     }),
     setFundingSource: assign({
@@ -431,16 +597,26 @@ const machineSetup = setup({
           : undefined,
       // Every row ends up paying the registration in wallet USDC.
       selectedToken: () => 'USDC' as const,
+      paymentAsset: () => 'stablecoin' as const,
     }),
     clearFundingSource: assign({
       fundingSourceChainId: () => undefined,
       fundingSourceOrigin: () => undefined,
     }),
+    // Closing the sheet forgets the pick, so the next open starts from the fallback.
+    clearPaymentPick: assign({
+      selectedToken: () => undefined,
+      fundingSourceChainId: () => undefined,
+      fundingSourceOrigin: () => undefined,
+      paymentAsset: () => 'stablecoin' as const,
+    }),
     clearError: assign({
       lastErrorMessage: () => undefined,
       approvalOutcome: () => 'none' as const,
       nameUnavailable: () => false,
+      isSignatureRejected: () => false,
       isWalletBusy: () => false,
+      failureReason: () => undefined,
     }),
     clearMaxProgress: assign({
       maxProgressReached: () => undefined,
@@ -464,6 +640,15 @@ const machineSetup = setup({
             ({ nameUnavailable }) => nameUnavailable === true,
           )
           .otherwise(() => false),
+      isSignatureRejected: ({ event }) =>
+        match(event)
+          .with(
+            { type: 'transaction.failed' },
+            ({ isSignatureRejected }) => isSignatureRejected === true,
+          )
+          .otherwise(() => false),
+      failureReason: ({ event }) =>
+        event.type === 'transaction.failed' ? event.failureReason : undefined,
       // A real failure replaces a refusal: something did run this time.
       isWalletBusy: () => false,
     }),
@@ -490,6 +675,8 @@ const machineSetup = setup({
           .otherwise(() => undefined),
       isWalletBusy: () => true,
       nameUnavailable: () => false,
+      isSignatureRejected: () => false,
+      failureReason: () => undefined,
     }),
     setRegistrationLockError: assign({
       lastErrorMessage: ({ context }) =>
@@ -521,7 +708,11 @@ const machineSetup = setup({
     },
     restoreFailure: assign(({ event, context }) =>
       event.type === 'registration.failure.restore'
-        ? { confirmedData: event.confirmedData, restoredRun: event.run }
+        ? {
+            confirmedData: event.confirmedData,
+            restoredRun: event.run,
+            failureReason: event.failureReason,
+          }
         : context,
     ),
     clearRegistrationData: assign({
@@ -557,6 +748,29 @@ const machineSetup = setup({
         })
       }
     },
+    observeRegistrationOutcome: ({ context, event }) => {
+      if (!isRegistrationSnapshotEvent(event) || context.registrationCompleted)
+        return
+      const child = event.snapshot.context
+      if (!child.registrationTxId) return
+      context.registrationAnalytics?.observe(
+        child.registrationTxId,
+        getRegistrationVerification(child),
+      )
+    },
+    analyticsChildStage: enqueueActions(({ context, event, enqueue }) => {
+      if (!isRegistrationSnapshotEvent(event) || context.registrationCompleted)
+        return
+      const stage = event.snapshot.value
+      if (typeof stage !== 'string') return
+      const step = getRegistrationAnalyticsStep(stage)
+      if (!step || step === context.lastAnalyticsStep) return
+      context.analytics.capture('registration:stage_enter', {
+        ...getAnalyticsProperties(context),
+        stage: step,
+      })
+      enqueue.assign({ lastAnalyticsStep: step })
+    }),
     updateRegistrationStageFromChild: assign({
       maxProgressReached: ({ context, event }) => {
         if (!isRegistrationSnapshotEvent(event)) {
@@ -580,6 +794,10 @@ const machineSetup = setup({
     }),
     captureChildSuccess: enqueueActions(({ enqueue, context, event }) => {
       if (!isRegistrationSnapshotEvent(event)) return
+
+      if (!context.registrationCompleted) {
+        context.registrationAnalytics?.complete()
+      }
 
       const confirmed = context.confirmedData
       if (confirmed) {
@@ -693,6 +911,48 @@ const getStartL2Funding = (
   )
 }
 
+/**
+ * What funds a start other than the permit: an L2, or the wallet's ETH. Both
+ * are intents into the HCA, so a run without one refuses the start rather
+ * than paying some other way.
+ */
+const getStartFunding = (
+  event: Pick<
+    Extract<Events, { type: 'registration.start' }>,
+    'l2FundingChainId' | 'ethFunding' | 'isCirclePayment'
+  >,
+  owner: Address,
+  isHcaRegistration: boolean,
+):
+  | {
+      l2Funding?: L2FundingSource
+      ethFunding?: EthFunding
+      /** What an ETH- or L2-paid run pays in, when not the deployment's USDC. */
+      paymentTokenAddress?: Address
+    }
+  | Error => {
+  const l2Funding = getStartL2Funding(
+    event.l2FundingChainId,
+    owner,
+    isHcaRegistration,
+  )
+  if (l2Funding instanceof Error) return l2Funding
+  if (event.ethFunding && !isHcaRegistration) {
+    return new Error('Cannot register: paying with ETH needs an ENS account.')
+  }
+  // ETH and a bridge bring in Circle's USDC; a chosen L2 with nothing to bridge pays in what the account holds of it.
+  const paymentTokenAddress = getRunPaymentToken(
+    !!event.ethFunding ||
+      l2Funding !== undefined ||
+      (isHcaRegistration && !!event.isCirclePayment),
+  )
+  return {
+    l2Funding,
+    ethFunding: event.ethFunding,
+    ...(paymentTokenAddress ? { paymentTokenAddress } : {}),
+  }
+}
+
 const startRegistrationAction = machineSetup.createAction(
   enqueueActions(({ enqueue, context, event }) => {
     if (event.type !== 'registration.start') {
@@ -745,13 +1005,9 @@ const startRegistrationAction = machineSetup.createAction(
       })
     }
 
-    const l2Funding = getStartL2Funding(
-      event.l2FundingChainId,
-      ownerAddress,
-      isHcaRegistration,
-    )
-    if (l2Funding instanceof Error) {
-      return enqueue.raise({ type: '$error', error: l2Funding })
+    const funding = getStartFunding(event, ownerAddress, isHcaRegistration)
+    if (funding instanceof Error) {
+      return enqueue.raise({ type: '$error', error: funding })
     }
 
     // The HCA reveal batch sets the ETH addr record itself and, when opted
@@ -762,9 +1018,29 @@ const startRegistrationAction = machineSetup.createAction(
         ? asEthName(event.label)
         : undefined
 
-    const referrer = normalizeReferrer(event.referrer)
+    const referrer = normalizeReferrer(event.referrer, ENS_LABS_REFERRER)
+
+    const analytics = bindAnalyticsFlow(context.analytics)
+    const completion = {
+      analytics,
+      properties: {
+        flow_id: analytics.flow_id,
+        ...getAnalyticsNameProperties(asEthName(event.label)),
+        chain_id: context.chainId,
+        execution_method: getAnalyticsExecutionMethod(
+          event.account.signer?.type,
+        ),
+      },
+    }
+    const registrationAnalytics = createRegistrationCompletion(
+      completion,
+      context.registrationAnalytics,
+    )
 
     enqueue.assign({
+      analytics,
+      registrationAnalytics,
+      lastAnalyticsStep: undefined,
       confirmedData: {
         label: event.label,
         duration: event.duration,
@@ -818,6 +1094,7 @@ const startRegistrationAction = machineSetup.createAction(
     enqueue(
       machineSetup.sendTo(REGISTRATION_V2_ACTOR_ID, {
         type: 'START_REGISTRATION',
+        onRegistrationQueued: registrationAnalytics.observe,
         approveBeforeCommit: true,
         name: asEthName(event.label),
         duration: event.duration,
@@ -827,6 +1104,7 @@ const startRegistrationAction = machineSetup.createAction(
         signer: event.account.signer,
         // Funding permit signer (wallet → HCA budget) on the HCA path.
         approvalSigner,
+        approvalFallback: context.approvalFallback,
         accountAddress: event.account.accountAddress,
         ownerAddress,
         resolverOwnerAddress,
@@ -836,8 +1114,13 @@ const startRegistrationAction = machineSetup.createAction(
         primaryName: bundlePrimaryName,
         // Consent bound on the funding permit: what the confirm screen showed.
         displayedWalletDebit: event.displayedWalletDebit,
-        l2Funding,
+        l2Funding: funding.l2Funding,
         displayedL2Charge: event.displayedL2Charge,
+        ethFunding: funding.ethFunding,
+        // ETH buys a USDC the deployment may not pay in; the run pays in that.
+        paymentTokenAddress: funding.paymentTokenAddress,
+        // A cancelled run's swap may still land: count it, don't buy twice.
+        pendingEthSwap: readPendingEthSwap(context.chainId, ownerAddress),
         // A cancelled run's bridge may still arrive: wait for it, don't pay twice.
         unsettledL2Bridge: readPendingL2Bridge(
           context.chainId,
@@ -865,7 +1148,7 @@ const startRegistrationAction = machineSetup.createAction(
  * run has to behave like the run it is continuing.
  */
 const resumeRegistrationAction = machineSetup.createAction(
-  enqueueActions(({ enqueue, event }) => {
+  enqueueActions(({ enqueue, context, event }) => {
     if (event.type !== 'registration.resume') {
       return enqueue.raise({
         type: '$error',
@@ -900,7 +1183,27 @@ const resumeRegistrationAction = machineSetup.createAction(
       })
     }
 
+    const analytics = bindAnalyticsFlow(context.analytics)
+    const completion = {
+      analytics,
+      properties: {
+        flow_id: analytics.flow_id,
+        ...getAnalyticsNameProperties(asEthName(event.label)),
+        chain_id: context.chainId,
+        execution_method: getAnalyticsExecutionMethod(
+          event.account.signer?.type,
+        ),
+      },
+    }
+    const registrationAnalytics = createRegistrationCompletion(
+      completion,
+      context.registrationAnalytics,
+    )
+
     enqueue.assign({
+      analytics,
+      registrationAnalytics,
+      lastAnalyticsStep: undefined,
       confirmedData: event.confirmedData,
       duration: Number(event.confirmedData.duration),
       selectedToken: event.confirmedData.token,
@@ -958,9 +1261,11 @@ const resumeRegistrationAction = machineSetup.createAction(
           tokenPrice: event.confirmedData.totalPrice,
         },
         deps: {
+          onRegistrationQueued: registrationAnalytics.observe,
           signer: event.account.signer,
           approveBeforeCommit: true,
           approvalSigner,
+          approvalFallback: context.approvalFallback,
           publicClient: defaultPublicClient,
           hcaSessionEnable: event.hcaSessionEnable,
           // A run paid from an L2 keeps paying from it; one the app no longer
@@ -994,11 +1299,12 @@ export const registrationV2UiMachine = machineSetup.createMachine({
     onSnapshot: [
       {
         guard: ({ event: { snapshot } }) => snapshot.matches('success'),
-        actions: ['captureChildSuccess'],
+        actions: ['observeRegistrationOutcome', 'captureChildSuccess'],
       },
       {
         guard: ({ event: { snapshot } }) => snapshot.matches('error'),
         actions: [
+          'observeRegistrationOutcome',
           raise(({ event: { snapshot } }) => ({
             type: 'transaction.failed',
             message: getRegistrationFailureMessage(snapshot.context.error),
@@ -1020,6 +1326,10 @@ export const registrationV2UiMachine = machineSetup.createMachine({
             nameUnavailable:
               snapshot.context.nameUnavailable === true ||
               isNameNotAvailableError(snapshot.context.error),
+            isSignatureRejected: isInvalidSignatureError(
+              snapshot.context.error,
+            ),
+            failureReason: getRegistrationFailureReason(snapshot.context.error),
           })),
         ],
       },
@@ -1039,25 +1349,35 @@ export const registrationV2UiMachine = machineSetup.createMachine({
           !snapshot.matches('approvingToken') &&
           !snapshot.matches('waitingForApproval'),
         actions: [
+          'observeRegistrationOutcome',
           raise({ type: 'registration.approved' }),
+          'analyticsChildStage',
           'updateRegistrationStageFromChild',
         ],
       },
       {
         guard: ({ event: { snapshot } }) =>
           !snapshot.matches('success') && !snapshot.matches('error'),
-        actions: 'updateRegistrationStageFromChild',
+        actions: [
+          'observeRegistrationOutcome',
+          'analyticsChildStage',
+          'updateRegistrationStageFromChild',
+        ],
       },
     ],
   },
   initial: 'pricing',
   context: ({ input }) => ({
+    analytics: createAnalyticsFlow(undefined, input.analyticsName),
     chainId: input.chainId,
+    approvalFallback: input.approvalFallback,
     duration: getDurationInSecondsFromYears(3),
     selectedToken: undefined,
+    paymentAsset: 'stablecoin',
     lastErrorMessage: undefined,
     approvalOutcome: 'none',
     nameUnavailable: false,
+    isSignatureRejected: false,
     isWalletBusy: false,
     postRegistrationProgress: INITIAL_POST_REGISTRATION_PROGRESS,
     registrationCompleted: false,
@@ -1090,6 +1410,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
               'clearError',
               'clearMaxProgress',
               resumeRegistrationAction,
+              'analyticsResume',
             ],
           },
         ],
@@ -1105,6 +1426,10 @@ export const registrationV2UiMachine = machineSetup.createMachine({
             'pricing.duration.set': {
               actions: 'setDuration',
             },
+            // Checkout's payment buttons pick the asset before the sheet opens.
+            'pricing.paymentAsset.select': {
+              actions: 'setPaymentAsset',
+            },
             'pricing.step.next': {
               guard: 'isDurationValid',
               target: 'tokens',
@@ -1115,17 +1440,30 @@ export const registrationV2UiMachine = machineSetup.createMachine({
           on: {
             'pricing.step.previous': {
               target: 'duration',
-              actions: 'clearError',
+              actions: ['clearPaymentPick', 'clearError'],
             },
             'pricing.token.select': {
-              actions: ['setToken', 'clearFundingSource', 'clearError'],
+              // Cleared first: the coin's own origin replaces the L2's.
+              actions: [
+                'clearFundingSource',
+                'setToken',
+                'clearError',
+                'analyticsPaymentSelect',
+              ],
             },
             'pricing.fundingSource.select': {
-              actions: 'setFundingSource',
+              actions: ['setFundingSource', 'analyticsPaymentSelect'],
+            },
+            'pricing.paymentAsset.select': {
+              actions: [
+                'setPaymentAsset',
+                'clearError',
+                'analyticsPaymentSelect',
+              ],
             },
             'pricing.dialog.dismiss': {
               target: 'duration',
-              actions: 'clearError',
+              actions: ['clearPaymentPick', 'clearError'],
             },
             'registration.start': {
               target: 'approving',
@@ -1135,11 +1473,13 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                 'clearError',
                 'clearMaxProgress',
                 startRegistrationAction,
+                'analyticsStart',
               ],
             },
           },
         },
         approving: {
+          entry: 'analyticsExecution',
           on: {
             // Ignore an assessment that resolves after a fresh run starts.
             'registration.resume': {},
@@ -1155,6 +1495,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                 target: 'tokens',
                 actions: [
                   'setError',
+                  'analyticsApprovalFailure',
                   'releaseRegistrationLock',
                   'clearRegistrationData',
                   'forwardCancel',
@@ -1206,6 +1547,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
               on: {
                 'registration.completed': {
                   target: 'postRegistrationDecision',
+                  actions: 'analyticsSetup',
                 },
                 'transaction.success': {
                   target: 'success',
@@ -1238,6 +1580,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                   actions: [
                     'setRegistrationSuccessStage',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
                 {
@@ -1273,6 +1616,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                     'setRegistrationSuccessStage',
                     'logPostRegistrationSetupError',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
               },
@@ -1297,6 +1641,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                     'setRegistrationSuccessStage',
                     'logPostRegistrationSetupError',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
               },
@@ -1319,6 +1664,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                     'setRegistrationSuccessStage',
                     'logPostRegistrationSetupError',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
               },
@@ -1345,6 +1691,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                     'setRegistrationSuccessStage',
                     'logPostRegistrationSetupError',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
               },
@@ -1367,6 +1714,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                     'setRegistrationSuccessStage',
                     'logPostRegistrationSetupError',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
               },
@@ -1393,6 +1741,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
                     'setRegistrationSuccessStage',
                     'logPostRegistrationSetupError',
                     'markPostRegistrationSetupFailed',
+                    'analyticsSetupFailure',
                   ],
                 },
               },
@@ -1425,6 +1774,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
     },
     success: {},
     failure: {
+      entry: 'analyticsFailure',
       // A reverted register says nothing about why, so ask the registry
       // whether someone else got the name first
       invoke: {
@@ -1465,13 +1815,23 @@ export const registrationV2UiMachine = machineSetup.createMachine({
             // the pending screen while the child refuses the RETRY it forwards.
             guard: ({ context }) => !context.nameUnavailable,
             target: 'pricing.approving',
-            actions: ['clearError', 'acquireRegistrationLock', 'forwardRetry'],
+            actions: [
+              'analyticsRetry',
+              'clearError',
+              'acquireRegistrationLock',
+              'forwardRetry',
+            ],
           },
         ],
         'registration.start': {
           target: 'pricing.approving',
           guard: ({ event }) => event.duration >= MIN_REGISTER_DURATION_SECONDS,
-          actions: ['clearError', 'clearMaxProgress', startRegistrationAction],
+          actions: [
+            'clearError',
+            'clearMaxProgress',
+            startRegistrationAction,
+            'analyticsStart',
+          ],
         },
         'registration.resume': [
           {
@@ -1492,6 +1852,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
               'clearError',
               'clearMaxProgress',
               resumeRegistrationAction,
+              'analyticsResume',
             ],
           },
         ],
@@ -1503,6 +1864,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
             target: 'pricing',
             actions: [
               'discardStoredRegistration',
+              'resetAnalytics',
               'clearRegistrationData',
               'clearError',
             ],
@@ -1515,6 +1877,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
               // the quote would offer it again. Must run before the label is
               // cleared.
               'invalidateNameQueries',
+              'resetAnalytics',
               'clearRegistrationData',
               'clearError',
               'forwardCancel',
@@ -1542,6 +1905,7 @@ export const registrationV2UiMachine = machineSetup.createMachine({
     'label.changed': {
       target: '.pricing',
       actions: [
+        'resetAnalytics',
         'releaseRegistrationLock',
         'clearRegistrationData',
         'clearError',

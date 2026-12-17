@@ -7,7 +7,7 @@
  * to the `RhinestoneSigner` passed into the registration machine.
  *
  * Flow:
- *   1. checkExistingSessionActor — reuse a valid stored session if present.
+ *   1. resolveSessionActor — reuse a valid stored session if present.
  *   2. createSessionActor — otherwise authorize one (the authorization
  *      signature) and persist it to localStorage.
  *   3. restoreSessionActor — validate a stored session before reuse.
@@ -21,7 +21,6 @@ import {
   computeResolverAddress,
   createDestinationSession,
   DEFAULT_SESSION_VALIDITY_SECONDS,
-  getSkippedStatus,
   getValidSessionForAccount,
   hasRegistrationHeadroom,
   isRhinestoneSession,
@@ -30,7 +29,6 @@ import {
   type RhinestoneStoredSession,
   type SessionEnableError,
   SessionRestoreError,
-  type SessionScope,
   saveSession,
   serializeChainDigests,
   serializeRefundCaps,
@@ -46,30 +44,6 @@ import {
 import type { Address, Chain, PublicClient } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
-export type CheckSessionInput = SessionScope
-
-export interface CheckSessionOutput {
-  readonly session: RhinestoneStoredSession | null
-  readonly wasSkipped: boolean
-}
-
-/**
- * Reuse a valid stored session for THIS HCA (owner + chain verified), if any.
- * An owner-keyed lookup alone can return a session bound to a different
- * account/resolver; this scopes to the account and evicts on mismatch.
- */
-export function checkExistingSessionActor(
-  input: CheckSessionInput,
-): ResultAsync<CheckSessionOutput, never> {
-  const session = getValidSessionForAccount(input)
-  const wasSkipped = getSkippedStatus(input.ownerAddress)
-
-  if (session && !isRhinestoneSession(session)) {
-    return okAsync({ session: null, wasSkipped: false })
-  }
-  return okAsync({ session, wasSkipped })
-}
-
 export interface CreateSessionInput {
   readonly ownerAddress: Address
   readonly accountAddress: Address
@@ -79,6 +53,8 @@ export interface CreateSessionInput {
   readonly publicClient: PublicClient
   /** Whether the HCA already has code (affects the session nonce source). */
   readonly alreadyDeployed: boolean
+  /** The token the session refunds gas in. Defaults to the deployment's USDC. */
+  readonly refundToken?: Address
   readonly config?: {
     readonly validUntil?: number
     /**
@@ -108,6 +84,7 @@ function resolveRefundCaps(
     quoteSessionRefundCaps({
       rhinestoneAccount: input.rhinestoneAccount,
       chain: input.chain,
+      ...(input.refundToken ? { refundToken: input.refundToken } : {}),
     }),
   ).map((quote) => {
     if (quote.source === 'legacy') {
@@ -149,6 +126,7 @@ export function createSessionActor(
         validUntil,
         alreadyDeployed: input.alreadyDeployed,
         refundCaps,
+        ...(input.refundToken ? { refundToken: input.refundToken } : {}),
       }),
     )
     .map((result) => {
@@ -171,18 +149,19 @@ export function createSessionActor(
         ),
         sessionToEnableIndex: result.enableData.sessionToEnableIndex,
         refundCaps: serializeRefundCaps(result.refundCaps),
+        ...(input.refundToken ? { refundToken: input.refundToken } : {}),
       }
       saveSession(session)
       return { session }
     })
 }
 
-export interface RestoreSessionInput {
+interface RestoreSessionInput {
   readonly session: RhinestoneStoredSession
 }
 
 /** Validate a stored session for reuse (no new signature). */
-export function restoreSessionActor(
+function restoreSessionActor(
   input: RestoreSessionInput,
 ): ResultAsync<void, SessionRestoreError> {
   const { session } = input
@@ -212,6 +191,8 @@ export interface ResolveSessionInput {
    * caps. Used when a quote outgrew the stored session's caps.
    */
   readonly replaceWithCaps?: RefundCaps
+  /** The token the session refunds gas in. Defaults to the deployment's USDC. */
+  readonly refundToken?: Address
 }
 
 export interface ResolvedSession {
@@ -238,6 +219,7 @@ export function resolveSessionActor(
     accountAddress,
     ownerAddress,
     chainId: chain.id,
+    ...(input.refundToken ? { refundToken: input.refundToken } : {}),
   })
   // Mint a fresh session rather than reusing one that would expire mid-flight:
   // the reveal is session-signed and runs AFTER `MIN_COMMITMENT_AGE`, so a
@@ -268,6 +250,7 @@ function createAndResolve(
     chain: input.chain,
     publicClient: input.publicClient,
     alreadyDeployed: input.alreadyDeployed,
+    ...(input.refundToken ? { refundToken: input.refundToken } : {}),
     ...(input.replaceWithCaps
       ? { config: { refundCaps: input.replaceWithCaps } }
       : {}),

@@ -23,6 +23,7 @@
   "dependencies": {
     "viem": "catalog:",
     "@ens-apps/utils": "workspace:*",
-    "neverthrow": "^8.2.0"
+    "neverthrow": "^8.2.0",
+    "@ensdomains/ensjs": "catalog:"
   }
 }

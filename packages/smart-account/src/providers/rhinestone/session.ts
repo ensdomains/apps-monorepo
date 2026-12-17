@@ -36,7 +36,7 @@ import {
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { SessionEnableError } from '../../errors'
-import { getDestinationContracts } from './manifest'
+import { type DestinationContracts, getDestinationContracts } from './manifest'
 import { LEGACY_REFUND_CAPS, type RefundCaps } from './refund-caps'
 
 const standaloneHcaAbi = parseAbi([
@@ -94,6 +94,8 @@ export interface DestinationSessionParams {
    * legacy caps.
    */
   readonly refundCaps?: RefundCaps
+  /** The token its intents refund gas in, and the only one their permit may pull; default the deployment's USDC. */
+  readonly refundToken?: Address
 }
 
 export interface DestinationSessionResult {
@@ -103,6 +105,7 @@ export interface DestinationSessionResult {
   readonly hcaSessionNonce: bigint
   readonly validUntil: bigint
   readonly refundCaps: RefundCaps
+  readonly refundToken: Address
 }
 
 /**
@@ -178,7 +181,8 @@ export function createDestinationSession(
 ): ResultAsync<DestinationSessionResult, SessionEnableError> {
   return fromPromise(
     (async () => {
-      const c = getDestinationContracts(params.chain.id)
+      const refundToken =
+        params.refundToken ?? getDestinationContracts(params.chain.id).usdc
       const refundCaps = params.refundCaps ?? LEGACY_REFUND_CAPS
       const hcaSessionNonce = await readSessionNonce({
         publicClient: params.publicClient,
@@ -190,7 +194,7 @@ export function createDestinationSession(
         hcaSessionNonce,
         validUntil: params.validUntil,
         resolver: params.resolver,
-        refundToken: c.usdc,
+        refundToken,
         ...refundCaps,
       })
 
@@ -204,8 +208,12 @@ export function createDestinationSession(
       const permissionId = getPermissionId(session)
 
       // ONE multi-chain authorization signature (destination only for now).
-      const details =
-        await params.rhinestoneAccount.experimental_getSessionDetails([session])
+      const details = withSessionAuthorizationDomain(
+        await params.rhinestoneAccount.experimental_getSessionDetails([
+          session,
+        ]),
+        getDestinationContracts(params.chain.id).sessionAuthorizationDomain,
+      )
       const userSignature =
         await params.rhinestoneAccount.experimental_signEnableSession(details)
 
@@ -220,6 +228,7 @@ export function createDestinationSession(
           validUntil: params.validUntil,
           resolver: params.resolver,
           refundCaps,
+          refundToken,
         }),
       }
 
@@ -230,6 +239,7 @@ export function createDestinationSession(
         hcaSessionNonce,
         validUntil: params.validUntil,
         refundCaps,
+        refundToken,
       }
     })(),
     (error: unknown) =>
@@ -238,6 +248,19 @@ export function createDestinationSession(
         cause: error,
       }),
   )
+}
+
+type SessionDetails = Awaited<
+  ReturnType<RhinestoneAccount['experimental_getSessionDetails']>
+>
+
+/** Replaces the SDK's Smart Session domain when the validator expects its own. */
+function withSessionAuthorizationDomain(
+  details: SessionDetails,
+  domain: DestinationContracts['sessionAuthorizationDomain'],
+): SessionDetails {
+  if (!domain) return details
+  return { ...details, data: { ...details.data, domain } }
 }
 
 /**
@@ -252,14 +275,16 @@ export function buildHcaSessionConfig(params: {
   readonly resolver: Address
   /** The caps the session was authorized with. Defaults to the legacy caps. */
   readonly refundCaps?: RefundCaps
+  /** The session's refund token. Defaults to the deployment's USDC. */
+  readonly refundToken?: Address
 }): HcaSessionConfig {
-  const c = getDestinationContracts(params.chainId)
   const caps = params.refundCaps ?? LEGACY_REFUND_CAPS
   return {
     sessionKey: params.sessionKey,
     validUntil: Number(params.validUntil),
     resolver: params.resolver,
-    refundToken: c.usdc,
+    refundToken:
+      params.refundToken ?? getDestinationContracts(params.chainId).usdc,
     maxRefundExchangeRate: caps.maxRefundExchangeRate,
     maxRefundGasOverhead: Number(caps.maxRefundGasOverhead),
     maxRefundAmount: caps.maxRefundAmount,
@@ -284,13 +309,15 @@ export function rebuildDestinationSession(params: {
   readonly sessionPrivateKey: Hex
   /** The caps the session was authorized with. Defaults to the legacy caps. */
   readonly refundCaps?: RefundCaps
+  /** The session's refund token. Defaults to the deployment's USDC. */
+  readonly refundToken?: Address
 }): { session: StandaloneHcaSession; permissionId: Hex } {
-  const c = getDestinationContracts(params.chain.id)
   const salt = computeDestinationSessionSalt({
     hcaSessionNonce: params.hcaSessionNonce,
     validUntil: params.validUntil,
     resolver: params.resolver,
-    refundToken: c.usdc,
+    refundToken:
+      params.refundToken ?? getDestinationContracts(params.chain.id).usdc,
     ...(params.refundCaps ?? LEGACY_REFUND_CAPS),
   })
   const session: StandaloneHcaSession = {

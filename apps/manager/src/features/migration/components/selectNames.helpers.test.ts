@@ -6,8 +6,10 @@ import {
   buildRootSubtreeIndex,
   collectAllSelectable,
   filterGroupsBySearch,
+  getSelectNamesTitle,
   shouldShowBulkSelection,
   shouldShowNameSearch,
+  shouldShowSmartTransactionsNotice,
   shouldUseCompactSelectionLayout,
   shouldUseSmallSelectionCard,
   toggleRootSubtree,
@@ -165,5 +167,115 @@ describe('selection layout thresholds', () => {
     expect(shouldUseSmallSelectionCard(1)).toBe(true)
     expect(shouldUseSmallSelectionCard(6)).toBe(true)
     expect(shouldUseSmallSelectionCard(7)).toBe(false)
+  })
+})
+
+describe('shouldShowSmartTransactionsNotice', () => {
+  it.each([
+    {
+      isMetaMaskWallet: true,
+      totalSelected: 1,
+      isFinishingRecovery: false,
+      hasWrapperSyncNames: false,
+      expected: true,
+    },
+    {
+      isMetaMaskWallet: true,
+      totalSelected: 0,
+      isFinishingRecovery: true,
+      hasWrapperSyncNames: false,
+      expected: true,
+    },
+    {
+      isMetaMaskWallet: true,
+      totalSelected: 0,
+      isFinishingRecovery: false,
+      hasWrapperSyncNames: true,
+      expected: true,
+    },
+    {
+      isMetaMaskWallet: true,
+      totalSelected: 0,
+      isFinishingRecovery: false,
+      hasWrapperSyncNames: false,
+      expected: false,
+    },
+    {
+      isMetaMaskWallet: false,
+      totalSelected: 3,
+      isFinishingRecovery: true,
+      hasWrapperSyncNames: true,
+      expected: false,
+    },
+  ])(
+    'is $expected for MetaMask $isMetaMaskWallet, $totalSelected selected, finishing recovery $isFinishingRecovery, wrapper sync $hasWrapperSyncNames',
+    ({ expected, ...input }) => {
+      expect(shouldShowSmartTransactionsNotice(input)).toBe(expected)
+    },
+  )
+})
+
+describe('getSelectNamesTitle', () => {
+  const titleFor = (
+    overrides: Partial<Parameters<typeof getSelectNamesTitle>[0]>,
+  ) =>
+    getSelectNamesTitle({
+      isRecoveryStale: false,
+      isFinishingRecovery: false,
+      isEligibilityError: false,
+      isPending: false,
+      eligibleCount: 0,
+      graceCount: 0,
+      wrapperSyncCount: 0,
+      unavailableCount: 0,
+      ...overrides,
+    })
+
+  it.each([
+    { input: { isPending: true }, expected: 'checking-eligibility' },
+    {
+      input: { isPending: true, eligibleCount: 2 },
+      expected: 'checking-eligibility',
+    },
+    {
+      input: { isPending: true, graceCount: 1, unavailableCount: 1 },
+      expected: 'checking-eligibility',
+    },
+    {
+      input: { isPending: true, isEligibilityError: true },
+      expected: 'eligibility-error',
+    },
+    {
+      input: { isRecoveryStale: true, isFinishingRecovery: true },
+      expected: 'recovery-stale',
+    },
+    {
+      input: { isFinishingRecovery: true, isEligibilityError: true },
+      expected: 'finishing-recovery',
+    },
+    {
+      input: { isEligibilityError: true, graceCount: 1 },
+      expected: 'eligibility-error',
+    },
+    {
+      input: { graceCount: 1, wrapperSyncCount: 1, unavailableCount: 1 },
+      expected: 'needs-renewal',
+    },
+    {
+      input: { wrapperSyncCount: 1, unavailableCount: 1 },
+      expected: 'needs-wrapper-sync',
+    },
+    { input: { unavailableCount: 1 }, expected: 'unavailable' },
+    {
+      input: {
+        eligibleCount: 2,
+        graceCount: 1,
+        wrapperSyncCount: 1,
+        unavailableCount: 1,
+      },
+      expected: 'ready',
+    },
+  ] as const)('is $expected for $input', ({ input, expected }) => {
+    expect(titleFor(input)).toBe(expected)
   })
 })

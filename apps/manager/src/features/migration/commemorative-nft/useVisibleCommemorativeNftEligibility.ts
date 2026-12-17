@@ -1,4 +1,3 @@
-import type { CommemorativeNftEligibility } from './types'
 import { useCommemorativeNftAvailability } from './useCommemorativeNftAvailability'
 import { useVerifiedCommemorativeNftOwner } from './useVerifiedCommemorativeNftOwner'
 import { getVisibleCommemorativeNftEligibility } from './visibility'
@@ -28,8 +27,3 @@ export const useVisibleCommemorativeNftStatus = ({
     isConfirmedUnclaimed: availability.isConfirmedUnclaimed,
   }
 }
-
-export const useVisibleCommemorativeNftEligibility = (
-  options: { readonly enabled?: boolean } = {},
-): CommemorativeNftEligibility | undefined =>
-  useVisibleCommemorativeNftStatus(options).eligibility

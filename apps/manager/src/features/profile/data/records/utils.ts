@@ -7,7 +7,7 @@ import {
   staticTextRecords,
   textRecords,
 } from './text'
-import type { AnySection, TextRecordDef } from './types'
+import type { TextRecordDef } from './types'
 
 export const recordIndex = Object.fromEntries(
   textRecords.map((r) => [r.key, r]),
@@ -27,7 +27,7 @@ export const addressRecordIndex = Object.fromEntries(
   >
 }
 
-export const sectionsList = Object.keys(sections) as (keyof typeof sections)[]
+const sectionsList = Object.keys(sections) as (keyof typeof sections)[]
 export const allSections = [...sectionsList, ...specialSections]
 
 export const forceFetchRecords = {
@@ -42,23 +42,18 @@ export const forceFetchRecords = {
 
 export const alwaysProbeAddressRecords = ['60']
 
-// ensjs batches a CCIP-Read name's records into one gateway GET, which Coinbase
-// rejects (414) at 60 records, so an offchain name the indexer has no keys for
-// reads the records ens-app-v3 shows.
-export const offchainProfileRecords = {
+// Read on every profile load; any other key is read only when bigname indexes it.
+// ensjs sends a CCIP-Read name's reads in one gateway GET, which Coinbase rejects (414) at 60.
+export const mainProfileRecords = {
   texts: [
-    'name',
-    'avatar',
-    'header',
-    'description',
-    'url',
-    'location',
-    'timezone',
-    'email',
-    'com.twitter',
-    'com.github',
-    'com.discord',
-    'org.telegram',
+    ...new Set([
+      ...forceFetchRecords.always,
+      ...forceFetchRecords.whenNotIndexed,
+      'location',
+      'timezone',
+      // Newly saved links must be readable before the indexer discovers the key.
+      'links',
+    ]),
   ],
   coins: [
     coinNameToTypeMap.eth,
@@ -121,11 +116,3 @@ export const getAddressRecordDef = (
   coinType: number,
 ): (typeof addressRecordIndex)[number] | undefined =>
   addressRecordIndex[coinType]
-
-export const getRecordsForSection = (section: AnySection): typeof textRecords =>
-  textRecords.filter((record) => record.section === section)
-
-export const getAvailableAddressRecords = (
-  usedCoinTypes: number[],
-): typeof addressRecords =>
-  addressRecords.filter((record) => !usedCoinTypes.includes(record.coinType))

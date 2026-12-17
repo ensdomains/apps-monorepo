@@ -67,12 +67,11 @@ just the flagged one — every Linear `fetch` site now uses `AbortSignal.timeout
 **7. WS room reassignment.** On re-join, the socket leaves its previous room
 (with a `leave` broadcast) before joining the new one.
 
-**8. anvil exposure.** Accurate only in **fork** mode. The documented/default
-base setup uses the **snapshot** image (`--load-state`, no upstream RPC), which
-removes the key-proxy/quota-abuse vector; only open cheatcodes remain, on
-throwaway testnet state in a short-lived env (deleted on PR close + nightly
-sweep). The fork `Dockerfile` (fallback) now documents: prefer snapshot; if
-forking, use a dedicated rate-limited key, never the shared/production RPC key.
+**8. anvil exposure.** anvil runs in **fork** mode, so a public endpoint
+forwards uncached reads to `SEPOLIA_FORK_URL`. The fork `Dockerfile` documents
+the mitigation: a dedicated rate-limited key, never the shared/production RPC
+key. Open cheatcodes remain, on throwaway testnet state in a short-lived env
+(deleted on PR close + nightly sweep).
 
 **9. Committed keys.** The `utility-private-key` / `executor-private-keys` in
 `alto-config.railway.json` are well-known public Anvil/Pimlico test keys, funded

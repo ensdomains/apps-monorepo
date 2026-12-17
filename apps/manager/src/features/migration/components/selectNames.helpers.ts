@@ -1,3 +1,4 @@
+import { match, P } from 'ts-pattern'
 import type { CopyClassifiedName } from '../service/classifyNames'
 import type { NameTreeNode } from '../service/groupByParent'
 
@@ -18,6 +19,73 @@ export const shouldUseCompactSelectionLayout = (
 
 export const shouldUseSmallSelectionCard = (eligibleCount: number): boolean =>
   eligibleCount > 0 && eligibleCount <= SMALL_SELECTION_LAYOUT_THRESHOLD
+
+/** Unknown-label subnames the selected names leave behind on ENSv1. */
+export const unrecoverableSubnamesOf = (
+  names: readonly string[],
+  selected: ReadonlySet<string>,
+): readonly string[] =>
+  names.filter((name) => selected.has(name.slice(name.indexOf('.') + 1)))
+
+// Shown once this step has a wallet transaction to send: the upgrade (names
+// selected, or a cleanup-only recovery) or the wrapper sync that precedes it.
+export const shouldShowSmartTransactionsNotice = ({
+  isMetaMaskWallet,
+  totalSelected,
+  isFinishingRecovery,
+  hasWrapperSyncNames,
+}: {
+  readonly isMetaMaskWallet: boolean
+  readonly totalSelected: number
+  readonly isFinishingRecovery: boolean
+  readonly hasWrapperSyncNames: boolean
+}): boolean =>
+  isMetaMaskWallet &&
+  (totalSelected > 0 || isFinishingRecovery || hasWrapperSyncNames)
+
+type SelectNamesTitle =
+  | 'recovery-stale'
+  | 'finishing-recovery'
+  | 'eligibility-error'
+  | 'checking-eligibility'
+  | 'needs-renewal'
+  | 'needs-wrapper-sync'
+  | 'unavailable'
+  | 'ready'
+
+export type SelectNamesTitleInput = {
+  readonly isRecoveryStale: boolean
+  readonly isFinishingRecovery: boolean
+  readonly isEligibilityError: boolean
+  readonly isPending: boolean
+  readonly eligibleCount: number
+  readonly graceCount: number
+  readonly wrapperSyncCount: number
+  readonly unavailableCount: number
+}
+
+export const getSelectNamesTitle = (
+  input: SelectNamesTitleInput,
+): SelectNamesTitle =>
+  match<SelectNamesTitleInput, SelectNamesTitle>(input)
+    .with({ isRecoveryStale: true }, () => 'recovery-stale')
+    .with({ isFinishingRecovery: true }, () => 'finishing-recovery')
+    .with({ isEligibilityError: true }, () => 'eligibility-error')
+    // A failed check outranks loading; partial counts must not title a result.
+    .with({ isPending: true }, () => 'checking-eligibility')
+    .with(
+      { eligibleCount: 0, graceCount: P.number.gt(0) },
+      () => 'needs-renewal',
+    )
+    .with(
+      { eligibleCount: 0, wrapperSyncCount: P.number.gt(0) },
+      () => 'needs-wrapper-sync',
+    )
+    .with(
+      { eligibleCount: 0, unavailableCount: P.number.gt(0) },
+      () => 'unavailable',
+    )
+    .otherwise(() => 'ready')
 
 export const collectAllSelectable = (
   groups: readonly NameTreeNode[],

@@ -5,12 +5,13 @@ import { type Address, erc20Abi } from 'viem'
 import { l2Sources } from '@/config'
 import type { L2Source } from '@/l2Sources'
 
-/** The owner's wallet on one L2: the USDC it can pay with. */
+/** The owner's wallet on one L2: USDC, and ETH for gas. */
 export type L2Wallet = Readonly<{
   usdc: bigint
+  eth: bigint
 }>
 
-type L2Wallets = Record<number, L2Wallet | null>
+export type L2Wallets = Record<number, L2Wallet | null>
 
 // A failed read is `null`, so one unreachable L2 doesn't hide the others.
 const readL2Wallet = (
@@ -18,22 +19,25 @@ const readL2Wallet = (
   { chain, usdc, client }: L2Source,
 ): ResultAsync<readonly [number, L2Wallet | null], never> =>
   ResultAsync.fromPromise(
-    client.readContract({
-      address: usdc,
-      abi: erc20Abi,
-      functionName: 'balanceOf',
-      args: [owner],
-    }),
+    Promise.all([
+      client.readContract({
+        address: usdc,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [owner],
+      }),
+      client.getBalance({ address: owner }),
+    ]),
     () => null,
   )
-    .map((balance): readonly [number, L2Wallet | null] => [
+    .map(([usdcBalance, eth]): readonly [number, L2Wallet | null] => [
       chain.id,
-      { usdc: balance },
+      { usdc: usdcBalance, eth },
     ])
     .orElse(() => okAsync([chain.id, null] as const))
 
 /** The owner's wallet on each L2 source by chain id; `null` where a read failed. */
-export const getL2Wallets = (owner: Address): ResultAsync<L2Wallets, never> =>
+const getL2Wallets = (owner: Address): ResultAsync<L2Wallets, never> =>
   ResultAsync.combine(
     l2Sources.map((source) => readL2Wallet(owner, source)),
   ).map((entries): L2Wallets => Object.fromEntries(entries))

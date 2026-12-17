@@ -1,11 +1,20 @@
 import type { ChannelData } from '@ens-apps/shared-schema/notifications'
 import { vValidator } from '@hono/valibot-validator'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import * as v from 'valibot'
 import { requireAuth } from '#app/middleware/auth.js'
 import { injectDb } from '#app/middleware/database.js'
 import { createApp } from '#app/middleware/hono.js'
 import { TABLE } from '#core/database/index.js'
+import {
+  isPushExpirationAhead,
+  pushExpirationAheadSql,
+} from '#services/delivery/channel.js'
+import {
+  INVALID_PUSH_KEYS_REASON,
+  isPushAuthSecret,
+  isPushPublicKey,
+} from '#services/delivery/push-encryption.js'
 import { logger } from '#utils/logger.js'
 import { getPushRegistrationMetadata } from './push-metadata.js'
 
@@ -18,6 +27,8 @@ const ALLOWED_PUSH_ENDPOINTS = [
 ] as const
 
 export const MAX_ACTIVE_PUSH_SUBSCRIPTIONS = 10
+// Push service endpoints are a few hundred characters.
+export const MAX_PUSH_ENDPOINT_LENGTH = 2048
 
 const isAllowedPushEndpoint = (url: string): boolean => {
   // check common prefixes first
@@ -56,13 +67,27 @@ export default createApp()
       v.object({
         endpoint: v.pipe(
           v.string(),
+          v.maxLength(MAX_PUSH_ENDPOINT_LENGTH),
           v.url(),
           v.check(isAllowedPushEndpoint, 'Invalid push service endpoint'),
         ),
-        expirationTime: v.optional(v.nullable(v.number())),
+        expirationTime: v.pipe(
+          v.optional(v.nullable(v.number())),
+          v.check(
+            (expirationTime) =>
+              isPushExpirationAhead(expirationTime, Date.now()),
+            'Push subscription has already expired',
+          ),
+        ),
         keys: v.object({
-          auth: v.string(),
-          p256dh: v.string(),
+          auth: v.pipe(
+            v.string(),
+            v.check(isPushAuthSecret, 'Invalid push auth secret'),
+          ),
+          p256dh: v.pipe(
+            v.string(),
+            v.check(isPushPublicKey, 'Invalid push public key'),
+          ),
         }),
       }),
     ),
@@ -96,12 +121,17 @@ export default createApp()
       const isExistingChannelActive =
         existingChannel?.status === 'verified' &&
         (existingExpirationTime === null || existingExpirationTime > now)
+      // The schema rejects an expired subscription, so this one is active.
       const isExistingChannelReactivated =
-        existingChannel?.status === 'verified' &&
-        !isExistingChannelActive &&
-        (pushData.expirationTime === null || pushData.expirationTime > now)
+        existingChannel?.status === 'verified' && !isExistingChannelActive
+      // these keys passed the check, so a channel disabled for bad keys comes back
+      const isExistingChannelRestored =
+        existingChannel?.status === 'disabled' &&
+        existingChannel.status_reason === INVALID_PUSH_KEYS_REASON
       const shouldCheckActiveSubscriptionLimit =
-        !existingChannel || isExistingChannelReactivated
+        !existingChannel ||
+        isExistingChannelReactivated ||
+        isExistingChannelRestored
 
       if (shouldCheckActiveSubscriptionLimit) {
         // This is a best-effort guardrail. Concurrent registrations may race;
@@ -112,10 +142,7 @@ export default createApp()
             eq(TABLE.userChannels.user_id, userId),
             eq(TABLE.userChannels.channel, 'push'),
             eq(TABLE.userChannels.status, 'verified'),
-            sql`(
-              ${TABLE.userChannels.data}->>'expirationTime' is null
-              or (${TABLE.userChannels.data}->>'expirationTime')::double precision > ${now}
-            )`,
+            pushExpirationAheadSql(now),
           ),
         )
 
@@ -133,6 +160,10 @@ export default createApp()
           .update(TABLE.userChannels)
           .set({
             data: pushData,
+            ...(isExistingChannelRestored && {
+              status: 'verified',
+              status_reason: null,
+            }),
           })
           .where(eq(TABLE.userChannels.id, existingChannel.id))
 

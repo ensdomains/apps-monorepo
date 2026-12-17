@@ -1,3 +1,4 @@
+import { EXPLORER_URL } from '@/constants'
 import { desktopActionClusterClassName } from './ProfileAction.styles'
 import { SkeletonBlock } from './ProfileLoadingPrimitives'
 
@@ -43,6 +44,12 @@ export const ProfileDesktopActionsLoading = ({
   <div className={desktopActionClusterClassName}>
     <ActionIconButtonLoading shouldReduceMotion={shouldReduceMotion} />
     <ActionIconButtonLoading shouldReduceMotion={shouldReduceMotion} />
+    {EXPLORER_URL ? (
+      <ActionTextButtonLoading
+        className="w-24"
+        shouldReduceMotion={shouldReduceMotion}
+      />
+    ) : null}
     <ActionTextButtonLoading
       className="w-33"
       shouldReduceMotion={shouldReduceMotion}
@@ -55,7 +62,7 @@ export const ProfileActionsLoading = ({
 }: {
   readonly shouldReduceMotion: boolean
 }) => (
-  <div className="absolute inset-x-0 top-118.5 z-30 xl:hidden">
+  <div className="absolute inset-x-0 top-118.5 z-30 lg:hidden">
     <div className="mx-auto flex w-full max-w-97.5 items-center justify-between px-5">
       <ActionTextButtonLoading
         className="w-34"

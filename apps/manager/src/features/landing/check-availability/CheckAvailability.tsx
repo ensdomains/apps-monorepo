@@ -53,23 +53,26 @@ const SearchStatusResult = ({
           name={domainName}
         />
       </div>
-      <span className="font-medium text-ens-blue text-lg leading-tight tracking-tight">
-        {domainName}
-      </span>
-      <div
-        className={cn(
-          'ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-1 font-normal text-xs',
-          href
-            ? 'bg-ens-lapis-100 text-ens-lapis-500'
-            : 'bg-red-50 text-red-500',
-        )}
-      >
-        {badge}
+      {/* Wraps so a long name pushes the badge below it instead of off-screen. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="min-w-0 break-all font-medium text-ens-blue text-lg leading-tight tracking-tight">
+          {domainName}
+        </span>
+        <div
+          className={cn(
+            'ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-1 font-normal text-xs',
+            href
+              ? 'bg-ens-lapis-100 text-ens-lapis-500'
+              : 'bg-red-50 text-red-500',
+          )}
+        >
+          {badge}
+        </div>
       </div>
     </>
   )
   const className =
-    'flex w-full items-center gap-4 rounded-sm bg-ens-white px-5 py-5 shadow-lg'
+    'flex w-full items-center gap-4 rounded-lg bg-ens-white px-5 py-5 shadow-md'
 
   return (
     <motion.div {...dropdownAnimation}>
@@ -90,7 +93,7 @@ const SearchStatusResult = ({
 }
 
 export type CheckAvailabilityProps = {
-  onRegistrationComplete?: (name: string) => void
+  readonly onRegistrationComplete?: (name: string) => void
 }
 
 export const CheckAvailability = ({
@@ -167,7 +170,7 @@ export const CheckAvailability = ({
         />
 
         <div
-          className="absolute top-full z-10 mt-2 w-full space-y-4 drop-shadow-lg"
+          className="absolute top-full z-10 mt-2 w-full space-y-4 drop-shadow-md"
           ref={resultsContainerRef}
         >
           <AnimatePresence mode="wait">
@@ -303,9 +306,10 @@ export const CheckAvailability = ({
           </AnimatePresence>
         </div>
       </div>
-      <p className="pl-1 font-medium font-sans text-ens-lapis-surface text-sm leading-normal tracking-wide">
-        <Trans>Start typing to check if your perfect name is available</Trans>{' '}
-        🕵️‍♀️
+      <p className="pl-1 font-sans text-ens-quartz-400 text-sm leading-normal">
+        <Trans>
+          Start typing to check if your perfect name is available
+        </Trans>{' '}
       </p>
     </div>
   )

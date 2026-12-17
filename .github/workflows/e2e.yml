@@ -1,9 +1,8 @@
 name: E2E Tests
 
-# The fast per-PR gate. Portal and manager migration run only their `@smoke`
-# tests (see e2e/docs/smoke-suite.md); every spec, cross-app included, runs
-# in e2e-nightly.yml. The rest of the manager still runs its full suite here
-# until its smoke config lands.
+# The fast per-PR gate. Portal, manager and manager migration run only their
+# `@smoke` tests (see e2e/docs/smoke-suite.md); every spec, cross-app
+# included, runs in e2e-nightly.yml.
 on:
   push:
     branches:
@@ -77,14 +76,14 @@ jobs:
         run: |
           # Emit a flat array of {project, shardIndex, shardTotal} objects so
           # each project gets the right number of shards:
-          #   manager — 5 active test files → 3 shards
+          #   manager — @smoke subset → 2 shards
           #   manager-migration — the migration @smoke flows → 1 shard
           #   portal  — @smoke subset → 2 shards
-          #   (temporaryPremium skipped until snapshot is rebuilt)
+          #   (temporaryPremium has its own config and does not run here)
           configs=()
           if [[ "$MANAGER_CHANGED" == "true" ]]; then
-            for i in 1 2 3; do
-              configs+=("{\"project\":\"manager\",\"shardIndex\":$i,\"shardTotal\":3}")
+            for i in 1 2; do
+              configs+=("{\"project\":\"manager\",\"shardIndex\":$i,\"shardTotal\":2}")
             done
             configs+=("{\"project\":\"manager-migration\",\"shardIndex\":1,\"shardTotal\":1}")
           fi
@@ -183,33 +182,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull ENS V2 snapshot image
-        id: box
-        continue-on-error: true
-        if: false # snapshot has stale contracts — always use live Sepolia fork until snapshot is rebuilt
-        run: |
-          if docker pull ghcr.io/ensdomains/ens-v2-snapshot:latest; then
-            echo "available=true" >> $GITHUB_OUTPUT
-          else
-            echo "available=false" >> $GITHUB_OUTPUT
-            echo "::warning::ens-v2-snapshot not available — falling back to live Sepolia fork"
-          fi
-
       # ── local blockchain stack ────────────────────────────────────
       # Only start the services each job needs to reduce memory pressure.
       # Anvil on a GitHub Actions runner (7 GB RAM) can OOM (exit 139)
       # when too many containers run alongside Node + Chromium.
       - name: Start E2E stack
         run: |
-          if [[ "${{ steps.box.outputs.available }}" == "true" ]]; then
-            echo "Using ENS V2 snapshot (no live Sepolia fork)"
-            COMPOSE_FILES="-f e2e/infra/docker-compose.yml -f e2e/infra/docker-compose.snapshot.yml"
-            ANVIL_TIMEOUT=30
-          else
-            echo "Live Sepolia fork (box not available)"
-            COMPOSE_FILES="-f e2e/infra/docker-compose.yml"
-            ANVIL_TIMEOUT=60
-          fi
+          COMPOSE_FILES="-f e2e/infra/docker-compose.yml"
+          ANVIL_TIMEOUT=60
 
           # Fork the same pinned block as local runs (e2e/infra/fork-block), so
           # CI tests the chain the specs were written against, not whatever
@@ -276,21 +256,22 @@ jobs:
       # ── run e2e tests ─────────────────────────────────────────────
       - name: Run E2E tests (${{ matrix.config.project }})
         run: |
-          # The app dev server each project needs, and what it runs. Portal
-          # runs its @smoke tests; nightly runs the rest.
+          # The app dev server each project needs, and what it runs. Each
+          # project runs its @smoke tests; nightly runs the rest.
           case "${{ matrix.config.project }}" in
             portal)
               APPS="portal:3001"
               PLAYWRIGHT_ARGS="--config=projects/portal/playwright.smoke.config.ts" ;;
             manager-migration)
-              APPS="manager:3000"
+              # offchain-migration checks the migrated name resolves in the explorer.
+              APPS="manager:3000 portal:3001"
               PLAYWRIGHT_ARGS="--config=projects/manager/playwright.migration.config.ts --grep @smoke" ;;
             manager-premium)
               APPS="manager:3000"
               PLAYWRIGHT_ARGS="--config=projects/manager/playwright.premium.config.ts" ;;
             *)
               APPS="manager:3000"
-              PLAYWRIGHT_ARGS="--config=projects/manager/playwright.config.ts" ;;
+              PLAYWRIGHT_ARGS="--config=projects/manager/playwright.smoke.config.ts" ;;
           esac
 
           # One app at a time: two cold vite starts at once compete for the
@@ -379,8 +360,4 @@ jobs:
       - name: Stop E2E stack
         if: always()
         run: |
-          if [[ "${{ steps.box.outputs.available }}" == "true" ]]; then
-            docker compose -f e2e/infra/docker-compose.yml -f e2e/infra/docker-compose.snapshot.yml down
-          else
-            docker compose -f e2e/infra/docker-compose.yml down
-          fi
+          docker compose -f e2e/infra/docker-compose.yml down

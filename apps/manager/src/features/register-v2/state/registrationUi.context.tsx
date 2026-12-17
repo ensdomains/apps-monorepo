@@ -5,21 +5,45 @@ import { createContext, use, useEffect, useRef } from 'react'
 import type { Address } from 'viem'
 import { useChainId } from 'wagmi'
 import type { Actor, ActorRefFrom, SnapshotFrom } from 'xstate'
+import { HcaFundingApprovalDialog } from '@/components/HcaFundingApprovalDialog'
+import {
+  type AnalyticsView,
+  useAnalyticsFlowView,
+} from '@/lib/posthog/useAnalyticsFlowView'
+import { useHcaFundingPrompt } from '@/lib/smart-account/useHcaFundingPrompt'
 import { sepoliaWithEns } from '@/lib/wagmi'
 import { verifyProxyContract } from '@/utils/blockExplorer/verifyProxyContract'
 import { isFeatureEnabled } from '@/utils/feature-flags'
+import { getRegistrationFailureReason } from '../service/registrationFailure'
 import { createRegistrationPersistenceAdapter } from '../service/registrationPersistence'
 import {
   getRegistrationV2ChildActor,
   getSuspendableRunOwner,
   registrationV2UiMachine,
 } from './registrationUi.machine'
+import { usePendingEthSwapPersistence } from './usePendingEthSwapPersistence'
 import { usePendingL2BridgePersistence } from './usePendingL2BridgePersistence'
 import { useRegistrationLockSweep } from './useRegistrationLockSweep'
 import {
   type RegistrationResumeState,
   useRegistrationResume,
 } from './useRegistrationResume'
+
+const getAnalyticsView = (
+  snapshot: RegistrationV2UiSnapshot,
+): AnalyticsView | undefined => {
+  if (
+    !snapshot.matches({ pricing: 'duration' }) &&
+    !snapshot.matches({ pricing: 'tokens' })
+  )
+    return undefined
+  return {
+    flow: 'registration',
+    flow_id: snapshot.context.analytics.flow_id,
+    ens_name: snapshot.context.analytics.ens_name,
+    step: snapshot.matches({ pricing: 'duration' }) ? 'duration' : 'payment',
+  }
+}
 
 const RegistrationV2UiContext2 = createContext<{
   uiActor: Actor<typeof registrationV2UiMachine>
@@ -44,10 +68,28 @@ export const RegistrationV2UiProvider = ({
   children: React.ReactNode
   label: string
 }) => {
+  const {
+    confirmApproval,
+    confirmApprovalRecovery,
+    approvalState,
+    onApprovalState,
+    approve,
+    decline,
+  } = useHcaFundingPrompt()
   const chainId = useChainId()
   const registrationV2UiActor = useActorRef(registrationV2UiMachine, {
-    input: { chainId },
+    input: {
+      chainId,
+      analyticsName: `${label}.eth`,
+      approvalFallback: {
+        confirmApproval,
+        confirmApprovalRecovery,
+        onState: onApprovalState,
+      },
+    },
   })
+
+  useAnalyticsFlowView(registrationV2UiActor, getAnalyticsView)
 
   useRegistrationLockSweep()
   const registrationActor = useSelector(
@@ -83,6 +125,7 @@ export const RegistrationV2UiProvider = ({
   }, [registrationV2UiActor])
 
   usePendingL2BridgePersistence(registrationActor)
+  usePendingEthSwapPersistence(registrationActor)
 
   // The kill switch gates the writes and the resume together: a record that
   // will never be picked up should not be written either. Orphan cleanup is
@@ -104,6 +147,10 @@ export const RegistrationV2UiProvider = ({
         return {
           confirmedData: context.confirmedData,
           postRegistrationSetup: context.postRegistrationSetup,
+          // From the child's own error: the parent may not have read it yet.
+          failureReason: getRegistrationFailureReason(
+            registrationActor.getSnapshot().context.error,
+          ),
         }
       },
     })
@@ -130,7 +177,10 @@ export const RegistrationV2UiProvider = ({
     }
 
     previousLabel.current = label
-    registrationV2UiActor.send({ type: 'label.changed' })
+    registrationV2UiActor.send({
+      type: 'label.changed',
+      analyticsName: `${label}.eth`,
+    })
   }, [label, registrationV2UiActor])
 
   return (
@@ -143,6 +193,12 @@ export const RegistrationV2UiProvider = ({
       }}
     >
       {children}
+      <HcaFundingApprovalDialog
+        onApprove={approve}
+        onDecline={decline}
+        operation="registration"
+        state={approvalState}
+      />
     </RegistrationV2UiContext2.Provider>
   )
 }
@@ -163,7 +219,7 @@ export const createRegistrationV2UiSelector =
   (uiActor: Actor<typeof registrationV2UiMachine>) =>
     useSelector(uiActor, selector, compare)
 
-export const createRegistrationV2TransactionSelector =
+const createRegistrationV2TransactionSelector =
   <T,>(
     selector: (
       snapshot?: SnapshotFrom<NonNullable<typeof registrationMachine>>,
@@ -173,7 +229,7 @@ export const createRegistrationV2TransactionSelector =
   (registrationActor?: ActorRefFrom<typeof registrationMachine>) =>
     useSelector(registrationActor, selector, compare)
 
-export const useRegistrationV2Selector = <T,>(
+const useRegistrationV2Selector = <T,>(
   selector: (snapshot: RegistrationV2UiSnapshot) => T,
   compare?: (a: T, b: T) => boolean,
 ) => {
@@ -181,7 +237,7 @@ export const useRegistrationV2Selector = <T,>(
   return useSelector(uiActor, selector, compare)
 }
 
-export const useRegistrationV2TransactionSelector = <T,>(
+const useRegistrationV2TransactionSelector = <T,>(
   selector: (
     snapshot?: SnapshotFrom<NonNullable<typeof registrationMachine>>,
   ) => T,

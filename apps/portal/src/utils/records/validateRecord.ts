@@ -3,12 +3,18 @@ import {
   getCoderByCoinType,
 } from '@ensdomains/address-encoder'
 import {
+  getCoderFromCoin,
   getProtocolType,
   isValidContentHash as isValidEncodedContentHash,
 } from '@ensdomains/ensjs/utils'
+import { fromThrowable } from 'neverthrow'
 import { getAddress } from 'viem'
 import { isOutOfRangeEvmCoinType } from '@/lib/utils'
-import { type EditableRecord, getRecordId } from './editRecordUtils'
+import {
+  type EditableRecord,
+  getAddressRecordCoinType,
+  getRecordId,
+} from './editRecordUtils'
 
 export interface ValidationError {
   recordId: string
@@ -60,6 +66,30 @@ function normalizeCoinAddress(coinType: number, address: string): string {
   return address
 }
 
+// ensjs encodes the write with its own copy, which still codes coins 3.0.0 removed.
+const getCoder = (coinType: number) =>
+  fromThrowable(
+    () => getCoderByCoinType(coinType),
+    (error) => error,
+  )().orElse((error) =>
+    fromThrowable(
+      () => getCoderFromCoin(coinType),
+      () => error,
+    )(),
+  )
+
+const toAddressErrorMessage = (e: unknown): string => {
+  if (typeof e === 'string') return e
+  if (e instanceof Error) {
+    // Clean up common error messages
+    if (e.message.includes('Invalid checksum'))
+      return 'Invalid address checksum'
+    if (e.message.includes('Invalid address')) return 'Invalid address format'
+    return e.message
+  }
+  return 'Invalid address format'
+}
+
 /**
  * Validates a cryptocurrency address for a coin type using the address-encoder
  * library. Returns an error message if invalid, or null if valid.
@@ -70,23 +100,15 @@ function validateCryptoAddress(
 ): string | null {
   if (!address) return null // Empty is valid (means deletion)
 
-  try {
-    const normalizedAddress = normalizeCoinAddress(coinType, address)
-    const coder = getCoderByCoinType(coinType)
-    coder.decode(normalizedAddress)
-    return null // Valid
-  } catch (e: unknown) {
-    // Extract error message
-    if (typeof e === 'string') return e
-    if (e instanceof Error) {
-      // Clean up common error messages
-      if (e.message.includes('Invalid checksum'))
-        return 'Invalid address checksum'
-      if (e.message.includes('Invalid address')) return 'Invalid address format'
-      return e.message
-    }
-    return 'Invalid address format'
-  }
+  const normalizedAddress = normalizeCoinAddress(coinType, address)
+  return getCoder(coinType)
+    .andThen((coder) =>
+      fromThrowable(
+        () => coder.decode(normalizedAddress),
+        (error) => error,
+      )(),
+    )
+    .match(() => null, toAddressErrorMessage)
 }
 
 /**
@@ -94,18 +116,23 @@ function validateCryptoAddress(
  * aliases the chain it wraps (WEB-1447).
  */
 function validateAddressRecord(
-  coinType: number,
-  key: string,
-  value: string,
+  record: Extract<EditableRecord, { type: 'address' }>,
 ): string | null {
+  const { id: coinType, key, value } = record
+  if (record.isNew || !key.trim()) {
+    const selectedCoinType = getAddressRecordCoinType(key)
+    if (selectedCoinType.isErr()) return selectedCoinType.error.message
+    if (selectedCoinType.value !== coinType)
+      return 'Coin does not match record coin type.'
+  }
+  if (!value.trim()) return null
+
   if (isOutOfRangeEvmCoinType(coinType)) {
     return `Invalid coin type ${coinType}`
   }
 
   const error = validateCryptoAddress(coinType, value)
-  return error
-    ? `Invalid ${(key || 'eth').toUpperCase()} address: ${error}`
-    : null
+  return error ? `Invalid ${key.toUpperCase()} address: ${error}` : null
 }
 
 /**
@@ -165,6 +192,8 @@ export function validateRecord(record: EditableRecord): string | null {
   // Skip validation for deleted records
   if (record.isDeleted) return null
 
+  if (type === 'address') return validateAddressRecord(record)
+
   // Empty values are always valid (they represent deletion)
   if (!value || value.trim() === '') return null
 
@@ -184,11 +213,6 @@ export function validateRecord(record: EditableRecord): string | null {
         return 'Invalid email address format'
       }
     }
-  }
-
-  if (type === 'address') {
-    const error = validateAddressRecord(record.id, record.key, value)
-    if (error) return error
   }
 
   if (type === 'contentHash') {

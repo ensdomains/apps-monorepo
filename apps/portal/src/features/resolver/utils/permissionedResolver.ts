@@ -6,12 +6,10 @@ import {
   bytesToHex,
   type Chain,
   type Client,
-  decodeEventLog,
   encodeFunctionData,
   getAddress,
   type Hex,
   keccak256,
-  parseAbi,
   stringToBytes,
   type Transport,
 } from 'viem'
@@ -21,11 +19,6 @@ import { isContractRevert } from '@/utils/errors/isContractRevert'
 const permissionedResolverRoleBitmap = BigInt(
   '0x1111111111111111111111111111111111111111111111111111111111111111',
 )
-
-const verifiableFactoryAbi = parseAbi([
-  'function deployProxy(address implementation, uint256 salt, bytes data)',
-  'event ProxyDeployed(address indexed sender, address indexed proxyAddress, uint256 salt, address implementation)',
-])
 
 export const generateResolverSalt = (name: string) => {
   // Use CSPRNG (not `Date.now()`/`Math.random()`) so the resolver salt is
@@ -49,30 +42,6 @@ export const getResolverInitCalldata = (ownerAddress: Address): Hex => {
       [],
     ],
   })
-}
-
-export const parseProxyDeployedAddress = (
-  logs: readonly { topics: readonly Hex[]; data: Hex }[],
-): Address | null => {
-  for (const log of logs) {
-    if (log.topics.length === 0) continue
-
-    try {
-      const decoded = decodeEventLog({
-        abi: verifiableFactoryAbi,
-        data: log.data,
-        topics: log.topics as [Hex, ...Hex[]],
-      })
-
-      if (decoded.eventName === 'ProxyDeployed') {
-        return decoded.args.proxyAddress
-      }
-    } catch {
-      // Ignore logs that don't match ProxyDeployed
-    }
-  }
-
-  return null
 }
 
 export const decodeImplementationAddress = (
@@ -157,24 +126,62 @@ export const getVerifiedProxyImplementation = async ({
     throw error
   })
 
-/**
- * Whether `address` is a PermissionedResolver this app will trust.
- *
- * Both conditions have to hold: the EIP-1967 slot names the implementation we
- * expect, and the factory vouches for the proxy. The slot alone is metadata the
- * contract writes about itself, so it only narrows the candidates.
- *
- * The chain comes off `client` so every caller answers for the chain it is
- * actually reading, rather than one pinned at module scope.
- */
-/** A chain carrying the two contracts this check reads. */
+/** A chain carrying the contracts this check reads. */
 export type PermissionedResolverChain = Chain & {
   readonly contracts: {
     readonly ensPermissionedResolverImpl: { readonly address: Address }
     readonly ensVerifiableFactory: { readonly address: Address }
+    readonly ensUserRegistryFactory: { readonly address: Address }
   }
 }
 
+// Mainnet has two VerifiableFactories and each vouches only for its own proxies; Sepolia uses one for both.
+const resolverFactories = (chain: PermissionedResolverChain): Address[] => [
+  ...new Set(
+    (['ensVerifiableFactory', 'ensUserRegistryFactory'] as const).map(
+      (contract) => getAddress(getChainContractAddress({ chain, contract })),
+    ),
+  ),
+]
+
+export type FactoryAnswersOutcome =
+  | { readonly kind: 'verified' }
+  | { readonly kind: 'unverified' }
+  | { readonly kind: 'failed'; readonly cause: unknown }
+
+/** One factory vouching for `knownImplementation` settles it; otherwise a failed read is not a "no". */
+export const classifyFactoryAnswers = (
+  answers: readonly PromiseSettledResult<Address | null>[],
+  knownImplementation: string,
+): FactoryAnswersOutcome => {
+  if (
+    answers.some(
+      (answer) =>
+        answer.status === 'fulfilled' &&
+        answer.value?.toLowerCase() === knownImplementation.toLowerCase(),
+    )
+  ) {
+    return { kind: 'verified' }
+  }
+  const failed = answers.find(
+    (answer): answer is PromiseRejectedResult => answer.status === 'rejected',
+  )
+  return failed
+    ? { kind: 'failed', cause: failed.reason }
+    : { kind: 'unverified' }
+}
+
+/**
+ * Whether `address` is a PermissionedResolver this app will trust.
+ *
+ * Both conditions have to hold: the EIP-1967 slot names the implementation we
+ * expect, and a factory that deploys resolvers vouches for the proxy. The slot
+ * alone is metadata the contract writes about itself, so it only narrows the
+ * candidates.
+ *
+ * The chain comes off `client` so every caller answers for the chain it is
+ * actually reading, rather than one pinned at module scope.
+ */
 export const isVerifiedPermissionedResolver = async ({
   client,
   address,
@@ -196,13 +203,16 @@ export const isVerifiedPermissionedResolver = async ({
   const implementation = decodeImplementationAddress(slotValue)
   if (implementation?.toLowerCase() !== knownImplementation) return false
 
-  const verified = await getVerifiedProxyImplementation({
-    client,
-    factoryAddress: getChainContractAddress({
-      chain: client.chain,
-      contract: 'ensVerifiableFactory',
-    }),
-    proxyAddress: address,
-  })
-  return verified?.toLowerCase() === knownImplementation
+  const answers = await Promise.allSettled(
+    resolverFactories(client.chain).map((factoryAddress) =>
+      getVerifiedProxyImplementation({
+        client,
+        factoryAddress,
+        proxyAddress: address,
+      }),
+    ),
+  )
+  const outcome = classifyFactoryAnswers(answers, knownImplementation)
+  if (outcome.kind === 'failed') throw outcome.cause
+  return outcome.kind === 'verified'
 }

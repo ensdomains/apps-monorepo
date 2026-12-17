@@ -1,5 +1,7 @@
 import type { EOASigner } from '@ens-apps/transaction-manager'
+import { createProfileEditingAnalytics } from '@ens-apps/utils/posthog/profileEditing'
 import type { Address, PublicClient, WalletClient } from 'viem'
+import type { Connector } from 'wagmi'
 import { assign, type SnapshotFrom, setup } from 'xstate'
 import type {
   SaveRecordsParams,
@@ -9,6 +11,7 @@ import type { ResolverRecordReview } from '@/features/profile/service/resolverRe
 import { assertProfileResolverState } from '@/features/profile/service/resolverWriteAccess'
 import type { ProfileRecords } from '@/features/profile/types'
 import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
+import { startAnalyticsOperation, track } from '@/lib/posthog/events'
 import { hasOwnerWallet } from '@/lib/wallet'
 import {
   type GeneralField,
@@ -26,6 +29,8 @@ export interface SaveDeps {
   readonly retryCount?: number
   /** Connected owner wallet; the sender for every profile write. */
   readonly walletClient?: WalletClient | null
+  /** The wallet's wagmi connector. A Safe{Wallet} one answers with safeTxHashes. */
+  readonly connector?: Connector
   /**
    * When true, deploy/assign a controlled resolver and apply the before→after
    * record diff instead of writing in place.
@@ -64,6 +69,7 @@ const ethCoinValue = (coins: readonly { coinType: number; value: string }[]) =>
 export type PendingSave = PendingUpdateSave | PendingSetupSave
 
 interface EditProfileDialogContext {
+  readonly analytics: ReturnType<typeof createProfileEditingAnalytics>
   readonly ethAddressChanged: boolean
   readonly isPreviewing: boolean
   readonly name: string
@@ -80,6 +86,7 @@ interface EditProfileDialogInput {
 type EditProfileDialogEvent =
   | { type: 'OPEN'; name: string; records: ProfileRecords }
   | { type: 'CLOSE' }
+  | { type: 'RECORDS_CHANGED'; isChanged: boolean }
   | { type: 'PREVIEW' }
   | { type: 'RESUME_EDIT' }
   | { type: 'RESET_SAVE_STATE' }
@@ -116,7 +123,11 @@ const getPendingSave = (
       name: deps.name,
       chainId: deps.chainId,
       ownerAddress: deps.walletClient.account.address,
-      signer: { type: 'eoa', walletClient: deps.walletClient },
+      signer: {
+        type: 'eoa',
+        walletClient: deps.walletClient,
+        connector: deps.connector,
+      },
       publicClient: deps.publicClient,
       sourceResolver: deps.sourceResolver,
       assertCurrentIdentity: deps.assertCurrentIdentity,
@@ -151,7 +162,11 @@ const getPendingSave = (
       name: deps.name,
       before,
       after,
-      signer: { type: 'eoa', walletClient: deps.walletClient },
+      signer: {
+        type: 'eoa',
+        walletClient: deps.walletClient,
+        connector: deps.connector,
+      },
       accountAddress: deps.walletClient.account.address,
       publicClient: deps.publicClient,
       chainId: deps.chainId,
@@ -197,6 +212,8 @@ export const editProfileDialogMachine = setup({
     input: {} as EditProfileDialogInput,
   },
   guards: {
+    hasRecordChange: ({ event }) =>
+      event.type === 'RECORDS_CHANGED' && event.isChanged,
     nameChanged: ({ context, event }) =>
       event.type === 'SAVE_REQUESTED' && context.name !== event.deps.name,
     missingOwner: ({ event }) =>
@@ -208,6 +225,8 @@ export const editProfileDialogMachine = setup({
       !hasOwnerWallet(event.deps.walletClient, event.deps.ownerAddress),
   },
   actions: {
+    analyticsOpen: ({ context }) => context.analytics.open(context.name),
+    analyticsChange: ({ context }) => context.analytics.change(),
     openDialog: assign({
       ethAddressChanged: () => false,
       isPreviewing: () => false,
@@ -276,6 +295,10 @@ export const editProfileDialogMachine = setup({
 }).createMachine({
   id: 'editProfileDialog',
   context: ({ input }) => ({
+    analytics: createProfileEditingAnalytics({
+      track,
+      startOperation: startAnalyticsOperation,
+    }),
     ethAddressChanged: false,
     isPreviewing: false,
     name: input.name,
@@ -288,13 +311,17 @@ export const editProfileDialogMachine = setup({
       on: {
         OPEN: {
           target: 'editing.idle',
-          actions: 'openDialog',
+          actions: ['openDialog', 'analyticsOpen'],
         },
       },
     },
     editing: {
       initial: 'idle',
       on: {
+        RECORDS_CHANGED: {
+          guard: 'hasRecordChange',
+          actions: 'analyticsChange',
+        },
         CLOSE: {
           target: 'closed',
           actions: 'endPreview',

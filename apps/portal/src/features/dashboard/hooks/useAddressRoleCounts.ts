@@ -1,14 +1,14 @@
-import { readNamesForAddress } from '@ens-apps/indexer/bigname'
+import {
+  type RegistryRole,
+  readNamesForAddress,
+  registryPowersToRoles,
+} from '@ens-apps/indexer/bigname'
 import { type IndexerReadError, readAllNames } from '@ens-apps/indexer/reads'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import type { Address } from 'viem'
 import { bigname } from '@/lib/bigname'
-import {
-  type RegistryRole,
-  registryPowersToRoles,
-} from '@/lib/roles/registryPowerRoles'
 
 class GetAddressRoleCountsError extends TaggedError(
   'GetAddressRoleCountsError',

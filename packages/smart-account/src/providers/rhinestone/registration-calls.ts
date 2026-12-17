@@ -18,11 +18,13 @@
  */
 
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
+import { defaultReverseRegistrarAdapterSetNameWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/defaultReverseRegistrarAdapter'
 import {
   permissionedResolverInitializeSnippet,
   permissionedResolverSetAddressSnippet,
   permissionedResolverSetTextSnippet,
 } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
+import { reverseRegistrarAdapterClaimWithHcaSnippet } from '@ensdomains/ensjs-abi/v2/reverseRegistrarAdapter'
 import { verifiableFactoryDeployProxySnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
 import {
   type Address,
@@ -55,10 +57,6 @@ const ethRegistrarAbi = parseAbi([
   'function register(string label, address owner, bytes32 secret, address subregistry, address resolver, uint64 duration, address paymentToken, bytes32 referrer)',
   'function MIN_COMMITMENT_AGE() view returns (uint64)',
   'function MAX_COMMITMENT_AGE() view returns (uint64)',
-])
-const reverseAdapterAbi = parseAbi([
-  'function setNameWithHCA(address addr, string name)',
-  'function claimWithHCA(address addr, address resolver) returns (bytes32)',
 ])
 const registryResolverAbi = parseAbi([
   'function resolver(bytes32 node) view returns (address)',
@@ -195,13 +193,15 @@ export async function readRegisterPrice(params: {
   readonly label: string
   /** Registration duration (seconds) — same value as the commitment. */
   readonly duration: bigint
+  /** The token paid in. Defaults to the deployment's USDC. */
+  readonly paymentToken?: Address
 }): Promise<bigint> {
   const c = getDestinationContracts(params.chainId)
   const [base, premium] = await params.publicClient.readContract({
     address: c.ethRegistrar,
     abi: ethRegistrarAbi,
     functionName: 'getRegisterPrice',
-    args: [params.label, params.duration, c.usdc],
+    args: [params.label, params.duration, params.paymentToken ?? c.usdc],
   })
   return base + premium
 }
@@ -226,6 +226,8 @@ export interface RevealBatchParams {
   /** Registration duration (seconds). MUST equal the commitment's duration. */
   readonly duration: bigint
   readonly referrer?: Hex
+  /** The token the registrar is paid in. Defaults to the deployment's USDC. */
+  readonly paymentToken?: Address
   /** Optional resolver records to write (addr for the wallet is added by default). */
   readonly records?: readonly ResolverRecord[]
   /** When set, adds the primary-name (default.reverse) call. */
@@ -244,6 +246,7 @@ export interface RevealBatchParams {
  */
 export function buildRevealBatch(params: RevealBatchParams): Call[] {
   const c = getDestinationContracts(params.chainId)
+  const paymentToken = params.paymentToken ?? c.usdc
   const name = `${params.label}.eth`
   const calls: Call[] = []
 
@@ -325,7 +328,7 @@ export function buildRevealBatch(params: RevealBatchParams): Call[] {
 
   // 2. approve(price)
   calls.push({
-    to: c.usdc,
+    to: paymentToken,
     value: 0n,
     data: encodeFunctionData({
       abi: erc20Abi,
@@ -349,7 +352,7 @@ export function buildRevealBatch(params: RevealBatchParams): Call[] {
         zeroAddress,
         params.resolver,
         params.duration,
-        c.usdc,
+        paymentToken,
         normalizeReferrer(params.referrer),
       ],
     }),
@@ -369,7 +372,7 @@ export function buildRevealBatch(params: RevealBatchParams): Call[] {
       to: c.defaultReverseRegistrarHcaAdapter,
       value: 0n,
       data: encodeFunctionData({
-        abi: reverseAdapterAbi,
+        abi: defaultReverseRegistrarAdapterSetNameWithHcaSnippet,
         functionName: 'setNameWithHCA',
         args: [params.wallet, params.setPrimaryName],
       }),
@@ -382,7 +385,7 @@ export function buildRevealBatch(params: RevealBatchParams): Call[] {
         to: c.reverseRegistrarHcaAdapter,
         value: 0n,
         data: encodeFunctionData({
-          abi: reverseAdapterAbi,
+          abi: reverseRegistrarAdapterClaimWithHcaSnippet,
           functionName: 'claimWithHCA',
           args: [params.wallet, zeroAddress],
         }),
