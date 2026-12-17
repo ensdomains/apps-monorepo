@@ -38,7 +38,10 @@ vi.mock('@/features/resolver/queries/getWalletResolvers', () => ({
 const PICKED = getAddress('0x00000000000000000000000000000000000000bb')
 const picked = { kind: 'existing', address: PICKED } as const
 
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  localStorage.clear()
+  reads.canSetAddress.mockReset()
+})
 
 describe('useRegistrationResolverChoice', () => {
   it('keeps the confirmed default for the open attempt when another tab saves a new one', async () => {
