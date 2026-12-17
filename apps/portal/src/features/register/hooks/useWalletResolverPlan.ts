@@ -2,7 +2,6 @@ import { readDedicatedResolverPlan } from '@ens-apps/transaction-manager'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
-import { useQuery } from '@tanstack/react-query'
 import { errAsync } from 'neverthrow'
 import type { Address, PublicClient } from 'viem'
 
@@ -44,6 +43,3 @@ export const getWalletResolverPlanQueryOptions = ({
     // A deploy or a role change since the last read changes the answer.
     staleTime: 0,
   })
-
-export const useWalletResolverPlan = (params: WalletResolverPlanParams) =>
-  useQuery(getWalletResolverPlanQueryOptions(params))

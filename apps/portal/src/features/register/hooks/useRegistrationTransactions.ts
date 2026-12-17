@@ -15,6 +15,7 @@ import {
 import { getRegistrationVerification } from '@ens-apps/transaction-manager/machines/registration/registration.verification'
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
+import { useQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { useActorRef, useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -26,7 +27,7 @@ import {
   useReadContract,
 } from 'wagmi'
 import { waitFor } from 'xstate'
-import { useWalletResolverPlan } from '@/features/register/hooks/useWalletResolverPlan'
+import { getWalletResolverPlanQueryOptions } from '@/features/register/hooks/useWalletResolverPlan'
 import { isRunAtEthAddressRetry } from '@/features/register/utils/registrationPage'
 import { formatPriceDisplay } from '@/features/register/utils/registrationPrice'
 import { getTokenMetadataWithAddress } from '@/features/register/utils/tokenLookup'
@@ -437,11 +438,13 @@ export const useRegistrationTransactions = ({
   const showApprovalStep = approvalPlanned ?? needsApproval
 
   // The wallet's resolver as the machine picks it, fresh when the current one lost its roles.
-  const walletResolverQuery = useWalletResolverPlan({
-    publicClient,
-    chainId,
-    wallet: connection.address as Address | undefined,
-  })
+  const walletResolverQuery = useQuery(
+    getWalletResolverPlanQueryOptions({
+      publicClient,
+      chainId,
+      wallet: connection.address as Address | undefined,
+    }),
+  )
   const { refetch: refetchWalletResolver } = walletResolverQuery
   const {
     resolverAddress: walletResolverAddress,
