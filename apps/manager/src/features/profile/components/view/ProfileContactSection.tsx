@@ -29,9 +29,9 @@ const contactCardSurfaceClassName = cn(
   'group transition hover:bg-ens-quartz-50',
 )
 const contactLabelClassName =
-  'h-[16.5px] w-full truncate font-sans font-normal text-[11px] text-ens-quartz-500 leading-[16.5px] tracking-[-0.121px] xl:h-[18px] xl:text-xs xl:leading-[18px] xl:tracking-[-0.132px]'
+  'h-[16.5px] w-full truncate font-sans font-normal text-[11px] text-ens-quartz-500 leading-[16.5px] tracking-[-0.121px] lg:h-[18px] lg:text-xs lg:leading-[18px] lg:tracking-[-0.132px]'
 const contactValueClassName =
-  'h-[19.5px] w-full truncate font-sans font-normal text-[13px] text-ens-quartz-500 leading-[19.5px] tracking-[-0.143px] xl:h-[21px] xl:text-sm xl:text-ens-quartz-700 xl:leading-[21px] xl:tracking-[-0.154px]'
+  'h-[19.5px] w-full truncate font-sans font-normal text-[13px] text-ens-quartz-500 leading-[19.5px] tracking-[-0.143px] lg:h-[21px] lg:text-sm lg:text-ens-quartz-700 lg:leading-[21px] lg:tracking-[-0.154px]'
 const contactTrailingIconClassName = cn(
   profileCardArrowClassName,
   'absolute top-6 right-6',
@@ -40,7 +40,7 @@ const contactCopyIconClassName = (wide: boolean) =>
   cn(
     profileCardCopyIconClassName,
     'absolute top-6 right-6',
-    wide && 'max-xl:static max-xl:top-auto max-xl:right-auto',
+    wide && 'max-lg:static max-lg:top-auto max-lg:right-auto',
   )
 const contactCardPaddingClassName = 'p-6'
 
@@ -69,16 +69,16 @@ export const ProfileContactCard = ({
         className={cn(
           'flex w-full min-w-0 flex-col items-start gap-2',
           wide &&
-            'max-xl:w-auto max-xl:flex-row max-xl:items-center max-xl:gap-3',
+            'max-lg:w-auto max-lg:flex-row max-lg:items-center max-lg:gap-3',
         )}
       >
         {icon}
         <div className="flex min-w-0 flex-col">
           <p className={contactLabelClassName}>{item.label}</p>
-          {wide ? <div className="xl:hidden">{value}</div> : null}
+          {wide ? <div className="lg:hidden">{value}</div> : null}
         </div>
       </div>
-      {wide ? <div className="hidden w-full xl:block">{value}</div> : value}
+      {wide ? <div className="hidden w-full lg:block">{value}</div> : value}
     </>
   )
 
@@ -87,10 +87,10 @@ export const ProfileContactCard = ({
   const className = cn(
     contactCardSurfaceClassName,
     contactCardPaddingClassName,
-    'relative flex w-full flex-col items-start gap-0 text-left font-sans xl:gap-2',
-    'min-h-28 xl:min-h-33.5',
+    'relative flex w-full flex-col items-start gap-0 text-left font-sans lg:gap-2',
+    'min-h-28 lg:min-h-33.5',
     wide &&
-      'max-xl:h-auto max-xl:min-h-0 max-xl:flex-row max-xl:items-center max-xl:justify-between',
+      'max-lg:h-auto max-lg:min-h-0 max-lg:flex-row max-lg:items-center max-lg:justify-between',
   )
 
   if (item.href) {
