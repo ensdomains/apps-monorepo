@@ -33,11 +33,13 @@ import { err, fromPromise, ok, ResultAsync } from 'neverthrow'
 import type { Address, PublicClient, WalletClient } from 'viem'
 import { encodeFunctionData, erc20Abi, isAddressEqual } from 'viem'
 import { mainnet } from 'viem/chains'
+import { l2Sources } from '@/config'
 import {
   clearPendingL2Bridge,
   readPendingL2Bridge,
   savePendingL2Bridge,
 } from '@/features/register-v2/service/pendingL2Bridge'
+import { buildL2BridgeEscrowReader } from '@/lib/smart-account/l2BridgeEscrow'
 import { buildIntentStatusFetcher } from '@/lib/smart-account/rhinestone'
 import { type RENEWAL_TOKEN, TOKENS } from '@/lib/tokens'
 import { getRenewPrice } from '../data/queries/renewPricing.query'
@@ -400,6 +402,8 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
     intentId: pending.intentId,
     claimableUntil: pending.claimableUntil,
     fetchIntentStatus: buildIntentStatusFetcher(),
+    escrow: pending.escrow,
+    readEscrow: buildL2BridgeEscrowReader(l2Sources),
   })
   if (verdict === 'landed') {
     yield* readHcaUsdcBalanceAtLeastActor({
@@ -515,11 +519,12 @@ const fundRenewalsFromL2 = ResultFn(async function* (params: {
     payment: { source, amount, displayedCharge: l2Funding.displayedCharge },
     signer,
     publicClient,
-    onIntentSubmitted: (intentId) => {
+    onIntentSubmitted: (intentId, escrow) => {
       savePendingL2Bridge(chainId, hca, {
         intentId,
         claimableUntil: Date.now() + L2_BRIDGE_CLAIMABLE_MS,
         fundsHcaTo,
+        ...(escrow ? { escrow } : {}),
       })
     },
     paymentToken,

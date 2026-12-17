@@ -1,6 +1,6 @@
 /** Readers for the orchestrator's quote JSON, shared by the route checks. */
 
-import { type Address, isAddress, isAddressEqual } from 'viem'
+import { type Address, type Hex, isAddress, isAddressEqual } from 'viem'
 
 export type SignedOp = {
   readonly to: string
@@ -30,11 +30,26 @@ export type BridgePermit = {
   }
 }
 
+/**
+ * Where a bridge holds the payment on the source chain between taking it and
+ * delivering it: an Eco intent, whose reward the portal returns to the wallet
+ * once refunded.
+ */
+export type L2BridgeEscrow = Readonly<{
+  chainId: number
+  portal: Address
+  intentHash: Hex
+  /** Epoch ms from which the portal accepts a refund. */
+  refundableAt: number
+}>
+
 /** What a checked permit commits the wallet to. */
 export type PermitTerms = Readonly<{
   amountIn: bigint
   amountReceived: bigint
   deadline: bigint
+  /** Set when the route holds the payment in escrow before delivering it. */
+  escrow?: L2BridgeEscrow
 }>
 
 export const sameAddress = (value: unknown, expected: Address): boolean =>

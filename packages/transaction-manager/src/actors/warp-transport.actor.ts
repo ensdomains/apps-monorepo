@@ -14,6 +14,7 @@
 
 import {
   findGasRefundViolations,
+  type L2BridgeEscrow,
   type L2BridgeQuote,
   L2BridgeUnconfirmedError,
   l2BridgeMaxFee,
@@ -119,10 +120,13 @@ function assertWithinSessionRefundCaps(
 function reportIntentSubmitted(
   request: RhinestoneTransactionRequest,
   intentId: bigint | undefined,
+  escrow?: L2BridgeEscrow,
 ): void {
   if (intentId === undefined) return
+  const report = request.rhinestoneParams.onIntentSubmitted
   try {
-    request.rhinestoneParams.onIntentSubmitted?.(intentId)
+    if (escrow) report?.(intentId, escrow)
+    else report?.(intentId)
   } catch (error) {
     logger.debug('[WARP] onIntentSubmitted observer threw:', error)
   }
@@ -228,12 +232,12 @@ function submitL2FundedIntent(
     const intent = yield* submitL2Bridge(wallet, quote).mapErr((error) => {
       if (error instanceof L2BridgeUnconfirmedError) {
         // It may still fill, so the caller must settle it before paying again.
-        reportIntentSubmitted(request, error.intentId)
+        reportIntentSubmitted(request, error.intentId, quote.escrow)
         return afterSent(error)
       }
       return notSent('sign the payment')(error)
     })
-    reportIntentSubmitted(request, intent.id)
+    reportIntentSubmitted(request, intent.id, quote.escrow)
     console.log('[WARP] L2-paid intent submitted:', {
       intentId: intent.id.toString(),
       sourceChainId: source.chain.id,

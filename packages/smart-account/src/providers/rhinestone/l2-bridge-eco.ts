@@ -4,18 +4,30 @@
  * recipient on the target chain.
  */
 
-import { err, fromThrowable, ok, type Result } from 'neverthrow'
+import {
+  err,
+  fromPromise,
+  fromThrowable,
+  ok,
+  type Result,
+  type ResultAsync,
+} from 'neverthrow'
 import {
   type Address,
   decodeAbiParameters,
   decodeFunctionData,
+  encodeAbiParameters,
+  encodePacked,
   type Hex,
   isHex,
+  keccak256,
+  type PublicClient,
   parseAbi,
 } from 'viem'
 import type { L2BridgeRoute } from './l2-bridge'
 import {
   type BridgePermit,
+  type L2BridgeEscrow,
   type PermitTerms,
   type SignedOp,
   sameAddress,
@@ -44,7 +56,28 @@ const ECO_ABI = parseAbi([
   'struct Reward { uint64 deadline; address creator; address prover; uint256 nativeAmount; TokenAmount[] tokens; }',
   'struct TokenAmount { address token; uint256 amount; }',
   'function publishAndFund(uint64 destination, bytes route, Reward reward, bool allowPartial)',
+  'function getRewardStatus(bytes32 intentHash) view returns (uint8)',
 ])
+
+const ECO_REWARD = [
+  {
+    type: 'tuple',
+    components: [
+      { name: 'deadline', type: 'uint64' },
+      { name: 'creator', type: 'address' },
+      { name: 'prover', type: 'address' },
+      { name: 'nativeAmount', type: 'uint256' },
+      {
+        name: 'tokens',
+        type: 'tuple[]',
+        components: [
+          { name: 'token', type: 'address' },
+          { name: 'amount', type: 'uint256' },
+        ],
+      },
+    ],
+  },
+] as const
 
 const ECO_ROUTE = [
   {
@@ -164,7 +197,55 @@ export function readEcoPermit(
     amountIn: permitted.amount,
     amountReceived: transfer.args[1],
     deadline: permit.deadline,
+    escrow: {
+      chainId: route.sourceChain.id,
+      portal: ECO_PORTAL,
+      // The portal's own id for the intent: destination, route and reward.
+      intentHash: keccak256(
+        encodePacked(
+          ['uint64', 'bytes32', 'bytes32'],
+          [
+            destination,
+            keccak256(routeBytes),
+            keccak256(encodeAbiParameters(ECO_REWARD, [reward])),
+          ],
+        ),
+      ),
+      refundableAt: Number(reward.deadline) * 1000,
+    },
   })
+}
+
+/** What the portal says of an escrowed payment. */
+export type L2BridgeEscrowState =
+  /** Funded and neither delivered nor refunded: the portal holds the payment. */
+  | 'held'
+  /** The solver was paid from it, which takes proof of delivery on the target. */
+  | 'delivered'
+  /** Never funded, or refunded to the wallet: the portal holds nothing. */
+  | 'released'
+
+/** The portal's `RewardStatus`: Initial, Funded, Withdrawn, Refunded. */
+export function ecoEscrowState(status: number): L2BridgeEscrowState {
+  if (status === 1) return 'held'
+  if (status === 2) return 'delivered'
+  return 'released'
+}
+
+/** Read the escrow's state from its portal, over a client for `escrow.chainId`. */
+export function readL2BridgeEscrowState(
+  client: Pick<PublicClient, 'readContract'>,
+  escrow: L2BridgeEscrow,
+): ResultAsync<L2BridgeEscrowState, Error> {
+  return fromPromise(
+    client.readContract({
+      address: escrow.portal,
+      abi: ECO_ABI,
+      functionName: 'getRewardStatus',
+      args: [escrow.intentHash],
+    }),
+    (cause) => new Error('Could not read the payment from Eco.', { cause }),
+  ).map(ecoEscrowState)
 }
 
 /**

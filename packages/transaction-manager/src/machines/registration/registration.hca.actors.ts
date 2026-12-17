@@ -37,6 +37,8 @@ import {
   type HcaLeg,
   hasAddrReverseResolver,
   L2_BRIDGE_MAX_PERMIT_LIFETIME_S,
+  type L2BridgeEscrow,
+  type L2BridgeEscrowState,
   type QuoteLegResult,
   readCommitment,
   readQuotedGasRefunds,
@@ -58,6 +60,7 @@ import {
   fromPromise,
   fromThrowable,
   ok,
+  okAsync,
   type Result,
   type ResultAsync,
 } from 'neverthrow'
@@ -1087,8 +1090,11 @@ export function submitL2BridgeActor(input: {
   readonly signer: Signer
   readonly publicClient: PublicClient
   readonly id?: string
-  /** Receives the bridge intent's id once the orchestrator accepts it. */
-  readonly onIntentSubmitted?: (intentId: bigint) => void
+  /** Receives the bridge intent's id, and its escrow if any, once the orchestrator accepts it. */
+  readonly onIntentSubmitted?: (
+    intentId: bigint,
+    escrow?: L2BridgeEscrow,
+  ) => void
   /** The USDC the bridge delivers and the run pays in. Defaults to the deployment's. */
   readonly paymentToken?: Address
 }): ResultAsync<string, Error> {
@@ -1165,12 +1171,51 @@ const l2BridgeVerdict = (
   return undefined
 }
 
+/** Reads what a bridge's escrow holds on its source chain. */
+export type ReadL2BridgeEscrow = (
+  escrow: L2BridgeEscrow,
+) => ResultAsync<L2BridgeEscrowState, Error>
+
+/** Thrown while a bridge's escrow still holds a payment the orchestrator gave up on. */
+export class L2BridgeHeldError extends Error {
+  constructor(readonly escrow: L2BridgeEscrow) {
+    super(
+      'Your earlier payment left your wallet but has not arrived, so you are ' +
+        'not asked to pay again. If it does not arrive, it can be refunded ' +
+        `from ${new Date(escrow.refundableAt).toISOString().slice(0, 10)}.`,
+    )
+    this.name = 'L2BridgeHeldError'
+  }
+}
+
+/**
+ * What a bridge the orchestrator gave up on left behind. Its escrow may have
+ * taken the payment all the same: held, it must not be paid a second time;
+ * delivered, it landed after all.
+ */
+function settleDeadL2Bridge(
+  escrow: L2BridgeEscrow | undefined,
+  readEscrow: ReadL2BridgeEscrow | undefined,
+): ResultAsync<'landed' | 'dead', Error> {
+  if (!escrow) return okAsync('dead')
+  if (!readEscrow) {
+    return errAsync(
+      new Error('Cannot check the earlier L2 payment, so not paying again.'),
+    )
+  }
+  return readEscrow(escrow).andThen((state) => {
+    if (state === 'held') return err(new L2BridgeHeldError(escrow))
+    return ok(state === 'delivered' ? ('landed' as const) : ('dead' as const))
+  })
+}
+
 /**
  * Settle a bridge an earlier attempt (or tab) already sent before paying
  * again: `'landed'` once it filled, `'dead'` once the orchestrator gives up on
  * it, or once it is still unknown to the orchestrator after `claimableUntil`.
  * Anything else keeps waiting, and running out of time is an error, so an
- * unconfirmed payment is never followed by a second one.
+ * unconfirmed payment is never followed by a second one. A dead bridge with an
+ * `escrow` is settled by what the escrow holds; see `settleDeadL2Bridge`.
  */
 export function awaitL2BridgeActor(input: {
   readonly intentId: bigint
@@ -1180,6 +1225,9 @@ export function awaitL2BridgeActor(input: {
     intentId: bigint,
     signal?: AbortSignal,
   ) => Promise<string | null>
+  /** Where the bridge held the payment before delivering it, if it did. */
+  readonly escrow?: L2BridgeEscrow
+  readonly readEscrow?: ReadL2BridgeEscrow
   readonly signal?: AbortSignal
   readonly pollIntervalMs?: number
   readonly timeoutMs?: number
@@ -1210,6 +1258,10 @@ export function awaitL2BridgeActor(input: {
       )
     })(),
     (error) => (error instanceof Error ? error : new Error(String(error))),
+  ).andThen((verdict) =>
+    verdict === 'dead'
+      ? settleDeadL2Bridge(input.escrow, input.readEscrow)
+      : okAsync(verdict),
   )
 }
 

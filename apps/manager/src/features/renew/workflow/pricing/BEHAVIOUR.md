@@ -87,6 +87,7 @@ Paths are relative to `apps/manager/src/features`. "Sheet tests" means `register
 ## Known limits, not bugs
 
 - Bulk renewal has no in-sheet review of an increased amount: a batch quoted above what the sheet showed stops the run, and Try again goes back through the sheet.
+- An L2 payment Eco still holds is not paid a second time, as in registration.
 - On Sepolia, paying from an L2 does not work (no Eco route on testnets), as in registration.
 - On Sepolia, ETH buys and an L2 bridges Circle's USDC, and the renewal and its fee are paid in it, counted against what the account holds of it; renewal is owner-signed, so no extra session. A chosen L2 with nothing left to bridge still pays in it, from the account.
 - On Sepolia, ETH is hidden while the account's Circle USDC covers the renewal and fee, as in registration; the sheet shows MockUSDC, not that balance.

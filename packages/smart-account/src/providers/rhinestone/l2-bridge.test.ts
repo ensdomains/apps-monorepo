@@ -8,9 +8,12 @@ import {
   type Address,
   encodeAbiParameters,
   encodeFunctionData,
+  encodePacked,
   type Hex,
+  keccak256,
   maxUint256,
   parseAbi,
+  parseAbiParameters,
 } from 'viem'
 import { baseSepolia, sepolia } from 'viem/chains'
 import { describe, expect, it, vi } from 'vitest'
@@ -29,6 +32,7 @@ import {
 } from './l2-bridge'
 import {
   ECO_PORTAL,
+  ecoEscrowState,
   RHINESTONE_FEE_RECIPIENT,
   RHINESTONE_LEFTOVER_DRAIN,
   RHINESTONE_SAME_CHAIN_ARBITER,
@@ -546,6 +550,10 @@ const ECO_ROUTE_ABI = [
   },
 ] as const
 
+const ECO_REWARD_ABI = parseAbiParameters(
+  '(uint64 deadline, address creator, address prover, uint256 nativeAmount, (address token, uint256 amount)[] tokens)',
+)
+
 // What an Eco intent is built from; each case edits one part.
 const ecoParts = () => ({
   destination: 11155111n,
@@ -652,6 +660,36 @@ describe('validateL2BridgeQuote on an Eco route', () => {
       amountReceived: 5_000_000n,
       deadline: NOW + 120n,
     })
+  })
+
+  // The hash the portal files the payment under, and when it can be refunded.
+  it('reports where the portal holds the payment', () => {
+    const { destination, route, reward } = ecoParts()
+
+    expect(validateEco()._unsafeUnwrap().escrow).toEqual({
+      chainId: 84532,
+      portal: ECO_PORTAL,
+      intentHash: keccak256(
+        encodePacked(
+          ['uint64', 'bytes32', 'bytes32'],
+          [
+            destination,
+            keccak256(encodeAbiParameters(ECO_ROUTE_ABI, [route])),
+            keccak256(encodeAbiParameters(ECO_REWARD_ABI, [reward])),
+          ],
+        ),
+      ),
+      refundableAt: Number(reward.deadline) * 1000,
+    })
+  })
+
+  it.each([
+    [0, 'released'],
+    [1, 'held'],
+    [2, 'delivered'],
+    [3, 'released'],
+  ] as const)('reads portal reward status %i as %s', (status, state) => {
+    expect(ecoEscrowState(status)).toBe(state)
   })
 
   it.each<[string, (parts: EcoParts) => void]>([

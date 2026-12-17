@@ -34,6 +34,7 @@ import { RHINESTONE_SAME_CHAIN_ARBITER, readEcoPermit } from './l2-bridge-eco'
 import {
   atLeast,
   type BridgePermit,
+  type L2BridgeEscrow,
   type PermitTerms,
   type SignedOp,
   sameAddress,
@@ -93,6 +94,8 @@ export type L2BridgeQuote = Readonly<{
   deadline: bigint
   /** The Permit2 allowance comes with no permit to sign, so it takes an approve. */
   needsOnchainApproval: boolean
+  /** Where an Eco route holds the payment until it is delivered. */
+  escrow?: L2BridgeEscrow
 }>
 
 /** The orchestrator could not quote the route. */
