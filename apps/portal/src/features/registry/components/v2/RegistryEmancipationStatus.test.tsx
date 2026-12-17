@@ -16,6 +16,7 @@ type Read = {
   readonly data?: unknown
   readonly error?: Error | null
   readonly isLoading?: boolean
+  readonly isFetching?: boolean
 }
 
 const reads = new Map<string, Read>()
@@ -35,6 +36,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
     data: undefined,
     error: null,
     isLoading: false,
+    isFetching: false,
     ...reads.get(String(options.queryKey[0])),
   }),
 }))
@@ -98,6 +100,16 @@ describe('RegistryEmancipationStatus', () => {
         /No account holds the Admin role for Unregister, so it can't be turned off/,
       ),
     ).toBeInTheDocument()
+  })
+
+  it('keeps a switch while the on-chain counts refresh over a cached zero', () => {
+    reads.set('registry-root-role-counts', {
+      data: decodeRoleCounts(0n, registryRoles),
+      isFetching: true,
+    })
+    given({ isEmancipated: { data: false }, roles: ['ROLE_UNREGISTER'] })
+
+    expect(screen.getByText('Unregister: User')).toBeInTheDocument()
   })
 
   it('says the registry is emancipated without waiting for the holders', () => {
