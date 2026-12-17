@@ -264,6 +264,37 @@ describe('errors in source code, warnings in test kinds', () => {
 })
 
 describe('guidance in the messages', () => {
+  it('says what to write for a boolean name and a leaky &&', () => {
+    const { root, base } = commitRepo({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          target: 'ES2022',
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          jsx: 'preserve',
+        },
+        include: ['src'],
+      }),
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'src/Count.tsx':
+        'declare const count: number\nexport const found = count > 1\nexport const Count = () => <div>{count && <span />}</div>\n',
+    })
+
+    const messages = runCli(root, base).findings.map((f) => [f.rule, f.message])
+
+    expect(messages).toContainEqual([
+      '@typescript-eslint/naming-convention',
+      'A boolean starts with is, has, should or can: write `isFound` for `found`.',
+    ])
+    expect(messages).toContainEqual([
+      '@eslint-react/no-leaked-conditional-rendering',
+      expect.stringContaining('Make the left side of && a boolean'),
+    ])
+  })
+
   it('tells a nested ternary to use match from ts-pattern', () => {
     const { root, base } = commitRepo({
       'src/base.ts': 'export const BASE = 1\n',
