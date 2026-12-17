@@ -28,9 +28,20 @@ Class order (`lint/nursery/useSortedClasses`) is a finding Biome fixes by itself
 
 ## What it runs
 
-1. **Biome** with [biome/agent.jsonc](./biome/agent.jsonc): every rule the repo's own Biome configs enforce, raised to error everywhere, plus the rules below and the GritQL plugins in [biome/plugins](./biome/plugins). Biome takes every rule it can express.
+1. **Biome** with [biome/agent.jsonc](./biome/agent.jsonc): every rule the repo's own Biome configs enforce, raised to error in source code (warnings in test kinds), plus the rules below and the GritQL plugins in [biome/plugins](./biome/plugins). Biome takes every rule it can express.
 2. **ESLint**, only for rules Biome cannot express because they need type information or scope analysis ([src/eslintConfig.ts](./src/eslintConfig.ts), custom rules in [rules](./rules)). It reads types with TypeScript 6.0, because typescript-eslint does not support the repo's TypeScript 7 yet. A file that no `tsconfig.json` covers (its include lists do not name it and no listed file imports it) has no types to read, and the project service rebuilds every program it holds before it gives up on such a file, so ESLint lints it in a second pass without type information: the rules that read types do not run on it, the others do (`untypedEslintConfig` in [src/eslintConfig.ts](./src/eslintConfig.ts)). The report names every changed file it linted that way, each on one line with why it had no types: no tsconfig above it, the nearest tsconfig excludes it (as `packages/transaction-manager` excludes its tests), or the nearest one does not include it (`untyped` in the `--json` output, with each file's reason).
 3. **The TypeScript compiler** with stricter settings for every touched package, keeping only the errors those settings add ([src/tsc.ts](./src/tsc.ts)). It compiles with the strict flags first, and a second time with the package's own settings only when the first finds an error on a changed line. A package whose tsconfig already sets the flags is not compiled.
+
+## Rules that skip test kinds
+
+Most rules also run in test kinds and warn there. These do not run in test kinds at all, by their scope in [biome/agent.jsonc](./biome/agent.jsonc) and [src/eslintConfig.ts](./src/eslintConfig.ts):
+
+- Biome settings: `noExcessiveCognitiveComplexity` (as on main), `noJsRestrictedProperties`, `useFilenamingConvention`.
+- Plugins that leave out tests and specs: `no-empty-catch`, `no-throw-result-error`, `no-throwing-parse`, `no-or-grouped-query-states`, `no-literal-query-keys`, `no-client-in-function`, `effect-in-named-hook`, `no-try-catch-into-result`, `tagged-errors`, `jsonb-needs-type`, `no-raw-request-reads`, `no-getdatabase-in-routes`, `constants-upper-snake`, `no-emoji`, `address-type`, `no-bare-outline-none`, `no-arbitrary-tailwind`; `no-bare-error-value` and `no-json-parse-in-try` still run on end-to-end code and test helpers.
+- ESLint: every source rule, `agent/no-throw` and `agent/button-type`; `agent/no-silent-fallback` still runs on end-to-end code and test helpers.
+- The compiler stage and `text/no-emoji-in-comments`.
+
+The rules that exist only for tests (`plugin/no-skipped-tests`, `agent/no-foreign-testid`, `testing-library/prefer-find-by`, `testing-library/prefer-user-event`) run only there, and fail.
 
 ## Fixing a finding
 

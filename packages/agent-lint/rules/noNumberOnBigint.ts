@@ -30,7 +30,9 @@ const lastName = (node: TSESTree.Node): string | undefined =>
   match(node)
     .with({ type: AST_NODE_TYPES.Identifier }, (identifier) => identifier.name)
     .with({ type: AST_NODE_TYPES.MemberExpression }, (member) =>
-      member.property.type === 'Identifier' ? member.property.name : undefined,
+      member.property.type === AST_NODE_TYPES.Identifier
+        ? member.property.name
+        : undefined,
     )
     .with({ type: AST_NODE_TYPES.CallExpression }, (call) =>
       lastName(call.callee),
@@ -67,7 +69,7 @@ const returnedFrom = (node: TSESTree.Node): string | undefined => {
         ),
       },
       (expression) =>
-        expression.parent.type === 'VariableDeclarator'
+        expression.parent.type === AST_NODE_TYPES.VariableDeclarator
           ? lastName(expression.parent.id)
           : undefined,
     )
