@@ -29,15 +29,17 @@ import {
   submitL2BridgeActor,
 } from '@ens-apps/transaction-manager/machines/registration/registration.hca.actors'
 import { ResultFn } from '@ens-apps/utils/neverthrow'
-import { err, fromPromise, ok, ResultAsync } from 'neverthrow'
+import { err, fromPromise, ok, okAsync, ResultAsync } from 'neverthrow'
 import type { Address, PublicClient, WalletClient } from 'viem'
 import { encodeFunctionData, erc20Abi, isAddressEqual } from 'viem'
 import { mainnet } from 'viem/chains'
+import { l2Sources } from '@/config'
 import {
   clearPendingL2Bridge,
   readPendingL2Bridge,
   savePendingL2Bridge,
 } from '@/features/register-v2/service/pendingL2Bridge'
+import { buildL2BridgeEscrowReader } from '@/lib/smart-account/l2BridgeEscrow'
 import { buildIntentStatusFetcher } from '@/lib/smart-account/rhinestone'
 import { type RENEWAL_TOKEN, TOKENS } from '@/lib/tokens'
 import { getRenewPrice } from '../data/queries/renewPricing.query'
@@ -394,25 +396,43 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
 }) {
   const { hca, publicClient, chainId, token } = params
   const pending = readPendingL2Bridge(chainId, hca)
-  if (!pending) return ok(undefined)
+  if (!pending) return ok<bigint | undefined>(undefined)
 
   const verdict = yield* awaitL2BridgeActor({
     intentId: pending.intentId,
     claimableUntil: pending.claimableUntil,
     fetchIntentStatus: buildIntentStatusFetcher(),
+    escrow: pending.escrow,
+    readEscrow: buildL2BridgeEscrowReader(l2Sources),
   })
-  if (verdict === 'landed') {
-    yield* readHcaUsdcBalanceAtLeastActor({
-      hca,
-      publicClient,
-      chainId,
-      token,
-      atLeast: pending.fundsHcaTo,
-    })
+  const landedBalance =
+    verdict === 'landed'
+      ? yield* readHcaUsdcBalanceAtLeastActor({
+          hca,
+          publicClient,
+          chainId,
+          token,
+          atLeast: pending.fundsHcaTo,
+        })
+      : undefined
+  // Another tab may have settled this one and sent the next since.
+  if (readPendingL2Bridge(chainId, hca)?.intentId === pending.intentId) {
+    clearPendingL2Bridge(chainId, hca)
   }
-  clearPendingL2Bridge(chainId, hca)
-  return ok(undefined)
+  return ok<bigint | undefined>(landedBalance)
 })
+
+/**
+ * Before paying any other way: settle a payment a bridge may still hold in
+ * escrow, giving the balance read once it arrived. One without an escrow is
+ * left to the next payment from an L2.
+ */
+const settleEscrowedL2Bridge = (
+  params: Parameters<typeof settlePendingL2Bridge>[0],
+): ResultAsync<bigint | undefined, Error> =>
+  readPendingL2Bridge(params.chainId, params.hca)?.escrow
+    ? settlePendingL2Bridge(params)
+    : okAsync(undefined)
 
 /** The USDC the HCA is short of `intents`, quoted when it runs; sizes an L2 bridge or an ETH swap. */
 const sizeRenewalShortfall = ResultFn(async function* (params: {
@@ -515,11 +535,12 @@ const fundRenewalsFromL2 = ResultFn(async function* (params: {
     payment: { source, amount, displayedCharge: l2Funding.displayedCharge },
     signer,
     publicClient,
-    onIntentSubmitted: (intentId) => {
+    onIntentSubmitted: (intentId, escrow) => {
       savePendingL2Bridge(chainId, hca, {
         intentId,
         claimableUntil: Date.now() + L2_BRIDGE_CLAIMABLE_MS,
         fundsHcaTo,
+        ...(escrow ? { escrow } : {}),
       })
     },
     paymentToken,
@@ -613,6 +634,13 @@ export async function fundHcaRenewalsWithEth(
   if (rest.token !== 'USDC')
     return Promise.reject(new Error('Paying with ETH renews in USDC only.'))
   const hca = getSmartAccountAddress(signer)
+  const settled = await settleEscrowedL2Bridge({
+    hca,
+    publicClient,
+    chainId: rest.chainId,
+    token: rest.paymentToken,
+  })
+  if (settled.isErr()) return Promise.reject(settled.error)
   const intents = await Promise.all(
     batches.map((items) =>
       buildRenewalIntent({ ...rest, items, hca, publicClient }),
@@ -695,17 +723,43 @@ const prefundRenewal = ResultFn(async function* (
     })
     return ok<bigint | undefined>(balance)
   }
+  const hca = getSmartAccountAddress(ownerSigner)
+  const landedBalance = yield* settleEscrowedL2Bridge({
+    hca,
+    publicClient,
+    chainId,
+    token: params.paymentToken,
+  })
   if (ethFunding) {
-    yield* swapEthForRenewal({
-      ethFunding,
-      walletClient: params.walletClient,
-      ownerAddress,
-      publicClient,
-      chainId,
-      ...(params.signal ? { signal: params.signal } : {}),
-    })
+    // Checkout sized the swap before that payment arrived: buy only what is still short.
+    const short =
+      landedBalance === undefined
+        ? ethFunding.usdcAmount
+        : (yield* sizeRenewalShortfall({
+            intents: [intent],
+            signer: ownerSigner,
+            ownerAddress,
+            publicClient,
+            chainId,
+            hca,
+            paymentToken: params.paymentToken,
+            unpricedMessage:
+              'Could not quote the renewal, so the ETH swap cannot be sized.',
+          })).amount
+    const usdcAmount =
+      short < ethFunding.usdcAmount ? short : ethFunding.usdcAmount
+    if (usdcAmount > 0n) {
+      yield* swapEthForRenewal({
+        ethFunding: { ...ethFunding, usdcAmount },
+        walletClient: params.walletClient,
+        ownerAddress,
+        publicClient,
+        chainId,
+        ...(params.signal ? { signal: params.signal } : {}),
+      })
+    }
   }
-  return ok<bigint | undefined>(undefined)
+  return ok<bigint | undefined>(landedBalance)
 })
 
 /**
@@ -780,7 +834,7 @@ export async function submitHcaRenewal(
     ownerSigner,
   )
   if (prefunded.isErr()) return Promise.reject(prefunded.error)
-  // What the HCA was read holding once funded from an L2. Funding is planned
+  // What the HCA was read holding once an L2 payment arrived. Funding is planned
   // no lower: another node can still read the balance from before the bridge,
   // and would ask the wallet for USDC the account already holds.
   const hcaBalanceAtLeast = prefunded.value
