@@ -1,9 +1,9 @@
 /**
  * Move the wallet's USDC on an L2 to a smart account on the target chain: the
- * wallet signs one Permit2 witness transfer on the L2, and Across delivers it.
- * Any calls run from Across's handler on the target, not from the recipient,
- * which only receives what is left afterwards; so the recipient's own calls
- * must follow as its own intents.
+ * wallet signs one Permit2 witness transfer on the L2, and Eco (or Across)
+ * delivers it. Any calls run from the bridge's handler on the target, not from
+ * the recipient, so the recipient's own calls must follow as its own intents;
+ * an Eco route carries none.
  */
 
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
@@ -26,12 +26,21 @@ import {
   type Account,
   type Address,
   type Chain,
-  isAddress,
-  isAddressEqual,
   isHex,
   type TypedDataDefinition,
 } from 'viem'
 import type { RhinestoneAuth } from './auth'
+import { RHINESTONE_SAME_CHAIN_ARBITER, readEcoPermit } from './l2-bridge-eco'
+import {
+  atLeast,
+  type BridgePermit,
+  type L2BridgeEscrow,
+  type PermitTerms,
+  type SignedOp,
+  sameAddress,
+  sameValue,
+  toBigInt,
+} from './l2-bridge-values'
 import type { Call } from './registration-calls'
 import { createRhinestoneSdk } from './sdk'
 
@@ -70,7 +79,7 @@ export type L2BridgeRoute = Readonly<{
   amountOut: bigint
   /** The smart account paid on the target; its config lets the SDK deploy it. */
   recipient: Readonly<{ address: Address; config: RhinestoneAccountConfig }>
-  /** Run on the target by Across's handler, before `recipient` is paid. */
+  /** Run on the target by Across's handler, before `recipient` is paid. Eco takes none. */
   calls: readonly Call[]
 }>
 
@@ -85,6 +94,8 @@ export type L2BridgeQuote = Readonly<{
   deadline: bigint
   /** The Permit2 allowance comes with no permit to sign, so it takes an approve. */
   needsOnchainApproval: boolean
+  /** Where an Eco route holds the payment until it is delivered. */
+  escrow?: L2BridgeEscrow
 }>
 
 /** The orchestrator could not quote the route. */
@@ -158,8 +169,8 @@ export const quoteL2Bridge = ResultFn(async function* (
       recipient: route.recipient.config,
       calls: [...route.calls],
       sponsored: { gas: false, bridging: false, swaps: false },
-      // Only an Across route passes `validateL2BridgeQuote`, so ask for one.
-      settlementLayers: ['ACROSS'],
+      // Only an Eco route passes `validateL2BridgeQuote`, so ask for one.
+      settlementLayers: ['ECO'],
     }),
     (cause) =>
       new L2BridgeUnavailableError({
@@ -178,64 +189,6 @@ type TransactionMessages = ReturnType<
   RhinestoneAccount['getTransactionMessages']
 >
 
-type SignedOp = {
-  readonly to: string
-  readonly value: unknown
-  readonly data: string
-}
-
-/** The Permit2 batch-witness transfer the SDK builds for an Across route. */
-type BridgePermit = {
-  readonly permitted: readonly {
-    readonly token: string
-    readonly amount: bigint
-  }[]
-  readonly spender: string
-  readonly deadline: bigint
-  readonly mandate: {
-    readonly target: {
-      readonly recipient: string
-      readonly tokenOut: readonly {
-        readonly token: string
-        readonly amount: bigint
-      }[]
-      readonly targetChain: bigint
-    }
-    readonly originOps: { readonly ops: readonly unknown[] }
-    readonly destOps: { readonly ops: readonly SignedOp[] }
-  }
-}
-
-const sameAddress = (value: unknown, expected: Address): boolean =>
-  typeof value === 'string' &&
-  isAddress(value, { strict: false }) &&
-  isAddressEqual(value, expected)
-
-// Ops and permits come from the orchestrator's JSON, so a number may be a
-// decimal string; anything else is unreadable rather than zero.
-const toBigInt = (value: unknown): bigint | undefined => {
-  if (
-    typeof value !== 'bigint' &&
-    typeof value !== 'string' &&
-    typeof value !== 'number'
-  ) {
-    return undefined
-  }
-  try {
-    return BigInt(value)
-  } catch {
-    return undefined
-  }
-}
-
-const sameValue = (value: unknown, expected: bigint): boolean =>
-  toBigInt(value) === expected
-
-const atLeast = (value: unknown, minimum: bigint): boolean => {
-  const amount = toBigInt(value)
-  return amount !== undefined && amount >= minimum
-}
-
 const sameOp = (op: SignedOp | undefined, call: Call): boolean =>
   !!op &&
   sameAddress(op.to, call.to) &&
@@ -249,10 +202,11 @@ const sameOp = (op: SignedOp | undefined, call: Call): boolean =>
  * through Rhinestone's arbiter, running exactly the route's calls there:
  *
  * 1. the intent is the owner's;
- * 2. it has one element, on the source chain, settled by Across from Permit2;
+ * 2. it has one element, on the source chain, funded from Permit2;
  * 3. the wallet signs one Permit2 batch-witness transfer on the source chain's
  *    canonical Permit2, open now and for at most 10 minutes;
- * 4. its spender is Rhinestone's Across arbiter;
+ * 4. its spender is Rhinestone's Across arbiter (or its same-chain arbiter,
+ *    for an Eco route, checked by `readEcoPermit` in `l2-bridge-eco.ts`);
  * 5. it permits only the source token, at most `amountOut` plus the fee cap;
  * 6. it pays the recipient on the target chain;
  * 7. it delivers only the target token, at least `amountOut`;
@@ -270,10 +224,8 @@ export function validateL2BridgeQuote(params: {
   readonly now: bigint
 }): Result<L2BridgeQuote, L2BridgeRejectedError> {
   const { route, prepared, messages, now } = params
-  const rejection = rejectIntent(route, prepared.intentRoute)
-  const terms: Result<PermitTerms, string> =
-    rejection === undefined ? readPermit(route, messages, now) : err(rejection)
-  return terms
+  return readSettlementLayer(route, prepared.intentRoute)
+    .andThen((layer) => readPermit(route, messages, now, layer))
     .andThen((accepted) =>
       readApproval(
         route,
@@ -286,18 +238,16 @@ export function validateL2BridgeQuote(params: {
     .mapErr((message) => new L2BridgeRejectedError({ message }))
 }
 
-type PermitTerms = Pick<
-  L2BridgeQuote,
-  'amountIn' | 'amountReceived' | 'deadline'
->
+/** How an accepted intent settles: `SAME_CHAIN` is an Eco fill. */
+type L2SettlementLayer = 'ACROSS' | 'SAME_CHAIN'
 
-/** Rules 1 and 2, on the intent itself. */
-function rejectIntent(
+/** Rules 1 and 2, on the intent itself, giving the layer it settles on. */
+function readSettlementLayer(
   route: L2BridgeRoute,
   { intentOp }: IntentRoute,
-): string | undefined {
+): Result<L2SettlementLayer, string> {
   if (!sameAddress(intentOp.sponsor, route.owner)) {
-    return 'The route pays from another wallet.'
+    return err('The route pays from another wallet.')
   }
 
   const [element, ...otherElements] = intentOp.elements
@@ -306,12 +256,13 @@ function rejectIntent(
     !element ||
     otherElements.length > 0 ||
     Number(element.chainId) !== route.sourceChain.id ||
-    settlement?.settlementLayer !== 'ACROSS' ||
-    settlement.fundingMethod !== 'PERMIT2'
+    settlement?.fundingMethod !== 'PERMIT2' ||
+    (settlement.settlementLayer !== 'ACROSS' &&
+      settlement.settlementLayer !== 'SAME_CHAIN')
   ) {
-    return 'The route does not pay from the chosen chain.'
+    return err('The route does not pay from the chosen chain.')
   }
-  return undefined
+  return ok(settlement.settlementLayer)
 }
 
 /** Rules 3 to 8, on the permit the wallet would sign. */
@@ -319,6 +270,8 @@ function readPermit(
   route: L2BridgeRoute,
   messages: TransactionMessages,
   now: bigint,
+  /** The intent's settlement layer, which must match the permit's arbiter. */
+  layer: L2SettlementLayer,
 ): Result<PermitTerms, string> {
   const [signed, ...otherSigned] = messages.origin
   if (
@@ -339,6 +292,15 @@ function readPermit(
     return err('The quote has expired.')
   }
 
+  if (layer === 'SAME_CHAIN') {
+    return sameAddress(permit.spender, RHINESTONE_SAME_CHAIN_ARBITER)
+      ? readEcoPermit(
+          route,
+          permit,
+          route.amountOut + l2BridgeMaxFee(route.amountOut),
+        )
+      : err('The route does not settle through Rhinestone.')
+  }
   if (!sameAddress(permit.spender, RHINESTONE_ACROSS_ARBITER)) {
     return err('The route does not settle through Rhinestone.')
   }
