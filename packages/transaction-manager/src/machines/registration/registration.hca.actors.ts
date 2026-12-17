@@ -1208,17 +1208,23 @@ function settleDeadL2Bridge(
       new Error('Cannot check the earlier L2 payment, so not paying again.'),
     )
   }
-  return readEscrow(escrow).andThen((state) => {
-    if (state === 'held') {
-      return err(
-        new L2BridgeHeldError({
-          message: heldL2BridgeMessage(escrow.refundableAt),
-          escrow,
-        }),
-      )
-    }
-    return ok(state === 'delivered' ? ('landed' as const) : ('dead' as const))
-  })
+  return readEscrow(escrow).andThen(
+    (state): Result<'landed' | 'dead', Error> => {
+      switch (state) {
+        case 'held':
+          return err(
+            new L2BridgeHeldError({
+              message: heldL2BridgeMessage(escrow.refundableAt),
+              escrow,
+            }),
+          )
+        case 'delivered':
+          return ok('landed')
+        case 'released':
+          return ok('dead')
+      }
+    },
+  )
 }
 
 /**

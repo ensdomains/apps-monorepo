@@ -688,6 +688,7 @@ describe('validateL2BridgeQuote on an Eco route', () => {
     [1, 'held'],
     [2, 'delivered'],
     [3, 'released'],
+    [4, 'held'],
   ] as const)('reads portal reward status %i as %s', (status, state) => {
     expect(ecoEscrowState(status)).toBe(state)
   })

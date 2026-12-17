@@ -99,6 +99,7 @@ export {
   isSessionExpired,
   L2_BRIDGE_MAX_PERMIT_LIFETIME_S,
   type L2BridgeEscrow,
+  L2BridgeEscrowReadError,
   type L2BridgeEscrowState,
   L2BridgeExpiredError,
   type L2BridgeQuote,

@@ -396,7 +396,7 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
 }) {
   const { hca, publicClient, chainId, token } = params
   const pending = readPendingL2Bridge(chainId, hca)
-  if (!pending) return ok(undefined)
+  if (!pending) return ok<'landed' | 'dead' | undefined>(undefined)
 
   const verdict = yield* awaitL2BridgeActor({
     intentId: pending.intentId,
@@ -414,22 +414,34 @@ const settlePendingL2Bridge = ResultFn(async function* (params: {
       atLeast: pending.fundsHcaTo,
     })
   }
-  clearPendingL2Bridge(chainId, hca)
-  return ok(undefined)
+  // Another tab may have settled this one and sent the next since.
+  if (readPendingL2Bridge(chainId, hca)?.intentId === pending.intentId) {
+    clearPendingL2Bridge(chainId, hca)
+  }
+  return ok<'landed' | 'dead' | undefined>(verdict)
 })
 
-/** The USDC the HCA is short of `intents`, quoted when it runs; sizes an L2 bridge or an ETH swap. */
 /**
  * Before paying any other way: settle a payment a bridge may still hold in
- * escrow. One without an escrow is left to the next payment from an L2.
+ * escrow. One without an escrow is left to the next payment from an L2. One
+ * that arrives stops the run: the payment on screen was sized without it.
  */
 const settleEscrowedL2Bridge = (
   params: Parameters<typeof settlePendingL2Bridge>[0],
-) =>
+): ResultAsync<undefined, Error> =>
   readPendingL2Bridge(params.chainId, params.hca)?.escrow
-    ? settlePendingL2Bridge(params)
+    ? settlePendingL2Bridge(params).andThen((verdict) =>
+        verdict === 'landed'
+          ? err(
+              new Error(
+                'Your earlier payment has arrived. Check the payment and try again.',
+              ),
+            )
+          : ok(undefined),
+      )
     : okAsync(undefined)
 
+/** The USDC the HCA is short of `intents`, quoted when it runs; sizes an L2 bridge or an ETH swap. */
 const sizeRenewalShortfall = ResultFn(async function* (params: {
   readonly intents: readonly RenewalIntent[]
   readonly signer: RhinestoneSigner

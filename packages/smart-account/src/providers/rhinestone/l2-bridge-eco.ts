@@ -4,6 +4,7 @@
  * recipient on the target chain.
  */
 
+import { TaggedError } from '@ens-apps/utils/neverthrow'
 import {
   err,
   fromPromise,
@@ -225,18 +226,32 @@ export type L2BridgeEscrowState =
   /** Never funded, or refunded to the wallet: the portal holds nothing. */
   | 'released'
 
-/** The portal's `RewardStatus`: Initial, Funded, Withdrawn, Refunded. */
+/**
+ * The portal's `RewardStatus`: Initial, Funded, Withdrawn, Refunded. One it
+ * does not have today reads as held, so it is never paid over.
+ */
 export function ecoEscrowState(status: number): L2BridgeEscrowState {
-  if (status === 1) return 'held'
-  if (status === 2) return 'delivered'
-  return 'released'
+  switch (status) {
+    case 0:
+    case 3:
+      return 'released'
+    case 2:
+      return 'delivered'
+    default:
+      return 'held'
+  }
 }
+
+/** The portal could not be read. */
+export class L2BridgeEscrowReadError extends TaggedError(
+  'L2BridgeEscrowReadError',
+)<{ message: string; cause: unknown }> {}
 
 /** Read the escrow's state from its portal, over a client for `escrow.chainId`. */
 export function readL2BridgeEscrowState(
   client: Pick<PublicClient, 'readContract'>,
   escrow: L2BridgeEscrow,
-): ResultAsync<L2BridgeEscrowState, Error> {
+): ResultAsync<L2BridgeEscrowState, L2BridgeEscrowReadError> {
   return fromPromise(
     client.readContract({
       address: escrow.portal,
@@ -244,7 +259,11 @@ export function readL2BridgeEscrowState(
       functionName: 'getRewardStatus',
       args: [escrow.intentHash],
     }),
-    (cause) => new Error('Could not read the payment from Eco.', { cause }),
+    (cause) =>
+      new L2BridgeEscrowReadError({
+        message: 'Could not read the payment from Eco.',
+        cause,
+      }),
   ).map(ecoEscrowState)
 }
 

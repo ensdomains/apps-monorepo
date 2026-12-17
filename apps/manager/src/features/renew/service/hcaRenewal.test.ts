@@ -768,6 +768,16 @@ describe('submitHcaRenewal paid from an L2', () => {
       expect(mocks.planHcaIntentFunding).not.toHaveBeenCalled()
     })
 
+    it('stops to be re-sized once that payment arrives', async () => {
+      savePendingL2Bridge(params.chainId, HCA, { ...pending, escrow })
+      mocks.awaitL2BridgeActor.mockReturnValue(okAsync('landed'))
+      mocks.readHcaUsdcBalanceAtLeastActor.mockReturnValue(okAsync(3_000_000n))
+
+      await expect(submitHcaRenewal(params)).rejects.toThrow(/has arrived/)
+      expect(mocks.planHcaIntentFunding).not.toHaveBeenCalled()
+      expect(readPendingL2Bridge(params.chainId, HCA)).toBeUndefined()
+    })
+
     it('leaves a payment without an escrow to the next L2 payment', async () => {
       savePendingL2Bridge(params.chainId, HCA, pending)
 

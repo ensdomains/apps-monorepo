@@ -88,6 +88,7 @@ export {
   submitL2Bridge,
 } from './l2-bridge'
 export {
+  L2BridgeEscrowReadError,
   type L2BridgeEscrowState,
   readL2BridgeEscrowState,
 } from './l2-bridge-eco'
