@@ -13,37 +13,36 @@ export const SmartAccountRemovalNotice = ({
   readonly status: SmartAccountStatus
   readonly extent: RemovalExtent
 }) => {
-  if (status === 'not-smart-account') return null
-  // Confirm waits for the read, so this says why instead of hiding the risk.
-  if (status === 'checking')
-    return (
+  const removed = extent === 'all-roles' ? 'its roles are' : 'these roles are'
+  const loss =
+    extent === 'all-roles'
+      ? 'the ENS App will no longer be able to manage the names on this resolver'
+      : 'the ENS App will no longer be able to do what these roles allow on the names on this resolver'
+  // One exhaustive match: a new status fails to compile instead of falling through to the red warning.
+  return match(status)
+    .with('not-smart-account', () => null)
+    .with('checking', () => (
+      // Confirm waits for the read, so this says why instead of hiding the risk.
       <Alert>
         <AlertDescription>
           Checking whether this is an ENS App smart account before you can
           confirm.
         </AlertDescription>
       </Alert>
-    )
-  const loss =
-    extent === 'all-roles'
-      ? 'the ENS App will no longer be able to manage the names on this resolver'
-      : 'the ENS App will no longer be able to do what these roles allow on the names on this resolver'
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        {match(status)
-          .with(
-            'smart-account',
-            () =>
-              `This is an ENS App smart account. Once ${extent === 'all-roles' ? 'its roles are' : 'these roles are'} removed, ${loss}.`,
-          )
-          .with(
-            'unknown',
-            () =>
-              `We couldn't check whether this is an ENS App smart account. If it is, ${loss} once ${extent === 'all-roles' ? 'its roles are' : 'these roles are'} removed.`,
-          )
-          .exhaustive()}
-      </AlertDescription>
-    </Alert>
-  )
+    ))
+    .with('smart-account', () => (
+      <Alert variant="destructive">
+        <AlertDescription>
+          {`This is an ENS App smart account. Once ${removed} removed, ${loss}.`}
+        </AlertDescription>
+      </Alert>
+    ))
+    .with('unknown', () => (
+      <Alert variant="destructive">
+        <AlertDescription>
+          {`We couldn't check whether this is an ENS App smart account. If it is, ${loss} once ${removed} removed.`}
+        </AlertDescription>
+      </Alert>
+    ))
+    .exhaustive()
 }
