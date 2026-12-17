@@ -150,23 +150,17 @@ const RegistryRootAuthority = ({
   const holders = isEmancipated ? [] : rootNameAuthority(data)
 
   return (
-    match({
-      isLoading: isLoading || pendingUpgrade.isLoading || emancipated.isLoading,
-      error,
-      data,
-      count: holders.length,
-      isEmancipated,
-    })
+    match({ isEmancipated, isLoading, error, data, count: holders.length })
       .with({ isEmancipated: true }, () => (
         <div className="flex flex-col gap-2">
           <h3 className="text-caps leading-none">registry-wide roles</h3>
           <p className="text-muted-foreground text-p">
-            None. The registry is emancipated, so nobody can delete or change
-            this name through it.
+            None. The registry is emancipated, so no registry-wide role can
+            delete this name or change its resolver or subregistry.
           </p>
         </div>
       ))
-      // Nothing is claimed until the reads land.
+      // Nothing is claimed until the holders land; an emancipated answer replaces them.
       .with({ isLoading: true }, () => null)
       // A read that failed or never landed is unknown, not none. Staying silent
       // would reproduce the absence this section exists to correct.

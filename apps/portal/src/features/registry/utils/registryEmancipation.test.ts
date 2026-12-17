@@ -96,7 +96,19 @@ describe('getRegistryEmancipation', () => {
         },
         { account: BOB, switches: ['Set Resolver: Admin'] },
       ],
+      stuckRoles: [],
     })
+  })
+
+  it('flags a blocking role nobody can turn off, as nobody holds its Admin', () => {
+    expect(
+      run({
+        holders: [
+          holder(ALICE, 'ROLE_REGISTRAR', 'ROLE_SET_RESOLVER_ADMIN'),
+          holder(BOB, 'ROLE_UNREGISTER', 'ROLE_SET_RESOLVER'),
+        ],
+      }),
+    ).toMatchObject({ status: 'not-emancipated', stuckRoles: ['Unregister'] })
   })
 
   it('has a switch for every role that blocks emancipation', () => {

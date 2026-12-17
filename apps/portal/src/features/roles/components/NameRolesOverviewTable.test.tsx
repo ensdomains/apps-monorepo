@@ -8,6 +8,7 @@ import { NameRolesOverviewTable } from './NameRolesOverviewTable'
 const REGISTRY: Address = '0x1111111111111111111111111111111111111111'
 const ALICE: Address = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 
+const LOADING = Symbol('loading')
 const reads = new Map<string, unknown>()
 
 vi.mock('@tanstack/react-router', () => ({
@@ -22,11 +23,12 @@ vi.mock('wagmi', async (importOriginal) => ({
 
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
-  useQuery: (options: { queryKey: readonly unknown[] }) => ({
-    data: reads.get(String(options.queryKey[0])),
-    error: null,
-    isLoading: false,
-  }),
+  useQuery: (options: { queryKey: readonly unknown[] }) => {
+    const data = reads.get(String(options.queryKey[0]))
+    return data === LOADING
+      ? { data: undefined, error: null, isLoading: true }
+      : { data, error: null, isLoading: false }
+  },
 }))
 
 vi.mock('@/features/roles/hooks/useCallerAdminRoles', () => ({
@@ -47,7 +49,7 @@ const given = ({
   roles,
 }: {
   readonly isPendingUpgrade: boolean
-  readonly isEmancipated: boolean
+  readonly isEmancipated: boolean | typeof LOADING
   readonly roles: readonly Role[]
 }) => {
   reads.set('is-registry-pending-upgrade', isPendingUpgrade)
@@ -82,10 +84,22 @@ describe('NameRolesOverviewTable registry-wide roles', () => {
     })
 
     expect(
-      screen.getByText(/The registry is emancipated, so nobody can delete/),
+      screen.getByText(
+        /The registry is emancipated, so no registry-wide role can delete/,
+      ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Unregister/)).not.toBeInTheDocument()
     expect(screen.queryByText('Upgrade')).not.toBeInTheDocument()
+  })
+
+  it('lists the holders while the chain is still asked whether it is emancipated', () => {
+    given({
+      isPendingUpgrade: false,
+      isEmancipated: LOADING,
+      roles: ['ROLE_UNREGISTER'],
+    })
+
+    expect(screen.getByText('Unregister')).toBeInTheDocument()
   })
 
   it('keeps Upgrade on a registry that must be upgraded, whatever it reports', () => {
