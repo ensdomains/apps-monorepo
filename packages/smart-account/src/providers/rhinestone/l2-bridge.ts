@@ -1,9 +1,9 @@
 /**
  * Move the wallet's USDC on an L2 to a smart account on the target chain: the
- * wallet signs one Permit2 witness transfer on the L2, and Across delivers it.
- * Any calls run from Across's handler on the target, not from the recipient,
- * which only receives what is left afterwards; so the recipient's own calls
- * must follow as its own intents.
+ * wallet signs one Permit2 witness transfer on the L2, and Eco (or Across)
+ * delivers it. Any calls run from the bridge's handler on the target, not from
+ * the recipient, so the recipient's own calls must follow as its own intents;
+ * an Eco route carries none.
  */
 
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
@@ -26,9 +26,13 @@ import {
   type Account,
   type Address,
   type Chain,
+  decodeAbiParameters,
+  decodeFunctionData,
+  type Hex,
   isAddress,
   isAddressEqual,
   isHex,
+  parseAbi,
   type TypedDataDefinition,
 } from 'viem'
 import type { RhinestoneAuth } from './auth'
@@ -45,6 +49,59 @@ export const PERMIT2_ADDRESS: Address =
  */
 export const RHINESTONE_ACROSS_ARBITER: Address =
   '0xA162fabb9a0EeF2736485A587aAAB3d015e14224'
+
+/** Rhinestone's same-chain arbiter, the permit's spender on an Eco route. */
+export const RHINESTONE_SAME_CHAIN_ARBITER: Address =
+  '0x000000000006e2569caf8ff021810790e0a0d740'
+
+/** Eco's portal, at this address on the source and the target chain. */
+export const ECO_PORTAL: Address = '0xec000769a73b70e16f361a442292500b3bcf4a85'
+
+/** Where Rhinestone's same-chain arbiter sends its fee on an Eco route. */
+export const RHINESTONE_FEE_RECIPIENT: Address =
+  '0xfeebabe17996b3346cf80f04a1f072102a90cf09'
+
+/** Rhinestone's helper that returns what is left of a token to the wallet. */
+export const RHINESTONE_LEFTOVER_DRAIN: Address =
+  '0x200fab4dea0388ff9056b3b61f82f981b1de0244'
+
+const ECO_ABI = parseAbi([
+  'function drainLeftoverToken(address token, address to)',
+  'function approve(address spender, uint256 amount)',
+  'function transfer(address to, uint256 amount)',
+  'struct Reward { uint64 deadline; address creator; address prover; uint256 nativeAmount; TokenAmount[] tokens; }',
+  'struct TokenAmount { address token; uint256 amount; }',
+  'function publishAndFund(uint64 destination, bytes route, Reward reward, bool allowPartial)',
+])
+
+const ECO_ROUTE = [
+  {
+    type: 'tuple',
+    components: [
+      { name: 'salt', type: 'bytes32' },
+      { name: 'deadline', type: 'uint64' },
+      { name: 'portal', type: 'address' },
+      { name: 'nativeAmount', type: 'uint256' },
+      {
+        name: 'tokens',
+        type: 'tuple[]',
+        components: [
+          { name: 'token', type: 'address' },
+          { name: 'amount', type: 'uint256' },
+        ],
+      },
+      {
+        name: 'calls',
+        type: 'tuple[]',
+        components: [
+          { name: 'target', type: 'address' },
+          { name: 'data', type: 'bytes' },
+          { name: 'value', type: 'uint256' },
+        ],
+      },
+    ],
+  },
+] as const
 
 // Quotes are issued for two minutes; one signable for longer is refused.
 export const L2_BRIDGE_MAX_PERMIT_LIFETIME_S = 600n
@@ -70,7 +127,7 @@ export type L2BridgeRoute = Readonly<{
   amountOut: bigint
   /** The smart account paid on the target; its config lets the SDK deploy it. */
   recipient: Readonly<{ address: Address; config: RhinestoneAccountConfig }>
-  /** Run on the target by Across's handler, before `recipient` is paid. */
+  /** Run on the target by Across's handler, before `recipient` is paid. Eco takes none. */
   calls: readonly Call[]
 }>
 
@@ -158,8 +215,8 @@ export const quoteL2Bridge = ResultFn(async function* (
       recipient: route.recipient.config,
       calls: [...route.calls],
       sponsored: { gas: false, bridging: false, swaps: false },
-      // Only an Across route passes `validateL2BridgeQuote`, so ask for one.
-      settlementLayers: ['ACROSS'],
+      // Only an Eco route passes `validateL2BridgeQuote`, so ask for one.
+      settlementLayers: ['ECO'],
     }),
     (cause) =>
       new L2BridgeUnavailableError({
@@ -249,10 +306,11 @@ const sameOp = (op: SignedOp | undefined, call: Call): boolean =>
  * through Rhinestone's arbiter, running exactly the route's calls there:
  *
  * 1. the intent is the owner's;
- * 2. it has one element, on the source chain, settled by Across from Permit2;
+ * 2. it has one element, on the source chain, funded from Permit2;
  * 3. the wallet signs one Permit2 batch-witness transfer on the source chain's
  *    canonical Permit2, open now and for at most 10 minutes;
- * 4. its spender is Rhinestone's Across arbiter;
+ * 4. its spender is Rhinestone's Across arbiter (or its same-chain arbiter,
+ *    for an Eco route, checked by `readEcoPermit`);
  * 5. it permits only the source token, at most `amountOut` plus the fee cap;
  * 6. it pays the recipient on the target chain;
  * 7. it delivers only the target token, at least `amountOut`;
@@ -306,8 +364,10 @@ function rejectIntent(
     !element ||
     otherElements.length > 0 ||
     Number(element.chainId) !== route.sourceChain.id ||
-    settlement?.settlementLayer !== 'ACROSS' ||
-    settlement.fundingMethod !== 'PERMIT2'
+    settlement?.fundingMethod !== 'PERMIT2' ||
+    // SAME_CHAIN is an Eco fill; `readPermit` checks it by its arbiter.
+    (settlement.settlementLayer !== 'ACROSS' &&
+      settlement.settlementLayer !== 'SAME_CHAIN')
   ) {
     return 'The route does not pay from the chosen chain.'
   }
@@ -339,6 +399,9 @@ function readPermit(
     return err('The quote has expired.')
   }
 
+  if (sameAddress(permit.spender, RHINESTONE_SAME_CHAIN_ARBITER)) {
+    return readEcoPermit(route, permit)
+  }
   if (!sameAddress(permit.spender, RHINESTONE_ACROSS_ARBITER)) {
     return err('The route does not settle through Rhinestone.')
   }
@@ -384,6 +447,145 @@ function readPermit(
     amountReceived: received.amount,
     deadline: permit.deadline,
   })
+}
+
+/**
+ * Rules 4 to 8 for an Eco route. The permit pays Rhinestone's same-chain
+ * arbiter, which runs two ops on the source chain: approve Eco's portal, then
+ * publish and fund an Eco intent. That intent's only call on the target is a
+ * transfer of the target token to the recipient; the wallet is its creator, so
+ * an unfilled intent refunds the wallet.
+ */
+function readEcoPermit(
+  route: L2BridgeRoute,
+  permit: BridgePermit,
+): Result<PermitTerms, string> {
+  const maxIn = route.amountOut + l2BridgeMaxFee(route.amountOut)
+  const [permitted, ...otherPermitted] = permit.permitted
+  if (
+    !permitted ||
+    otherPermitted.length > 0 ||
+    !sameAddress(permitted.token, route.sourceToken) ||
+    permitted.amount > maxIn
+  ) {
+    return err('The route costs more than allowed.')
+  }
+  const { target, originOps, destOps } = permit.mandate
+  if (
+    route.calls.length > 0 ||
+    originOps.ops.length > 0 ||
+    target.tokenOut.length > 0 ||
+    target.targetChain !== BigInt(route.sourceChain.id) ||
+    !sameAddress(target.recipient, route.recipient.address)
+  ) {
+    return err('The route runs other operations than requested.')
+  }
+  const [approveOp, publishOp, ...cleanupOps] = destOps.ops
+  const approve = decodeOp(approveOp, route.sourceToken)
+  const publish = decodeOp(publishOp, ECO_PORTAL)
+  if (
+    !cleanupOps.every((op) => isEcoCleanupOp(op, route)) ||
+    approve?.functionName !== 'approve' ||
+    !sameAddress(approve.args[0], ECO_PORTAL) ||
+    approve.args[1] > permitted.amount ||
+    publish?.functionName !== 'publishAndFund'
+  ) {
+    return err('The route runs other operations than requested.')
+  }
+  const [destination, routeBytes, reward, allowPartial] = publish.args
+  const [ecoRoute] = fromThrowable(
+    () => decodeAbiParameters(ECO_ROUTE, routeBytes),
+    () => undefined,
+  )().unwrapOr([undefined])
+  const [rewardToken, ...otherRewardTokens] = reward.tokens
+  const [routeToken, ...otherRouteTokens] = ecoRoute?.tokens ?? []
+  if (
+    !ecoRoute ||
+    destination !== BigInt(route.targetChain.id) ||
+    allowPartial ||
+    !sameAddress(reward.creator, route.owner) ||
+    reward.nativeAmount !== 0n ||
+    !rewardToken ||
+    otherRewardTokens.length > 0 ||
+    !sameAddress(rewardToken.token, route.sourceToken) ||
+    rewardToken.amount > permitted.amount ||
+    !sameAddress(ecoRoute.portal, ECO_PORTAL) ||
+    ecoRoute.nativeAmount !== 0n ||
+    !routeToken ||
+    otherRouteTokens.length > 0 ||
+    !sameAddress(routeToken.token, route.targetToken)
+  ) {
+    return err('The route pays another account or chain.')
+  }
+  const [call, ...otherCalls] = ecoRoute.calls
+  const transfer =
+    call && call.value === 0n
+      ? decodeOp(
+          { to: call.target, value: 0n, data: call.data },
+          route.targetToken,
+        )
+      : undefined
+  if (
+    otherCalls.length > 0 ||
+    transfer?.functionName !== 'transfer' ||
+    !sameAddress(transfer.args[0], route.recipient.address) ||
+    transfer.args[1] < route.amountOut
+  ) {
+    return err('The route delivers less than requested.')
+  }
+  return ok({
+    amountIn: permitted.amount,
+    amountReceived: transfer.args[1],
+    deadline: permit.deadline,
+  })
+}
+
+/**
+ * What may follow the Eco intent: resetting the portal's allowance, paying
+ * Rhinestone's fee (bounded by the permit, like everything the arbiter spends)
+ * and returning what is left to the wallet.
+ */
+function isEcoCleanupOp(op: SignedOp, route: L2BridgeRoute): boolean {
+  const call =
+    decodeOp(op, route.sourceToken) ?? decodeOp(op, RHINESTONE_LEFTOVER_DRAIN)
+  switch (call?.functionName) {
+    case 'approve':
+      return (
+        sameAddress(op.to, route.sourceToken) &&
+        sameAddress(call.args[0], ECO_PORTAL) &&
+        call.args[1] === 0n
+      )
+    case 'transfer':
+      return (
+        sameAddress(op.to, route.sourceToken) &&
+        sameAddress(call.args[0], RHINESTONE_FEE_RECIPIENT)
+      )
+    case 'drainLeftoverToken':
+      return (
+        sameAddress(op.to, RHINESTONE_LEFTOVER_DRAIN) &&
+        sameAddress(call.args[0], route.sourceToken) &&
+        sameAddress(call.args[1], route.owner)
+      )
+    default:
+      return false
+  }
+}
+
+/** The op's call into `to` with no value, decoded against the Eco ABI. */
+function decodeOp(op: SignedOp | undefined, to: Address) {
+  if (
+    !op ||
+    !sameAddress(op.to, to) ||
+    !sameValue(op.value, 0n) ||
+    !isHex(op.data)
+  ) {
+    return undefined
+  }
+  const data: Hex = op.data
+  return fromThrowable(
+    () => decodeFunctionData({ abi: ECO_ABI, data }),
+    () => undefined,
+  )().unwrapOr(undefined)
 }
 
 /**

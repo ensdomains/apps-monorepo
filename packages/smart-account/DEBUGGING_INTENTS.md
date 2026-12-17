@@ -492,12 +492,28 @@ the rule in its message.
   the route needs, with or without a `permit` (the EIP-2612 typed data the
   wallet signs in place of an approve transaction).
 
-**The default route is not Across.** Since the orchestrator update of
-2026-11-19 an L2 to mainnet USDC quote without `settlementLayers` comes back as
-`SAME_CHAIN` with an `ECO` bridge fill, on the same API version
-(`2026-01.alps`). `quoteL2Bridge` therefore sends
-`settlementLayers: ['ACROSS']`; Rhinestone confirmed Across stays available
-when asked for. If every L2 source turns unavailable at once, check this first.
+**The route is Eco.** Rhinestone turned Across off on 2026-12-15, when Across
+deprecated the version it used, so an Across quote fails with
+`No single relayer has capacity for ACROSS`. `quoteL2Bridge` sends
+`settlementLayers: ['ECO']`, and the quote comes back as `SAME_CHAIN` with an
+`ECO` bridge fill. Pinning means no fallback: when Eco cannot fill, every L2
+source shows as unavailable. Unpinned, the orchestrator may pick another bridge
+(Relay, CCTP), whose payload `validateL2BridgeQuote` does not read.
+
+What the wallet signs on an Eco route: a Permit2 transfer to Rhinestone's
+same-chain arbiter, which on the L2 approves Eco's portal, calls
+`publishAndFund` (an Eco intent whose one target call is
+`USDC.transfer(recipient, amount)`, with the wallet as creator, so an unfilled
+intent refunds it), then resets the approval, pays Rhinestone's fee and returns
+leftovers to the wallet. Eco carries no target calls, so the route's `calls`
+must be empty. Eco sometimes rotates these addresses (Rhinestone, 2026-12-17);
+a rotation makes every quote fail as "the route runs other operations" or
+"pays another account", and the constants in `l2-bridge.ts` need updating.
+
+**Sepolia has no working route.** Across is off there too and Eco has no
+testnet balance (`No single Eco origin balance can fund the requested
+delivery`); the default testnet route is CCTP, which the app refuses. Test the
+L2 path on mainnet.
 
 **A delegated payer may get no permit.** The `approval` requirement carries a
 `permit` for a wallet with no code. For a wallet with an EIP-7702 delegation it

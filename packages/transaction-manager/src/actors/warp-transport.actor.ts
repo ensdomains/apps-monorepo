@@ -131,7 +131,7 @@ function reportIntentSubmitted(
 /**
  * An intent the wallet pays from an L2. The quote must pass
  * `validateL2BridgeQuote` before the wallet is asked to sign, and the HCA runs
- * the calls on `chain` once Across delivers the request's one token request.
+ * the calls on `chain` once the bridge delivers the request's one token request.
  */
 function submitL2FundedIntent(
   request: RhinestoneTransactionRequest,
