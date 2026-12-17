@@ -97,3 +97,22 @@ describe('the README', () => {
     expect(readme).toBe(replaceBlock(readme, 'rules', ruleTable(RULES)))
   })
 })
+
+describe('how the README says to run it', () => {
+  it('names the root script with pnpm -w, which runs from any folder, and the root defines it', () => {
+    const readme = readFileSync(join(packageDir, 'README.md'), 'utf8')
+    const rootManifest: unknown = JSON.parse(
+      readFileSync(join(packageDir, '..', '..', 'package.json'), 'utf8'),
+    )
+    expect(readme).toContain('pnpm -w lint:agent')
+    expect(readme).not.toMatch(/^pnpm lint:agent/mu)
+    expect(
+      typeof rootManifest === 'object' &&
+        rootManifest !== null &&
+        'scripts' in rootManifest &&
+        typeof rootManifest.scripts === 'object' &&
+        rootManifest.scripts !== null &&
+        'lint:agent' in rootManifest.scripts,
+    ).toBe(true)
+  })
+})

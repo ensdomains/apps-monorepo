@@ -378,3 +378,35 @@ describe('class order, which Biome fixes by itself', () => {
     expect(after.selfFixes).toEqual([])
   })
 })
+
+describe('the command from any folder of the repository', () => {
+  it('checks the repository of the folder it was typed in, as pnpm -w runs it', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, { 'src/deep/loose.ts': 'export const loose: any = 1\n' })
+
+    const run = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--disable-warning=ExperimentalWarning',
+        join(packageDir, 'src', 'cli.ts'),
+        '--base',
+        base,
+        '--json',
+      ],
+      {
+        encoding: 'utf8',
+        cwd: tmpdir(),
+        env: { ...process.env, INIT_CWD: join(root, 'src', 'deep') },
+      },
+    )
+    const report: Report = JSON.parse(run.stdout)
+
+    expect(report.findings.map((f) => [f.path, f.rule])).toContainEqual([
+      'src/deep/loose.ts',
+      'lint/suspicious/noExplicitAny',
+    ])
+  })
+})

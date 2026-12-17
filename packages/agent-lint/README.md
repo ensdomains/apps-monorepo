@@ -6,11 +6,13 @@ It looks only at what a change adds: existing code that breaks a rule never bloc
 
 ## Running it
 
-From the repo root:
+From any folder of the repo:
 
 ```sh
-pnpm lint:agent
+pnpm -w lint:agent
 ```
+
+`-w` runs the root's script, from the root, wherever it is typed; the check still starts from the folder it was typed in.
 
 It compares the working tree, committed or not, with the point where the branch left `origin/main`. Pass `--base <branch or commit>` to measure from somewhere else, `--repo <path>` to check another checkout, and `--json` for machine-readable output. A rule fails in source code and only warns in tests, end-to-end tests, their helpers and fixtures, mocks and stories; a rule Biome checks by its own defaults, which the settings leave alone, fails there too, as in the repo's own gate. It exits 0 when the change adds no problems or only warnings, 1 when it adds an error, and 2 when a checker could not run.
 

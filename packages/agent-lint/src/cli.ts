@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type CheckerRun, runBiome } from './biome.ts'
 import { runEslint } from './eslint.ts'
@@ -19,6 +19,7 @@ import { withPrerequisites } from './prerequisites.ts'
 import { formatReport, summarizeUntyped } from './report.ts'
 import { runtimeBiomeConfig } from './runtimeConfig.ts'
 import { exitCode, rate } from './severity.ts'
+import { startFolder } from './startFolder.ts'
 import { checkText } from './text.ts'
 import { runStrictTsc } from './tsc.ts'
 import type { BaseCounts, ChangedFile } from './types.ts'
@@ -84,7 +85,13 @@ const main = async (): Promise<number> => {
     process.stdout.write(`${USAGE}\n`)
     return 0
   }
-  const root = repoRoot(resolve(values.repo ?? process.cwd()))
+  const root = repoRoot(
+    startFolder({
+      repo: values.repo,
+      cwd: process.cwd(),
+      typedIn: process.env.INIT_CWD,
+    }),
+  )
   const base = resolveBase(root, values.base)
   const changed = changedFiles(root, base).filter((f) => LINTABLE.test(f.path))
   const paths = changed.map((f) => f.path)
