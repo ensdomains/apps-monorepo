@@ -14,23 +14,45 @@ import { TransactionModal } from '@/features/transaction-manager/components/Tran
 import type { Transaction } from '@/features/transaction-manager/types'
 import { useSetPrimaryNameFlow } from '../hooks/useSetPrimaryNameFlow'
 
-const ResolverChangeOption = ({ name }: { readonly name: string }) => {
+const ResolverSetupActions = ({
+  name,
+  isMissing,
+  isChecking,
+  checkAgain,
+}: {
+  readonly name: string
+  readonly isMissing: boolean
+  readonly isChecking: boolean
+  readonly checkAgain: () => void
+}) => {
   const { canSet } = useCanSetResolver({ name })
-  return canSet ? (
+  return (
     <>
-      <p className="text-sm">
-        You can also switch to a resolver you control. Existing records won’t
-        carry over automatically.
-      </p>
+      {canSet && isMissing === false && (
+        <p className="text-sm">
+          You can also switch to a resolver you control. Existing records won’t
+          carry over automatically.
+        </p>
+      )}
       <DialogFooter>
-        <Button asChild>
-          <Link to="/$name/change-resolver" params={{ name }}>
-            Change resolver
-          </Link>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isChecking}
+          onClick={checkAgain}
+        >
+          {isChecking ? 'Checking…' : 'Check again'}
         </Button>
+        {canSet && (
+          <Button asChild>
+            <Link to="/$name/change-resolver" params={{ name }}>
+              {isMissing ? 'Set resolver' : 'Change resolver'}
+            </Link>
+          </Button>
+        )}
       </DialogFooter>
     </>
-  ) : null
+  )
 }
 
 export const SetPrimaryNameButton = ({
@@ -44,12 +66,20 @@ export const SetPrimaryNameButton = ({
   readonly size?: 'sm' | 'default'
   readonly fallbackTransactions?: readonly Transaction[]
 }) => {
-  const { isOffered, shouldShowResolverSetup, start, transactions } =
-    useSetPrimaryNameFlow({
-      name,
-      isExpired,
-    })
+  const {
+    isOffered,
+    shouldShowResolverSetup,
+    setupReason,
+    checkAgain,
+    isChecking,
+    start,
+    transactions,
+  } = useSetPrimaryNameFlow({
+    name,
+    isExpired,
+  })
 
+  const isMissing = setupReason === 'missing-resolver'
   return (
     <>
       {shouldShowResolverSetup && (
@@ -63,13 +93,17 @@ export const SetPrimaryNameButton = ({
             <DialogHeader>
               <DialogTitle>Set primary name</DialogTitle>
               <DialogDescription className="wrap-anywhere">
-                {name} must point to your wallet first. You can’t edit the ETH
-                address on the current resolver. Ask the resolver manager to set
-                it to your wallet address, then return here to set your primary
-                name.
+                {isMissing
+                  ? `${name} has no resolver. Set a resolver first or ask someone with permission to set one for this name. Then check again to continue.`
+                  : `${name} must point to your wallet first. You can’t edit the ETH address on the current resolver. Ask the resolver manager to set it to your wallet address, then check again.`}
               </DialogDescription>
             </DialogHeader>
-            <ResolverChangeOption name={name} />
+            <ResolverSetupActions
+              name={name}
+              isMissing={isMissing}
+              isChecking={isChecking}
+              checkAgain={checkAgain}
+            />
           </DialogContent>
         </Dialog>
       )}

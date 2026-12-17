@@ -139,6 +139,27 @@ describe('useCanEditRecords', () => {
     expect(render().canEdit).toBe(true)
   })
 
+  it('rechecks the resolver and enabled permissions without running disabled probes', async () => {
+    const own = vi.fn()
+    const grant = vi.fn()
+    const disabled = vi.fn()
+    ownResolverQuery = Object.assign(settled(false), {
+      isEnabled: true,
+      refetch: own,
+    })
+    roleQueries = [
+      Object.assign(settled(false), { isEnabled: true, refetch: grant }),
+    ]
+    resolverWriteQuery = Object.assign(idle(), {
+      isEnabled: false,
+      refetch: disabled,
+    })
+    await render().refetchPermissions()
+    expect(own).toHaveBeenCalledOnce()
+    expect(grant).toHaveBeenCalledOnce()
+    expect(disabled).not.toHaveBeenCalled()
+  })
+
   // WEB-125: an imported DNS name's registry entry is its *manager*, and the
   // v1 PublicResolver authorises exactly that address — so the manager is the
   // party record editing is for, and must reach the editor.

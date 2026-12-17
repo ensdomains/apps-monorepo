@@ -75,6 +75,7 @@ type UseCanEditRecordsParams = {
 }
 
 type UseCanEditRecordsReturn = {
+  readonly refetchPermissions: () => Promise<void>
   canEdit: boolean
   isLoading: boolean
   /** A read failed, so `canEdit` is unknown rather than `false`. */
@@ -274,6 +275,11 @@ export function useCanEditRecords({
   })
 
   return {
+    refetchPermissions: async () => {
+      await Promise.all(
+        queries.map((query) => (query.isEnabled ? query.refetch() : undefined)),
+      )
+    },
     canEdit,
     isLoading,
     isError,

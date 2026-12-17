@@ -14,7 +14,7 @@ import {
   type GetAddressRecordErrorType,
   getAddressRecord,
 } from '@ensdomains/ensjs/public'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getWalletClient } from '@wagmi/core/actions'
 import { fromPromise, ok } from 'neverthrow'
 import { useEffect, useRef, useState } from 'react'
@@ -47,11 +47,13 @@ import { getNameReach } from '../helpers/getNameReach'
 import { buildPrimaryNameIntent } from '../helpers/primaryNameIntents'
 import {
   getPrimaryNamePlan,
+  getResolverSetupReason,
   isPlannedSigner,
   type PrimaryNameCall,
   shouldBundlePrimaryNameCalls,
   shouldShowResolverSetup,
 } from '../helpers/primaryNamePlan'
+import { primaryNameForwardAddressKey } from '../primaryNameForwardAddressKey'
 
 const CHAIN_ID = ensChain.id
 const ADDR_REVERSE_REGISTRAR = getRegistrarAddress(60, envConfig.network)
@@ -64,15 +66,10 @@ class AddrReverseReadError extends TaggedError('AddrReverseReadError')<{
   cause: ReadContractErrorType
 }> {}
 
-const getEthAddressQueryKey = createQueryKey<
-  'get-primary-name-forward-address',
-  { readonly name: string }
->('get-primary-name-forward-address')
-
 /** The name's coin-60 record through the UniversalResolver; `null` when unset. */
 const getEthAddressQueryOptions = (params: { readonly name: string }) =>
   resultQueryOptions({
-    queryKey: getEthAddressQueryKey(params),
+    queryKey: primaryNameForwardAddressKey(params),
     queryFn: ResultFn(async function* () {
       const client = yield* safeGetClient()
       const record = yield* fromPromise(
@@ -148,6 +145,15 @@ export const useSetPrimaryNameFlow = ({
     name,
     roles: ['ROLE_SET_ADDRESS'],
     scope: { kind: 'address', coinType: 60n },
+  })
+
+  const recheck = useMutation({
+    mutationFn: async () => {
+      await Promise.all([
+        ethAddressQuery.refetch(),
+        addressAuthority.refetchPermissions(),
+      ])
+    },
   })
 
   const plan = getPrimaryNamePlan({
@@ -249,7 +255,7 @@ export const useSetPrimaryNameFlow = ({
       ['get-primary-name'],
       ['get-reverse-resolution'],
       ['get-reverse-matches'],
-      getEthAddressQueryKey({ name }),
+      primaryNameForwardAddressKey({ name }),
       getProfileQueryOptions({ name }).queryKey,
       ...(account ? [getHasAddrReverseQueryKey({ address: account })] : []),
     ])
@@ -340,7 +346,13 @@ export const useSetPrimaryNameFlow = ({
 
   return {
     shouldShowResolverSetup: shouldShowResolverSetup(plan, isInFlight, scope),
-    isOffered: plan.kind === 'ready' && (!isInFlight || !!attempt.scope),
+    setupReason: getResolverSetupReason(addressAuthority.resolverAddress),
+    checkAgain: () => recheck.mutate(),
+    isChecking: recheck.isPending,
+    isOffered:
+      plan.kind === 'ready' &&
+      recheck.isPending === false &&
+      (isInFlight === false || scope !== null),
     start,
     // Empty while idle: the page's other flows share the one modal.
     transactions: match({ isActive: !!attempt.scope, shouldBundle })

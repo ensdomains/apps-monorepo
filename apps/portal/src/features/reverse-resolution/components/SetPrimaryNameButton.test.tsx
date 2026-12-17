@@ -5,10 +5,14 @@ import { expect, it, vi } from 'vitest'
 import { SetPrimaryNameButton } from './SetPrimaryNameButton'
 
 const start = vi.fn()
+const checkAgain = vi.fn()
+const setupReason = vi.fn(() => 'no-permission')
 const canChange = vi.fn<() => boolean>()
 vi.mock('../hooks/useSetPrimaryNameFlow', () => ({
   useSetPrimaryNameFlow: () => ({
     shouldShowResolverSetup: true,
+    setupReason: setupReason(),
+    checkAgain,
     isOffered: false,
     transactions: [],
     start,
@@ -32,14 +36,29 @@ vi.mock('@tanstack/react-router', () => ({
   }) => <a href={to.replace('$name', params.name)}>{children}</a>,
 }))
 
+it('explains a missing resolver and rechecks setup without submitting a transaction', async () => {
+  setupReason.mockReturnValue('missing-resolver')
+  canChange.mockReturnValue(false)
+  const user = userEvent.setup()
+  render(<SetPrimaryNameButton name="sub.alice.eth" isExpired={false} />)
+  await user.click(screen.getByRole('button', { name: 'Set primary name' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent(/no resolver/i)
+  expect(screen.getByRole('dialog')).not.toHaveTextContent(/resolver manager/i)
+  await user.click(screen.getByRole('button', { name: 'Check again' }))
+  expect(checkAgain).toHaveBeenCalledOnce()
+  expect(start).not.toHaveBeenCalled()
+})
+
 it.each([true, false])(
   'opens setup without starting a write (can change resolver: %s)',
   async (canSet) => {
+    setupReason.mockReturnValue('no-permission')
     canChange.mockReturnValue(canSet)
     const user = userEvent.setup()
     render(<SetPrimaryNameButton name="claws.paws.eth" isExpired={false} />)
     await user.click(screen.getByRole('button', { name: 'Set primary name' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('claws.paws.eth')
+    expect(screen.getByRole('dialog')).toHaveTextContent(/resolver manager/i)
     expect(start).not.toHaveBeenCalled()
     const links = screen
       .queryAllByRole('link')

@@ -34,6 +34,9 @@ export type PrimaryNamePlanInput = {
 
 const HIDDEN: PrimaryNamePlan = { kind: 'hidden' }
 
+export const getResolverSetupReason = (resolver: Address | null | undefined) =>
+  resolver === null ? 'missing-resolver' : 'no-permission'
+
 export const shouldShowResolverSetup = (
   plan: PrimaryNamePlan,
   isInFlight: boolean,

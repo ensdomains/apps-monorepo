@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   getPrimaryNamePlan,
+  getResolverSetupReason,
   isPlannedSigner,
   type PrimaryNamePlanInput,
   shouldBundlePrimaryNameCalls,
@@ -23,6 +24,11 @@ const plan = (overrides: Partial<PrimaryNamePlanInput> = {}) =>
     hasAddrReverse: false,
     ...overrides,
   })
+
+it('distinguishes a missing resolver from a resolver the owner cannot write to', () => {
+  expect(getResolverSetupReason(null)).toBe('missing-resolver')
+  expect(getResolverSetupReason(OTHER)).toBe('no-permission')
+})
 
 describe('getPrimaryNamePlan', () => {
   const subname = {
