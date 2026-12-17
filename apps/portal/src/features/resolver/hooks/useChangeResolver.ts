@@ -70,9 +70,9 @@ export const useChangeResolver = ({
       })
     },
     onSuccess: () => {
-      invalidateResolverQueries(queryClient)
+      invalidateResolverQueries(queryClient, name)
       pollForIndexerSync({
-        invalidateQueries: () => invalidateResolverQueries(queryClient),
+        invalidateQueries: () => invalidateResolverQueries(queryClient, name),
       })
     },
   })

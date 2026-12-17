@@ -49,6 +49,10 @@ vi.mock('@ens-apps/transaction-manager', async (importOriginal) => ({
   waitForTransaction: vi.fn(),
 }))
 
+vi.mock('@/utils/query/pollForIndexerSync', () => ({
+  pollForIndexerSync: vi.fn(),
+}))
+
 const OWNER = '0x1111111111111111111111111111111111111111'
 const OTHER_ACCOUNT = '0x2222222222222222222222222222222222222222'
 const RESOLVER = '0x3333333333333333333333333333333333333333'
@@ -147,6 +151,7 @@ const setup = async ({
   act(() => result.current.editor.stageImage(AVATAR))
   return {
     result,
+    queryClient,
     openReview,
     dismissReview,
     reviewedTransaction,
@@ -167,6 +172,20 @@ beforeEach(() => {
 afterEach(() => closeTransactionModal())
 
 describe('useSaveRecordsFlow', () => {
+  it('expires the cached primary-name forward record for the saved name', async () => {
+    const { queryClient, openReview, reviewedTransaction } = await setup()
+    const key = ['get-primary-name-forward-address', { name: AVATAR.name }]
+    queryClient.setQueryData(key, OWNER)
+    vi.mocked(waitForTransaction, { partial: true }).mockResolvedValueOnce({
+      hash: '0x1234',
+    })
+    await openReview()
+    act(() => reviewedTransaction().onStart())
+    await waitFor(() =>
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true),
+    )
+  })
+
   it('retries a failed record transaction without uploading the image again', async () => {
     const {
       result,
