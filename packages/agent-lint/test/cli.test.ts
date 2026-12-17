@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -764,5 +765,35 @@ describe('when the tool itself cannot run', () => {
     expect(run.status).toBe(2)
     expect(run.stderr.trimEnd().split('\n')).toHaveLength(1)
     expect(run.stderr).toMatch(/^agent-lint could not run: /u)
+  })
+})
+
+describe('temporary folders', () => {
+  it('removes the base copies it wrote once the run is over', () => {
+    const { root, base } = commitRepo({
+      'src/loose.ts': 'export const loose: any = "one"\n',
+    })
+    write(root, { 'src/loose.ts': 'export const looser: any = "one"\n' })
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agent-lint-tmp-')))
+    const run = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--disable-warning=ExperimentalWarning',
+        join(packageDir, 'src', 'cli.ts'),
+        '--repo',
+        root,
+        '--base',
+        base,
+        '--json',
+      ],
+      { encoding: 'utf8', env: { ...process.env, TMPDIR: scratch } },
+    )
+    expect(run.status).toBe(0)
+    expect(
+      readdirSync(scratch).filter((name) =>
+        name.startsWith('agent-lint-base-'),
+      ),
+    ).toEqual([])
   })
 })

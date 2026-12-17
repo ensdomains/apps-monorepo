@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,17 +68,29 @@ const baseTextsOf = (
     }),
   )
 
-/** Writes each file's base version under a scratch folder at its new path. */
-const writeBaseCopies = (
+/**
+ * Lints each file's base version with Biome: the versions are written under a
+ * scratch folder at their new paths, and the folder is removed afterwards.
+ */
+const biomeAtBase = (
   texts: ReadonlyMap<string, string>,
-): { readonly dir: string; readonly paths: ReadonlyArray<string> } => {
+  config: string,
+): { readonly run: CheckerRun; readonly paths: ReadonlyArray<string> } => {
   const dir = mkdtempSync(join(tmpdir(), 'agent-lint-base-'))
-  for (const [path, content] of texts) {
-    const target = join(dir, path)
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, content)
+  try {
+    for (const [path, content] of texts) {
+      const target = join(dir, path)
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, content)
+    }
+    const paths = [...texts.keys()]
+    return {
+      run: runBiome({ biome: biomeBin, config, cwd: dir, files: paths }),
+      paths,
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
-  return { dir, paths: [...texts.keys()] }
 }
 
 const baseCounts = (
@@ -125,13 +138,10 @@ const main = async (): Promise<number> => {
     files: paths,
   })
   const baseTexts = baseTextsOf(root, base, changed)
-  const copies = writeBaseCopies(baseTexts)
-  const atBase = runBiome({
-    biome: biomeBin,
-    config: biomeConfigPath,
-    cwd: copies.dir,
-    files: copies.paths,
-  })
+  const { run: atBase, paths: copiedPaths } = biomeAtBase(
+    baseTexts,
+    biomeConfigPath,
+  )
   const headTexts: ReadonlyMap<string, string> = new Map(
     paths.flatMap((path) =>
       existsSync(join(root, path))
@@ -153,7 +163,7 @@ const main = async (): Promise<number> => {
     stages: [
       {
         tool: 'biome',
-        measured: copies.paths,
+        measured: copiedPaths,
         diagnostics: atBase.diagnostics,
       },
       {
@@ -189,7 +199,7 @@ const main = async (): Promise<number> => {
     fileLevelRules: FILE_LEVEL_RULES,
     base: baseCounts(
       { ...atBase, diagnostics: withPrerequisites(atBase.diagnostics, exists) },
-      copies.paths,
+      copiedPaths,
     ),
     baseFindings: {
       ...baseFindings,

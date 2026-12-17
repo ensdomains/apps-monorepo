@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -41,24 +41,28 @@ const reportedAs = (rule: string): string =>
 describe.each(readdirSync(fixturesDir))('fixtures/%s', (folder) => {
   it('reports exactly the marked lines', () => {
     const root = mkdtempSync(join(tmpdir(), 'agent-lint-fixture-'))
-    cpSync(join(fixturesDir, folder), join(root, folder), { recursive: true })
-    const files = filesUnder(root)
-    const run = runBiome({
-      biome: biomeBin,
-      config: runtimeBiomeConfig(),
-      cwd: root,
-      files,
-    })
-    expect(run.errors).toEqual([])
-    const marked = markers(root, files)
-    const rules = new Set([
-      ...(folder.startsWith('_') ? [] : [reportedAs(folder)]),
-      ...marked.map((m) => reportedAs(m.rule)),
-    ])
-    const reported = run.diagnostics
-      .filter((d) => rules.has(d.rule))
-      .map((d) => `${d.rule} ${d.path}:${d.line}`)
-    const expected = marked.map((m) => `${reportedAs(m.rule)} ${m.at}`)
-    expect([...reported].sort()).toEqual([...expected].sort())
+    try {
+      cpSync(join(fixturesDir, folder), join(root, folder), { recursive: true })
+      const files = filesUnder(root)
+      const run = runBiome({
+        biome: biomeBin,
+        config: runtimeBiomeConfig(),
+        cwd: root,
+        files,
+      })
+      expect(run.errors).toEqual([])
+      const marked = markers(root, files)
+      const rules = new Set([
+        ...(folder.startsWith('_') ? [] : [reportedAs(folder)]),
+        ...marked.map((m) => reportedAs(m.rule)),
+      ])
+      const reported = run.diagnostics
+        .filter((d) => rules.has(d.rule))
+        .map((d) => `${d.rule} ${d.path}:${d.line}`)
+      const expected = marked.map((m) => `${reportedAs(m.rule)} ${m.at}`)
+      expect([...reported].sort()).toEqual([...expected].sort())
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
