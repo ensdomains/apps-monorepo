@@ -73,9 +73,8 @@ export const NameList = ({ address, limit }: NameListProps) => {
   // Registry ownership alone does not make a name the address's: any parent owner
   // can point a subname at any address. Names granted that way are kept visible, but
   // in their own group rather than among the names the address holds.
-  const { acquired: allData, assigned } = partitionOwnedNames(
-    withRoleCounts(namesQuery.data ?? [], roleCounts),
-  )
+  const names = withRoleCounts(namesQuery.data ?? [], roleCounts)
+  const { acquired: allData, assigned } = partitionOwnedNames(names)
   const data = limit ? allData.slice(0, limit) : allData
   // The assigned section is hidden in the limited (preview) view, so it only
   // counts as something to show when the full list is rendered.
@@ -170,7 +169,8 @@ export const NameList = ({ address, limit }: NameListProps) => {
           className="flex items-center justify-center gap-1 border-t border-border p-4 text-base font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <GripHorizontal className="size-4" />
-          Go to full list ({allData.length})
+          {/* The full list shows assigned names too, so the link counts them. */}
+          Go to full list ({names.length})
         </Link>
       )}
     </div>
