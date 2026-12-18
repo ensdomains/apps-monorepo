@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import {
   getLabelRegistrationError,
+  getNormalizedName,
   isCanonicalName,
   isNormalized,
   isValidEnsName,
 } from './isNormalized'
+
+describe('getNormalizedName', () => {
+  it.each([
+    ['café.eth', 'café.eth'],
+    ['Sub.Cafe\u0301.ETH', 'sub.café.eth'],
+    ['❤️.eth', '❤.eth'],
+  ])('returns the canonical spelling of %s', (name, expected) => {
+    expect(getNormalizedName(name)).toBe(expected)
+  })
+
+  it.each(['sub..eth', 'bad name.eth', `[${'a'.repeat(64)}].eth`])(
+    'offers no spelling suggestion for %s',
+    (name) => {
+      expect(getNormalizedName(name)).toBeNull()
+    },
+  )
+})
 
 describe('isNormalized', () => {
   it('should return true for normalized ENS names', () => {
