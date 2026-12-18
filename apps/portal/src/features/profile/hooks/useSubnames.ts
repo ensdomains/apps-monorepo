@@ -1,3 +1,4 @@
+import type { EnsChain } from '@ens-apps/config'
 import type {
   BignameError,
   Subname as BignameSubname,
@@ -23,8 +24,13 @@ import {
   type GetOwnerErrorType as ensjsv1_GetOwnerErrorType,
   getOwner as ensjsv1_getOwner,
 } from '@ensdomains/ensjs/public/v1'
+import { getNameRegistries } from '@ensdomains/ensjs/public/v2'
 import { encodeLabelhash } from '@ensdomains/ensjs/utils'
-import { permissionedRegistryGetStatusSnippet } from '@ensdomains/ensjs-abi/v2/permissionedRegistry'
+import {
+  permissionedRegistryGetStateSnippet,
+  permissionedRegistryGetStatusSnippet,
+} from '@ensdomains/ensjs-abi/v2/permissionedRegistry'
+import { labelRegisteredEventSnippet } from '@ensdomains/ensjs-abi/v2/userRegistry'
 import {
   err,
   errAsync,
@@ -36,18 +42,29 @@ import {
 import { match, P } from 'ts-pattern'
 import {
   type Address,
+  type Client,
   checksumAddress,
   type Hex,
   keccak256,
   labelhash,
   stringToBytes,
+  type Transport,
+  zeroAddress,
 } from 'viem'
-import { readContract } from 'viem/actions'
+import { getLogs, readContract } from 'viem/actions'
 import { getAction } from 'viem/utils'
 import { bigname } from '@/lib/bigname'
+import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
+import {
+  missingDataStaleTime,
+  partialPagesStaleTime,
+} from '@/utils/queryClient'
 import { toValidDate } from '@/utils/temporal'
-import { isEncodedLabelhash } from '@/utils/token/isNormalized'
+import {
+  isEncodedLabelhash,
+  isNormalizedLabel,
+} from '@/utils/token/isNormalized'
 import type { ProtocolVersion } from '@/utils/types'
 
 class GetSubnamesError extends TaggedError('GetSubnamesError')<{
@@ -101,6 +118,8 @@ type GetSubnamesParameters = {
 
 /** One page of a name's subnames, with the name's total beside it. */
 export type SubnamesPage = {
+  /** Only the containing V2 registry was scanned; legacy children may exist. */
+  readonly isPartial?: true
   readonly subnames: readonly Subname[]
   /**
    * Every subname the name has, not just the ones on this page; undefined
@@ -165,10 +184,99 @@ const toSubname =
     ]
   }
 
+type ChainSubname = {
+  readonly hash: Hex
+  readonly label: string
+  readonly state: {
+    readonly status: number
+    readonly latestOwner: Address
+    readonly expiry: bigint
+  }
+}
+
+export const toChainSubnames = (
+  parent: string,
+  rows: readonly ChainSubname[],
+): SubnamesPage => {
+  const subnames = rows
+    .flatMap(({ hash, label, state }): Subname[] => {
+      if (
+        V2_LABEL_STATUSES[state.status] !== 'registered' ||
+        state.latestOwner === zeroAddress
+      )
+        return []
+      const labelName =
+        label.length > 0 &&
+        !label.includes('.') &&
+        labelhash(label) === hash &&
+        isNormalizedLabel(label)
+          ? label
+          : null
+      return [
+        {
+          name: `${labelName ?? encodeLabelhash(hash)}.${parent}`,
+          labelName,
+          labelhash: hash,
+          owner: checksumAddress(state.latestOwner),
+          protocol: 'v2',
+          v1Wrapping: null,
+          isInOldRegistry: false,
+          subnameCount: undefined,
+          expiryDate: toValidDate(toDate(String(state.expiry))),
+        },
+      ]
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return { subnames, totalCount: undefined, nextCursor: null, isPartial: true }
+}
+
+// Logs identify candidates only: transfers, releases and expiry change their current state.
+const readChainSubnames = async (
+  client: Client<Transport, EnsChain>,
+  name: string,
+  signal?: AbortSignal,
+): Promise<SubnamesPage | null> => {
+  const [address] = await getNameRegistries(client, { name })
+  if (!address) return null
+  if (address === zeroAddress) return toChainSubnames(name, [])
+  const labels = new Map<Hex, string>()
+  const windows = readV2LogWindows(client, signal, (range) =>
+    getLogs(client, {
+      address,
+      event: labelRegisteredEventSnippet[0],
+      strict: true,
+      ...range,
+    }),
+  )
+  for await (const logs of windows) {
+    if (logs.isErr()) return null
+    for (const { args } of logs.value) {
+      labels.set(args.labelHash, args.label)
+      // Never pass a truncated scan off as a total or fan out over an entire large registry.
+      if (labels.size > SUBNAMES_PAGE_SIZE) return null
+    }
+  }
+  signal?.throwIfAborted()
+  const read = getAction(client, readContract, 'readContract')
+  const rows = await Promise.all(
+    Array.from(labels, async ([hash, label]) => {
+      const state = await read({
+        address,
+        abi: permissionedRegistryGetStateSnippet,
+        functionName: 'getState',
+        args: [BigInt(hash)],
+      })
+      return { hash, label, state }
+    }),
+  )
+  return toChainSubnames(name, rows)
+}
+
 const readSubnames = (
   name: string,
   query: {
-    readonly pageSize: number
+    readonly mode: 'count' | 'list'
+    readonly protocolVersion: ProtocolVersion
     readonly cursor?: string
     readonly withCounts?: boolean
     readonly includeExpired?: boolean
@@ -183,7 +291,7 @@ const readSubnames = (
           namespace: 'ens',
           include_expired: query.includeExpired ? 'true' : 'false',
           sort: 'name',
-          page_size: query.pageSize,
+          page_size: query.mode === 'count' ? 1 : SUBNAMES_PAGE_SIZE,
           ...(query.cursor && { cursor: query.cursor }),
           ...(query.withCounts && { include: ['counts'] }),
         },
@@ -199,16 +307,32 @@ const readSubnames = (
         nextCursor: page?.next_cursor ?? null,
       }),
     )
-    .orElse((error) =>
+    .orElse((error) => {
+      if (
+        query.mode === 'list' &&
+        isStale(error) &&
+        !signal?.aborted &&
+        query.protocolVersion === 'ENSv2' &&
+        !query.cursor &&
+        !query.includeExpired
+      ) {
+        const failure = new GetSubnamesError({ cause: error })
+        return safeGetClient()
+          .asyncAndThen((client) =>
+            fromPromise(readChainSubnames(client, name, signal), () => failure),
+          )
+          .mapErr(() => failure)
+          .andThen((page) => (page ? okAsync(page) : errAsync(failure)))
+      }
       // A name bigname has not indexed has no subnames.
-      error.code === 'not_found'
+      return error.code === 'not_found'
         ? okAsync<SubnamesPage, GetSubnamesError>({
             subnames: [],
             totalCount: 0,
             nextCursor: null,
           })
-        : errAsync(new GetSubnamesError({ cause: error })),
-    )
+        : errAsync(new GetSubnamesError({ cause: error }))
+    })
 
 /**
  * Every subnames query for a name sits under this key — the V1 list, the V2
@@ -234,11 +358,13 @@ export const getSubnamePagesQueryOptions = ({
 }: GetSubnamesParameters) =>
   resultInfiniteQueryOptions({
     queryKey: getSubnamesQueryKey({ name, protocolVersion, only: 'pages' }),
+    staleTime: partialPagesStaleTime,
     queryFn: ({ pageParam, signal }) =>
       readSubnames(
         name,
         {
-          pageSize: SUBNAMES_PAGE_SIZE,
+          mode: 'list',
+          protocolVersion,
           cursor: pageParam,
           // V1 deletes are refused for a subname with subnames of its own.
           withCounts: protocolVersion === 'ENSv1',
@@ -254,6 +380,7 @@ export const getSubnamesCount = (
   {
     name,
     includeExpired,
+    protocolVersion,
   }: GetSubnamesParameters & {
     /** Counts expired children too, as a row's `subname_count` does. */
     readonly includeExpired?: boolean
@@ -261,13 +388,19 @@ export const getSubnamesCount = (
   signal?: AbortSignal,
 ) =>
   // A query cannot resolve to undefined, so an uncounted list reads as null.
-  readSubnames(name, { pageSize: 1, includeExpired }, signal).map(
-    ({ totalCount }) => totalCount ?? null,
-  )
+  readSubnames(name, { mode: 'count', includeExpired, protocolVersion }, signal)
+    .map(({ totalCount }) => totalCount ?? null)
+    // Keep failed inclusive checks explicit for the V1 delete preflight.
+    .orElse((error) =>
+      !includeExpired && !signal?.aborted && isStale(error.cause)
+        ? okAsync(null)
+        : errAsync(error),
+    )
 
 export const getSubnamesCountQueryOptions = (params: GetSubnamesParameters) =>
   resultQueryOptions({
     queryKey: getSubnamesQueryKey({ ...params, only: 'count' }),
+    staleTime: missingDataStaleTime,
     queryFn: ({ signal }) => getSubnamesCount(params, signal),
   })
 

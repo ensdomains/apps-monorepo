@@ -11,10 +11,12 @@ import {
   secondsToTimestamp,
 } from '@ens-apps/indexer/bigname'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
-import { errAsync, okAsync, type ResultAsync } from 'neverthrow'
+import { errAsync, fromPromise, okAsync, type ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { envConfig } from '@/config'
+import { latestRegistration } from '@/features/profile/onchainRegistration'
 import { bigname } from '@/lib/bigname'
+import { safeGetClient } from '@/lib/wagmi/helpers'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
 import { dropUnassignedRecords } from './assignedResolvers'
 import { type TimelineEvent, toTimelineEvents } from './timelineEvent'
@@ -27,6 +29,7 @@ export class GetTimelineEventPageError extends TaggedError(
 
 /** One page of a cursor-paginated event feed, whichever route produced it. */
 export type TimelinePage = {
+  readonly isPartial?: boolean
   readonly events: readonly TimelineEvent[]
   readonly endCursor: string | null
   readonly hasNextPage: boolean
@@ -159,10 +162,54 @@ export const fetchNameHistoryPage = ({
         signal,
       ).orElse(
         // A name bigname has not indexed, such as an offchain one, has no history.
-        (error) =>
-          error.cause.code === 'not_found' && !cursor
-            ? okAsync<TimelinePage, GetTimelineEventPageError>(EMPTY_PAGE)
-            : errAsync(error),
+        (error) => {
+          if (error.cause.code === 'not_found' && !cursor)
+            return okAsync<TimelinePage, GetTimelineEventPageError>(EMPTY_PAGE)
+          if (
+            !isStale(error.cause) ||
+            signal?.aborted ||
+            cursor ||
+            order === 'asc' ||
+            (types && !types.includes('registration')) ||
+            (kinds && !kinds.includes('LabelRegistered'))
+          )
+            return errAsync(error)
+          return safeGetClient()
+            .asyncAndThen((client) =>
+              fromPromise(
+                latestRegistration(client, normalizeOrLower(name), signal, {
+                  from,
+                  to,
+                }),
+                () => error,
+              ),
+            )
+            .mapErr(() => error)
+            .andThen((event) => {
+              if (!event) return errAsync(error)
+              const { log, timestamp, address } = event
+              return okAsync<TimelinePage, GetTimelineEventPageError>({
+                isPartial: true,
+                endCursor: null,
+                hasNextPage: false,
+                totalCount: undefined,
+                events: [
+                  {
+                    id: `${log.transactionHash}:${log.logIndex}`,
+                    kind: 'LabelRegistered',
+                    type: 'registration',
+                    name,
+                    registrationId: null,
+                    contractAddress: address,
+                    transactionHash: log.transactionHash,
+                    blockNumber: Number(log.blockNumber),
+                    logIndex: log.logIndex,
+                    timestamp: Number(timestamp),
+                  },
+                ],
+              })
+            })
+        },
       )
 
 /** Every registration a registry emits is of one of its labels: a subname. */

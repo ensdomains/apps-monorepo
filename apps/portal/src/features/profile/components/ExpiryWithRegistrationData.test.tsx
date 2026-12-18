@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient } from '@/test-utils/providers'
 import { ExpiryWithRegistrationData } from './ExpiryWithRegistrationData'
@@ -11,6 +11,7 @@ const REGISTERED_AT = Date.UTC(2026, 10, 4) / 1000
 /** Unix-second expiries by name; null never expires. */
 const EXPIRIES: Readonly<Record<string, number | null>> = {
   'parent.eth': PARENT_EXPIRY,
+  'beep.unread.eth': OWN_EXPIRY,
   'beep.parent.eth': OWN_EXPIRY,
   'right.parent.eth': null,
   'v1.parent.eth': null,
@@ -48,8 +49,11 @@ vi.mock('@/components/EntityBadge', () => ({
   ),
 }))
 
-vi.mock('../hooks/useGraceStatus', () => ({
-  useGraceStatus: () => ({ isInGrace: false, graceEndDate: null }),
+vi.mock('../hooks/useV1Expiry', () => ({
+  getV1ExpiryQueryOptions: () => ({
+    queryKey: ['v1Expiry'],
+    queryFn: () => null,
+  }),
 }))
 
 const rowText = (label: string) =>
@@ -69,6 +73,52 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it('keeps the grace end from the last successful detail on a failed refresh', async () => {
+    const client = createTestQueryClient()
+    const key = ['registrationData', 'unread.eth']
+    const now = Math.floor(Date.now() / 1000)
+    client.setQueryData(key, {
+      expiry: now - 100,
+      registeredAt: REGISTERED_AT,
+      graceEnd: now + 86400,
+    })
+    const view = (
+      <QueryClientProvider client={client}>
+        <ExpiryWithRegistrationData name="unread.eth" protocolVersion="ENSv2" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view)
+    await act(() => client.refetchQueries({ queryKey: key }))
+    rerender(
+      <QueryClientProvider client={client}>
+        <ExpiryWithRegistrationData name="unread.eth" protocolVersion="ENSv2" />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('Grace ends')).toBeInTheDocument()
+  })
+  it.each(['unread.eth', 'beep.unread.eth'])(
+    'retains the last expiry on refresh failure for %s',
+    async (name) => {
+      const client = createTestQueryClient()
+      const key = ['registrationData', 'unread.eth']
+      client.setQueryData(key, {
+        expiry: PARENT_EXPIRY,
+        registeredAt: REGISTERED_AT,
+        graceEnd: null,
+      })
+      render(
+        <QueryClientProvider client={client}>
+          <ExpiryWithRegistrationData name={name} protocolVersion="ENSv2" />
+        </QueryClientProvider>,
+      )
+      await act(() => client.refetchQueries({ queryKey: key }))
+      await waitFor(() =>
+        expect(client.getQueryState(key)?.status).toBe('error'),
+      )
+      expect(rowText('Expires')).toMatch(/2030/)
+      expect(screen.getByText('Registered')).toBeInTheDocument()
+    },
+  )
   it('shows the parent’s date, naming it, when it comes before the subname’s own', async () => {
     renderExpiry('beep.parent.eth')
 

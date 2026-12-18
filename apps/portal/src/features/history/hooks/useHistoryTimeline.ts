@@ -9,6 +9,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { useState } from 'react'
+import { match } from 'ts-pattern'
 import { dropClippedBoundary } from '../dropClippedBoundary'
 import { toHistoryEventTypes } from '../eventTypes'
 import type { Action } from '../summarize/summarize.types'
@@ -33,6 +34,7 @@ export type TimelineQueryError = GetTimelineEventPageError
 
 /** What every timeline surface renders from, whichever feed is behind it. */
 export type HistoryTimelineModel = {
+  readonly isPartial?: boolean
   readonly actions: readonly Action[]
   /** The Event chip's options: the types this surface may show. */
   readonly eventTypes: readonly EventType[]
@@ -111,6 +113,22 @@ const useActionDisclosure = () => {
   }
 }
 
+const getTimelineCounts = (
+  pages: readonly TimelinePage[],
+  loadedCount: number,
+  hasNextPage: boolean,
+  hasFilter: boolean,
+) => {
+  const isPartial = pages.some((page) => page.isPartial)
+  // An indexed count is an upper bound until all events are merged, and cannot reflect client filters.
+  const totalCount = match({ isPartial, hasNextPage, hasFilter })
+    .with({ isPartial: true }, () => undefined)
+    .with({ hasNextPage: false }, () => loadedCount)
+    .with({ hasFilter: true }, () => undefined)
+    .otherwise(() => pages.at(-1)?.totalCount)
+  return { isPartial, totalCount }
+}
+
 const useTimelineModel = (
   pagesQuery: UseInfiniteQueryResult<
     InfiniteData<TimelinePage>,
@@ -160,14 +178,7 @@ const useTimelineModel = (
     actions,
     eventTypes,
     anchorAction: anchor && summarizeEvents(anchor).at(-1),
-    // Exact once every page is in. Before that, bigname's row count over the
-    // page's filters, an upper bound: it counts a registration's merged twin.
-    // A client-side filter makes that bound meaningless, so none is shown.
-    totalCount: !hasNextPage
-      ? loadedCount
-      : eventFilter
-        ? undefined
-        : pages.at(-1)?.totalCount,
+    ...getTimelineCounts(pages, loadedCount, hasNextPage, Boolean(eventFilter)),
     totalIsUpperBound: hasNextPage,
     hasMore: hasNextPage || allActions.length > actions.length,
     // Widen the window first; the network page is only worth fetching once it
@@ -182,7 +193,7 @@ const useTimelineModel = (
     isLoadingMore: pagesQuery.isFetchingNextPage,
     isLoadMoreError: pagesQuery.isFetchNextPageError,
     isLoading: pagesQuery.isLoading,
-    error: pagesQuery.isFetchNextPageError ? null : pagesQuery.error,
+    error: pagesQuery.data ? null : pagesQuery.error,
     sourcesError,
   }
 }

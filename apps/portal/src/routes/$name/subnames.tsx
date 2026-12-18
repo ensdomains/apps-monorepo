@@ -437,7 +437,7 @@ const SubregistrySubnames = ({
   }
 
   // A failed Load more keeps the subnames already shown.
-  if (subnamesError && !isFetchNextPageError) {
+  if (subnamesError && !subnamePages) {
     return (
       <ErrorMessage
         title="Failed to load subnames"
@@ -460,6 +460,7 @@ const SubregistrySubnames = ({
     <>
       <SubnamesTable
         subnames={subnameRows}
+        isPartial={subnamePages?.pages[0]?.isPartial}
         totalCount={withoutHidden(
           subnamePages?.pages[0]?.totalCount,
           (subnames?.length ?? 0) - subnameRows.length,
