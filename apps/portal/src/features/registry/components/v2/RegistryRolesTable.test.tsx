@@ -65,6 +65,40 @@ describe('RegistryRolesTable', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it.each<[boolean, number]>([
+    [true, 3],
+    [false, 0],
+  ])(
+    'with blockers shown: %s, marks %i held roles as blocking emancipation',
+    (shouldMarkEmancipationBlockers, marked) => {
+      roles = {
+        holders: [
+          {
+            account: holder,
+            roles: [
+              'ROLE_REGISTRAR',
+              'ROLE_UPGRADE',
+              'ROLE_UNREGISTER',
+              'ROLE_UNREGISTER_ADMIN',
+              'ROLE_CAN_TRANSFER_ADMIN',
+            ],
+          },
+        ],
+        areOperatorRolesUnlisted: false,
+      }
+
+      render(
+        <RegistryRolesTable
+          address={registry}
+          disableEdit
+          shouldMarkEmancipationBlockers={shouldMarkEmancipationBlockers}
+        />,
+      )
+
+      expect(screen.queryAllByText('Blocks emancipation')).toHaveLength(marked)
+    },
+  )
+
   it('keeps the note when no holder is listed', () => {
     roles = { holders: [], areOperatorRolesUnlisted: true }
 

@@ -1,15 +1,16 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import type { ColumnDef } from '@tanstack/react-table'
+import { ArrowUpRight, Plus } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { match, P } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConnection } from 'wagmi'
-import { EntityBadge } from '@/components/EntityBadge'
+import { DataTable } from '@/components/DataTable'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NoResultsMessage } from '@/components/NoResultsMessage'
-import { AddressDisplay } from '@/components/table/EventsDataTable/AddressDisplay'
 import { Button } from '@/components/ui/button'
 import { RegistryRolesLockedNotice } from '@/features/registry/components/v2/RegistryRolesLockedNotice'
 import { RegistryUpdateNotice } from '@/features/registry/components/v2/RegistryUpdateNotice'
@@ -23,16 +24,25 @@ import {
 } from '@/features/registry/utils/pendingUpgradeRegistry'
 import { RolesAddUserSheet } from '@/features/roles/components/RolesAddUserSheet'
 import { RolesTable } from '@/features/roles/components/RolesTable'
+import {
+  buildActionSpacerColumn,
+  buildRoleColumns,
+  ROLE_COLUMN_WIDTH,
+  rolesTableClassName,
+  rolesToEntries,
+  UserCell,
+} from '@/features/roles/components/roleTableColumns'
 import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
 import { getNameRolesAccountsQueryOptions } from '@/features/roles/hooks/useNameRoleAccounts'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { getVersionedResourceQueryOptions } from '@/features/roles/hooks/useVersionedResource'
-import { getRegistryWideRoles } from '@/features/roles/utils/rootNameAuthority'
+import {
+  getRegistryWideRoles,
+  type RootAuthorityHolder,
+} from '@/features/roles/utils/rootNameAuthority'
 import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
-import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
 import { canCallerSetManagerRole, permissions } from '@/lib/roles/permissions'
 import { getParentName } from '@/utils/ens/tldHelpers'
-import { truncateAddress } from '@/utils/formatting/truncateAddress'
 
 const V2NameRoles = ({
   name,
@@ -117,6 +127,18 @@ const V2NameRoles = ({
   )
 }
 
+const registryWideColumns: ColumnDef<RootAuthorityHolder>[] = [
+  {
+    id: 'user',
+    accessorKey: 'account',
+    meta: { width: ROLE_COLUMN_WIDTH.accountOnly },
+    header: 'Account',
+    cell: ({ row }) => <UserCell account={row.original.account} />,
+  },
+  ...buildRoleColumns<RootAuthorityHolder>((row) => rolesToEntries(row.roles)),
+  buildActionSpacerColumn<RootAuthorityHolder>(),
+]
+
 /**
  * Accounts holding roles at the registry's root can act on every name it holds,
  * including this one, and they never appear in the table above: that table
@@ -189,16 +211,13 @@ const RegistryRootAuthority = ({
             {holders.some(({ powers }) => powers.includes('ROLE_UPGRADE')) &&
               " Upgrade is listed because it can replace the registry's code until the registry is emancipated."}
           </p>
-          <ul className="flex flex-col gap-2">
-            {holders.map(({ account, powers }) => (
-              <li key={account} className="flex flex-col gap-1 text-p">
-                <AddressDisplay address={account} />
-                <span className="text-muted-foreground">
-                  {powers.map(formatRoleLabel).join(', ')}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className={rolesTableClassName(false)}>
+            <DataTable
+              columns={registryWideColumns}
+              data={[...holders]}
+              getRowId={(row) => row.account.toLowerCase()}
+            />
+          </div>
         </div>
       ))
   )
@@ -269,9 +288,18 @@ export const NameRolesOverviewTable = ({
 
   return (
     <Fragment>
-      <div className="flex flex-col">
-        <div className="flex min-h-10 items-center justify-between">
-          <h3 className="text-caps leading-none">parent registry / roles</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className="text-caps leading-none">parent registry / roles</h3>
+        <div className="flex items-center gap-2">
+          <Button className="text-muted-foreground" variant="ghost" asChild>
+            <Link
+              params={{ address: registryAddress }}
+              to="/registry/$address/roles"
+            >
+              <ArrowUpRight className="size-5" />
+              View and manage
+            </Link>
+          </Button>
           {address && (
             <AddUserButton
               canManageRoles={canAddUser}
@@ -279,9 +307,6 @@ export const NameRolesOverviewTable = ({
             />
           )}
         </div>
-        <EntityBadge variant="contract" address={registryAddress} isRegistry>
-          {truncateAddress(registryAddress)}
-        </EntityBadge>
       </div>
       {parentName ? (
         <RegistryUpdateNotice

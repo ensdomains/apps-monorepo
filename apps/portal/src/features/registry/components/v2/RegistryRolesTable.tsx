@@ -25,9 +25,12 @@ import {
   canManageRegistryRootRoles,
   isRegistryRole,
 } from '@/lib/roles/permissions'
+import { isEmancipationBlockingRole } from '../../utils/registryEmancipation'
 import { RegistryEditUserSheet } from './RegistryEditUserSheet'
 
-const baseColumns: ColumnDef<RootRoleHolder>[] = [
+const buildBaseColumns = (
+  shouldMarkEmancipationBlockers: boolean,
+): ColumnDef<RootRoleHolder>[] => [
   {
     id: 'user',
     accessorKey: 'account',
@@ -35,16 +38,24 @@ const baseColumns: ColumnDef<RootRoleHolder>[] = [
     header: 'Account',
     cell: ({ row }) => <UserCell account={row.original.account} />,
   },
-  ...buildRoleColumns<RootRoleHolder>((row) => rolesToEntries(row.roles)),
+  ...buildRoleColumns<RootRoleHolder>((row) =>
+    rolesToEntries(
+      row.roles,
+      shouldMarkEmancipationBlockers ? isEmancipationBlockingRole : undefined,
+    ),
+  ),
 ]
 
 export const RegistryRolesTable = ({
   address,
   disableEdit = false,
+  shouldMarkEmancipationBlockers = false,
 }: {
   address: Address
   /** Render read-only: no edit action, no slider (e.g. embedded on /$name/roles). */
   disableEdit?: boolean
+  /** Draw the held roles that stop emancipation blue; only for a registry known not to be. */
+  readonly shouldMarkEmancipationBlockers?: boolean
 }) => {
   const {
     data: roles,
@@ -64,6 +75,7 @@ export const RegistryRolesTable = ({
   const showActions =
     canManageRegistryRootRoles(callerAdminRoles) && !disableEdit
 
+  const baseColumns = buildBaseColumns(shouldMarkEmancipationBlockers)
   const columns: ColumnDef<RootRoleHolder>[] = showActions
     ? [
         ...baseColumns,

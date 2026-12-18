@@ -1,5 +1,5 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,15 @@ const LOADING = Symbol('loading')
 const reads = new Map<string, unknown>()
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Link: ({
+    children,
+    to,
+    params,
+  }: {
+    children: ReactNode
+    to: string
+    params: { address: string }
+  }) => <a href={to.replace('$address', params.address)}>{children}</a>,
 }))
 
 vi.mock('wagmi', async (importOriginal) => ({
@@ -71,7 +79,12 @@ describe('NameRolesOverviewTable registry-wide roles', () => {
       roles: ['ROLE_UNREGISTER', 'ROLE_UPGRADE', 'ROLE_REGISTRAR'],
     })
 
-    expect(screen.getByText('Unregister, Upgrade')).toBeInTheDocument()
+    const table = within(screen.getByRole('table'))
+    expect(table.getByText('Unregister')).toBeInTheDocument()
+    expect(table.getByText('Upgrade')).toBeInTheDocument()
+    expect(table.queryByText('Registrar')).not.toBeInTheDocument()
+    expect(table.getByText('Admin')).toBeInTheDocument()
+    expect(table.getByText('User')).toBeInTheDocument()
     expect(
       screen.getByText(
         /Upgrade is listed because it can replace the registry's code/,
@@ -103,5 +116,17 @@ describe('NameRolesOverviewTable registry-wide roles', () => {
     })
 
     expect(screen.getByText('Unregister')).toBeInTheDocument()
+  })
+})
+
+describe('NameRolesOverviewTable parent registry', () => {
+  beforeEach(() => reads.clear())
+
+  it("links to the parent registry's roles page", () => {
+    given({ isPendingUpgrade: false, isEmancipated: false, roles: [] })
+
+    expect(
+      screen.getByRole('link', { name: 'View and manage' }),
+    ).toHaveAttribute('href', `/registry/${REGISTRY}/roles`)
   })
 })

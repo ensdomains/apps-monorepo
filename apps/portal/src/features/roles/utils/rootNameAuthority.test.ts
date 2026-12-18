@@ -35,6 +35,7 @@ describe('rootNameAuthority', () => {
           'ROLE_SET_RESOLVER',
           'ROLE_SET_SUBREGISTRY',
         ],
+        roles: ['ROLE_UNREGISTER', 'ROLE_SET_RESOLVER', 'ROLE_SET_SUBREGISTRY'],
       },
     ])
   })
@@ -45,7 +46,13 @@ describe('rootNameAuthority', () => {
     // only regular roles may be granted.
     expect(
       rootNameAuthority([holder(ALICE, 'ROLE_SET_RESOLVER_ADMIN')]),
-    ).toEqual([{ account: ALICE, powers: ['ROLE_SET_RESOLVER'] }])
+    ).toEqual([
+      {
+        account: ALICE,
+        powers: ['ROLE_SET_RESOLVER'],
+        roles: ['ROLE_SET_RESOLVER_ADMIN'],
+      },
+    ])
   })
 
   it('does not list the same power twice when both variants are held', () => {
@@ -53,7 +60,13 @@ describe('rootNameAuthority', () => {
       rootNameAuthority([
         holder(ALICE, 'ROLE_UNREGISTER', 'ROLE_UNREGISTER_ADMIN'),
       ]),
-    ).toEqual([{ account: ALICE, powers: ['ROLE_UNREGISTER'] }])
+    ).toEqual([
+      {
+        account: ALICE,
+        powers: ['ROLE_UNREGISTER'],
+        roles: ['ROLE_UNREGISTER', 'ROLE_UNREGISTER_ADMIN'],
+      },
+    ])
   })
 
   it('says nothing for the .eth registry root', () => {
@@ -88,7 +101,7 @@ describe('rootNameAuthority', () => {
       expect(rootNameAuthority([holder(ALICE, role)])).toEqual([])
       expect(
         rootNameAuthority([holder(ALICE, role)], { isUpgradeAuthority: true }),
-      ).toEqual([{ account: ALICE, powers: ['ROLE_UPGRADE'] }])
+      ).toEqual([{ account: ALICE, powers: ['ROLE_UPGRADE'], roles: [role] }])
     },
   )
 
@@ -98,7 +111,9 @@ describe('rootNameAuthority', () => {
         holder(ALICE, 'ROLE_RENEW'),
         holder(BOB, 'ROLE_UNREGISTER'),
       ]),
-    ).toEqual([{ account: BOB, powers: ['ROLE_UNREGISTER'] }])
+    ).toEqual([
+      { account: BOB, powers: ['ROLE_UNREGISTER'], roles: ['ROLE_UNREGISTER'] },
+    ])
   })
 })
 
@@ -119,7 +134,11 @@ describe('getRegistryWideRoles', () => {
     expect(run()).toEqual({
       isEmancipated: false,
       holders: [
-        { account: ALICE, powers: ['ROLE_UNREGISTER', 'ROLE_UPGRADE'] },
+        {
+          account: ALICE,
+          powers: ['ROLE_UNREGISTER', 'ROLE_UPGRADE'],
+          roles: ['ROLE_UNREGISTER', 'ROLE_UPGRADE'],
+        },
       ],
     })
   })
@@ -135,7 +154,13 @@ describe('getRegistryWideRoles', () => {
   ])('leaves Upgrade out on %s', (_, overrides) => {
     expect(run(overrides)).toEqual({
       isEmancipated: false,
-      holders: [{ account: ALICE, powers: ['ROLE_UNREGISTER'] }],
+      holders: [
+        {
+          account: ALICE,
+          powers: ['ROLE_UNREGISTER'],
+          roles: ['ROLE_UNREGISTER'],
+        },
+      ],
     })
   })
 

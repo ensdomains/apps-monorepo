@@ -1,6 +1,5 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RegistryEmancipationStatus } from './RegistryEmancipationStatus'
@@ -16,15 +15,6 @@ type Read = {
 
 const reads = new Map<string, Read>()
 
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
-}))
-
-vi.mock('wagmi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('wagmi')>()),
-  useEnsName: () => ({ data: undefined, isLoading: false }),
-}))
-
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery: (options: { queryKey: readonly unknown[] }) => ({
@@ -38,7 +28,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
 const given = ({
   isPendingUpgrade = false,
   isEmancipated,
-  roles = [],
+  roles = ['ROLE_UNREGISTER'],
   holders = { data: [{ account: ALICE, roles }] },
 }: {
   readonly isPendingUpgrade?: boolean
@@ -52,41 +42,45 @@ const given = ({
   render(<RegistryEmancipationStatus address={REGISTRY} />)
 }
 
+const pointsAtBlueChecks = () =>
+  screen.queryByText(/The permissions that confer that status are marked/) !==
+  null
+
 describe('RegistryEmancipationStatus', () => {
   beforeEach(() => reads.clear())
 
-  it('names the switches to turn off, and says Upgrade can stay', () => {
-    given({
-      isEmancipated: { data: false },
-      roles: ['ROLE_REGISTRAR', 'ROLE_UNREGISTER', 'ROLE_UNREGISTER_ADMIN'],
-    })
+  it('says it is not emancipated and points at the blue checks', () => {
+    given({ isEmancipated: { data: false } })
 
     expect(screen.getByText('Not emancipated')).toBeInTheDocument()
-    expect(screen.getByText('Unregister: Admin, User')).toBeInTheDocument()
-    expect(
-      screen.getByText(/Upgrade can stay, as it doesn't block emancipation/),
-    ).toBeInTheDocument()
+    expect(pointsAtBlueChecks()).toBe(true)
   })
 
-  it.each<[string, Read, boolean]>([
-    ['the indexer has not caught up', { data: [] }, false],
-    ['the holders could not be read', { error: new Error('down') }, true],
-  ])('still says it is not emancipated when %s', (_, holders, isError) => {
-    given({ isEmancipated: { data: false }, holders })
+  it.each<[string, Read]>([
+    ['the indexer has not caught up', { data: [] }],
+    ['the holders could not be read', { error: new Error('down') }],
+  ])(
+    'still says it is not emancipated when %s, without pointing at checks that are not drawn',
+    (_, holders) => {
+      given({ isEmancipated: { data: false }, holders })
 
-    expect(screen.getByText('Not emancipated')).toBeInTheDocument()
-    expect(
-      screen.getByText(/Some accounts hold registry-wide roles/),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByText(/Couldn't load which accounts they are/) !== null,
-    ).toBe(isError)
+      expect(screen.getByText('Not emancipated')).toBeInTheDocument()
+      expect(pointsAtBlueChecks()).toBe(false)
+      expect(screen.getByText(/aren't listed below/)).toBeInTheDocument()
+    },
+  )
+
+  it('waits for the holders before saying it is not emancipated', () => {
+    given({ isEmancipated: { data: false }, holders: { isLoading: true } })
+
+    expect(screen.queryByText('Not emancipated')).not.toBeInTheDocument()
   })
 
   it('says the registry is emancipated without waiting for the holders', () => {
     given({ isEmancipated: { data: true }, holders: { isLoading: true } })
 
     expect(screen.getByText('Emancipated')).toBeInTheDocument()
+    expect(screen.queryByText('Not emancipated')).not.toBeInTheDocument()
   })
 
   it('never calls a registry that must be upgraded emancipated', () => {

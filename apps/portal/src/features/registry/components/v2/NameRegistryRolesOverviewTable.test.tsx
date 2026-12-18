@@ -1,14 +1,21 @@
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import { NameRegistryRolesOverviewTable } from './NameRegistryRolesOverviewTable'
 
 const OWN_REGISTRY = '0x1111111111111111111111111111111111110001'
 const PARENT_REGISTRY = '0x1111111111111111111111111111111111110002'
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Link: ({
+    children,
+    to,
+    params,
+  }: {
+    children: ReactNode
+    to: string
+    params: { address: string }
+  }) => <a href={to.replace('$address', params.address)}>{children}</a>,
 }))
 
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
@@ -28,12 +35,10 @@ vi.mock('@/features/registry/components/v2/RegistryRolesTable', () => ({
 }))
 
 describe('NameRegistryRolesOverviewTable', () => {
-  it("shows the name's own registry address, not its parent's", () => {
+  it("links to the name's own registry, not its parent's", () => {
     render(<NameRegistryRolesOverviewTable name="sub.elephant.eth" />)
 
-    expect(screen.getByText(truncateAddress(OWN_REGISTRY))).toBeInTheDocument()
-    expect(
-      screen.queryByText(truncateAddress(PARENT_REGISTRY)),
-    ).not.toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'View and manage' })
+    expect(link).toHaveAttribute('href', `/registry/${OWN_REGISTRY}/roles`)
   })
 })

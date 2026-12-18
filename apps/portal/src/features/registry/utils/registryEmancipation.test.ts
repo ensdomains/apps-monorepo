@@ -1,37 +1,16 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
+import type { RootRoleHolder } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { registryRootPermissions } from '@/lib/roles/permissions'
 import {
   EMANCIPATION_BLOCKING_ROLES,
   getRegistryEmancipation,
+  hasListedBlocker,
+  isEmancipationBlockingRole,
 } from './registryEmancipation'
 
 const ALICE: Address = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-const BOB: Address = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
-const CAROL: Address = '0xcccccccccccccccccccccccccccccccccccccccc'
-
-const holder = (account: Address, ...roles: readonly Role[]) => ({
-  account,
-  roles,
-})
-
-// What the Explorer grants the account that deploys a subregistry.
-const DEPLOYER = holder(
-  ALICE,
-  'ROLE_REGISTRAR',
-  'ROLE_REGISTRAR_ADMIN',
-  'ROLE_RENEW',
-  'ROLE_SET_SUBREGISTRY',
-  'ROLE_SET_SUBREGISTRY_ADMIN',
-  'ROLE_SET_RESOLVER',
-  'ROLE_SET_RESOLVER_ADMIN',
-  'ROLE_UNREGISTER',
-  'ROLE_UNREGISTER_ADMIN',
-  'ROLE_CAN_TRANSFER_ADMIN',
-  'ROLE_UPGRADE',
-  'ROLE_UPGRADE_ADMIN',
-)
 
 const run = (
   overrides: Partial<Parameters<typeof getRegistryEmancipation>[0]> = {},
@@ -39,7 +18,6 @@ const run = (
   getRegistryEmancipation({
     isPendingUpgrade: false,
     isEmancipated: false,
-    holders: [DEPLOYER],
     ...overrides,
   })
 
@@ -60,43 +38,20 @@ describe('getRegistryEmancipation', () => {
       },
     ],
   ])('says nothing while the registry %s', (_, overrides) => {
-    expect(run(overrides)).toEqual({ status: 'unknown' })
+    expect(run(overrides)).toBe('unknown')
   })
 
   it('says the chain could not be asked about a current registry', () => {
     expect(
       run({ isEmancipated: undefined, isEmancipationUnreadable: true }),
-    ).toEqual({ status: 'unreadable' })
+    ).toBe('unreadable')
   })
 
-  it('trusts the chain over an indexer that still lists the removed roles', () => {
-    expect(run({ isEmancipated: true })).toEqual({ status: 'emancipated' })
-  })
-
-  it('lists each blocking role as the switches still on, leaving out Registrar, Renew and Upgrade', () => {
-    expect(
-      run({
-        holders: [
-          DEPLOYER,
-          holder(CAROL, 'ROLE_REGISTRAR', 'ROLE_RENEW', 'ROLE_UPGRADE'),
-          holder(BOB, 'ROLE_RENEW', 'ROLE_SET_RESOLVER_ADMIN'),
-        ],
-      }),
-    ).toEqual({
-      status: 'not-emancipated',
-      blockers: [
-        {
-          account: ALICE,
-          switches: [
-            'Set Subregistry: Admin, User',
-            'Set Resolver: Admin, User',
-            'Unregister: Admin, User',
-            'Can Transfer: Admin',
-          ],
-        },
-        { account: BOB, switches: ['Set Resolver: Admin'] },
-      ],
-    })
+  it.each<[boolean, string]>([
+    [true, 'emancipated'],
+    [false, 'not-emancipated'],
+  ])('trusts the chain when it answers %s', (isEmancipated, status) => {
+    expect(run({ isEmancipated })).toBe(status)
   })
 
   it('has a switch for every role that blocks emancipation', () => {
@@ -106,5 +61,39 @@ describe('getRegistryEmancipation', () => {
     expect(
       EMANCIPATION_BLOCKING_ROLES.filter((role) => !switchable.includes(role)),
     ).toEqual([])
+  })
+})
+
+describe('isEmancipationBlockingRole', () => {
+  it.each<[Role, boolean]>([
+    ['ROLE_UNREGISTER', true],
+    ['ROLE_SET_RESOLVER_ADMIN', true],
+    ['ROLE_SET_SUBREGISTRY', true],
+    ['ROLE_CAN_TRANSFER_ADMIN', true],
+    ['ROLE_UPGRADE', false],
+    ['ROLE_UPGRADE_ADMIN', false],
+    ['ROLE_REGISTRAR', false],
+    ['ROLE_RENEW', false],
+  ])('%s blocks emancipation: %s', (role, blocks) => {
+    expect(isEmancipationBlockingRole(role)).toBe(blocks)
+  })
+})
+
+describe('hasListedBlocker', () => {
+  it.each<[string, readonly RootRoleHolder[] | undefined, boolean]>([
+    ['no answer from the indexer', undefined, false],
+    ['no holders listed yet', [], false],
+    [
+      'only roles that keep the registry open to emancipation',
+      [{ account: ALICE, roles: ['ROLE_REGISTRAR', 'ROLE_UPGRADE'] }],
+      false,
+    ],
+    [
+      'a blocking admin role',
+      [{ account: ALICE, roles: ['ROLE_RENEW', 'ROLE_CAN_TRANSFER_ADMIN'] }],
+      true,
+    ],
+  ])('with %s: %s', (_, holders, listed) => {
+    expect(hasListedBlocker(holders)).toBe(listed)
   })
 })

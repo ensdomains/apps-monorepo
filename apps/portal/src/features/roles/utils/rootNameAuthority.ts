@@ -47,6 +47,8 @@ export type RootAuthorityHolder = {
   readonly account: RootRoleHolder['account']
   /** The powers this account can exercise over the name, by regular role name. */
   readonly powers: readonly Role[]
+  /** The variants of those powers it holds, regular and `_ADMIN`. */
+  readonly roles: readonly Role[]
 }
 
 /**
@@ -67,14 +69,18 @@ export const rootNameAuthority = (
     ? [...NAME_AUTHORITY, UPGRADE_AUTHORITY]
     : NAME_AUTHORITY
   return (holders ?? [])
-    .map(({ account, roles }) => ({
-      account,
-      powers: authority
-        .filter(
-          ({ power, admin }) => roles.includes(power) || roles.includes(admin),
-        )
-        .map(({ power }) => power),
-    }))
+    .map(({ account, roles }) => {
+      const held = authority.filter(
+        ({ power, admin }) => roles.includes(power) || roles.includes(admin),
+      )
+      return {
+        account,
+        powers: held.map(({ power }) => power),
+        roles: held.flatMap(({ power, admin }) =>
+          [power, admin].filter((role) => roles.includes(role)),
+        ),
+      }
+    })
     .filter(({ powers }) => powers.length > 0)
 }
 
