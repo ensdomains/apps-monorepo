@@ -17,6 +17,7 @@ import type {
   PaymentAsset,
 } from '@/features/register-v2/state/registrationUi.machine'
 import type { RENEWAL_TOKEN } from '@/lib/tokens'
+import { useIsWalletPromptOpen } from '@/lib/wallet/walletPrompt'
 import { useBulkRenew } from '../hooks/useBulkRenew'
 import { useBulkRenewSubmit } from '../hooks/useBulkRenewSubmit'
 import type { BulkRenewName, Selection, SummaryRow } from '../types'
@@ -131,6 +132,7 @@ export const BulkRenewDialog = ({
     )
     .exhaustive()
 
+  const isWalletPromptOpen = useIsWalletPromptOpen()
   const isSubmitting =
     submit.phase === 'preparing' ||
     submit.phase === 'authorizing' ||
@@ -233,6 +235,7 @@ export const BulkRenewDialog = ({
       return (
         <RenewingStep
           existingBalance={receiptSummary.existingBalance}
+          isAwaitingWallet={isWalletPromptOpen}
           rows={receiptSummary.rows}
           statuses={submit.statuses}
           total={receiptSummary.total}

@@ -22,7 +22,23 @@ export type StageMessages = {
   stageDescription?: MessageDescriptor
 }
 
+const WALLET_PROMPT_MESSAGES: StageMessages = {
+  stageLabel: msg`Switch over to your wallet to confirm`,
+  stageDescription: msg`Switch over to your wallet to confirm`,
+}
+
 export const getRegistrationStageMessages = (
+  tx: RegisteringTxSnapshot,
+  txState: TransactionState,
+  highestProgressStage?: RegistrationStage,
+  isAwaitingWallet = false,
+): StageMessages =>
+  // Only while the wallet holds the step's transaction; preparing and the receipt keep their copy.
+  isAwaitingWallet && txState === 'submitting'
+    ? WALLET_PROMPT_MESSAGES
+    : getStageMessages(tx, txState, highestProgressStage)
+
+const getStageMessages = (
   tx: RegisteringTxSnapshot,
   txState: TransactionState,
   highestProgressStage?: RegistrationStage,
@@ -123,11 +139,11 @@ export const getRegistrationStageMessages = (
     }))
     .with({ stage: 'signingFundingPermit' }, () => ({
       stageLabel: msg`Approve payment`,
-      stageDescription: msg`Sign the gasless payment approval in your wallet`,
+      stageDescription: msg`Switch over to your wallet to confirm`,
     }))
     .with({ stage: 'reauthorizingSession' }, () => ({
       stageLabel: msg`Confirm updated network fees`,
-      stageDescription: msg`Network fees changed since you authorized this registration. Sign once more in your wallet to continue.`,
+      stageDescription: msg`Network fees changed since you authorized this registration. Switch over to your wallet to confirm.`,
     }))
     .with({ stage: 'submittingRhinestoneBundle' }, () => ({
       stageLabel: msg`Submitting approval and registration`,

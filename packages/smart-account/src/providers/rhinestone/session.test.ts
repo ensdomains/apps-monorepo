@@ -205,6 +205,33 @@ describe('createDestinationSession', () => {
     expect(value.session.account?.toLowerCase()).toBe(HCA.toLowerCase())
   })
 
+  it('reports the wallet request only after the nonce read and session details', async () => {
+    const {
+      account,
+      experimental_getSessionDetails,
+      experimental_signEnableSession,
+    } = mockAccount()
+    const onSignatureRequested = vi.fn()
+    await createDestinationSession({
+      rhinestoneAccount: account,
+      publicClient,
+      chain: sepolia as Chain,
+      hca: HCA,
+      resolver: RESOLVER,
+      sessionAccount,
+      validUntil: 1_800_000_000n,
+      alreadyDeployed: true,
+      onSignatureRequested,
+    })
+    const [reportedAt] = onSignatureRequested.mock.invocationCallOrder
+    expect(reportedAt).toBeGreaterThan(
+      experimental_getSessionDetails.mock.invocationCallOrder[0] ?? Infinity,
+    )
+    expect(reportedAt).toBeLessThan(
+      experimental_signEnableSession.mock.invocationCallOrder[0] ?? -Infinity,
+    )
+  })
+
   // Sepolia's validator (contracts-v2 #498) only accepts its own domain;
   // mainnet's validator still expects the SDK's.
   it.each([

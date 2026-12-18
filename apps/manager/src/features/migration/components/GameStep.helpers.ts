@@ -101,6 +101,7 @@ export const computeBridgeLayout = (params: {
 }
 
 export type StepDescription =
+  | { readonly kind: 'awaiting-wallet' }
   | { readonly kind: 'progress'; readonly text: string }
   | { readonly kind: 'preparing' }
   | {
@@ -123,8 +124,12 @@ export const describeNextStep = (params: {
   readonly progressDescription?: string
   readonly descriptor: MigrationWalletRequestDescriptor | undefined
   readonly isAwaitingConfirmation?: boolean
+  readonly isAwaitingWallet?: boolean
 }): StepDescription =>
   match(params)
+    .with({ isAwaitingWallet: true }, () => ({
+      kind: 'awaiting-wallet' as const,
+    }))
     .with(
       { progressDescription: P.string.minLength(1) },
       ({ progressDescription }) =>

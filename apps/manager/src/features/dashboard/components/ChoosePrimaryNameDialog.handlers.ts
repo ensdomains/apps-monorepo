@@ -138,3 +138,25 @@ export function isConfirmBlocked({
     getCanonicalPrimaryName(selectedName) !== selectedName
   )
 }
+
+export type ConfirmButtonStage =
+  | 'awaiting-wallet'
+  | 'setting-up-resolver'
+  | 'setting-eth-address'
+  | 'submitting'
+  | 'idle'
+
+/** A pending wallet request wins: every other busy label hides the prompt. */
+export const getConfirmButtonStage = (state: {
+  readonly isAwaitingWallet: boolean
+  readonly settingUpResolver: boolean
+  readonly settingEthAddress: boolean
+  readonly isSubmitting: boolean
+}): ConfirmButtonStage =>
+  match(state)
+    .returnType<ConfirmButtonStage>()
+    .with({ isAwaitingWallet: true }, () => 'awaiting-wallet')
+    .with({ settingUpResolver: true }, () => 'setting-up-resolver')
+    .with({ settingEthAddress: true }, () => 'setting-eth-address')
+    .with({ isSubmitting: true }, () => 'submitting')
+    .otherwise(() => 'idle')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getConfirmButtonStage,
   getPrimaryNameCandidates,
   getPrimaryNamePage,
   getResolverSetupReplacement,
@@ -307,5 +308,33 @@ describe('isConfirmBlocked', () => {
         expected,
       )
     })
+  })
+})
+
+describe('getConfirmButtonStage', () => {
+  const idle = {
+    isAwaitingWallet: false,
+    settingUpResolver: false,
+    settingEthAddress: false,
+    isSubmitting: false,
+  }
+
+  it.each([
+    { state: idle, stage: 'idle' },
+    { state: { ...idle, isSubmitting: true }, stage: 'submitting' },
+    {
+      state: { ...idle, settingEthAddress: true },
+      stage: 'setting-eth-address',
+    },
+    {
+      state: { ...idle, settingUpResolver: true },
+      stage: 'setting-up-resolver',
+    },
+    {
+      state: { ...idle, isSubmitting: true, isAwaitingWallet: true },
+      stage: 'awaiting-wallet',
+    },
+  ] as const)('is $stage', ({ state, stage }) => {
+    expect(getConfirmButtonStage(state)).toBe(stage)
   })
 })

@@ -1,7 +1,8 @@
 import { Trans } from '@lingui/react/macro'
 import { useMutation } from '@tanstack/react-query'
 import { useAtom, useSelector } from '@xstate/store-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
+import { match } from 'ts-pattern'
 import { useConfig, useConnection } from 'wagmi'
 import { Button } from '@/components/ui/button'
 import { signInBackendMutation } from '@/features/notifications/data/queries/auth'
@@ -16,6 +17,7 @@ interface RequireBackendAuthProps {
 
 export const RequireBackendAuth = ({ children }: RequireBackendAuthProps) => {
   const signIn = useMutation(signInBackendMutation)
+  const [isWalletOpen, setIsWalletOpen] = useState(false)
   const config = useConfig()
   const isAuthed = useAtom(isBackendAuthed)
   const authAddress = useSelector(
@@ -116,6 +118,7 @@ export const RequireBackendAuth = ({ children }: RequireBackendAuthProps) => {
 
       await signIn.mutateAsync({
         walletClient,
+        onWalletRequestChange: setIsWalletOpen,
         ensureChain: (chainId) => ensureWalletChain(config, chainId),
       })
     } catch (error) {
@@ -144,11 +147,14 @@ export const RequireBackendAuth = ({ children }: RequireBackendAuthProps) => {
           onClick={handleSignIn}
           size="lg"
         >
-          {signIn.isPending ? (
-            <Trans>Signing in...</Trans>
-          ) : (
-            <Trans>Sign in with Wallet</Trans>
-          )}
+          {match({ isWalletOpen, isPending: signIn.isPending })
+            .with({ isWalletOpen: true }, () => (
+              <Trans>Switch over to your wallet to confirm</Trans>
+            ))
+            .with({ isPending: true }, () => <Trans>Signing in...</Trans>)
+            .otherwise(() => (
+              <Trans>Sign in with Wallet</Trans>
+            ))}
         </Button>
 
         {signIn.isError && (

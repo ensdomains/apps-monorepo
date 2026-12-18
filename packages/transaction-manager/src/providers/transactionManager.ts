@@ -456,6 +456,8 @@ class TransactionManager {
     actor.start()
 
     // Subscribe to actor state changes for persistence + telemetry
+    // Starts at the state reached inside start(), which was never logged.
+    let loggedState = getRootState(actor.getSnapshot().value)
     actor.subscribe((snapshot) => {
       const state = getRootState(snapshot.value)
       const ctx = snapshot.context
@@ -466,7 +468,14 @@ class TransactionManager {
       // `[TRANSACTION MANAGER] Transaction <id> state: <state>` console line
       // (e.g. `Transaction tx-reg-register state: success`). It is load-bearing
       // for the tests, not stray debug logging.
-      console.log(`📊 [TRANSACTION MANAGER] Transaction ${txId} state:`, state)
+      // Once per state: a context-only update (the wallet request flag) is not a new state.
+      if (state !== loggedState) {
+        loggedState = state
+        console.log(
+          `📊 [TRANSACTION MANAGER] Transaction ${txId} state:`,
+          state,
+        )
+      }
 
       const telemetryEvent = this.runTelemetry.recordSnapshot(txId, snapshot)
       if (telemetryEvent) {

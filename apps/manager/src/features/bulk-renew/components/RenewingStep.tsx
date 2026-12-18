@@ -2,6 +2,7 @@ import { Trans } from '@lingui/react/macro'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
 import type { RowStatus, SummaryRow } from '../types'
 import { BeadProgressBar } from './BeadProgressBar'
 import { NamesBreakdown } from './NamesBreakdown'
@@ -12,12 +13,15 @@ export const RenewingStep = ({
   total,
   existingBalance,
   statuses,
+  isAwaitingWallet = false,
 }: {
   readonly rows: readonly SummaryRow[]
   readonly total: number | undefined
   /** The account's balance taken off the names, as confirmed. */
   readonly existingBalance?: number
   readonly statuses: Readonly<Record<string, RowStatus>>
+  /** True while the connected wallet holds a signing request. */
+  readonly isAwaitingWallet?: boolean
 }) => {
   const count = rows.length
   const doneCount = rows.filter((row) => statuses[row.label] === 'done').length
@@ -45,12 +49,20 @@ export const RenewingStep = ({
       />
 
       <Button
-        className="pointer-events-none w-full uppercase"
+        className={cn(
+          'pointer-events-none w-full uppercase',
+          // The wallet prompt is longer than the button, so it wraps
+          isAwaitingWallet && 'whitespace-normal',
+        )}
         size="lg"
         type="button"
         variant="blue"
       >
-        <Trans>Renewing names</Trans>
+        {isAwaitingWallet ? (
+          <Trans>Switch over to your wallet to confirm</Trans>
+        ) : (
+          <Trans>Renewing names</Trans>
+        )}
         <Loader2 aria-hidden className="size-4 animate-spin" />
       </Button>
     </>

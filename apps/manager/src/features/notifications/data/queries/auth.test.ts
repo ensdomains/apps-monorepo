@@ -21,6 +21,15 @@ const ACCOUNT = '0x1111111111111111111111111111111111111111'
 
 const signIn = (
   ensureChain = vi.fn(async (_chainId: number): Promise<void> => {}),
+  {
+    onWalletRequestChange,
+    wallet = vi.fn(async (_args: { method: string }) => `0x${'ab'.repeat(65)}`),
+  }: {
+    readonly onWalletRequestChange?: (isOpen: boolean) => void
+    readonly wallet?: ReturnType<
+      typeof vi.fn<(args: { method: string }) => Promise<string>>
+    >
+  } = {},
 ) => {
   api.nonce.mockResolvedValue({
     ok: true,
@@ -30,9 +39,6 @@ const signIn = (
     ok: true,
     json: async () => ({ token: 'jwt' }),
   })
-  const wallet = vi.fn(
-    async (_args: { method: string }) => `0x${'ab'.repeat(65)}`,
-  )
   const walletClient = createWalletClient({
     account: ACCOUNT,
     chain: mainnet,
@@ -41,13 +47,14 @@ const signIn = (
   const result = new MutationObserver(
     new QueryClient(),
     signInBackendMutation,
-  ).mutate({ walletClient, ensureChain })
+  ).mutate({ walletClient, ensureChain, onWalletRequestChange })
   return { result, wallet, ensureChain }
 }
 
 describe('signInBackendMutation', () => {
   afterEach(() => {
     backendAuthStore.trigger.signOut()
+    vi.clearAllMocks()
   })
 
   it('moves the wallet to the app chain before it signs', async () => {
@@ -68,6 +75,48 @@ describe('signInBackendMutation', () => {
     )
     await expect(result).rejects.toThrow('User rejected the request.')
     expect(wallet).not.toHaveBeenCalled()
+    expect(api.login).not.toHaveBeenCalled()
+  })
+
+  it('reports the wallet open only while the sign-in message waits for a signature', async () => {
+    const onWalletRequestChange = vi.fn<(isOpen: boolean) => void>()
+    const wallet = vi.fn(async (_args: { method: string }) => {
+      expect(onWalletRequestChange.mock.calls).toEqual([[true]])
+      return `0x${'ab'.repeat(65)}`
+    })
+
+    await signIn(undefined, { onWalletRequestChange, wallet }).result
+
+    expect(api.nonce.mock.invocationCallOrder[0]).toBeLessThan(
+      onWalletRequestChange.mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(onWalletRequestChange.mock.calls).toEqual([[true], [false]])
+    expect(backendAuthStore.get().context.authKey).toBe('jwt')
+  })
+
+  it('never reports the wallet open when the nonce request fails', async () => {
+    const onWalletRequestChange = vi.fn<(isOpen: boolean) => void>()
+    const { result } = signIn(undefined, { onWalletRequestChange })
+    api.nonce.mockResolvedValue({
+      ok: false,
+      statusText: 'Bad Gateway',
+      json: async () => ({ error: 'down' }),
+    })
+
+    await expect(result).rejects.toThrow(/nonce/)
+    expect(onWalletRequestChange).not.toHaveBeenCalled()
+  })
+
+  it('reports the wallet closed when the user rejects the signature', async () => {
+    const onWalletRequestChange = vi.fn<(isOpen: boolean) => void>()
+    const wallet = vi.fn(async (_args: { method: string }): Promise<string> => {
+      throw new Error('User rejected the request')
+    })
+
+    await expect(
+      signIn(undefined, { onWalletRequestChange, wallet }).result,
+    ).rejects.toThrow(/rejected/)
+    expect(onWalletRequestChange.mock.calls).toEqual([[true], [false]])
     expect(api.login).not.toHaveBeenCalled()
   })
 })
