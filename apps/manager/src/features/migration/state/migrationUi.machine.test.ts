@@ -1024,6 +1024,98 @@ describe('migrationUiMachine', () => {
       ])
     })
 
+    it.each([
+      [
+        'a later batch',
+        (params: Parameters<typeof executeMigration>[0]) => {
+          params.onBatchComplete?.([{ name: 'a.eth', action: 'migrate' }])
+          params.onBatchComplete?.([{ name: 'a.eth', action: 'copy' }])
+          return new Promise<MigrationResult>(() => {})
+        },
+      ],
+      [
+        'the completion result',
+        async (params: Parameters<typeof executeMigration>[0]) => {
+          params.onBatchComplete?.([{ name: 'a.eth', action: 'migrate' }])
+          return migrationResult({
+            completedOperations: [{ name: 'a.eth', action: 'copy' }],
+          })
+        },
+      ],
+    ])(
+      "fails the run without stopping the UI when %s changes a name's action",
+      async (_, run) => {
+        executeMigrationMock.mockImplementation(run)
+        const actor = start()
+        await vi.advanceTimersByTimeAsync(1500)
+
+        expect(actor.getSnapshot().status).toBe('active')
+        expect(actor.getSnapshot().value).toBe('failure')
+        expect(actor.getSnapshot().context.lastError).toEqual({
+          type: 'generic',
+          message: 'Migration action changed for a.eth: migrate -> copy',
+        })
+      },
+    )
+
+    it.each([
+      [
+        'a later batch',
+        (params: Parameters<typeof executeMigration>[0]) => {
+          params.onBatchComplete?.(
+            [{ name: 'alice.eth', action: 'migrate' }],
+            '0x1' as Hex,
+          )
+          params.onBatchComplete?.(
+            [
+              { name: 'alice.eth', action: 'copy' },
+              { name: 'bob.eth', action: 'migrate' },
+            ],
+            '0x2' as Hex,
+          )
+          return new Promise<MigrationResult>(() => {})
+        },
+      ],
+      [
+        'the completion result',
+        async (params: Parameters<typeof executeMigration>[0]) => {
+          params.onBatchComplete?.(
+            [{ name: 'alice.eth', action: 'migrate' }],
+            '0x1' as Hex,
+          )
+          return migrationResult({
+            completedOperations: [
+              { name: 'alice.eth', action: 'copy' },
+              { name: 'bob.eth', action: 'migrate' },
+            ],
+            txHashes: ['0x2' as Hex],
+          })
+        },
+      ],
+    ])(
+      'records what landed on chain when %s changes an action, so the retry skips it',
+      async (_, run) => {
+        executeMigrationMock.mockImplementation(run)
+        const actor = start([domain('alice'), domain('bob'), domain('carol')])
+        await vi.advanceTimersByTimeAsync(1500)
+
+        expect(actor.getSnapshot().value).toBe('failure')
+        expect(actor.getSnapshot().context.completedOperations).toEqual([
+          { name: 'alice.eth', action: 'migrate' },
+          { name: 'bob.eth', action: 'migrate' },
+        ])
+        expect(actor.getSnapshot().context.txHashes).toEqual(['0x1', '0x2'])
+
+        executeMigrationMock.mockImplementation(() => new Promise(() => {}))
+        actor.send({ type: 'retry' })
+        expect(
+          actor
+            .getSnapshot()
+            .context.plan?.classified.map(({ domain }) => domain.name),
+        ).toEqual(['carol.eth'])
+      },
+    )
+
     it('records a reconciled batch when no transaction hash is available', async () => {
       executeMigrationMock.mockImplementation(async (params) => {
         params.onBatchComplete?.([{ name: 'alice.eth', action: 'migrate' }])
