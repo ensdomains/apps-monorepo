@@ -39,7 +39,8 @@ const messageButtonClass: Record<MessageCardVariant, string> = {
 }
 
 export type MessageCardProps = {
-  icon: React.ReactNode
+  /** Left out for a card without an icon, so no gap is kept for one. */
+  icon?: React.ReactNode
   title: string
   titleClassName?: string
   description: React.ReactNode
@@ -79,12 +80,14 @@ export function MessageCard({
         </Badge>
       )}
 
-      <div
-        data-slot="icon"
-        className="flex items-center justify-center mt-[3px] shrink-0"
-      >
-        {icon}
-      </div>
+      {icon !== undefined && (
+        <div
+          data-slot="icon"
+          className="flex items-center justify-center mt-[3px] shrink-0"
+        >
+          {icon}
+        </div>
+      )}
 
       <div className="flex flex-col items-start gap-4 flex-1 min-w-0">
         <h2

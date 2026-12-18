@@ -4,7 +4,6 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { Address } from 'viem'
 import { useWalletClient } from 'wagmi'
-import { EntityBadge } from '@/components/EntityBadge'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
@@ -15,6 +14,7 @@ import { RegistryEmancipationStatus } from '@/features/registry/components/v2/Re
 import { RegistryRolesTable } from '@/features/registry/components/v2/RegistryRolesTable'
 import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { getRegistryInfoQueryOptions } from '@/features/registry/hooks/useRegistry'
+import { useRegistryEmancipation } from '@/features/registry/hooks/useRegistryEmancipation'
 import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
 import {
   getRoleEditing,
@@ -75,6 +75,7 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
     isAdmin,
     gate: roleGate,
   })
+  const emancipation = useRegistryEmancipation(address)
 
   if (isLoading) return <LoadingSpinner title="Loading registry" />
 
@@ -101,29 +102,26 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col">
-        <div className="flex items-center justify-between">
-          <PageHeading parent={{ type: 'registry', address }}>
-            Roles
-          </PageHeading>
-          {canEditRoles && (
-            <Button
-              variant="default"
-              className="flex items-center gap-2"
-              onClick={() => setIsAddUserOpen(true)}
-            >
-              <Plus className="size-4" />
-              Add User
-            </Button>
-          )}
-        </div>
-        <EntityBadge variant="contract" address={address} isRegistry>
-          {truncateAddress(address)}
-        </EntityBadge>
+      <div className="flex items-center justify-between">
+        <PageHeading parent={{ type: 'registry', address }}>Roles</PageHeading>
+        {canEditRoles && (
+          <Button
+            variant="default"
+            className="flex items-center gap-2"
+            onClick={() => setIsAddUserOpen(true)}
+          >
+            <Plus className="size-4" />
+            Add User
+          </Button>
+        )}
       </div>
       <RegistryUpgradeStatus address={address} name={registry.name} />
       <RegistryEmancipationStatus address={address} />
-      <RegistryRolesTable address={address} disableEdit={roleGate !== 'open'} />
+      <RegistryRolesTable
+        address={address}
+        disableEdit={roleGate !== 'open'}
+        showEmancipationBlockers={emancipation === 'not-emancipated'}
+      />
       {canEditRoles && (
         <RegistryAddUserSheet
           open={isAddUserOpen}

@@ -1,5 +1,6 @@
 import type { ColumnDef, Row } from '@tanstack/react-table'
 import { Check, PanelRight } from 'lucide-react'
+import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { Button } from '@/components/ui/button'
 import { RoleAccountBadge } from '@/features/roles/components/RoleAccountBadge'
@@ -42,6 +43,10 @@ export type RoleRowEntry = {
   label: string
   hasAdmin: boolean
   hasUser: boolean
+  /** Whether the held admin variant blocks the registry's emancipation. */
+  isAdminBlocking?: boolean
+  /** Whether the held regular variant blocks it. */
+  isUserBlocking?: boolean
 }
 
 /**
@@ -50,7 +55,10 @@ export type RoleRowEntry = {
  * and/or manager (non-admin) variant. Shared by the name-registry and registry
  * roles tables, which both receive role-name lists.
  */
-export const rolesToEntries = (roles: readonly string[]): RoleRowEntry[] => {
+export const rolesToEntries = (
+  roles: readonly string[],
+  isBlocking?: (role: string) => boolean,
+): RoleRowEntry[] => {
   const map = new Map<string, RoleRowEntry>()
   for (const role of roles) {
     const label = formatRoleLabel(role)
@@ -59,8 +67,13 @@ export const rolesToEntries = (roles: readonly string[]): RoleRowEntry[] => {
       hasAdmin: false,
       hasUser: false,
     }
-    if (role.endsWith('_ADMIN')) existing.hasAdmin = true
+    const isAdmin = role.endsWith('_ADMIN')
+    if (isAdmin) existing.hasAdmin = true
     else existing.hasUser = true
+    if (isBlocking?.(role)) {
+      if (isAdmin) existing.isAdminBlocking = true
+      else existing.isUserBlocking = true
+    }
     map.set(label, existing)
   }
   return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label))
@@ -81,8 +94,33 @@ export const GrayDot = () => (
   <div className="size-3 rounded-full bg-neutral-2" />
 )
 
-export const PermissionMark = ({ isHeld }: { isHeld: boolean }) =>
-  isHeld ? <GreenCheck /> : <GrayDot />
+const BlueCheck = () => (
+  <Check className="size-5 text-accent-text bg-accent-fill rounded-full p-1" />
+)
+
+type Mark = 'none' | 'held' | 'blocking'
+
+const MARK_LABEL: Record<Mark, string> = {
+  none: 'Not held',
+  held: 'Held',
+  blocking: 'Held, blocks emancipation',
+}
+
+const toMark = (isHeld: boolean, isBlocking = false): Mark => {
+  if (!isHeld) return 'none'
+  return isBlocking ? 'blocking' : 'held'
+}
+
+export const PermissionMark = ({ mark }: { readonly mark: Mark }) => (
+  <>
+    {match(mark)
+      .with('none', () => <GrayDot />)
+      .with('held', () => <GreenCheck />)
+      .with('blocking', () => <BlueCheck />)
+      .exhaustive()}
+    <span className="sr-only">{MARK_LABEL[mark]}</span>
+  </>
+)
 
 /** Role label + Admin/User check columns, vertically aligned per permission. */
 export const buildRoleColumns = <T,>(
@@ -117,7 +155,9 @@ export const buildRoleColumns = <T,>(
             className="h-5 pb-2 box-content flex items-center"
             key={entry.label}
           >
-            <PermissionMark isHeld={entry.hasAdmin} />
+            <PermissionMark
+              mark={toMark(entry.hasAdmin, entry.isAdminBlocking)}
+            />
           </div>
         ))}
       </div>
@@ -134,7 +174,9 @@ export const buildRoleColumns = <T,>(
             className="h-5 pb-2 box-content flex items-center"
             key={entry.label}
           >
-            <PermissionMark isHeld={entry.hasUser} />
+            <PermissionMark
+              mark={toMark(entry.hasUser, entry.isUserBlocking)}
+            />
           </div>
         ))}
       </div>
