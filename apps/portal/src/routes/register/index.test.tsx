@@ -1,11 +1,15 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import type { Address } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fromPromise } from 'xstate'
 import type { useRegistrationTransactions } from '@/features/register/hooks/useRegistrationTransactions'
 import { SUPPORTED_TOKENS } from '@/lib/constants/tokens'
+import { createTestQueryClient } from '@/test-utils/providers'
 
 const ACCOUNT: Address = '0x1111111111111111111111111111111111111111'
+const WALLET_RESOLVER: Address = '0xbbbb000000000000000000000000000000000002'
 
 const search: { name?: string } = {}
 vi.mock('@tanstack/react-router', () => ({
@@ -32,8 +36,18 @@ const waitForResolverDeployment = vi.hoisted(() =>
 vi.mock('@ens-apps/transaction-manager', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@ens-apps/transaction-manager')>()
+  const { errAsync, okAsync } = await import('neverthrow')
   return {
     ...actual,
+    // The page's read of the wallet's resolver, for its step list.
+    readDedicatedResolverPlan: () =>
+      walletResolverReadFails()
+        ? errAsync(new Error('read failed'))
+        : okAsync({
+            resolverAddress: WALLET_RESOLVER,
+            nonce: 0n,
+            deployed: walletResolverDeployed(),
+          }),
     registrationMachine: actual.registrationMachine.provide({
       actors: {
         checkResolverDeployment: fromPromise(async () => ({
@@ -86,12 +100,6 @@ vi.mock('wagmi', async (importOriginal) => ({
     data: undefined,
     refetch: async () => ({ data: undefined }),
   }),
-  useBytecode: () => {
-    const isSuccess = !walletResolverReadFails()
-    const code = walletResolverDeployed() ? '0x6080' : null
-    const data = isSuccess ? code : undefined
-    return { data, isSuccess, refetch: async () => ({ data, isSuccess }) }
-  },
 }))
 
 vi.mock('@wagmi/core/actions', () => ({
@@ -142,6 +150,16 @@ const { REGISTRATION_TX_IDS, transactionManager } = await import(
 const RegisterRoute = (Route as unknown as { component: () => React.ReactNode })
   .component
 
+/** Render the page under its own query client; the resolver read goes through the faked chain read. */
+const renderRoute = () => {
+  const queryClient = createTestQueryClient()
+  return render(<RegisterRoute />, {
+    wrapper: ({ children }: { readonly children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  })
+}
+
 describe('/register', () => {
   afterEach(() => {
     walletResolverDeployed.mockReset()
@@ -150,7 +168,7 @@ describe('/register', () => {
 
   it('stops the flow for the old name when ?name= changes', async () => {
     search.name = 'expensive.eth'
-    const { rerender } = render(<RegisterRoute />)
+    const { rerender } = renderRoute()
 
     act(() => flow.startFlow(SUPPORTED_TOKENS.USDC, 160_000_000n))
     await act(() => flow.transactions[0].onStart?.())
@@ -175,7 +193,7 @@ describe('/register', () => {
 
   it("stops the old name's transactions, which outlive the registration actor", async () => {
     search.name = 'expensive.eth'
-    const { rerender } = render(<RegisterRoute />)
+    const { rerender } = renderRoute()
 
     act(() => flow.startFlow(SUPPORTED_TOKENS.USDC, 160_000_000n))
     await act(() => flow.transactions[0].onStart?.())
@@ -202,7 +220,7 @@ describe('/register', () => {
     waitForResolverDeployment.mockResolvedValueOnce({
       resolverAddress: ACCOUNT,
     })
-    render(<RegisterRoute />)
+    renderRoute()
 
     act(() => flow.startFlow(SUPPORTED_TOKENS.USDC, 160_000_000n))
     await act(() => flow.transactions[0].onStart?.())
@@ -246,7 +264,7 @@ describe('/register', () => {
     search.name = 'second.eth'
     walletResolverDeployed.mockReturnValue(true)
     waitForResolverDeployment.mockClear()
-    render(<RegisterRoute />)
+    renderRoute()
 
     act(() => flow.startFlow(SUPPORTED_TOKENS.USDC, 160_000_000n))
     expect(flow.transactions.map(({ id }) => id)).not.toContain(
@@ -270,7 +288,7 @@ describe('/register', () => {
   it("won't start while the wallet's resolver can't be read", async () => {
     search.name = 'unread.eth'
     walletResolverReadFails.mockReturnValue(true)
-    render(<RegisterRoute />)
+    renderRoute()
 
     act(() => flow.startFlow(SUPPORTED_TOKENS.USDC, 160_000_000n))
     expect(flow.transactions.map(({ id }) => id)).not.toContain(
@@ -292,7 +310,7 @@ describe('/register', () => {
     'notes that $name may resolve to another address: $hasNote',
     ({ name, hasNote }) => {
       search.name = name
-      render(<RegisterRoute />)
+      renderRoute()
 
       expect(
         screen.queryByText(/This name may resolve to another address/) !== null,
