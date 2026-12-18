@@ -23,6 +23,10 @@ import {
   formatRecentEventCount,
 } from '@/features/history/countRecentEvents'
 import { InfoRow } from '@/features/profile/components/InfoRow'
+import { ResolverPermissionsSection } from '@/features/resolver/components/ResolverPermissionsSection'
+import { isDefaultResolver } from '@/features/resolver/defaultResolver/defaultResolver'
+import { useDefaultResolver } from '@/features/resolver/defaultResolver/useDefaultResolver'
+import { summarizeResolverHolders } from '@/features/resolver/helpers/resolverPermissionHolders'
 import { useIsPermissionedResolver } from '@/features/resolver/hooks/useIsPermissionedResolver'
 import {
   getResolverOverviewQueryOptions,
@@ -70,6 +74,7 @@ function RouteComponent() {
   const { data: isPermissionedResolver } = useIsPermissionedResolver({
     resolverAddress: address,
   })
+  const { wallet, defaultResolver } = useDefaultResolver()
 
   if (isLoading) return <LoadingMessage />
 
@@ -140,6 +145,20 @@ function RouteComponent() {
           {truncateAddress(resolver.mirrorRegistry)}. The ENSv1 names it answers
           for are counted under the resolvers set for them there, not here.
         </p>
+      )}
+
+      {isDefaultResolver(address, defaultResolver) && (
+        <p className="text-p">
+          New names you register use this resolver by default. Change it in
+          Settings.
+        </p>
+      )}
+
+      {/* Roles gate record edits only on a permissioned resolver; elsewhere name owners edit, and a role list would mislead. */}
+      {isPermissionedResolver && (
+        <ResolverPermissionsSection
+          summary={summarizeResolverHolders(resolver ?? null, wallet)}
+        />
       )}
 
       <ContractCounterCards>

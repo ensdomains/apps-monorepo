@@ -21,6 +21,7 @@ import {
   registrationMachine,
   type UnsettledL2Bridge,
 } from './registration.machine'
+import type { ResolverChoice } from './registration.resolverChoice'
 
 const HCA = '0xaaaa000000000000000000000000000000000001' as Address
 const WALLET = '0x1111111111111111111111111111111111111111' as Address
@@ -207,6 +208,8 @@ const EOA_COMMITMENT = {
  */
 const startEoaRegistration = (overrides: {
   referrer?: `0x${string}`
+  /** The resolver the new name gets; absent, the wallet's own. */
+  resolverChoice?: ResolverChoice
   checkResolverDeployment?: ReturnType<typeof vi.fn>
   deployResolver?: ReturnType<typeof vi.fn>
   resolveResolverDeployment?: ReturnType<typeof vi.fn>
@@ -301,6 +304,7 @@ const startEoaRegistration = (overrides: {
     publicClient: { chain: sepolia } as unknown as PublicClient,
     canBatchAtomically: overrides.canBatchAtomically,
     shouldSetEthAddress: overrides.shouldSetEthAddress,
+    resolverChoice: overrides.resolverChoice,
   })
 
   return {
@@ -1034,6 +1038,46 @@ describe('registrationMachine — pure-EOA resolver reuse', () => {
     expect(actor.getSnapshot().context.resolverTxId).toBeUndefined()
     expect(generateCommitment.mock.calls[0][0].input.resolverAddress).toBe(
       EOA_RESOLVER,
+    )
+  })
+
+  it('checks and deploys the new resolver the user chose, with its own salt', async () => {
+    const { actor, checkResolverDeployment, deployResolver } =
+      startEoaRegistration({ resolverChoice: { kind: 'new', salt: 7n } })
+
+    await waitFor(actor, (s) => s.matches('committingTransaction'))
+
+    expect(checkResolverDeployment.mock.calls[0][0].input.choice).toEqual({
+      kind: 'new',
+      salt: 7n,
+    })
+    expect(deployResolver.mock.calls[0][0].input.salt).toBe(7n)
+  })
+
+  it('reads a chosen existing resolver without deploying one', async () => {
+    const CHOSEN = '0x5555555555555555555555555555555555555555'
+    const {
+      actor,
+      checkResolverDeployment,
+      deployResolver,
+      generateCommitment,
+    } = startEoaRegistration({
+      resolverChoice: { kind: 'existing', address: CHOSEN },
+      checkResolverDeployment: vi.fn(async () => ({
+        resolverAddress: CHOSEN,
+        deployed: true,
+      })),
+    })
+
+    await waitFor(actor, (s) => s.matches('committingTransaction'))
+
+    expect(checkResolverDeployment.mock.calls[0][0].input.choice).toEqual({
+      kind: 'existing',
+      address: CHOSEN,
+    })
+    expect(deployResolver).not.toHaveBeenCalled()
+    expect(generateCommitment.mock.calls[0][0].input.resolverAddress).toBe(
+      CHOSEN,
     )
   })
 
