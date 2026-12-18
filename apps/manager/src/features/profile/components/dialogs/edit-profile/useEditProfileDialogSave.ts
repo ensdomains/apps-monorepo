@@ -14,6 +14,7 @@ import type { Address, PublicClient } from 'viem'
 import { useAccount, useChainId, useSignTypedData } from 'wagmi'
 import type { Actor } from 'xstate'
 import { NameRegistryNotFoundError } from '@/features/profile/service/changeResolver'
+import { holdConfirmedRecordWrite } from '@/features/profile/service/confirmedRecordWrite'
 import {
   refreshProfileImageCaches,
   updateProfileImageRecords,
@@ -43,7 +44,10 @@ import {
   ResolverChangeNotAuthorizedError,
 } from '@/features/profile/service/setupControlledResolver'
 import type { ProfileRecords } from '@/features/profile/types'
-import { transformToServiceFormat } from '@/features/profile/utils/transformRecords'
+import {
+  toConfirmedProfileRecordsResult,
+  transformToServiceFormat,
+} from '@/features/profile/utils/transformRecords'
 import { useSmartAccountContext } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { hasOwnerWallet } from '@/lib/wallet'
@@ -174,15 +178,6 @@ const useCloseProfileDialogOnSuccessfulSave = ({
         records: savedRecords,
         queryClient,
       })
-      // The index lists a new custom key some time after the save confirms.
-      queryClient.setQueryData(
-        profileRecordsQuery(name).queryKey,
-        (previous) =>
-          previous && {
-            ...previous,
-            texts: withSavedCustomTexts(previous.texts, savedRecords.unknown),
-          },
-      )
       if (cancelled) return
       form.reset(savedRecords)
       await onUpdated?.()
@@ -326,7 +321,18 @@ export const useEditProfileDialogSave = ({
 
   const saveRecordsMutation = useMutation({
     ...getSaveRecordsMutationOptions(),
-    onSuccess: (_data, variables) => {
+    onSuccess: async (_data, variables) => {
+      await holdConfirmedRecordWrite({
+        queryClient,
+        name: variables.name,
+        before: variables.before,
+        after: variables.after,
+        resolverAddress: variables.resolverAddress,
+        snapshot: toConfirmedProfileRecordsResult(
+          variables.currentRecords,
+          variables.before,
+        ),
+      })
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords: variables.currentRecords,
@@ -343,7 +349,18 @@ export const useEditProfileDialogSave = ({
 
   const setupResolverMutation = useMutation({
     ...getSetupResolverMutationOptions(resolverImport),
-    onSuccess: ({ currentRecords, ethAddressChanged: ethChanged }) => {
+    onSuccess: async ({ currentRecords, ethAddressChanged: ethChanged }) => {
+      // The index lists a new custom key some time after the save confirms.
+      const { queryKey } = profileRecordsQuery(name)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(
+        queryKey,
+        (previous) =>
+          previous && {
+            ...previous,
+            texts: withSavedCustomTexts(previous.texts, currentRecords.unknown),
+          },
+      )
       dialogActor.send({
         type: 'SAVE_SUCCEEDED',
         currentRecords,

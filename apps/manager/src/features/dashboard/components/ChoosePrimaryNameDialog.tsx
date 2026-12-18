@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog'
 import { ResolverSetupConfirmDialog } from '@/features/profile/components/dialogs/ResolverSetupConfirmDialog'
 import { useSetPrimaryName } from '@/features/profile/hooks/useSetPrimaryName'
+import { holdConfirmedRecordWrite } from '@/features/profile/service/confirmedRecordWrite'
 import {
   getPrimaryNamePreparation,
   hasV1RegistryResolver,
@@ -345,8 +346,9 @@ const useUpdateEthAddressMutation = ({
   readonly chainId: number
   readonly connector: Connector | undefined
   readonly selectedName: string | null
-}) =>
-  useMutation({
+}) => {
+  const queryClient = useQueryClient()
+  return useMutation({
     mutationFn: async ({
       resolverAddress,
       existingEthAddress,
@@ -365,8 +367,7 @@ const useUpdateEthAddressMutation = ({
         return
       }
 
-      // The probed resolver, not the one resolution passed through (a URv1 reports the read-only ENSV2Resolver).
-      await saveRecords({
+      const write = {
         name: selectedName,
         before: {
           texts: [],
@@ -378,17 +379,26 @@ const useUpdateEthAddressMutation = ({
           texts: [],
           coins: [{ coinType: 60, value: getAddress(walletAddress) }],
         },
+        // The probed resolver, not the one resolution passed through (a URv1 reports the read-only ENSV2Resolver).
+        resolverAddress,
+      }
+      await saveRecords({
+        ...write,
         signer: { type: 'eoa', walletClient, connector },
         accountAddress: walletClient.account.address,
         publicClient: publicClient as PublicClient,
         chainId,
-        resolverAddress,
       })
+      return write
+    },
+    onSuccess: async (write) => {
+      if (write) await holdConfirmedRecordWrite({ queryClient, ...write })
     },
     onError: (error) => {
       console.error('Failed to set ETH address record:', error)
     },
   })
+}
 
 /**
  * Set up a resolver this wallet can write to, then seed the ETH address.
