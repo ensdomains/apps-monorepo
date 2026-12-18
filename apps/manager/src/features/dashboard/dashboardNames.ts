@@ -42,6 +42,15 @@ export const isListedName = (name: NameSummary): boolean =>
   name.protocol !== null &&
   isNormalizedName(name.name)
 
+/** A third-level name or deeper, such as `pay.alice.eth`. */
+const isSubname = (name: string): boolean => name.split('.').length > 2
+
+/** Whether a list limited to subnames when `isSubnamesOnly` includes the name. */
+export const isInSubnamesScope = (
+  name: string,
+  isSubnamesOnly: boolean,
+): boolean => !isSubnamesOnly || isSubname(name)
+
 export const toDashboardName = (name: NameSummary): DashboardName => {
   // Only a read position is built from an unlisted name; listed ones have one.
   const protocol = name.protocol ?? 'v2'

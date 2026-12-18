@@ -21,6 +21,7 @@ import {
   sortFavorites,
   toLocalEntry,
 } from '../service/queries/favorites.helpers'
+import { DASHBOARD_PAGE_SIZE } from '../service/queries/getDashboardNames'
 import { favoritesQueryOptions } from '../service/queries/getFavorites'
 import {
   favoriteReadOptions,
@@ -39,8 +40,6 @@ interface FavoritesListProps {
   readonly sort: FavoritesSort
   readonly isAuthenticated: boolean
 }
-
-const PAGE_SIZE = 5
 
 const NameRowSkeleton = () => (
   <div className="flex items-center gap-4">
@@ -169,12 +168,12 @@ export const FavoritesList = ({
   )
 
   const totalCount = sortedFiltered.length
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(totalCount / DASHBOARD_PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const paginatedData = paginateFavorites(
     sortedFiltered,
     currentPage,
-    PAGE_SIZE,
+    DASHBOARD_PAGE_SIZE,
   )
   const paginatedFavorites = paginatedData.favorites
   const pageProfileRecords = useQueries({

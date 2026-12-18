@@ -345,6 +345,29 @@ describe('MyNamesList', () => {
     expect(router.history.location.search).toBe('')
   })
 
+  it('goes back to the first page when the list switches to subnames only', async () => {
+    router = makeRouter('/dashboard?page=2')
+    await router.load()
+
+    const { rerender } = renderList()
+    rerender(
+      <MyNamesList
+        favoriteLabels={new Set()}
+        isAuthenticated
+        isSubnamesOnly
+        onToggleFavorite={() => undefined}
+        sort="name-asc"
+      />,
+    )
+
+    await waitFor(() =>
+      expect(dashboardNamesMock.useDashboardNames).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isSubnamesOnly: true, page: 1 }),
+      ),
+    )
+    expect(router.history.location.search).toBe('')
+  })
+
   it('offers only the primary row action and keeps its chooser open when the primary row changes', () => {
     mockNames([
       makeName({ key: '0x01', name: 'alpha.eth' }),
