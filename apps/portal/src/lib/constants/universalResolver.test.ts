@@ -15,6 +15,11 @@ describe('isOfficialPublicResolver', () => {
       true,
     ],
     ['any other resolver', '0x0822d199699f0a9D378617817a1439663234a126', false],
+    [
+      'an older ENS resolver',
+      '0x8948458626811dd0c23EB25Cc74291247077cC51',
+      false,
+    ],
   ] as const)('recognizes %s: %s', (_case, address, expected) => {
     expect(isOfficialPublicResolver(address)).toBe(expected)
   })

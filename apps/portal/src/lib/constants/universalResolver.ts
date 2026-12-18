@@ -1,21 +1,22 @@
+import { PREVIOUS_V1_PUBLIC_RESOLVERS } from '@ens-apps/migration/known-resolvers'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { type Address, isAddressEqual } from 'viem'
 import { ensChain } from '@/lib/wagmi'
-import { PREVIOUS_PUBLIC_RESOLVERS } from '@/utils/ens/ensContractNames'
 
 export const universalResolverAddress = getChainContractAddress({
   chain: ensChain,
   contract: 'ensUniversalResolver',
 })
 
-const PREVIOUS_PUBLIC_RESOLVER = PREVIOUS_PUBLIC_RESOLVERS[ensChain.id]
-const OFFICIAL_PUBLIC_RESOLVERS: readonly Address[] = [
-  getChainContractAddress({ chain: ensChain, contract: 'ensPublicResolver' }),
-  ...(PREVIOUS_PUBLIC_RESOLVER ? [PREVIOUS_PUBLIC_RESOLVER] : []),
-]
+// The newest audited ENS Public Resolver, offered to v1 names as the latest resolver.
+export const officialPublicResolverAddress = getChainContractAddress({
+  chain: ensChain,
+  contract: 'ensPublicResolver',
+})
 
 /** The current or previous official ENS Public Resolver, which the resolver pages label instead of calling it custom. */
 export const isOfficialPublicResolver = (address: Address): boolean =>
-  OFFICIAL_PUBLIC_RESOLVERS.some((resolver) =>
-    isAddressEqual(resolver, address),
-  )
+  [
+    officialPublicResolverAddress,
+    PREVIOUS_V1_PUBLIC_RESOLVERS[ensChain.id],
+  ].some((official) => isAddressEqual(official, address))
