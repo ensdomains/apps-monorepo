@@ -1,7 +1,10 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { registryRootPermissions } from '@/lib/roles/permissions'
+import {
+  type RegistryRootPermission,
+  registryRootPermissions,
+} from '@/lib/roles/permissions'
 import { cn } from '@/lib/utils'
 
 type RoleCheckboxProps = {
@@ -48,6 +51,8 @@ type RegistryRolePermissionListProps = {
   /** Namespaces checkbox ids so two instances can't collide. */
   idPrefix?: string
   invalid?: boolean
+  /** The rows to offer; every root permission by default. */
+  rows?: readonly RegistryRootPermission[]
 }
 
 /**
@@ -62,6 +67,7 @@ export const RegistryRolePermissionList = ({
   disabled = false,
   idPrefix = '',
   invalid = false,
+  rows = registryRootPermissions,
 }: RegistryRolePermissionListProps) => (
   <div
     className={cn('border-t rounded-sm divide-y transition-colors', {
@@ -69,7 +75,7 @@ export const RegistryRolePermissionList = ({
     })}
     aria-invalid={invalid}
   >
-    {registryRootPermissions.map((permission) => {
+    {rows.map((permission) => {
       const callerLacksAdmin = !callerAdminRoles.has(permission.adminKey)
       const { key: userKey, adminKey } = permission
 

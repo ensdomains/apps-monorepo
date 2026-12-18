@@ -13,6 +13,7 @@ import { AddressDisplay } from '@/components/table/EventsDataTable/AddressDispla
 import { Button } from '@/components/ui/button'
 import { RegistryRolesLockedNotice } from '@/features/registry/components/v2/RegistryRolesLockedNotice'
 import { RegistryUpdateNotice } from '@/features/registry/components/v2/RegistryUpdateNotice'
+import { getIsVerifiedRegistryQueryOptions } from '@/features/registry/hooks/useIsVerifiedRegistry'
 import { getIsRegistryPendingUpgradeQueryOptions } from '@/features/registry/queries/getIsRegistryPendingUpgrade'
 import { getNameLabels } from '@/features/registry/utils/nameUtils'
 import {
@@ -26,7 +27,8 @@ import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
 import { getNameRolesAccountsQueryOptions } from '@/features/roles/hooks/useNameRoleAccounts'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
 import { getVersionedResourceQueryOptions } from '@/features/roles/hooks/useVersionedResource'
-import { rootNameAuthority } from '@/features/roles/utils/rootNameAuthority'
+import { getRegistryWideRoles } from '@/features/roles/utils/rootNameAuthority'
+import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { formatRoleLabel } from '@/lib/roles/formatRoleLabel'
 import { canCallerSetManagerRole, permissions } from '@/lib/roles/permissions'
 import { getParentName } from '@/utils/ens/tldHelpers'
@@ -131,13 +133,39 @@ const RegistryRootAuthority = ({
   const { data, isLoading, error } = useQuery(
     getRegistryRootRoleHoldersQueryOptions({ registryAddress }),
   )
+  const pendingUpgrade = useQuery(
+    getIsRegistryPendingUpgradeQueryOptions({ registryAddress }),
+  )
+  const isPendingUpgrade = settledData(pendingUpgrade)
+  // Both answers are only used on a registry confirmed not to need an upgrade.
+  const emancipated = useQuery({
+    ...getIsRegistryEmancipatedQueryOptions({ registryAddress }),
+    enabled: isPendingUpgrade === false,
+  })
+  const verified = useQuery({
+    ...getIsVerifiedRegistryQueryOptions({ address: registryAddress }),
+    enabled: isPendingUpgrade === false,
+  })
 
-  const holders = rootNameAuthority(data)
+  const { isEmancipated, holders } = getRegistryWideRoles({
+    holders: data,
+    isPendingUpgrade,
+    isEmancipated: emancipated.data,
+    isVerifiedUserRegistry: settledData(verified),
+  })
 
   return (
-    match({ isLoading, error, data, count: holders.length })
-      // Nothing is claimed until the read lands, and nothing is claimed when
-      // nobody holds these powers, which is the case for a `.eth` 2LD.
+    match({ isEmancipated, isLoading, error, data, count: holders.length })
+      .with({ isEmancipated: true }, () => (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-caps leading-none">registry-wide roles</h3>
+          <p className="text-muted-foreground text-p">
+            None. The registry is emancipated, so no registry-wide role can
+            delete this name or change its resolver or subregistry.
+          </p>
+        </div>
+      ))
+      // Nothing is claimed until the holders land; an emancipated answer replaces them.
       .with({ isLoading: true }, () => null)
       // A read that failed or never landed is unknown, not none. Staying silent
       // would reproduce the absence this section exists to correct.
@@ -158,6 +186,8 @@ const RegistryRootAuthority = ({
             These are held on the registry itself, so they apply to every name
             in it rather than being granted on this one. They are not listed
             above and can't be changed from this page.
+            {holders.some(({ powers }) => powers.includes('ROLE_UPGRADE')) &&
+              " Upgrade is listed because it can replace the registry's code until the registry is emancipated."}
           </p>
           <ul className="flex flex-col gap-2">
             {holders.map(({ account, powers }) => (
