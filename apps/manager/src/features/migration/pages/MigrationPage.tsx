@@ -192,6 +192,15 @@ const formatMigrationError = (error: MigrationError): ReactNode => {
           <Trans>You cancelled the request.</Trans>
         </div>
       )
+    case 'other-tab-active':
+      return (
+        <div>
+          <Trans>
+            These names are being upgraded in another tab. Finish there, then
+            try again here.
+          </Trans>
+        </div>
+      )
     case 'preflight-timeout':
       return (
         <div>
