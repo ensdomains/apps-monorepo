@@ -18,11 +18,14 @@ const StatusCard = ({
   readonly title: string
   readonly description: string
 }) => (
-  <MessageCard
-    className="max-w-none mx-0 my-0 rounded-lg"
-    title={title}
-    description={description}
-  />
+  // Announces the status when it lands or changes after a revoke.
+  <div role="status">
+    <MessageCard
+      className="max-w-none mx-0 my-0 rounded-lg"
+      title={title}
+      description={description}
+    />
+  </div>
 )
 
 /** Whether the registry is emancipated; the roles table marks what stops it. */

@@ -95,25 +95,32 @@ export const GrayDot = () => (
 )
 
 const BlueCheck = () => (
-  <span className="flex">
-    <Check className="size-5 text-accent-text bg-accent-fill rounded-full p-1" />
-    <span className="sr-only">Blocks emancipation</span>
-  </span>
+  <Check className="size-5 text-accent-text bg-accent-fill rounded-full p-1" />
 )
 
 type Mark = 'none' | 'held' | 'blocking'
+
+const MARK_LABEL: Record<Mark, string> = {
+  none: 'Not held',
+  held: 'Held',
+  blocking: 'Held, blocks emancipation',
+}
 
 const toMark = (isHeld: boolean, isBlocking = false): Mark => {
   if (!isHeld) return 'none'
   return isBlocking ? 'blocking' : 'held'
 }
 
-export const PermissionMark = ({ mark }: { readonly mark: Mark }) =>
-  match(mark)
-    .with('none', () => <GrayDot />)
-    .with('held', () => <GreenCheck />)
-    .with('blocking', () => <BlueCheck />)
-    .exhaustive()
+export const PermissionMark = ({ mark }: { readonly mark: Mark }) => (
+  <>
+    {match(mark)
+      .with('none', () => <GrayDot />)
+      .with('held', () => <GreenCheck />)
+      .with('blocking', () => <BlueCheck />)
+      .exhaustive()}
+    <span className="sr-only">{MARK_LABEL[mark]}</span>
+  </>
+)
 
 /** Role label + Admin/User check columns, vertically aligned per permission. */
 export const buildRoleColumns = <T,>(

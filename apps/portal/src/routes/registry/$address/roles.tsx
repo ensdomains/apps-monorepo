@@ -120,7 +120,7 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
       <RegistryRolesTable
         address={address}
         disableEdit={roleGate !== 'open'}
-        shouldMarkEmancipationBlockers={emancipation === 'not-emancipated'}
+        showEmancipationBlockers={emancipation === 'not-emancipated'}
       />
       {canEditRoles && (
         <RegistryAddUserSheet

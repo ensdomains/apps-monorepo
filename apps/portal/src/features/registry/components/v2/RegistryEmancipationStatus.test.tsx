@@ -52,7 +52,7 @@ describe('RegistryEmancipationStatus', () => {
   it('says it is not emancipated and points at the blue checks', () => {
     given({ isEmancipated: { data: false } })
 
-    expect(screen.getByText('Not emancipated')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Not emancipated')
     expect(pointsAtBlueChecks()).toBe(true)
   })
 

@@ -29,7 +29,7 @@ import { isEmancipationBlockingRole } from '../../utils/registryEmancipation'
 import { RegistryEditUserSheet } from './RegistryEditUserSheet'
 
 const buildBaseColumns = (
-  shouldMarkEmancipationBlockers: boolean,
+  showEmancipationBlockers: boolean,
 ): ColumnDef<RootRoleHolder>[] => [
   {
     id: 'user',
@@ -41,21 +41,25 @@ const buildBaseColumns = (
   ...buildRoleColumns<RootRoleHolder>((row) =>
     rolesToEntries(
       row.roles,
-      shouldMarkEmancipationBlockers ? isEmancipationBlockingRole : undefined,
+      showEmancipationBlockers ? isEmancipationBlockingRole : undefined,
     ),
   ),
 ]
 
+// Built once, so a re-render doesn't remount the account badges.
+const baseColumns = buildBaseColumns(false)
+const blockerColumns = buildBaseColumns(true)
+
 export const RegistryRolesTable = ({
   address,
   disableEdit = false,
-  shouldMarkEmancipationBlockers = false,
+  showEmancipationBlockers = false,
 }: {
   address: Address
   /** Render read-only: no edit action, no slider (e.g. embedded on /$name/roles). */
   disableEdit?: boolean
   /** Draw the held roles that stop emancipation blue; only for a registry known not to be. */
-  readonly shouldMarkEmancipationBlockers?: boolean
+  readonly showEmancipationBlockers?: boolean
 }) => {
   const {
     data: roles,
@@ -75,15 +79,15 @@ export const RegistryRolesTable = ({
   const showActions =
     canManageRegistryRootRoles(callerAdminRoles) && !disableEdit
 
-  const baseColumns = buildBaseColumns(shouldMarkEmancipationBlockers)
+  const markColumns = showEmancipationBlockers ? blockerColumns : baseColumns
   const columns: ColumnDef<RootRoleHolder>[] = showActions
     ? [
-        ...baseColumns,
+        ...markColumns,
         buildEditActionColumn<RootRoleHolder>((row) =>
           setEditingRow(row.original),
         ),
       ]
-    : baseColumns
+    : markColumns
 
   const rows = roles?.holders ?? []
   // Normal for every registry outside the ENS manifest, so a note, not a warning.

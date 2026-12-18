@@ -92,6 +92,18 @@ describe('NameRolesOverviewTable registry-wide roles', () => {
     ).toBeInTheDocument()
   })
 
+  it('tells screen readers which variant of each role is held', () => {
+    given({
+      isPendingUpgrade: false,
+      isEmancipated: false,
+      roles: ['ROLE_UNREGISTER_ADMIN'],
+    })
+
+    const table = within(screen.getByRole('table'))
+    expect(table.getAllByText('Held')).toHaveLength(1)
+    expect(table.getAllByText('Not held')).toHaveLength(1)
+  })
+
   it('says the registry is emancipated once the chain does, over an indexer still listing removed roles', () => {
     given({
       isPendingUpgrade: false,

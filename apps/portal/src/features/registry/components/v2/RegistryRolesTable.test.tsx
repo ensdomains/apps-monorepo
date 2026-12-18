@@ -70,7 +70,7 @@ describe('RegistryRolesTable', () => {
     [false, 0],
   ])(
     'with blockers shown: %s, marks %i held roles as blocking emancipation',
-    (shouldMarkEmancipationBlockers, marked) => {
+    (showEmancipationBlockers, marked) => {
       roles = {
         holders: [
           {
@@ -91,11 +91,11 @@ describe('RegistryRolesTable', () => {
         <RegistryRolesTable
           address={registry}
           disableEdit
-          shouldMarkEmancipationBlockers={shouldMarkEmancipationBlockers}
+          showEmancipationBlockers={showEmancipationBlockers}
         />,
       )
 
-      expect(screen.queryAllByText('Blocks emancipation')).toHaveLength(marked)
+      expect(screen.queryAllByText(/blocks emancipation/)).toHaveLength(marked)
     },
   )
 
