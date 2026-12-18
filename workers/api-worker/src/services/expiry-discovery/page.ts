@@ -94,6 +94,13 @@ const readIntervals = ResultFn(async function* (ctx: {
   })
 })
 
+const isWindowComplete = (window: StageWindow, read: WindowsRead): boolean =>
+  read.isComplete || read.lastReadPosition > window.upperBound
+
+const needsDedicatedWalk = (window: StageWindow, read: WindowsRead): boolean =>
+  !isWindowComplete(window, read) &&
+  (read.rows[0]?.expiryDate ?? window.cursor) <= window.cursor
+
 /**
  * One stage's share of the sweep.
  *
@@ -115,7 +122,7 @@ const pageForWindow = (
       expiryDate > window.cursor && expiryDate <= window.upperBound,
   )
 
-  if (read.isComplete || read.lastReadPosition > window.upperBound) {
+  if (isWindowComplete(window, read)) {
     return {
       domains: seen.filter(isWanted),
       cursorEnd: window.upperBound,
@@ -137,7 +144,7 @@ const pageForWindow = (
     }
   }
   // `stopAt` is this window's first second. Unless it alone filled the budget,
-  // earlier rows used part of it, so it is read again next run.
+  // earlier rows used part of it, so the partial second cannot be emitted.
   if (read.rows[0]?.expiryDate !== stopAt) {
     return { domains: [], cursorEnd: window.cursor, hasMore: true }
   }
@@ -171,8 +178,8 @@ const chunkIntervals = (
   )
 
 /**
- * Reads every open stage window in one multi-window walk: windows that
- * overlap or touch become one interval, and the rows are split by stage.
+ * Shares a walk across open stage windows, merging intervals that overlap or touch.
+ * An incomplete window that missed part of the shared budget gets one dedicated walk.
  * Every `.eth` name is placed by its served expiry, as the windows are.
  * The windows must already end at or before the time the index has reached.
  */
@@ -186,20 +193,26 @@ export const fetchSweep = ResultFn(async function* (ctx: {
     reads = [...reads, read]
   }
 
-  const pages = new Map(
-    ctx.windows.flatMap((window) => {
-      const read = reads.find((candidate) =>
-        candidate.intervals.some(
-          ({ from, to }) => from <= window.cursor && window.upperBound <= to,
-        ),
-      )
-      return read
-        ? [[window.stage.id, pageForWindow(window, read)] as const]
-        : []
-    }),
-  )
+  let pages: readonly (readonly [ExpiryStageId, ProcessableExpiryPage])[] = []
+  let indexedAtSec = Math.min(...reads.map((read) => read.indexedAtSec))
+  for (const window of ctx.windows) {
+    const shared = reads.find((candidate) =>
+      candidate.intervals.some(
+        ({ from, to }) => from <= window.cursor && window.upperBound <= to,
+      ),
+    )
+    if (!shared) continue
+    const read = needsDedicatedWalk(window, shared)
+      ? yield* readIntervals({
+          env: ctx.env,
+          intervals: [{ from: window.cursor, to: window.upperBound }],
+        })
+      : shared
+    indexedAtSec = Math.min(indexedAtSec, read.indexedAtSec)
+    pages = [...pages, [window.stage.id, pageForWindow(window, read)]]
+  }
   return ok<ExpirySweep>({
-    pages,
-    indexedAtSec: Math.min(...reads.map((read) => read.indexedAtSec)),
+    pages: new Map(pages),
+    indexedAtSec,
   })
 })

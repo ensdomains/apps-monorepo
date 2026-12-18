@@ -45,6 +45,20 @@ function createDefaultCursors(nowSec: number): NotificationCursors {
   ) as NotificationCursors
 }
 
+function normalizeCursors(
+  saved: v.InferOutput<typeof cursorSchema>,
+  nowSec: number,
+) {
+  const defaults = createDefaultCursors(nowSec)
+  const cursors = Object.fromEntries(
+    STAGES.map(({ id }) => [id, saved[id] ?? defaults[id]]),
+  ) as NotificationCursors
+  const savedStageIds = STAGES.map(({ id }) => id).filter(
+    (id) => saved[id] !== undefined,
+  )
+  return { cursors, savedStageIds }
+}
+
 export const loadNotificationCursors = ResultFn(async function* (
   env: CloudflareBindings,
   nowSec: number,
@@ -54,12 +68,12 @@ export const loadNotificationCursors = ResultFn(async function* (
   )
 
   if (!value) {
-    const defaults = createDefaultCursors(nowSec)
+    const state = normalizeCursors({}, nowSec)
     logger.debug('No expiry cursors found in KV, using defaults', {
       nowSec,
-      cursors: defaults,
+      cursors: state.cursors,
     })
-    return ok(defaults)
+    return ok(state)
   }
 
   let parsed: v.InferOutput<typeof cursorSchema>
@@ -76,23 +90,17 @@ export const loadNotificationCursors = ResultFn(async function* (
     })
   }
 
-  const defaults = createDefaultCursors(nowSec)
-
-  const normalized = Object.fromEntries(
-    STAGES.map((stage) => [stage.id, parsed[stage.id] ?? defaults[stage.id]]),
-  ) as NotificationCursors
-
+  const state = normalizeCursors(parsed, nowSec)
   logger.trace('Loaded and normalized expiry cursors', {
-    cursors: normalized,
-    lagSecByStage: summarizeCursorLagSec(normalized, nowSec),
+    cursors: state.cursors,
+    lagSecByStage: summarizeCursorLagSec(state.cursors, nowSec),
   })
-
-  return ok(normalized)
+  return ok(state)
 })
 
 export const storeNotificationCursors = ResultFn(async function* (
   env: CloudflareBindings,
-  cursors: NotificationCursors,
+  cursors: Readonly<Partial<NotificationCursors>>,
 ) {
   logger.debug('Persisting expiry cursors', { cursors })
   yield* intoKVResult(
