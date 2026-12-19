@@ -194,6 +194,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 
 ## Known limits
 
+- The tool's ESLint rules: a file that carries an ESLint disable comment naming no rule (`/* eslint-disable */`) gets no finding from any of them, whatever the change adds to it; Biome's rules and plugins, the text checks and the compiler stage still report there, and the comment itself is reported only when the change adds it without a specific reason after `--`.
 - `plugin/no-ensjs-wallet-sends`: a re-export, a dynamic `import()`, a computed key on the namespace and a destructured namespace are not read; a parameter or local that shadows a namespace import of a wallet entry point is taken for the namespace.
 - `plugin/long-and-then-chain`: a chain counts toward the flow only where a step's callback returns it directly; a chain returned from an `if` or ternary branch, or kept in a `const` and returned, is not counted.
 - `lint/style/noRestrictedImports` (batch support): only imports of a capabilities read are reported; a read through a client's own method (`walletClient.getCapabilities()`) or a raw `wallet_getCapabilities` request is not.
