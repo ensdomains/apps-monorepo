@@ -78,6 +78,20 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `export function List(props: {\n${members(12)}\n}) { const render = () => <li /> ; return [props.p1, render] }`,
       filename: 'react.tsx',
     },
+    // A prop declared again counts once: in an extending interface, in an
+    // intersection that narrows it, and as a second signature of one method.
+    {
+      code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n  p6: string\n${members(4, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `type BaseProps = {\n${members(9)}\n  p10?: string\n}\ntype CardProps = BaseProps & { p10: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `export const Card = (props: {\n${members(9)}\n  onPick(value: string): void\n  onPick(value: number): void\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
   ],
   invalid: [
     // Eleven inline props: the eleventh, on line 12.
@@ -103,6 +117,12 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n${members(5, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
       errors: at(14),
+    },
+    // A prop declared again counts once, and the eleventh other prop is still reported.
+    {
+      code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n  p6: string\n${members(5, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(15),
     },
     // An intersection: the part of another file adds nothing, the inline part counts.
     {

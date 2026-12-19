@@ -144,6 +144,16 @@ const keyName = (key: TSESTree.Node): string | undefined => {
     .otherwise(() => undefined)
 }
 
+/** Each prop once: a key declared again, narrowed or as another signature, is the same prop. */
+const distinct = (keys: Keys): Keys =>
+  keys.filter((key, index) => {
+    const name = keyName(key)
+    return (
+      name === undefined ||
+      keys.findIndex((other) => keyName(other) === name) === index
+    )
+  })
+
 /** The parts' keys together; undefined when no part is declared in this file. */
 const combined = (parts: ReadonlyArray<Keys | undefined>): Keys | undefined =>
   parts.every((part) => part === undefined)
@@ -273,10 +283,10 @@ const destructuredKeys = (pattern: TSESTree.Parameter | undefined): Keys =>
  * name, each key a `Pick` names, and those an `Omit` of string keys leaves;
  * the type argument of `FC<…>` where the parameter has no type), or, with no
  * such type, each property its parameter destructures. A rest element is
- * not counted. Each prop beyond the tenth is reported on its own line, and
- * the message starts with the component's name in backticks: the tool
- * matches a finding to the base version's by that name (COMPONENT_RULES in
- * src/filter.ts).
+ * not counted, and a name declared twice is one prop. Each prop beyond the
+ * tenth is reported on its own line, and the message starts with the
+ * component's name in backticks: the tool matches a finding to the base
+ * version's by that name (COMPONENT_RULES in src/filter.ts).
  *
  * Not counted, as limits:
  * - a props type imported whole from another file, and the parts of a type
@@ -321,7 +331,7 @@ export const maxComponentProps = createRule({
               : declaredProps(componentType, context.sourceCode, new Set())) ??
             destructuredKeys(pattern))
           : (declaredProps(type, context.sourceCode, new Set()) ?? [])
-      for (const key of props.slice(MAX_PROPS)) {
+      for (const key of distinct(props).slice(MAX_PROPS)) {
         context.report({
           node: key,
           messageId: 'tooMany',
