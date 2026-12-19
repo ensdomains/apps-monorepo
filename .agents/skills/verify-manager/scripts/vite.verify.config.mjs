@@ -1,0 +1,63 @@
+// Vite config for verify-manager: the Manager's own config with the Cloudflare
+// plugin made instance-safe. Loaded by `vite --configLoader native`, so Node
+// imports this file as written and no bundled copy is written anywhere.
+//
+// Variables set by `verify-manager launch`:
+//   VERIFY_MANAGER_APP_DIR   apps/manager of the worktree
+//   VERIFY_MANAGER_CACHE     this slot's cache folder
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { cloudflareDrift } from './util.mjs'
+
+const appDir = process.env.VERIFY_MANAGER_APP_DIR
+const cache = process.env.VERIFY_MANAGER_CACHE
+if (!appDir || !cache) {
+  throw new Error('verify-manager: VERIFY_MANAGER_APP_DIR and VERIFY_MANAGER_CACHE are required')
+}
+
+const drift = cloudflareDrift(readFileSync(join(appDir, 'vite.config.ts'), 'utf8'))
+if (drift) throw new Error(`verify-manager: ${drift}`)
+
+// The Cloudflare plugin is an ESM-only package that apps/manager depends on and
+// this file does not: import it by its path inside apps/manager/node_modules.
+const requireFromApp = createRequire(join(appDir, 'package.json'))
+const pluginEntry = join(
+  requireFromApp.resolve.paths('@cloudflare/vite-plugin')[0],
+  '@cloudflare/vite-plugin/dist/index.mjs',
+)
+const { cloudflare } = await import(pathToFileURL(pluginEntry).href)
+const { default: baseConfig } = await import(
+  pathToFileURL(join(appDir, 'vite.config.ts')).href
+)
+
+const flatten = (plugins) => plugins.flat(Infinity).filter(Boolean)
+const isCloudflarePlugin = (plugin) =>
+  typeof plugin?.name === 'string' && plugin.name.startsWith('vite-plugin-cloudflare')
+const holdsCloudflare = (entry) => flatten([entry]).some(isCloudflarePlugin)
+
+export default async (env) => {
+  const base = await baseConfig(env)
+  const positions = base.plugins.flatMap((entry, index) => (holdsCloudflare(entry) ? [index] : []))
+  if (positions.length !== 1) {
+    throw new Error(
+      `verify-manager: expected exactly one Cloudflare plugin set in the base config, found ${positions.length}`,
+    )
+  }
+  const replacement = cloudflare({
+    viteEnvironment: { name: 'ssr' },
+    inspectorPort: false,
+    persistState: { path: join(cache, 'wrangler-state') },
+  })
+  const baseSize = flatten([base.plugins[positions[0]]]).length
+  if (flatten([replacement]).length !== baseSize) {
+    throw new Error('verify-manager: replacement Cloudflare plugin set differs in size from the base set')
+  }
+  return {
+    ...base,
+    cacheDir: join(cache, 'vite'),
+    clearScreen: false,
+    plugins: base.plugins.map((entry, index) => (index === positions[0] ? replacement : entry)),
+  }
+}

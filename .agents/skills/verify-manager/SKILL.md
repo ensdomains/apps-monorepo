@@ -1,0 +1,171 @@
+---
+name: verify-manager
+description: Launch and drive the ENS Manager web app (apps/manager, a TanStack Start app on a Cloudflare Worker, served by vite dev) in an isolated local instance, and prove its behavior in a real headless browser, through a script the agent writes for its change, with screenshots, an ARIA snapshot, a trace, a video and a GIF. Use when a change touches apps/manager, when asked to run the Manager, or to check name search, registration, renewal, profiles or the dashboard end to end.
+---
+
+# Verify the Manager
+
+Surface: a web UI. A visitor searches a name on the landing page, opens a profile, registration or renewal page, or (with a wallet) manages names on the dashboard. The app is `apps/manager`, started with `vite dev` in development mode (Sepolia, wallet-free).
+
+The skill ships no ready-made browser scripts. Every time, you write the drive script for the change you are checking, from the feature map and the contract under Drive, and run it with `drive`.
+
+Requirements: node 24, lsof, ps, git, dependencies installed at the repository root and in `e2e/`, Playwright's Chromium and ffmpeg in Playwright's default browser cache (`~/Library/Caches/ms-playwright` on macOS, `~/.cache/ms-playwright` on Linux), and outbound HTTPS to the Sepolia endpoints the app is configured with. Optional: a full ffmpeg on `PATH` for the GIF; without it the run goes on with no GIF. No Docker and no pnpm. The skill reads no `.env` file except one key for `doctor`. Paths below are relative to the repository root; the script works from any directory. The skill is verified on macOS only. Unverified on Linux: the `ps -A -o` and `lsof -g` calls, the `/proc` ephemeral-range read, the Linux browser cache path and the TanStack Router temp folder.
+
+Read `.agents/skills/verify-manager/features/README.md` before writing your script. Each feature file there maps one feature: routes, stable handles, expected behaviour, known defects and what proof looks like.
+
+Terms:
+
+- Instance: one running dev server with its own slot, cache and state.
+- Slot: a block of five ports, numbered 0 to 9.
+- State root: the folder `${TMPDIR:-/tmp}/verify-manager/` (override with `VERIFY_MANAGER_STATE_ROOT`) holding `slots/<k>/`, `instances/<id>/` (`meta.json`, `server.log`) and `cache/<worktree-key>/slot-<k>/`.
+- SSR marker: the text `placeholder=".eth"` in the server-rendered HTML of `/` (the landing input).
+- Drive script: the `.mjs` file you write for the change you are checking; `drive` runs it in the browser.
+- Evidence folder: `.verify/manager/` in the worktree.
+
+## Launch
+
+```
+.agents/skills/verify-manager/scripts/verify-manager launch [--slot 0-9] [--mode development]
+```
+
+- `launch` claims a port slot, starts `vite dev` in its own process group, waits until `GET /` returns 200 with the SSR marker, then, as an internal part of launch, loads `/` once in headless Chromium and waits for the landing input to be visible, enabled and hydrated. Ready means this warm-up passed. Its video and report are in `.verify/manager/logs/<instance-id>-warmup/`. It proves only that the app came up, never your change.
+- Output: instance id, slot, URL (`http://127.0.0.1:<port>`), process group id, evidence folder, and the exact doctor, drive and stop commands. Keep the instance id; `drive` and `stop` require `--instance <id>`.
+- Bounds: the HTTP readiness phase has a wall-clock deadline of 240 s; the warm-up has its own bound of 180 s plus up to 60 s of finalising; the worst case is about 8 minutes. A warm slot launches in about 25 s.
+- On any failure launch prints the last 40 lines of the server log, stops what it started, releases the slot and exits 1.
+- Only `--mode development` is supported. The first launch of a slot runs longer; later launches reuse the slot's cache.
+- Before starting, launch compares the `cloudflare(...)` call in `apps/manager/vite.config.ts` with the options the wrapper config reproduces and stops with a message when they differ.
+
+### Port slots
+
+Slot k (0 to 9) owns ports `26550 + 5k` to `26554 + 5k`. Every port the skill picks is in 26550 to 26599.
+
+| Port | Use |
+| --- | --- |
+| `26550 + 5k` | Vite HTTP and HMR: the app, `http://127.0.0.1:<port>` |
+| `+1` to `+4` | reserved for a later private chain stack (fork RPC, bundler, paymaster, orchestrator); nothing listens there |
+
+- The slot lock is the folder `<state root>/slots/<k>` with an `owner` file naming the owner process and instance. A lock whose owner process is dead is reclaimed in place under the guard folder `slots/<k>.reclaim`. Launch skips a slot whose app port has a listener; Vite runs with `--strictPort`.
+- Each dev server opens three loopback sockets on OS-picked ports (one node socket, two workerd sockets, all `127.0.0.1`, in the OS ephemeral range). Doctor lists them as `os-picked`. The range comes from `sysctl net.inet.ip.portrange.first` and `.last` on macOS (49152 to 65535) and from `/proc/sys/net/ipv4/ip_local_port_range` on Linux (unverified on Linux).
+- Several instances run at once, in this worktree and in others. Each has its own slot, Vite cache, `HOME`, Wrangler and Miniflare caches, Miniflare dev registry, persisted Wrangler state, Node compile cache and TanStack Router temp folder (`.verify/manager/tsr-tmp/slot-<k>/`).
+
+### State
+
+- Caches are reused by the next launch on the same slot and are never deleted by the skill.
+- The server starts with a clean environment: only `PATH`, `TMPDIR`, user and locale variables, proxy and certificate variables, plus `HOME` (inside the cache), `TZ=UTC`, `WRANGLER_*`, `MINIFLARE_*`, `NODE_COMPILE_CACHE`, `TSR_TMP_DIR` and `VERIFY_MANAGER_*`.
+- The server runs as `<node> apps/manager/node_modules/vite/bin/vite.js dev --config scripts/vite.verify.config.mjs --configLoader native --port <port> --strictPort --host 127.0.0.1 --mode development`.
+- The Vite config `scripts/vite.verify.config.mjs` calls the base `apps/manager/vite.config.ts`, replaces the Cloudflare plugin in its original position with one that has the inspector off and persisted state inside the cache, and sets the cache directory. `--configLoader native` writes no bundled copy. The wrapper imports `@cloudflare/vite-plugin` by its path under `apps/manager/node_modules`.
+
+## Doctor
+
+```
+.agents/skills/verify-manager/scripts/verify-manager doctor [--instance <id>]
+```
+
+Read-only; prints `PASS`, `FAIL` and `INFO` lines and exits 1 on any `FAIL`. `--instance` may be left out when exactly one instance belongs to this worktree. Run it first whenever anything looks off. It checks:
+
+- `meta.json` present and the app port equals the slot's port.
+- The process group is alive and its leader is this worktree's wrapper-configured `vite` on that port.
+- The app port listens on `127.0.0.1` and belongs to the group.
+- Every TCP listener of the group (`lsof -nP -a -g <pgid> -iTCP -sTCP:LISTEN`): the app port, or `127.0.0.1` in the OS ephemeral range owned by `workerd` or `node`. A fixed port (such as 9229), a non-loopback address or another owner fails.
+- `GET /` returns 200 with the SSR marker.
+- Informational: git HEAD at launch against now, count of changed files, mode, and the network (the value of `VITE_ENS_NETWORK` in `apps/manager/.env`; doctor reads that one key and prints only a plain network name).
+
+## Drive
+
+You write the drive script for your own change, every time. The skill has no script to run or to copy. Read the feature file for what your change touches, write the script, then run it.
+
+```
+.agents/skills/verify-manager/scripts/verify-manager drive <path to your script.mjs> --instance <id> [--viewport desktop|mobile] [--label <text>] [--consent pending] [--timeout <seconds>]
+```
+
+- Where the script lives: in the evidence folder, for example `.verify/manager/scripts/<feature-id>-<what it checks>.mjs`, or in a temporary folder. Never in the skill folder; `drive` refuses a path inside it. `drive` copies the script into the run folder as `script.mjs`.
+- `--instance` (or `VERIFY_MANAGER_INSTANCE`) is required and must name an instance of this worktree.
+- Viewports: `desktop` 1440x900; `mobile` 390x844 with touch and mobile emulation. Time zone UTC, locale en-US.
+- The cookie `ens_analytics_consent=0` is set for the app origin and hides the analytics banner. `--consent pending` leaves it unset and shows the banner (role `region` named "Analytics consent", buttons "Yes, happy to help" and "No thanks").
+- The browser is headless Chromium from `@playwright/test` 1.58.2, resolved from `e2e/package.json`, with video recording always on.
+- `--timeout` bounds the whole run (default 300 s). On timeout, SIGINT or SIGTERM the runner still stops the trace into `trace.zip`, closes the context, moves the video to `video.webm` and writes the reports.
+- Verdicts in `report.json`: `pass`, `fail` (a step or the script failed), `timeout`, `interrupted`, `error` (harness error, or no video). A run without a non-empty `video.webm` is never a pass.
+- Exit codes: 0 pass; 1 script failed or timed out; 2 harness or usage error (unknown option, script missing or inside the skill folder, instance not running, video missing) and interruption by a signal.
+
+### The script contract
+
+Signature:
+
+```
+export default async ({ page, context, baseURL, step, expect, log, hydrated }) => void
+```
+
+What the script receives:
+
+- `page`: a Playwright `Page` in a fresh browser context, nothing loaded yet. Relative URLs in `page.goto` resolve against the instance.
+- `context`: the Playwright `BrowserContext` of that page, with video, trace and the consent cookie already set.
+- `baseURL`: the instance URL, `http://127.0.0.1:<port>`.
+- `expect`: Playwright's `expect`, with its web-first assertions that wait and retry.
+- `step(name, fn, options)`: runs `fn`, then saves a screenshot as `steps/NN-<name>.png` and records the step's time and pass or fail in the report. A failing step ends the script. With `{ soft: true }` a failure is recorded with its screenshot and the script goes on.
+- `log(text)`: writes one line into the run's `console.log`.
+- `hydrated(locator, { timeout })`: waits until React has hydrated the element (the element carries a `__reactProps` key; default timeout 60 s). Call it before typing into any input: React discards text typed into an element it has not hydrated.
+
+Rules for the script:
+
+- Import no packages; use only what it receives.
+- Do every check inside a `step`, so each check has its screenshot and its line in the report.
+- Assert the outcome your change promises with `expect`, and after any input assert the value it took.
+- Use accessible roles and names first, then placeholders, then `href` paths as handles; never CSS structure or DOM position.
+- Wait for an element or a URL, never a fixed sleep.
+
+What makes a run pass: the script returns without throwing, no step failed (soft steps included), the run finished within `--timeout`, and `video.webm` was written and is not empty. Anything else is `fail`, `timeout`, `interrupted` or `error`.
+
+## Evidence
+
+Folder: `.verify/manager/` in the worktree. Its `.gitignore` contains `*`, so git ignores everything in it.
+
+- `runs/<UTC timestamp>-<script name>-<viewport>[-<label>]-s<slot>/` per drive: `report.json` and `report.md` (script, instance, URL, git HEAD, viewport, steps, verdict, error, GIF), `script.mjs` (a copy of the script that ran), `steps/NN-<slug>.png`, `final.png`, `final.aria.yml` (ARIA snapshot of the body), `trace.zip` (Playwright trace with screenshots and DOM snapshots), `video.webm`, `video.gif` (see below), `console.log` (console, page errors, the script's `log` lines) and `network.jsonl` (every response with status, failed requests). `console.log` and `network.jsonl` cut query strings and long token-like path segments from http, https, ws and wss URLs.
+- `scripts/` holds the drive scripts you write, if you keep them here.
+- GIF: after each drive whose video was written, `drive` makes `video.gif` beside `video.webm` for a pull request, at 8 pictures a second and at most 960 pixels wide. It needs a full ffmpeg on `PATH` (`command -v ffmpeg`); the ffmpeg that comes with Playwright cannot write a GIF. GitHub takes a GIF of up to 10 MB in a pull request: a larger one is made again smaller (6 pictures a second and 720 pixels, then 5 and 540). The conversion has a time limit of 120 s; when it passes, `drive` ends its own ffmpeg and makes no GIF. An interrupted run gets no GIF. `report.json` (`gif`), `report.md` and the last line of `drive`'s output say whether a GIF was made, its size, and whether it was made smaller, or why there is none. Say the same in your report. The verdict never depends on the GIF.
+- `trace.zip`, the video, the GIF and the screenshots are not redacted. They stay inside the team.
+- `logs/<instance-id>.server.log` (copied at stop) and `logs/<instance-id>-warmup/`.
+- Evidence accumulates. The skill never deletes it.
+- Proof standards:
+  - Exercise the real user path in the browser (search, click, read the page), never an internal setter or a test-only endpoint.
+  - Capture the action and the resulting state, not only the final screen.
+  - Verify side effects alongside what is visible (the URL, the redirect, the network response in `network.jsonl`).
+  - Use mocks only where a production boundary already isolates the external system.
+  - Name the feature id and entry point in `--label`.
+  - Read `report.json` for the verdict and open `final.png`.
+  - Report an unreachable path with the command tried and the unmet precondition.
+  - Never report a skipped entry point as verified through another.
+- The video of a failed, timed-out or interrupted run stays next to its report.
+- Network access is real: the app reads Sepolia and may reach PostHog and WalletConnect services. Registration and renewal transactions are not exercised without the private chain stack.
+
+## Cleanup
+
+```
+.agents/skills/verify-manager/scripts/verify-manager stop --instance <id>
+.agents/skills/verify-manager/scripts/verify-manager list
+```
+
+- `stop` requires `--instance` (or `VERIFY_MANAGER_INSTANCE`) and an instance of this worktree. It prints every group member's command line. A group with a live leader proceeds only when the leader is this worktree's wrapper-configured `vite` on the instance's port. A group whose leader is gone proceeds only when every member's command line contains this worktree's absolute path. It sends SIGTERM to the process group, waits up to 15 s, sends SIGKILL to the group only if members remain, confirms the group is empty and the port is free, copies `server.log` into `.verify/manager/logs/`, removes the instance's state files with `rm` and `rmdir`, and releases the slot when the slot's owner file names this instance. When the owner file names another instance, stop skips the port check and the release and says so.
+- `list` prints every instance under the state root (id, slot, port, process group, alive, started, worktree). Stop only instances whose worktree is this one.
+- Stop after every failed iteration. Never kill by process name; never signal a process group the skill did not start.
+- Cleanup never deletes anything in `.verify/` and never deletes the caches.
+
+## Helpers
+
+| File | Use |
+| --- | --- |
+| `scripts/verify-manager` | the CLI: `launch`, `doctor`, `drive`, `stop`, `list`, `help` |
+| `scripts/drive.mjs` | Playwright runner behind `drive` and the launch warm-up; makes the GIF |
+| `scripts/warmup.mjs` | the warm-up page load inside `launch` (not a drive script; do not drive it) |
+| `scripts/vite.verify.config.mjs` | Vite config used by `launch` (do not run directly) |
+| `scripts/util.mjs` | node helpers the CLI calls (JSON, detached spawn, group signal, HTTP check, config drift check) |
+| `features/` | feature map: one file per feature |
+
+Constraints that bite:
+
+- Never add a drive script to the skill folder; it holds the map and the harness only.
+- Call tools by path; do not run `pnpm`, `npx` or `playwright install` for this skill. Vite loads env files itself; do not source an `.env` file into a shell.
+- Never use port 3000, 9229 or any fixed port. Never start a second dev server on a slot's app port.
+- Vite's dev server can rewrite `apps/manager/src/routeTree.gen.ts`. Check `git --no-optional-locks status` after a run.
+- Dev pages log a React hydration mismatch error and TanStack Router warnings to `console.log`; they are not failures. The ARIA snapshot includes the dev-only "Open TanStack Router Devtools" button.
+- The `/dashboard` route and every transaction need a connected wallet; see the feature files for the blocked recipes.
+- If `apps/manager/vite.config.ts` changes its `cloudflare(...)` call, update `scripts/vite.verify.config.mjs` and `EXPECTED_CLOUDFLARE_OPTIONS` in `scripts/util.mjs`.

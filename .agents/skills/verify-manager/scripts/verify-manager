@@ -1,0 +1,662 @@
+#!/bin/bash
+# verify-manager: launch, check, drive and stop an isolated Manager dev server.
+# Usage: verify-manager <launch|doctor|drive|stop|list|help> [options]
+# Compatible with macOS /bin/bash 3.2. Exit codes: 0 ok, 1 launch failed or
+# doctor found a FAIL or a drive script failed, 2 usage or harness error.
+set -u
+set -o pipefail
+
+SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+SKILL_DIR=$(cd "$SELF/.." && pwd -P)
+WORKTREE=$(cd "$SKILL_DIR/../../.." && pwd -P)
+APP_DIR="$WORKTREE/apps/manager"
+UTIL="$SELF/util.mjs"
+DRIVE="$SELF/drive.mjs"
+WRAPPER="$SELF/vite.verify.config.mjs"
+CLI_REL=".agents/skills/verify-manager/scripts/verify-manager"
+
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_BASE="${TMP_BASE%/}"
+STATE_ROOT="${VERIFY_MANAGER_STATE_ROOT:-$TMP_BASE/verify-manager}"
+EVIDENCE="$WORKTREE/.verify/manager"
+PORT_BASE=26550
+SLOT_STRIDE=5
+READY_TIMEOUT=240
+WARMUP_TIMEOUT=180
+SSR_MARKER='placeholder=".eth"'
+
+die() {
+  echo "verify-manager: $*" >&2
+  exit 2
+}
+
+for tool in node lsof ps git awk sed find; do
+  command -v "$tool" >/dev/null 2>&1 || die "$tool is required and was not found on PATH"
+done
+NODE=$(command -v node)
+[ -f "$APP_DIR/vite.config.ts" ] || die "apps/manager/vite.config.ts not found under $WORKTREE"
+WORKTREE_KEY=$("$NODE" "$UTIL" hash "$WORKTREE") || die "node failed to run $UTIL"
+
+# ---------------------------------------------------------------- helpers
+
+need_value() { [ "$#" -ge 2 ] || die "option $1 needs a value"; }
+proc_cmd() { ps -ww -o command= -p "$1" 2>/dev/null; }
+pid_alive() { kill -0 "$1" 2>/dev/null; }
+meta_get() { "$NODE" "$UTIL" json-get "$STATE_ROOT/instances/$1/meta.json" "$2"; }
+slot_port() { echo $((PORT_BASE + SLOT_STRIDE * $1)); }
+now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# Sets MEMBERS to the pids whose process group is $1.
+refresh_members() {
+  local out
+  out=$(ps -A -o pid=,pgid= 2>/dev/null) || die "ps failed"
+  MEMBERS=$(printf '%s\n' "$out" | awk -v g="$1" '$2 == g { print $1 }')
+}
+
+# Runs lsof (exit 1 means no match) and sets LSOF_OUT.
+run_lsof() {
+  local rc
+  LSOF_OUT=$(lsof "$@" 2>/dev/null)
+  rc=$?
+  [ "$rc" -le 1 ] || die "lsof failed (exit $rc)"
+}
+
+# Sets PORT_PIDS to the pids listening on TCP port $1.
+port_listeners() {
+  run_lsof -nP -iTCP:"$1" -sTCP:LISTEN -t
+  PORT_PIDS="$LSOF_OUT"
+}
+
+# Sets EPH_FIRST and EPH_LAST to the OS ephemeral port range.
+ephemeral_range() {
+  if [ -r /proc/sys/net/ipv4/ip_local_port_range ]; then
+    read -r EPH_FIRST EPH_LAST </proc/sys/net/ipv4/ip_local_port_range || die "cannot read /proc/sys/net/ipv4/ip_local_port_range"
+  else
+    EPH_FIRST=$(sysctl -n net.inet.ip.portrange.first 2>/dev/null) || die "sysctl net.inet.ip.portrange.first failed"
+    EPH_LAST=$(sysctl -n net.inet.ip.portrange.last 2>/dev/null) || die "sysctl net.inet.ip.portrange.last failed"
+  fi
+  case "$EPH_FIRST$EPH_LAST" in '' | *[!0-9]*) die "unreadable ephemeral port range" ;; esac
+}
+
+# A process group id the CLI may signal: decimal digits, no leading zero, above 1.
+valid_group() {
+  case "$1" in '' | *[!0-9]* | 0*) return 1 ;; esac
+  [ "$1" -gt 1 ]
+}
+
+# True when the command line is this worktree's wrapper-configured vite on port $2.
+is_our_vite() {
+  local cmd="$1" port="$2"
+  case "$cmd" in *vite*) ;; *) return 1 ;; esac
+  case "$cmd" in *"--config $WRAPPER "*) ;; *) return 1 ;; esac
+  case "$cmd" in *"--port $port "* | *"--port $port") return 0 ;; esac
+  return 1
+}
+
+ensure_evidence() {
+  mkdir -p "$EVIDENCE/runs" "$EVIDENCE/logs" || die "cannot create $EVIDENCE"
+  if [ ! -f "$WORKTREE/.verify/.gitignore" ]; then
+    printf '*\n' >"$WORKTREE/.verify/.gitignore"
+  fi
+}
+
+# ------------------------------------------------------------ slot locks
+
+slot_dir() { echo "$STATE_ROOT/slots/$1"; }
+slot_owner_field() { sed -n "s/^$2=//p" "$(slot_dir "$1")/owner" 2>/dev/null | head -1; }
+
+# Returns 0 when the lock's owner is dead (or the lock is an old ownerless dir).
+slot_is_stale() {
+  local lock="$1" owner_pid owner_cmd
+  owner_pid=$(sed -n 's/^pid=//p' "$lock/owner" 2>/dev/null | head -1)
+  if [ -z "$owner_pid" ]; then
+    [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]
+    return $?
+  fi
+  pid_alive "$owner_pid" || return 0
+  owner_cmd=$(proc_cmd "$owner_pid")
+  case "$owner_cmd" in
+    *vite* | *verify-manager*) return 1 ;;
+  esac
+  return 0
+}
+
+write_owner() {
+  local lock="$1" pid="$2" instance="$3"
+  printf 'pid=%s\ninstance=%s\nworktree=%s\n' "$pid" "$instance" "$WORKTREE" >"$lock/owner.$$" 2>/dev/null || return 1
+  mv -f "$lock/owner.$$" "$lock/owner" 2>/dev/null
+}
+
+# Claims slot $1 for owner token $2. Returns 0 on success. A stale lock is
+# reclaimed in place under the guard folder "<lock>.reclaim"; the lock folder
+# itself is never removed, so two launchers cannot both claim one slot.
+claim_slot() {
+  local k="$1" token="$2" lock guard
+  lock=$(slot_dir "$k")
+  guard="$lock.reclaim"
+  mkdir -p "$STATE_ROOT/slots" || return 1
+  if mkdir "$lock" 2>/dev/null; then
+    write_owner "$lock" "$$" "$token" && return 0
+    rmdir "$lock" 2>/dev/null
+    return 1
+  fi
+  slot_is_stale "$lock" || return 1
+  if [ -d "$guard" ] && [ -n "$(find "$guard" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+    rmdir "$guard" 2>/dev/null
+  fi
+  mkdir "$guard" 2>/dev/null || return 1
+  if slot_is_stale "$lock" && write_owner "$lock" "$$" "$token"; then
+    rmdir "$guard" 2>/dev/null
+    return 0
+  fi
+  rmdir "$guard" 2>/dev/null
+  return 1
+}
+
+# Releases slot $1 only when its owner file names $2.
+release_slot() {
+  local lock owner
+  lock=$(slot_dir "$1")
+  [ -d "$lock" ] || return 0
+  owner=$(slot_owner_field "$1" instance)
+  if [ -z "$owner" ]; then
+    return 0
+  fi
+  if [ "$owner" != "$2" ]; then
+    echo "verify-manager: slot $1 is owned by $owner, not $2; slot not released" >&2
+    return 0
+  fi
+  rm -f "$lock/owner" "$lock"/owner.* 2>/dev/null
+  rmdir "$lock" 2>/dev/null
+  return 0
+}
+
+# ------------------------------------------------------ instance lookup
+
+check_instance_id() {
+  case "$1" in '' | *[!A-Za-z0-9._-]* | .*) die "invalid instance id \"$1\"" ;; esac
+}
+
+# stop and drive: --instance (or VERIFY_MANAGER_INSTANCE) is required and the
+# instance must belong to this worktree. Sets INSTANCE.
+require_instance() {
+  local command_name="$1" named="${2:-}" owner
+  [ -n "$named" ] || named="${VERIFY_MANAGER_INSTANCE:-}"
+  [ -n "$named" ] || die "$command_name: --instance <id> is required (or set VERIFY_MANAGER_INSTANCE); see: $CLI_REL list"
+  check_instance_id "$named"
+  [ -f "$STATE_ROOT/instances/$named/meta.json" ] || die "$command_name: no instance named $named under $STATE_ROOT (see: $CLI_REL list)"
+  owner=$(meta_get "$named" worktree) || die "$command_name: meta for $named is unreadable"
+  [ "$owner" = "$WORKTREE" ] || die "$command_name: instance $named belongs to $owner, not to this worktree ($WORKTREE)"
+  INSTANCE="$named"
+}
+
+# doctor: --instance, or the only instance of this worktree.
+resolve_instance() {
+  local named="${1:-}" dir id found="" count=0
+  [ -n "$named" ] || named="${VERIFY_MANAGER_INSTANCE:-}"
+  if [ -n "$named" ]; then
+    check_instance_id "$named"
+    [ -f "$STATE_ROOT/instances/$named/meta.json" ] || die "no instance named $named under $STATE_ROOT (see: $CLI_REL list)"
+    INSTANCE="$named"
+    return 0
+  fi
+  for dir in "$STATE_ROOT"/instances/*/; do
+    [ -f "${dir}meta.json" ] || continue
+    id=$(basename "$dir")
+    [ "$(meta_get "$id" worktree)" = "$WORKTREE" ] || continue
+    count=$((count + 1))
+    found="$found $id"
+  done
+  [ "$count" -eq 1 ] && { INSTANCE="${found# }"; return 0; }
+  [ "$count" -eq 0 ] && die "no instance belongs to this worktree; run: $CLI_REL launch"
+  die "$count instances belong to this worktree ($found ); name one with --instance <id>"
+}
+
+# ----------------------------------------------------------------- stop helpers
+
+# Signals process group $1 (TERM, then KILL if members remain after 15 s).
+# Second argument "quiet" suppresses the report lines. Returns 0 when empty.
+terminate_group() {
+  local pgid="$1" quiet="${2:-}" waited=0 m cmd
+  "$NODE" "$UTIL" killgroup "$pgid" TERM || return 1
+  refresh_members "$pgid"
+  while [ -n "$MEMBERS" ] && [ "$waited" -lt 15 ]; do
+    sleep 1
+    waited=$((waited + 1))
+    refresh_members "$pgid"
+  done
+  if [ -n "$MEMBERS" ]; then
+    for m in $MEMBERS; do
+      cmd=$(proc_cmd "$m")
+      [ -z "$cmd" ] && continue
+      case "$cmd" in
+        *"$WORKTREE/"*) [ -z "$quiet" ] && echo "still alive after ${waited}s: member $m: $cmd" ;;
+        *) echo "verify-manager: member $m does not run from this worktree; refusing SIGKILL: $cmd" >&2; return 1 ;;
+      esac
+    done
+    "$NODE" "$UTIL" killgroup "$pgid" KILL || return 1
+    sleep 1
+    refresh_members "$pgid"
+  fi
+  [ -z "$MEMBERS" ]
+}
+
+remove_instance_state() {
+  local id="$1" dir f
+  dir="$STATE_ROOT/instances/$id"
+  [ -d "$dir" ] || return 0
+  for f in "$dir"/*; do
+    [ -e "$f" ] || continue
+    rm -f "$f" 2>/dev/null
+  done
+  rmdir "$dir" 2>/dev/null || echo "verify-manager: $dir not empty, left in place" >&2
+}
+
+# ----------------------------------------------------------------- launch
+
+LAUNCH_TOKEN=""
+LAUNCH_ID=""
+LAUNCH_SLOT=""
+LAUNCH_PGID=""
+
+launch_teardown() {
+  local reason="$1" log_file pidfile
+  echo "verify-manager: launch failed: $reason" >&2
+  trap - INT TERM HUP
+  if [ -n "$LAUNCH_ID" ]; then
+    pidfile="$STATE_ROOT/instances/$LAUNCH_ID/pid"
+    if [ -z "$LAUNCH_PGID" ] && [ -f "$pidfile" ]; then
+      LAUNCH_PGID=$(head -1 "$pidfile")
+    fi
+    log_file="$STATE_ROOT/instances/$LAUNCH_ID/server.log"
+    if [ -f "$log_file" ]; then
+      echo "---- last 40 lines of server.log ----" >&2
+      tail -40 "$log_file" >&2
+      cp "$log_file" "$EVIDENCE/logs/$LAUNCH_ID.server.log" 2>/dev/null
+    fi
+    if valid_group "$LAUNCH_PGID"; then
+      terminate_group "$LAUNCH_PGID" quiet || echo "verify-manager: group $LAUNCH_PGID may still be running; run: $CLI_REL stop --instance $LAUNCH_ID" >&2
+    fi
+    remove_instance_state "$LAUNCH_ID"
+  fi
+  if [ -n "$LAUNCH_SLOT" ]; then
+    release_slot "$LAUNCH_SLOT" "${LAUNCH_ID:-$LAUNCH_TOKEN}"
+  fi
+  exit 1
+}
+
+launch_signal() { launch_teardown "interrupted"; }
+
+cmd_launch() {
+  local slot_arg="" mode="development" k candidates port id cache pid head url deadline instance_dir
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --slot) need_value "$@"; slot_arg="$2"; shift 2 ;;
+      --mode) need_value "$@"; mode="$2"; shift 2 ;;
+      *) die "launch: unknown option $1" ;;
+    esac
+  done
+  [ "$mode" = "development" ] || die "launch: only --mode development is supported"
+  if [ -n "$slot_arg" ]; then
+    case "$slot_arg" in [0-9]) ;; *) die "launch: --slot must be 0 to 9" ;; esac
+  fi
+  [ -f "$APP_DIR/node_modules/vite/bin/vite.js" ] || die "launch: $APP_DIR/node_modules/vite/bin/vite.js not found; dependencies are not installed"
+  "$NODE" "$UTIL" check-vite-config "$APP_DIR/vite.config.ts" || exit 1
+  ensure_evidence
+  mkdir -p "$STATE_ROOT/instances" "$STATE_ROOT/slots" || die "cannot create $STATE_ROOT"
+
+  LAUNCH_TOKEN="pending-$$"
+  trap launch_signal INT TERM HUP
+  if [ -n "$slot_arg" ]; then candidates="$slot_arg"; else candidates="0 1 2 3 4 5 6 7 8 9"; fi
+  for k in $candidates; do
+    port=$(slot_port "$k")
+    LAUNCH_SLOT="$k"
+    if claim_slot "$k" "$LAUNCH_TOKEN"; then
+      port_listeners "$port"
+      if [ -z "$PORT_PIDS" ]; then
+        break
+      fi
+      release_slot "$k" "$LAUNCH_TOKEN"
+    fi
+    LAUNCH_SLOT=""
+  done
+  if [ -z "$LAUNCH_SLOT" ]; then
+    echo "verify-manager: launch failed: no free slot (checked: $candidates)" >&2
+    trap - INT TERM HUP
+    exit 1
+  fi
+  k="$LAUNCH_SLOT"
+  port=$(slot_port "$k")
+
+  id="m$k-$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%04x' $((RANDOM % 65536)))"
+  LAUNCH_ID="$id"
+  write_owner "$(slot_dir "$k")" "$$" "$id" || launch_teardown "cannot write the slot owner file"
+  instance_dir="$STATE_ROOT/instances/$id"
+  cache="$STATE_ROOT/cache/$WORKTREE_KEY/slot-$k"
+  mkdir -p "$instance_dir" "$cache/vite" "$cache/home" "$cache/wrangler-cache" "$cache/miniflare-cache" \
+    "$cache/registry" "$cache/wrangler-state" "$cache/wrangler-logs" "$cache/node-compile-cache" \
+    "$EVIDENCE/tsr-tmp/slot-$k" || launch_teardown "cannot create the cache folders"
+  : >"$instance_dir/server.log"
+  head=$(git --no-optional-locks -C "$WORKTREE" rev-parse HEAD 2>/dev/null || echo unknown)
+  url="http://127.0.0.1:$port"
+
+  pid=$("$NODE" "$UTIL" spawn --cwd "$APP_DIR" --log "$instance_dir/server.log" --pidfile "$instance_dir/pid" \
+    --env "HOME=$cache/home" \
+    --env "XDG_CONFIG_HOME=$cache/home/.config" \
+    --env "XDG_CACHE_HOME=$cache/home/.cache" \
+    --env "XDG_DATA_HOME=$cache/home/.local/share" \
+    --env "TZ=UTC" \
+    --env "BROWSER=none" \
+    --env "DO_NOT_TRACK=1" \
+    --env "NODE_COMPILE_CACHE=$cache/node-compile-cache" \
+    --env "WRANGLER_SEND_METRICS=false" \
+    --env "WRANGLER_LOG_PATH=$cache/wrangler-logs" \
+    --env "WRANGLER_CACHE_DIR=$cache/wrangler-cache" \
+    --env "MINIFLARE_CACHE_DIR=$cache/miniflare-cache" \
+    --env "MINIFLARE_REGISTRY_PATH=$cache/registry" \
+    --env "WRANGLER_REGISTRY_PATH=$cache/registry" \
+    --env "TSR_TMP_DIR=$EVIDENCE/tsr-tmp/slot-$k" \
+    --env "VERIFY_MANAGER_APP_DIR=$APP_DIR" \
+    --env "VERIFY_MANAGER_CACHE=$cache" \
+    -- @node "$APP_DIR/node_modules/vite/bin/vite.js" dev --config "$WRAPPER" --configLoader native \
+    --port "$port" --strictPort --host 127.0.0.1 --mode "$mode") || launch_teardown "could not start vite"
+  LAUNCH_PGID="$pid"
+  valid_group "$pid" || launch_teardown "spawn returned an invalid process id \"$pid\""
+
+  "$NODE" "$UTIL" json-write "$instance_dir/meta.json" \
+    "id=$id" "worktree=$WORKTREE" "slot:=$k" "port:=$port" \
+    "ports:=[$port,$((port + 1)),$((port + 2)),$((port + 3)),$((port + 4))]" \
+    "pgid:=$pid" "mode=$mode" "head=$head" "started=$(now_utc)" "url=$url" "cache=$cache" \
+    || launch_teardown "could not write meta"
+  write_owner "$(slot_dir "$k")" "$pid" "$id" || launch_teardown "cannot update the slot owner file"
+
+  echo "launching $id on slot $k ($url); HTTP readiness bound ${READY_TIMEOUT}s, warm-up bound ${WARMUP_TIMEOUT}s ..."
+  deadline=$((SECONDS + READY_TIMEOUT))
+  while :; do
+    pid_alive "$pid" || launch_teardown "vite exited before the app answered"
+    if "$NODE" "$UTIL" http-check "$url/" "$SSR_MARKER"; then
+      break
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || launch_teardown "GET / did not return 200 with $SSR_MARKER within ${READY_TIMEOUT}s"
+    sleep 1
+  done
+
+  echo "SSR answered; warming up with one headless page load ..."
+  "$NODE" "$DRIVE" "$SELF/warmup.mjs" --base-url "$url" --worktree "$WORKTREE" \
+    --evidence "$EVIDENCE" --out "$EVIDENCE/logs/$id-warmup" --instance "$id" --slot "$k" \
+    --head "$head" --viewport desktop --timeout "$WARMUP_TIMEOUT" --gif off >"$instance_dir/warmup.out" 2>&1 \
+    || { tail -20 "$instance_dir/warmup.out" >&2; launch_teardown "warm-up page load failed (see $EVIDENCE/logs/$id-warmup)"; }
+  rm -f "$instance_dir/warmup.out"
+
+  trap - INT TERM HUP
+  echo "instance:   $id"
+  echo "slot:       $k (ports $port to $((port + 4)); app on $port, $((port + 1)) to $((port + 4)) reserved)"
+  echo "url:        $url"
+  echo "pgid:       $pid"
+  echo "evidence:   $EVIDENCE"
+  echo "doctor:     $CLI_REL doctor --instance $id"
+  echo "drive:      $CLI_REL drive <path to the script you wrote for your change> --instance $id [--viewport mobile] [--label text]"
+  echo "stop:       $CLI_REL stop --instance $id"
+}
+
+# ------------------------------------------------------------------- stop
+
+cmd_stop() {
+  local named="" id pgid port slot m cmd leader_alive=0 owner skip=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --instance) need_value "$@"; named="$2"; shift 2 ;;
+      *) die "stop: unknown option $1" ;;
+    esac
+  done
+  require_instance stop "$named"
+  id="$INSTANCE"
+  pgid=$(meta_get "$id" pgid) || die "stop: meta for $id is unreadable"
+  valid_group "$pgid" || die "stop: meta for $id holds an invalid process group id \"$pgid\""
+  port=$(meta_get "$id" port)
+  slot=$(meta_get "$id" slot)
+  ensure_evidence
+
+  refresh_members "$pgid"
+  if [ -n "$MEMBERS" ]; then
+    for m in $MEMBERS; do
+      echo "group $pgid member $m: $(proc_cmd "$m")"
+      [ "$m" = "$pgid" ] && leader_alive=1
+    done
+    if [ "$leader_alive" -eq 1 ]; then
+      is_our_vite "$(proc_cmd "$pgid")" "$port" \
+        || die "stop: the group leader is not this worktree's vite on port $port (--config $WRAPPER); refusing to signal it"
+    else
+      echo "group leader $pgid is gone; checking that every remaining member runs from $WORKTREE/"
+      for m in $MEMBERS; do
+        cmd=$(proc_cmd "$m")
+        [ -z "$cmd" ] && continue
+        case "$cmd" in
+          *"$WORKTREE/"*) ;;
+          *) die "stop: member $m does not run from this worktree; refusing to signal group $pgid" ;;
+        esac
+      done
+    fi
+    terminate_group "$pgid" || die "stop: group $pgid still has members after SIGKILL"
+  else
+    echo "group $pgid already empty"
+  fi
+
+  owner=$(slot_owner_field "$slot" instance)
+  if [ -n "$owner" ] && [ "$owner" != "$id" ]; then
+    echo "slot $slot is owned by $owner; skipping the port check and the slot release"
+    skip=1
+  else
+    port_listeners "$port"
+    [ -z "$PORT_PIDS" ] || die "stop: port $port still has a listener (pid $PORT_PIDS)"
+  fi
+  refresh_members "$pgid"
+  [ -z "$MEMBERS" ] || die "stop: group $pgid is not empty"
+
+  cp "$STATE_ROOT/instances/$id/server.log" "$EVIDENCE/logs/$id.server.log" 2>/dev/null
+  remove_instance_state "$id"
+  if [ "$skip" -eq 0 ]; then
+    release_slot "$slot" "$id"
+    echo "stopped $id: port $port free, group $pgid empty, slot $slot released"
+  else
+    echo "stopped $id: group $pgid empty, slot $slot left to its current owner"
+  fi
+  echo "server log: $EVIDENCE/logs/$id.server.log"
+  echo "evidence kept in: $EVIDENCE"
+}
+
+# ----------------------------------------------------------------- doctor
+
+DOCTOR_FAILS=0
+pass() { echo "PASS $*"; }
+fail() { echo "FAIL $*"; DOCTOR_FAILS=$((DOCTOR_FAILS + 1)); }
+info() { echo "INFO $*"; }
+
+cmd_doctor() {
+  local named="" id pgid port slot url mode head_then head_now changed leader_cmd net
+  local line pid cmdname addr host aport app_ok=0 p
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --instance) need_value "$@"; named="$2"; shift 2 ;;
+      *) die "doctor: unknown option $1" ;;
+    esac
+  done
+  resolve_instance "$named"
+  id="$INSTANCE"
+  pgid=$(meta_get "$id" pgid) || { fail "meta for $id unreadable"; exit 1; }
+  valid_group "$pgid" || { fail "meta for $id holds an invalid process group id \"$pgid\""; exit 1; }
+  port=$(meta_get "$id" port)
+  slot=$(meta_get "$id" slot)
+  url=$(meta_get "$id" url)
+  mode=$(meta_get "$id" mode)
+  head_then=$(meta_get "$id" head)
+  pass "meta present: instance $id slot $slot port $port pgid $pgid"
+  [ "$(meta_get "$id" worktree)" = "$WORKTREE" ] && pass "instance belongs to this worktree" || fail "instance belongs to $(meta_get "$id" worktree)"
+  [ "$port" = "$(slot_port "$slot")" ] && pass "app port $port is slot $slot's port" || fail "app port $port is not slot $slot's port"
+
+  refresh_members "$pgid"
+  if [ -z "$MEMBERS" ]; then
+    fail "process group $pgid has no live process"
+  else
+    pass "process group $pgid alive ($(echo "$MEMBERS" | wc -l | tr -d ' ') processes)"
+    leader_cmd=$(proc_cmd "$pgid")
+    if [ -n "$leader_cmd" ] && is_our_vite "$leader_cmd" "$port"; then
+      pass "group leader is this worktree's vite: $leader_cmd"
+    else
+      fail "group leader is not this worktree's vite: ${leader_cmd:-gone}"
+    fi
+  fi
+
+  ephemeral_range
+  run_lsof -nP -a -g "$pgid" -iTCP -sTCP:LISTEN -Fpcn
+  pid=""
+  cmdname=""
+  echo "listeners of group $pgid (OS ephemeral range $EPH_FIRST-$EPH_LAST):"
+  while IFS= read -r line; do
+    case "$line" in
+      p*) pid="${line#p}" ;;
+      c*) cmdname="${line#c}" ;;
+      n*)
+        addr="${line#n}"
+        host="${addr%:*}"
+        aport="${addr##*:}"
+        if [ "$aport" = "$port" ] && [ "$host" = "127.0.0.1" ]; then
+          app_ok=1
+          echo "  $addr pid $pid $cmdname  slot-port"
+          pass "app port $port listens on 127.0.0.1 inside the group"
+        elif [ "$host" != "127.0.0.1" ]; then
+          echo "  $addr pid $pid $cmdname  not-loopback"
+          fail "listener $addr (pid $pid $cmdname) is not on 127.0.0.1"
+        elif [ "$aport" -ge "$EPH_FIRST" ] && [ "$aport" -le "$EPH_LAST" ]; then
+          case "$cmdname" in
+            workerd | node)
+              echo "  $addr pid $pid $cmdname  os-picked"
+              pass "listener $addr is OS-picked loopback owned by $cmdname"
+              ;;
+            *)
+              echo "  $addr pid $pid $cmdname  unexpected-owner"
+              fail "listener $addr is owned by $cmdname, not workerd or node"
+              ;;
+          esac
+        else
+          echo "  $addr pid $pid $cmdname  fixed-port"
+          fail "listener $addr (pid $pid $cmdname) is a fixed port outside the OS range and not the app port"
+        fi
+        ;;
+    esac
+  done <<EOF
+$LSOF_OUT
+EOF
+  [ "$app_ok" -eq 1 ] || fail "app port $port is not listening on 127.0.0.1 inside the group"
+  port_listeners "$port"
+  for p in $PORT_PIDS; do
+    case " $(echo $MEMBERS) " in *" $p "*) ;; *) fail "port $port is held by pid $p outside the group: $(proc_cmd "$p")" ;; esac
+  done
+
+  if "$NODE" "$UTIL" http-check "$url/" "$SSR_MARKER"; then
+    pass "GET $url/ returned 200 with $SSR_MARKER"
+  else
+    fail "GET $url/ did not return 200 with $SSR_MARKER"
+  fi
+
+  head_now=$(git --no-optional-locks -C "$WORKTREE" rev-parse HEAD 2>/dev/null || echo unknown)
+  changed=$(git --no-optional-locks -C "$WORKTREE" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+  if [ "$head_then" = "$head_now" ]; then
+    info "HEAD unchanged since launch ($head_now); $changed changed or untracked files"
+  else
+    info "HEAD at launch $head_then, now $head_now; $changed changed or untracked files"
+  fi
+  # Only the VITE_ENS_NETWORK line of apps/manager/.env is read; only a plain network name is printed.
+  net=$(grep -E '^VITE_ENS_NETWORK=' "$APP_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d "\"' \t\r")
+  case "$net" in '' | *[!A-Za-z0-9_-]*) net="unknown (no plain VITE_ENS_NETWORK value in apps/manager/.env)" ;; esac
+  info "mode $mode, network $net, started $(meta_get "$id" started)"
+  if [ "$DOCTOR_FAILS" -eq 0 ]; then
+    echo "DOCTOR PASS ($id)"
+  else
+    echo "DOCTOR FAIL ($id): $DOCTOR_FAILS failing checks"
+    exit 1
+  fi
+}
+
+# ------------------------------------------------------------------ drive
+
+cmd_drive() {
+  local journey="${1:-}" named="" viewport="desktop" label="" consent="denied" id file dir head
+  [ -n "$journey" ] || die "drive: usage: drive <script.mjs> --instance <id> [--viewport desktop|mobile] [--label text] [--consent pending] [--timeout seconds]"
+  shift
+  local timeout=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --instance) need_value "$@"; named="$2"; shift 2 ;;
+      --viewport) need_value "$@"; viewport="$2"; shift 2 ;;
+      --label) need_value "$@"; label="$2"; shift 2 ;;
+      --consent) need_value "$@"; consent="$2"; shift 2 ;;
+      --timeout) need_value "$@"; timeout="$2"; shift 2 ;;
+      *) die "drive: unknown option $1" ;;
+    esac
+  done
+  # The script is one the agent wrote for its own change: a path to a .mjs file
+  # outside the skill folder (in .verify/manager/ or a temporary folder).
+  case "$journey" in *.mjs) ;; *) die "drive: $journey is not a .mjs file; write a script for your change and pass its path" ;; esac
+  [ -f "$journey" ] || die "drive: script $journey not found; pass the path of the script you wrote for your change"
+  dir=$(cd "$(dirname "$journey")" && pwd -P) || die "drive: cannot resolve the folder of $journey"
+  file="$dir/$(basename "$journey")"
+  case "$file" in "$SKILL_DIR"/*) die "drive: $file is inside the skill folder; keep your script in $EVIDENCE/ or a temporary folder" ;; esac
+  require_instance drive "$named"
+  id="$INSTANCE"
+  pgid_check=$(meta_get "$id" pgid) || die "drive: meta for $id is unreadable"
+  valid_group "$pgid_check" || die "drive: meta for $id holds an invalid process group id"
+  refresh_members "$pgid_check"
+  [ -n "$MEMBERS" ] || die "drive: instance $id is not running"
+  ensure_evidence
+  head=$(git --no-optional-locks -C "$WORKTREE" rev-parse HEAD 2>/dev/null || echo unknown)
+  exec "$NODE" "$DRIVE" "$file" --base-url "$(meta_get "$id" url)" --worktree "$WORKTREE" --evidence "$EVIDENCE" \
+    --instance "$id" --slot "$(meta_get "$id" slot)" --head "$head" \
+    --viewport "$viewport" --consent "$consent" ${label:+--label "$label"} ${timeout:+--timeout "$timeout"}
+}
+
+# ------------------------------------------------------------------- list
+
+cmd_list() {
+  local dir id alive pgid
+  echo "state root: $STATE_ROOT"
+  printf '%-34s %-4s %-6s %-7s %-6s %-20s %s\n' ID SLOT PORT PGID ALIVE STARTED WORKTREE
+  for dir in "$STATE_ROOT"/instances/*/; do
+    [ -f "${dir}meta.json" ] || continue
+    id=$(basename "$dir")
+    pgid=$(meta_get "$id" pgid)
+    if valid_group "$pgid"; then
+      refresh_members "$pgid"
+      if [ -n "$MEMBERS" ]; then alive=yes; else alive=no; fi
+    else
+      alive=invalid
+    fi
+    printf '%-34s %-4s %-6s %-7s %-6s %-20s %s\n' "$id" "$(meta_get "$id" slot)" "$(meta_get "$id" port)" \
+      "$pgid" "$alive" "$(meta_get "$id" started)" "$(meta_get "$id" worktree)"
+  done
+}
+
+cmd_help() {
+  cat <<EOF
+verify-manager <command> [options]
+  launch [--slot 0-9] [--mode development]   start an isolated Manager dev server and warm it up
+  doctor [--instance ID]                      read-only health check, exit 1 on any FAIL
+  drive <script.mjs> --instance ID [--viewport desktop|mobile] [--label TEXT] [--consent pending] [--timeout SECONDS]
+                                              run a script you wrote for your change; a GIF beside the video when ffmpeg is on PATH
+  stop --instance ID                          stop our process group, keep evidence
+  list                                        every instance under the state root
+Slots 0-9 own ports 26550+5k to 26554+5k. State root: $STATE_ROOT. Evidence: $EVIDENCE
+EOF
+}
+
+command="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$command" in
+  launch) cmd_launch "$@" ;;
+  doctor) cmd_doctor "$@" ;;
+  drive) cmd_drive "$@" ;;
+  stop) cmd_stop "$@" ;;
+  list) cmd_list "$@" ;;
+  help | -h | --help) cmd_help ;;
+  *) die "unknown command $command (try: help)" ;;
+esac
