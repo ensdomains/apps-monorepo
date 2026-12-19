@@ -2,7 +2,7 @@
  * Pure checks behind the agent hooks. Scripts print
  * { decision: "allow" | "block" | "feedback", reason, context? }.
  * Command bans and stop-time verification may block. Diff findings are
- * feedback: STYLEGUIDE allows a justified exception.
+ * feedback: the styleguide allows a justified exception.
  */
 
 import { createHash } from 'node:crypto'

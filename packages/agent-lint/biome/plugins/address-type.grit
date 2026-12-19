@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: web3.md "Use the Address type and validate at the boundary with isAddress",
-// STYLEGUIDE.md "Address Type Safety". Only names that mean an on-chain account are
+// Rule: web3.md "Use the Address type and validate at the boundary with isAddress".
+// Only names that mean an on-chain account are
 // checked: `address`, a role from the list, or a name ending in one (`nftOwnerAddress`,
 // `v1ResolverAddress`). Form text such as an ethAddress field is validated before it
 // becomes an Address, and the address of a mail or email object is an email address. A

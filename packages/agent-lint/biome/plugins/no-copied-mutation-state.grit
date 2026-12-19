@@ -1,7 +1,7 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: STYLEGUIDE.md "Single Transaction Pattern" (read the mutation's state directly),
+// Rule (read the mutation's state directly):
 // Greptile mutation-isPending-direct, xstate.md "Single transactions do not need a machine":
 // never copy a mutation's state into a variable or useState. A mutation is a value named
 // ...Mutation, or one bound from a use...Mutation( call in an enclosing function, whatever

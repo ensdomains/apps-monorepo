@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: react.md "Extract non-trivial effects into named hooks", STYLEGUIDE.md "useEffect
-// Usage Policy", Greptile extract-effect-to-hook: an effect with more than five lines of
+// Rule: react.md "Extract non-trivial effects into named hooks",
+// Greptile extract-effect-to-hook: an effect with more than five lines of
 // code, async logic or more than one branch moves into a named use* hook. Blank and comment
 // lines do not count. Async logic: an async callback, an await, or a promise's .then, .catch
 // or .finally. Branches: a switch, an if with an else, or two ifs that are not guards (an if

@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: TypeScript README "Naming conventions" (true constants UPPER_SNAKE), STYLEGUIDE.md
-// "Constants", Greptile constants-upper-snake: a module-level const holding a number, bigint
+// Rule: TypeScript README "Naming conventions" (true constants UPPER_SNAKE),
+// Greptile constants-upper-snake: a module-level const holding a number, bigint
 // or address literal is a true constant. A number may carry a sign and an exponent; an
 // address may sit in backticks and carry a cast (`as const`, `as Address`, `as \`0x${string}\``).
 // So is a value computed only from number or bigint literals, UPPER_SNAKE names and
