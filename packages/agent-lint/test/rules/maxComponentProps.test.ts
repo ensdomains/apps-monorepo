@@ -97,6 +97,33 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `const KEY = 'title'\ninterface BaseProps {\n${members(9)}\n  [KEY]: string\n}\ninterface CardProps extends BaseProps {\n  [KEY]: string\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
     },
+    // A computed key is the prop TypeScript names it: a plain template, a
+    // member of an `as const` object, and a constant are each `title`, ten in all.
+    {
+      code: `type BaseProps = {\n${members(9)}\n  [\`title\`]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `const Keys = { title: 'title' } as const\ntype BaseProps = {\n${members(9)}\n  [Keys.title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `const KEY = 'title'\ntype BaseProps = {\n${members(9)}\n  [KEY]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `enum Field { Title = 'title' }\ntype BaseProps = {\n${members(9)}\n  [Field.Title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    // A computed key whose name this file does not hold is not counted: ten and one.
+    {
+      code: `import { KEY } from './keys'\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `const KEY = Symbol('title')\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
   ],
   invalid: [
     // Eleven inline props: the eleventh, on line 12.
@@ -134,6 +161,18 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `const label = 'aria-label'\nexport const Card = (props: {\n${members(9)}\n  [label]: string\n  label: string\n}) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
       errors: at(13),
+    },
+    // A member of an `as const` object that names another prop: eleven.
+    {
+      code: `const Keys = { title: 'heading' } as const\ntype BaseProps = {\n${members(9)}\n  [Keys.title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(14),
+    },
+    // A template with no expression is the prop it spells: eleven.
+    {
+      code: `export const Card = (props: {\n${members(10)}\n  [\`p11\`]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(12),
     },
     // An intersection: the part of another file adds nothing, the inline part counts.
     {
