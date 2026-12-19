@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: neverthrow.md "Specific error classes built from TaggedError", STYLEGUIDE.md
-// "One tagged error per operation" ("not a new plain `Error` subclass"). A class, declared
+// Rule: neverthrow.md "Specific error classes built from TaggedError",
+// neverthrow-automated-rules.md "tagged-errors". A class, declared
 // or as an expression, that extends `Error`, `TypeError`, `RangeError` or
 // `globalThis.Error` itself. Any other base passes, as do an interface and an ambient
 // (`declare`) class, which describes a class built elsewhere. The plugin
