@@ -29,8 +29,7 @@ type RuleId = (typeof HEADING_AND_LANDMARK_RULES)[number]
 /** For each rule a page breaks, the number of elements axe reports for it. */
 type KnownFaults = Readonly<Partial<Record<RuleId, number>>>
 
-// The Explorer pages below have these faults; they are fixed after the
-// code freeze, and then these lists are emptied.
+// The Explorer pages below have these faults today.
 export const EXPLORER_REGISTRATION_KNOWN_FAULTS: KnownFaults = {
   'page-has-heading-one': 1,
   'landmark-no-duplicate-main': 1,

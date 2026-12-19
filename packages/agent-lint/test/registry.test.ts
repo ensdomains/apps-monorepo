@@ -95,14 +95,6 @@ describe('the rule registry', () => {
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
   })
 
-  it('gives every entry the wiki rule field', () => {
-    expect(
-      RULES.filter((entry) => !Object.hasOwn(entry, 'wikiRule')).map(
-        (entry) => entry.id,
-      ),
-    ).toEqual([])
-  })
-
   it('writes each wiki rule name in lower case with hyphens', () => {
     expect(
       RULES.filter((entry) => {

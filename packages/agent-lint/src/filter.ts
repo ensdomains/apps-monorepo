@@ -89,7 +89,7 @@ const COMPONENT_RULES: ReadonlySet<string> = new Set([
  * The rules of COMPONENT_RULES that leave out every finding on a component
  * the measured base version of its file already had a finding of the same
  * rule for, matched by name: a component over the limit before the change
- * may take another prop. Without a rule here, each prop such a component
+ * may take more props. Without a rule here, each prop such a component
  * gains is reported.
  */
 const GROWS_PAST_BASE_RULES: ReadonlySet<string> = new Set([

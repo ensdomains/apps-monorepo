@@ -266,8 +266,8 @@ const destructuredKeys = (pattern: TSESTree.Parameter | undefined): Keys =>
     .otherwise(() => [])
 
 /**
- * STYLEGUIDE "Number of Props" and react.md "Keep a component to ten
- * props": a component, a capitalised function that returns JSX,
+ * STYLEGUIDE "Number of Props" and react.md "Split components by complexity,
+ * not by line count": a component, a capitalised function that returns JSX,
  * takes at most ten props. A prop is each property its props type declares
  * in this file (inline, or a type or interface of this file, followed by
  * name, each key a `Pick` names, and those an `Omit` of string keys leaves;
