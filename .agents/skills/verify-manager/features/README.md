@@ -13,9 +13,9 @@ VM=.agents/skills/verify-manager/scripts/verify-manager
 - Launch with `$VM launch`. It prints an instance id and a URL of the form `http://127.0.0.1:<port>` with a port in 26550 to 26599.
 - Run `$VM doctor --instance <id>` and require `DOCTOR PASS`.
 - Drive only an instance that this verification run started. Name the instance with `--instance <id>` on `drive` and `stop`.
-- The app runs in development mode against Sepolia and needs outbound HTTPS to read chain state.
+- A visitor run reads Sepolia. For wallet checks, start a private Sepolia fork with `$VM launch --stack`.
 - The analytics banner is hidden by default (cookie `ens_analytics_consent=0`). Pass `--consent pending` to test the banner.
-- Wallet recipes need a connected test wallet on a private Sepolia fork with bundler, paymaster and orchestrator services. The skill provides no such stack. A wallet recipe reports `blocked: needs the private chain stack` and never counts as verified.
+- For a plain account, add `--wallet` to `drive`. Follow [Test wallet](../SKILL.md#test-wallet). Use names registered on this fork for owner checks. Report any step that needs a smart account, a message signature, or backend sign-in as blocked.
 
 ## Driving conventions
 
@@ -50,6 +50,6 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 - [Landing and name search](./landing-search.md) covers the landing search, its results and the header search at both widths.
 - [A name's profile page](./profile.md) covers name profiles, address profiles, the `/p/` redirect and the rendering fixtures.
-- [Registration](./registration.md) covers the registration page for a visitor, its redirects and refusals, and the blocked wallet flow.
-- [Renewal](./renewal.md) covers the renewal pages, their refusals and the blocked wallet flow.
-- [My names (dashboard) and primary name](./dashboard.md) covers the dashboard redirect for a visitor and the blocked wallet recipes.
+- [Registration](./registration.md) covers pricing, redirects, refusals, and registration on the fork.
+- [Renewal](./renewal.md) covers renewal pages, refusals, and payment on the fork.
+- [My names (dashboard) and primary name](./dashboard.md) covers visitor redirects and owner checks.

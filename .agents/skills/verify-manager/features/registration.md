@@ -33,8 +33,8 @@ Preconditions:
 - **Already registered.** `await page.goto('/register/vitalik.eth')`. The URL becomes `/vitalik.eth`.
 - **Upper case.** `await page.goto('/register/VerifyMgr9999999998.eth')`. The URL becomes `/register/verifymgr9999999998.eth`.
 - **Subname.** `await page.goto('/register/a.verifymgr9999999998.eth')`. The text "Error loading name: Subnames are not supported" and a "Try again" button appear.
-- **Wallet flow (blocked).** Needs the connected test wallet. Press "Connect to register", connect, press "Continue to payment", wait for the heading "Registration Complete!", then the notification step with the button "Set up later". Report `blocked: needs the private chain stack`.
-- **Proof.** The run folder shows the page after each step. For the wallet flow the proof adds the registered name read back through `/<name>`; that read-back is unproven until the private chain stack exists.
+- Wallet flow. Press "Connect to register". Connect [the test wallet](../SKILL.md#test-wallet) and choose "Continue to payment". Follow the [Manager registration test](../../../../e2e/projects/manager/tests/registration.spec.ts). Pay in USDC with the first account and choose "Set up later". Approve each expected transaction separately until the status shows "Registration Complete".
+- Proof. Capture the registration steps and open `/<name>` to verify ownership. Check that the owner matches the selected account.
 
 ## Gotchas
 
@@ -43,4 +43,4 @@ Preconditions:
 - A label with fewer than 3 characters never reaches the pricing page.
 - The text "Registering for 1 year" is split across elements; match it with `\s*` between the words and the number.
 - The register route redirects during load; wait for the final URL before asserting.
-- The wallet steps need a private chain stack (fork RPC, bundler, paymaster, orchestrator) on the slot's reserved ports. Without it, report `blocked: needs the private chain stack`; report the pricing page as the pricing page, never as proof of registration.
+- If the fork or an expected transaction is unavailable, report which step you reached. The pricing page alone proves no registration.

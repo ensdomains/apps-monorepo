@@ -28,6 +28,7 @@ import {
 } from 'node:fs'
 import { basename, delimiter, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { checkStack, injectWallet, restrictBrowser } from './stack.mjs'
 
 const harnessError = (message) => {
   process.stderr.write(`drive: ${message}\n`)
@@ -133,6 +134,8 @@ const report = {
   viewport: viewportName,
   viewportSize: viewport,
   consent,
+  stack: Boolean(options.chain),
+  wallet: Boolean(options.wallet),
   label: options.label ?? null,
   timeoutSeconds,
   startedAt: new Date().toISOString(),
@@ -279,15 +282,21 @@ const work = (async () => {
     }
 
     // This runner finalises on signals itself, so Playwright's own signal handlers are off.
-    browser = await chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })
+    const endpoints = checkStack(options)
+    browser = await chromium.launch({
+      headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
+      ...(endpoints ? { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] } : {}),
+    })
     context = await browser.newContext({
       baseURL,
+      ...(endpoints ? { serviceWorkers: 'block' } : {}),
       viewport,
       ...(viewportName === 'mobile' ? { isMobile: true, hasTouch: true } : {}),
       timezoneId: 'UTC',
       locale: 'en-US',
       recordVideo: { dir: videoTmp, size: viewport },
     })
+    if (endpoints) await restrictBrowser(context, endpoints)
     if (consent === 'denied') {
       await context.addCookies([{ name: 'ens_analytics_consent', value: '0', url: baseURL }])
     }
@@ -315,6 +324,9 @@ const work = (async () => {
     }
     context.on('page', attach)
     page = await context.newPage()
+    const helpers = options.wallet
+      ? await injectWallet({ page, expect, options, endpoints, requireFromE2e, log })
+      : {}
 
     let stepNumber = 0
     const step = async (name, fn, stepOptions = {}) => {
@@ -349,7 +361,7 @@ const work = (async () => {
     }
 
     try {
-      await journeyModule.default({ page, context, baseURL, step, expect, log, hydrated })
+      await journeyModule.default({ page, context, baseURL, step, expect, log, hydrated, ...helpers })
       return { kind: 'pass' }
     } catch (error) {
       return { kind: 'fail', error: String(error?.stack ?? error) }

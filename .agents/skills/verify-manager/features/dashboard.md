@@ -22,18 +22,18 @@ Preconditions:
 
 - The instance passes `doctor`.
 - Visitor recipe: no wallet connected.
-- Wallet recipes: the e2e test wallet (`@ensdomains/headless-web3-provider`) connected on a private Sepolia fork with bundler, paymaster and orchestrator services. The skill provides no such stack; every wallet recipe reports `blocked: needs the private chain stack`.
+- For owner checks, [register a name](./registration.md) on this instance. Use [the test wallet](../SKILL.md#test-wallet) with the same account.
 
 - **Visitor.** `await page.goto('/dashboard')`. The page shows the loading state (`getByTestId('dashboard-loading-spinner')`) and then lands on `/`; `expect(page).toHaveURL(baseURL + '/')` and the landing input `.eth` is visible.
-- **List (blocked).** With a connected wallet that owns a name, `await page.goto('/dashboard')`; the spinner disappears, the names table lists the name as a link and the textbox "Search my names" is visible.
-- **Search (blocked).** `await hydrated(page.getByPlaceholder('Search my names'))`, then `fill('<part of a name>')`; only matching rows remain.
-- **Primary name (blocked).** Open the primary name dialog; the heading "Choose Primary Name" appears. Choose the option `getByRole('button', { name: 'Select <label> as primary name' })`, press `getByRole('button', { name: 'Set as Primary' })`; when the dialog "Set this as your primary name?" appears, press "Confirm". The toast "Primary name set successfully" appears.
-- **Landing redirect (blocked).** With the connected owner wallet, `await page.goto('/')` ends on `/dashboard`; `await page.goto('/?landing=true')` stays on the landing page.
-- **Proof.** For the visitor recipe: the run folder shows the final URL `/`. For the wallet recipes the proof adds the primary name read back from the profile page; that read-back is unproven until the private chain stack exists.
+- List. Call `await page.goto('/dashboard')`. Wait for the spinner to disappear. Check the link to the registered name and the "Search my names" textbox.
+- Search. Call `await hydrated(page.getByPlaceholder('Search my names'))`, then `fill('<part of a name>')`. Check that only matching rows remain.
+- Primary name. Open "Choose Primary Name". Select "Select <label> as primary name" and press "Set as Primary". Confirm if prompted. Report a required message signature as blocked.
+- Landing redirect. With a connected owner, check that `/` redirects to `/dashboard` and `/?landing=true` stays on the landing page.
+- Proof. Record the final URL and the owner's name link. For a primary name change, read the result back on the profile.
 
 ## Gotchas
 
 - `/dashboard` for a visitor redirects client-side after the wallet state settles; wait for the URL, not a fixed delay.
-- The names list and the primary name flow read the chain through the connected wallet; without the private stack there is nothing to list.
+- Wait for bigname to index a new registration before checking the list.
 - Setting a primary name asks a second question ("Set this as your primary name?") when the name points to another wallet; the recipe presses "Confirm".
 - A wallet-free stand-in for a names list is the address profile (`/<0x address>`, see the profile feature); it is not the dashboard and does not prove it.

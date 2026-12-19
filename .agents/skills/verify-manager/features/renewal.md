@@ -28,7 +28,7 @@ Preconditions:
 - **Redirect.** `await page.goto('/renew/vitalik.eth')`; `expect(page).toHaveURL(/\/renew-v1\/vitalik\.eth$/)`.
 - **Unregistered.** `await page.goto('/renew/verifymgr9999999999.eth')`; the URL becomes `/register/verifymgr9999999999.eth` and "Connect to register" is visible.
 - **Refusal.** `await page.goto('/renew/foo.com')`. The heading matching `/can.t be renewed here/`, the text "Only .eth names are supported" and the link "Back to profile" (`href="/foo.com"`) are visible. Other refusal texts: "This name is not available for renewal.", "This name has no expiry, so there is nothing to renew.", "This name is outside its renewal window."
-- **Wallet flow (blocked).** Needs a connected wallet that holds a name. Press "Connect to renew", connect, confirm the payment and read the new expiry on the profile. Report `blocked: needs the private chain stack`.
+- Wallet flow. Use a [name registered on this fork](./registration.md). Record its expiry. Press "Connect to renew", connect [the test wallet](../SKILL.md#test-wallet), and pay in ETH. Approve the expected transaction. Check that the profile shows a later expiry.
 - **Proof.** Label each drive with its sub-feature id and read the final URL and `final.aria.yml`.
 
 ## Gotchas
@@ -37,4 +37,4 @@ Preconditions:
 - A name past its grace period redirects to registration; a name outside the renewal window shows the refusal card.
 - The apostrophe in the heading is a typographic one (U+2019); match it with a regular expression such as `/can.t be renewed here/`.
 - Expiry dates and prices come from the chain; assert structure, not values.
-- The wallet steps need a private chain stack. Without it, report `blocked: needs the private chain stack`.
+- If you cannot check the new expiry, report the payment and the missing read-back separately.

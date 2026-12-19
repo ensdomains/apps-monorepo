@@ -138,6 +138,22 @@ const commands = (args) => ({
         env[pair.slice(0, eq)] = pair.slice(eq + 1)
       } else fail(`spawn: unknown flag ${flags[i]}`)
     }
+    if (env.VERIFY_MANAGER_STACK_PORT) {
+      const port = Number(env.VERIFY_MANAGER_STACK_PORT)
+      const rpc = `http://127.0.0.1:${port + 1}`
+      Object.assign(env, {
+        VITE_ENS_NETWORK: 'sepolia',
+        VITE_RPC_URL: rpc,
+        VITE_RPC_URL_SERVER: rpc,
+        ANVIL_RPC_URL: rpc,
+        VITE_BIGNAME_API_URL: `http://127.0.0.1:${port + 2}`,
+        VITE_API_URL: `http://127.0.0.1:${port}/api`,
+        VITE_L2_RPC_URLS: [84532, 421614, 11155420].map((id) => `${id}=http://127.0.0.1:${port}/disabled-l2`).join(','),
+        VITE_FF_USE_EOA: 'true',
+        VITE_USE_MOCK_WALLET: 'false',
+        VITE_PUBLIC_POSTHOG_DEBUG: 'false',
+      })
+    }
     const logFd = openSync(options.log, 'a')
     const executable = command[0] === '@node' ? process.execPath : command[0]
     const child = spawn(executable, command.slice(1), {

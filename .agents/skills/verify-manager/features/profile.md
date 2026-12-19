@@ -24,7 +24,7 @@ A profile page shows a name's owner, expiry, records, addresses and social links
 Preconditions:
 
 - The instance passes `doctor`.
-- No wallet is connected (visitor view).
+- Keep the wallet disconnected for visitor checks. For owner checks, use [the test wallet](../SKILL.md#test-wallet) that registered the name on this instance.
 
 - **Fixture profile.** `await page.goto('/debug.example')`. The heading `debug.example` (level 1) is visible, with the section headings "About", "Contact", "Addresses" and "Social". No chain read is needed.
 - **Registered profile.** `await page.goto('/vitalik.eth')`. The heading `vitalik.eth` is visible with the owner link `/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045`, the text "Registered" and "Expires", and the heading "Addresses".
@@ -39,5 +39,5 @@ Preconditions:
 - `/<name>` is client-rendered (`ssr: false`); wait for the heading, not the server HTML.
 - The fixtures exist only in development servers and debug builds, and are not payment destinations.
 - Hydration mismatch errors for the address page's "Search names" input appear in `console.log`; they are not failures.
-- The owner's "Profile actions" bar and every edit need the connected owner wallet. Report `blocked: needs the private chain stack`.
+- For "Profile actions", check the owner's edit bar. Approve the expected edit transaction and reload to verify its result. Repeat with the second account to check that it lacks owner actions.
 - A name's state on Sepolia (owner, expiry) can change; assert structure, not a date.

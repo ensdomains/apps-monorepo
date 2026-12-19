@@ -5,11 +5,13 @@ description: Launch and drive the ENS Manager web app (apps/manager, a TanStack 
 
 # Verify the Manager
 
-Surface: a web UI. A visitor searches a name on the landing page, opens a profile, registration or renewal page, or (with a wallet) manages names on the dashboard. The app is `apps/manager`, started with `vite dev` in development mode (Sepolia, wallet-free).
+Start `apps/manager` with `vite dev` in development mode. Use the default Sepolia connection for visitor checks. For wallet checks, start a private Sepolia fork with `launch --stack` and use the test wallet with `drive --wallet`.
 
 The skill ships no ready-made browser scripts. Every time, you write the drive script for the change you are checking, from the feature map and the contract under Drive, and run it with `drive`.
 
-Requirements: node 24, lsof, ps, git, dependencies installed at the repository root and in `e2e/`, Playwright's Chromium and ffmpeg in Playwright's default browser cache (`~/Library/Caches/ms-playwright` on macOS, `~/.cache/ms-playwright` on Linux), and outbound HTTPS to the Sepolia endpoints the app is configured with. Optional: a full ffmpeg on `PATH` for the GIF; without it the run goes on with no GIF. No Docker and no pnpm. The skill reads no `.env` file except one key for `doctor`. Paths below are relative to the repository root; the script works from any directory. The skill is verified on macOS only. Unverified on Linux: the `ps -A -o` and `lsof -g` calls, the `/proc` ephemeral-range read, the Linux browser cache path and the TanStack Router temp folder.
+Use Node 24, lsof, ps, git, and the dependencies installed at the repository root and in `e2e/`. Playwright needs Chromium and ffmpeg in its default browser cache (`~/Library/Caches/ms-playwright` on macOS, `~/.cache/ms-playwright` on Linux). A full ffmpeg on `PATH` adds a GIF. The default launch needs HTTPS access to Sepolia. Only `--stack` needs Docker. See [Run a private test chain](../verify-chain/SKILL.md) for its images and fork source.
+
+Paths below start at the repository root. The script works from any directory. The skill has only been verified on macOS. Linux checks still need to cover `ps -A -o`, `lsof -g`, the `/proc` port range, the browser cache path, and the TanStack Router temp folder.
 
 Read `.agents/skills/verify-manager/features/README.md` before writing your script. Each feature file there maps one feature: routes, stable handles, expected behaviour, known defects and what proof looks like.
 
@@ -25,15 +27,21 @@ Terms:
 ## Launch
 
 ```
-.agents/skills/verify-manager/scripts/verify-manager launch [--slot 0-9] [--mode development]
+.agents/skills/verify-manager/scripts/verify-manager launch [--slot 0-9] [--mode development] [--stack]
 ```
 
 - `launch` claims a port slot, starts `vite dev` in its own process group, waits until `GET /` returns 200 with the SSR marker, then, as an internal part of launch, loads `/` once in headless Chromium and waits for the landing input to be visible, enabled and hydrated. Ready means this warm-up passed. Its video and report are in `.verify/manager/logs/<instance-id>-warmup/`. It proves only that the app came up, never your change.
 - Output: instance id, slot, URL (`http://127.0.0.1:<port>`), process group id, evidence folder, and the exact doctor, drive and stop commands. Keep the instance id; `drive` and `stop` require `--instance <id>`.
-- Bounds: the HTTP readiness phase has a wall-clock deadline of 240 s; the warm-up has its own bound of 180 s plus up to 60 s of finalising; the worst case is about 8 minutes. A warm slot launches in about 25 s.
-- On any failure launch prints the last 40 lines of the server log, stops what it started, releases the slot and exits 1.
+- Allow up to 240 seconds for HTTP readiness, 180 seconds for warm-up, and 60 seconds to finish. A private fork starts before these checks.
+- If launch fails, it stops the server and removes the fork before releasing the slot. If cleanup fails, retry the printed `stop` command with the same instance.
 - Only `--mode development` is supported. The first launch of a slot runs longer; later launches reuse the slot's cache.
 - Before starting, launch compares the `cloudflare(...)` call in `apps/manager/vite.config.ts` with the options the wrapper config reproduces and stops with a message when they differ.
+
+### Private fork
+
+Use `--stack` for a plain test wallet (EOA). The instance gets its own Anvil fork and bigname indexer. Anvil reads upstream Sepolia state. Manager uses the local RPC and indexer. The browser can reach only those services and the local app. The stack omits backend sign-in, smart accounts, cross-chain payments, the bundler, the paymaster, and the orchestrator.
+
+If the patched bigname image is missing, launch stops. Ask before running the [image builder](../verify-chain/scripts/build-bigname-image.mjs). It can download source and build dependencies. Retry launch after the build finishes.
 
 ### Port slots
 
@@ -42,9 +50,11 @@ Slot k (0 to 9) owns ports `26550 + 5k` to `26554 + 5k`. Every port the skill pi
 | Port | Use |
 | --- | --- |
 | `26550 + 5k` | Vite HTTP and HMR: the app, `http://127.0.0.1:<port>` |
-| `+1` to `+4` | reserved for a later private chain stack (fork RPC, bundler, paymaster, orchestrator); nothing listens there |
+| `+1` | Anvil RPC with `--stack` |
+| `+2` | bigname API with `--stack` |
+| `+3` and `+4` | reserved |
 
-- The slot lock is the folder `<state root>/slots/<k>` with an `owner` file naming the owner process and instance. A lock whose owner process is dead is reclaimed in place under the guard folder `slots/<k>.reclaim`. Launch skips a slot whose app port has a listener; Vite runs with `--strictPort`.
+- The slot lock is the folder `<state root>/slots/<k>` with an `owner` file naming the process and instance. Launch skips busy ports and reclaims a stale lock under `slots/<k>.reclaim`. A slot with a chain manifest stays locked until `stop` removes the fork.
 - Each dev server opens three loopback sockets on OS-picked ports (one node socket, two workerd sockets, all `127.0.0.1`, in the OS ephemeral range). Doctor lists them as `os-picked`. The range comes from `sysctl net.inet.ip.portrange.first` and `.last` on macOS (49152 to 65535) and from `/proc/sys/net/ipv4/ip_local_port_range` on Linux (unverified on Linux).
 - Several instances run at once, in this worktree and in others. Each has its own slot, Vite cache, `HOME`, Wrangler and Miniflare caches, Miniflare dev registry, persisted Wrangler state, Node compile cache and TanStack Router temp folder (`.verify/manager/tsr-tmp/slot-<k>/`).
 
@@ -68,6 +78,7 @@ Read-only; prints `PASS`, `FAIL` and `INFO` lines and exits 1 on any `FAIL`. `--
 - The app port listens on `127.0.0.1` and belongs to the group.
 - Every TCP listener of the group (`lsof -nP -a -g <pgid> -iTCP -sTCP:LISTEN`): the app port, or `127.0.0.1` in the OS ephemeral range owned by `workerd` or `node`. A fixed port (such as 9229), a non-loopback address or another owner fails.
 - `GET /` returns 200 with the SSR marker.
+- For `--stack`, the instance still owns its slot, the fork and indexer are running, and bigname has indexed the chain head.
 - Informational: git HEAD at launch against now, count of changed files, mode, and the network (the value of `VITE_ENS_NETWORK` in `apps/manager/.env`; doctor reads that one key and prints only a plain network name).
 
 ## Drive
@@ -75,7 +86,7 @@ Read-only; prints `PASS`, `FAIL` and `INFO` lines and exits 1 on any `FAIL`. `--
 You write the drive script for your own change, every time. The skill has no script to run or to copy. Read the feature file for what your change touches, write the script, then run it.
 
 ```
-.agents/skills/verify-manager/scripts/verify-manager drive <path to your script.mjs> --instance <id> [--viewport desktop|mobile] [--label <text>] [--consent pending] [--timeout <seconds>]
+.agents/skills/verify-manager/scripts/verify-manager drive <path to your script.mjs> --instance <id> [--wallet] [--viewport desktop|mobile] [--label <text>] [--consent pending] [--timeout <seconds>]
 ```
 
 - Where the script lives: in the evidence folder, for example `.verify/manager/scripts/<feature-id>-<what it checks>.mjs`, or in a temporary folder. Never in the skill folder; `drive` refuses a path inside it. `drive` copies the script into the run folder as `script.mjs`.
@@ -92,7 +103,7 @@ You write the drive script for your own change, every time. The skill has no scr
 Signature:
 
 ```
-export default async ({ page, context, baseURL, step, expect, log, hydrated }) => void
+export default async ({ page, context, baseURL, step, expect, log, hydrated, accounts, connectWallet, switchAccount, pendingTransaction, approve }) => void
 ```
 
 What the script receives:
@@ -105,7 +116,16 @@ What the script receives:
 - `log(text)`: writes one line into the run's `console.log`.
 - `hydrated(locator, { timeout })`: waits until React has hydrated the element (the element carries a `__reactProps` key; default timeout 60 s). Call it before typing into any input: React discards text typed into an element it has not hydrated.
 
-Rules for the script:
+### Test wallet
+
+Use `--wallet` only with an instance you started with `launch --stack`. Without the flag, the script receives no wallet helpers. Every drive opens a fresh browser. Drives on the same instance share on-chain state.
+
+1. Navigate to the entry page. The [Manager fixture](../../../e2e/fixtures/playwright.manager.fixture.ts) supplies the two test addresses in `accounts`. The first account is the default. To test the second account, call `await switchAccount(1)` before connecting.
+2. Call `await connectWallet()` at the header or after opening the connect dialog. The [Manager connection helpers](../../../e2e/helpers/manager-auth.ts) select Headless Web3 Provider and dismiss the backend sign-in prompt.
+3. Trigger a transaction through the UI. Call `await approve()` once per expected transaction. It waits up to 60 seconds for a request and checks that the fork still belongs to the run. Use `pendingTransaction()` to check whether a transaction awaits approval. Never approve an unexpected request.
+4. Assert the result in the UI and read it back. Approval alone proves no state change. Report flows that need a message signature or a missing service as blocked.
+
+### Script rules
 
 - Import no packages; use only what it receives.
 - Do every check inside a `step`, so each check has its screenshot and its line in the report.
@@ -135,7 +155,7 @@ Folder: `.verify/manager/` in the worktree. Its `.gitignore` contains `*`, so gi
   - Report an unreachable path with the command tried and the unmet precondition.
   - Never report a skipped entry point as verified through another.
 - The video of a failed, timed-out or interrupted run stays next to its report.
-- Network access is real: the app reads Sepolia and may reach PostHog and WalletConnect services. Registration and renewal transactions are not exercised without the private chain stack.
+- The default visitor run reads Sepolia and may reach PostHog and WalletConnect services. Use a private fork for every transaction.
 
 ## Cleanup
 
@@ -146,6 +166,7 @@ Folder: `.verify/manager/` in the worktree. Its `.gitignore` contains `*`, so gi
 
 - `stop` requires `--instance` (or `VERIFY_MANAGER_INSTANCE`) and an instance of this worktree. It prints every group member's command line. A group with a live leader proceeds only when the leader is this worktree's wrapper-configured `vite` on the instance's port. A group whose leader is gone proceeds only when every member's command line contains this worktree's absolute path. It sends SIGTERM to the process group, waits up to 15 s, sends SIGKILL to the group only if members remain, confirms the group is empty and the port is free, copies `server.log` into `.verify/manager/logs/`, removes the instance's state files with `rm` and `rmdir`, and releases the slot when the slot's owner file names this instance. When the owner file names another instance, stop skips the port check and the release and says so.
 - `list` prints every instance under the state root (id, slot, port, process group, alive, started, worktree). Stop only instances whose worktree is this one.
+- For a private fork, `stop` removes the instance's chain and indexer before it releases the slot. Use the same worktree and state root for cleanup.
 - Stop after every failed iteration. Never kill by process name; never signal a process group the skill did not start.
 - Cleanup never deletes anything in `.verify/` and never deletes the caches.
 
@@ -155,6 +176,8 @@ Folder: `.verify/manager/` in the worktree. Its `.gitignore` contains `*`, so gi
 | --- | --- |
 | `scripts/verify-manager` | the CLI: `launch`, `doctor`, `drive`, `stop`, `list`, `help` |
 | `scripts/drive.mjs` | Playwright runner behind `drive` and the launch warm-up; makes the GIF |
+| `scripts/stack.mjs` | Checks the private fork, restricts browser requests, and connects the test wallet |
+| `scripts/wallet-guards.mjs` | Refuses raw transactions and requires one pending transaction before approval |
 | `scripts/warmup.mjs` | the warm-up page load inside `launch` (not a drive script; do not drive it) |
 | `scripts/vite.verify.config.mjs` | Vite config used by `launch` (do not run directly) |
 | `scripts/util.mjs` | node helpers the CLI calls (JSON, detached spawn, group signal, HTTP check, config drift check) |
@@ -167,5 +190,5 @@ Constraints that bite:
 - Never use port 3000, 9229 or any fixed port. Never start a second dev server on a slot's app port.
 - Vite's dev server can rewrite `apps/manager/src/routeTree.gen.ts`. Check `git --no-optional-locks status` after a run.
 - Dev pages log a React hydration mismatch error and TanStack Router warnings to `console.log`; they are not failures. The ARIA snapshot includes the dev-only "Open TanStack Router Devtools" button.
-- The `/dashboard` route and every transaction need a connected wallet; see the feature files for the blocked recipes.
+- Use a connected test wallet for `/dashboard` and transactions. Never connect a personal wallet.
 - If `apps/manager/vite.config.ts` changes its `cloudflare(...)` call, update `scripts/vite.verify.config.mjs` and `EXPECTED_CLOUDFLARE_OPTIONS` in `scripts/util.mjs`.
