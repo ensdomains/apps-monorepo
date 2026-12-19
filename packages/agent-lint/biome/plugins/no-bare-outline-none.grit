@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: react.md "Build accessible, semantic, keyboard-operable UI", STYLEGUIDE.md
-// "Focus Visible", Greptile focus-visible-rings. Reads the whole className or cn, cva,
+// Rule: react.md "Build accessible, semantic, keyboard-operable UI",
+// Greptile focus-visible-rings. Reads the whole className or cn, cva,
 // clsx, tw or twm call, so a ring in a sibling string counts, and accepts focus-visible,
 // focus-within and focus: styles. Which class helper may be used is another rule's
 // business; this one reads every call that takes classes. A style prop that sets the

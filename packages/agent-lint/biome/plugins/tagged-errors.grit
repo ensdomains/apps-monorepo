@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: neverthrow.md "Specific error classes built from TaggedError", STYLEGUIDE.md
-// "Core Principles", Greptile tagged-error-classes.
+// Rule: neverthrow.md "Specific error classes built from TaggedError",
+// Greptile tagged-error-classes.
 
 or {
   `err(new Error($...))`,
