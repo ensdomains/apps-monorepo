@@ -4,7 +4,7 @@ import {
   type TSESLint,
   type TSESTree,
 } from '@typescript-eslint/utils'
-import { match } from 'ts-pattern'
+import { match, P } from 'ts-pattern'
 import {
   calleeName,
   descendants,
@@ -144,13 +144,42 @@ const keyName = (key: TSESTree.Node): string | undefined => {
     .otherwise(() => undefined)
 }
 
+/** A key written in brackets, in a type member or a destructured property. */
+const isComputedKey = (key: TSESTree.Node): boolean =>
+  match(key.parent)
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.TSPropertySignature,
+          AST_NODE_TYPES.TSMethodSignature,
+          AST_NODE_TYPES.Property,
+        ),
+      },
+      (member) => member.computed,
+    )
+    .otherwise(() => false)
+
+/**
+ * The name that tells one prop from another: a computed key `[KEY]` holds the
+ * prop its constant names, so it is told apart from a plain `KEY` as `[KEY]`;
+ * a computed string such as `['title']` is the plain key, and any other
+ * computed key has no name.
+ */
+const propName = (key: TSESTree.Node): string | undefined =>
+  isComputedKey(key)
+    ? match(key)
+        .with({ type: AST_NODE_TYPES.Identifier }, (name) => `[${name.name}]`)
+        .with({ type: AST_NODE_TYPES.Literal }, keyName)
+        .otherwise(() => undefined)
+    : keyName(key)
+
 /** Each prop once: a key declared again, narrowed or as another signature, is the same prop. */
 const distinct = (keys: Keys): Keys =>
   keys.filter((key, index) => {
-    const name = keyName(key)
+    const name = propName(key)
     return (
       name === undefined ||
-      keys.findIndex((other) => keyName(other) === name) === index
+      keys.findIndex((other) => propName(other) === name) === index
     )
   })
 

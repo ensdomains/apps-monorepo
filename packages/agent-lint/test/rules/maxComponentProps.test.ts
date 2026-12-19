@@ -92,6 +92,11 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `export const Card = (props: {\n${members(9)}\n  onPick(value: string): void\n  onPick(value: number): void\n}) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
     },
+    // A computed key declared in a base interface and again in the extending one.
+    {
+      code: `const KEY = 'title'\ninterface BaseProps {\n${members(9)}\n  [KEY]: string\n}\ninterface CardProps extends BaseProps {\n  [KEY]: string\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
   ],
   invalid: [
     // Eleven inline props: the eleventh, on line 12.
@@ -123,6 +128,12 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n  p6: string\n${members(5, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
       errors: at(15),
+    },
+    // A computed key is the prop its constant holds, not a prop of the constant's name.
+    {
+      code: `const label = 'aria-label'\nexport const Card = (props: {\n${members(9)}\n  [label]: string\n  label: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
     },
     // An intersection: the part of another file adds nothing, the inline part counts.
     {
