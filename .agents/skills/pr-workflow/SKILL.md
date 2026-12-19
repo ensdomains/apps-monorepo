@@ -40,7 +40,7 @@ Those three labels are required, on their own lines, inside this section. A beha
 
 ## A module that is outgrowing its structure
 
-Signs are listed in STYLEGUIDE.md under Managing Growing Complexity (copied decisions, optional booleans encoding state, two sources of truth, another special case, hidden clock or client reads, thrown errors steering flow, retry handled off to the side).
+Signs are listed in the wiki's `standards/engineering/typescript/README.md` (copied decisions, optional booleans encoding state, two sources of truth, another special case, hidden clock or client reads, thrown errors steering flow, retry handled off to the side).
 
 When you see them in code this task touches:
 

@@ -12,9 +12,10 @@ flagged in PR review.
 
 ## Reference sources
 
-- **`STYLEGUIDE.md`** — the full coding standards with rationale and
-  worked examples. Consult only when a rule in `.greptile/config.json`
-  doesn't fit, or for broader context.
+- **The engineering styleguide** (`standards/engineering/` in the ENS
+  Labs wiki) — the full coding standards with rationale. Consult only
+  when a rule in `.greptile/config.json` doesn't fit, or for broader
+  context. `STYLEGUIDE.md` holds what is specific to this repository.
 - **`CLAUDE.md`** files — project and package-level instructions,
   including `packages/transaction-manager/CLAUDE.md` for neverthrow +
   XState patterns inside that package.
@@ -28,20 +29,25 @@ guards, and flag changes the PR title does not explain.
 
 ## Severity mapping
 
-`config.json` rule severities map to STYLEGUIDE.md tiers:
+`config.json` rule severities map to the tiers of the engineering
+styleguide (`standards/engineering/core.md` in the ENS Labs wiki):
 
-- **`high`** ≡ STYLEGUIDE 🔴 Must — always flag.
-- **`medium`** ≡ STYLEGUIDE 🟡 Default — flag unless justified by an
+- **`high`** ≡ Must — always flag.
+- **`medium`** ≡ Default — flag unless justified by an
   inline code comment.
-- **`low`** ≡ STYLEGUIDE 🟢 Guideline — flag only when repeated or when
+- **`low`** ≡ Guideline — flag only when repeated or when
   it significantly hurts readability.
 
 ## Documented exceptions
 
-The STYLEGUIDE.md "Breaking the Rules" section allows any rule to be
-intentionally broken when justified with a code comment. Before flagging
-a violation, check whether the author left a justifying comment on or
-near the line. If so, do not flag it.
+The engineering styleguide (same page) allows a Default or Guideline
+rule to be broken when a code comment at that site gives a reason only
+that site has. A Must is broken only when a comment at that site names
+the specific check, type or state transition that makes it safe, and the
+reviewer accepts it. Before flagging a violation, check for such a
+comment on or near the line. If a Default or Guideline violation has
+one, do not flag it; flag a Must violation unless its comment meets
+those terms.
 
 ## Comment style
 
