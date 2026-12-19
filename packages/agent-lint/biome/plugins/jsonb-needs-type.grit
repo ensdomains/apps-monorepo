@@ -3,13 +3,33 @@ language js(typescript, jsx)
 
 // Rule: drizzle.md "Type enum-like and JSON columns with `.$type<>()` against
 // shared-schema unions" (Must). Subset that is decidable from syntax: a jsonb
-// column definition whose builder chain has no `.$type<...>()` call. The regex runs
-// on the text of the whole column expression, so the position of `.$type` in the
-// chain does not matter; (?s) lets it span the line breaks of a formatted chain.
-// Enum-like text columns need a name heuristic and are not covered (the page's
-// judgement about "enum-like" stays with the reviewer).
-JsPropertyObjectMember(value=$column) as $member where {
-  $column <: r"(?s)jsonb\(.*",
+// column definition whose builder chain has no `.$type<...>()` call, and a text
+// column under a name that holds a closed set (`status`, `kind`, `type`, `stage`,
+// `state`, `role`, `mode`, `channel`, `operation`) with neither `.$type<...>()`
+// nor an `enum:` option. A bare `jsonb(` is checked anywhere. The builder called
+// on the table callback's parameter (`t.jsonb('data')`) and the text column are
+// checked only inside a `pgTable(...)` call, since `node.text(...)` or a `type:`
+// key elsewhere is no column. The regex runs on the text of the whole column
+// expression, so the position of `.$type` in the chain does not matter; (?s) lets
+// it span the line breaks of a formatted chain. A text column under another name
+// is not checked: whether it holds a closed set stays with the reviewer.
+JsPropertyObjectMember(name=$key, value=$column) as $member where {
+  or {
+    $column <: r"(?s)jsonb\(.*",
+    and {
+      or {
+        $column <: r"(?s)[A-Za-z_$][\w$]*\.jsonb\(.*",
+        and {
+          $key <: r"^['\x22]?(?:status|kind|type|stage|state|role|mode|channel|operation)['\x22]?$",
+          $column <: r"(?s)(?:[A-Za-z_$][\w$]*\.)?text\(.*",
+          $column <: not r"(?s).*\benum\s*:.*"
+        }
+      },
+      $member <: within JsCallExpression(callee=$table) where {
+        $table <: r"(?:[A-Za-z_$][\w$]*\.)?pgTable"
+      }
+    }
+  },
   $column <: not r"(?s).*\$type<.*",
-  register_diagnostic(span=$member, message="[jsonb-needs-type] A jsonb column holds a structured payload and must be narrowed with .$type<...>() against the shared-schema union.", severity="error")
+  register_diagnostic(span=$member, message="[jsonb-needs-type] A jsonb column, or a text column that holds a closed set, must be narrowed with .$type<...>() against the shared-schema union.", severity="error")
 }

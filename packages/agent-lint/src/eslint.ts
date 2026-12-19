@@ -13,14 +13,6 @@ const NOT_IN_A_PROJECT = /was not found by the project service|not included in/u
 /** A disable comment for a rule this config does not load is not the change's problem. */
 const UNKNOWN_RULE = /^Definition for rule '.+' was not found\.?$/u
 
-/**
- * prefer-query-options also asks for a factory around one-element scope keys
- * used for invalidation, which the STYLEGUIDE writes inline itself.
- */
-const SKIPPED_MESSAGES: ReadonlySet<string> = new Set([
-  '@tanstack/query/prefer-query-options:preferQueryOptionsQueryKey',
-])
-
 /** What one ESLint pass found, and the files it linted without type information. */
 type PassRun = CheckerRun & { readonly untyped: ReadonlyArray<UntypedFile> }
 
@@ -66,8 +58,7 @@ const toRun = (
       ({ path, message }): ReadonlyArray<Diagnostic> =>
         message.fatal === true ||
         message.ruleId === null ||
-        UNKNOWN_RULE.test(message.message) ||
-        SKIPPED_MESSAGES.has(`${message.ruleId}:${message.messageId ?? ''}`)
+        UNKNOWN_RULE.test(message.message)
           ? []
           : [
               {
@@ -177,42 +168,54 @@ const NO_BASE: EslintBase = { diagnostics: [], measured: [], unparsed: [] }
  * rules that read them, on the rest, which come back in `untyped`. Then the
  * same rules on the base text of each of those files that `baseTexts` holds.
  */
-export const runEslint = async (opts: {
+export const runEslint = async (options: {
   readonly root: string
   readonly files: ReadonlyArray<string>
   /** Each changed file's base version, by its new path. */
   readonly baseTexts?: ReadonlyMap<string, string>
+  /** Shared settings for the rules, added to both passes. */
+  readonly settings?: Readonly<Record<string, unknown>>
 }): Promise<EslintRun> => {
-  const typed = opts.files.filter((f) => TYPED.test(f))
+  const typed = options.files.filter((f) => TYPED.test(f))
   if (typed.length === 0) {
     return { diagnostics: [], errors: [], untyped: [], base: NO_BASE }
   }
-  const eslint = eslintWith(opts.root, eslintConfig(opts.root))
+  const settings = { settings: { ...options.settings } }
+  const eslint = eslintWith(options.root, [
+    ...eslintConfig(options.root),
+    settings,
+  ])
   const { covered, uncovered } = splitByTsconfig(
-    opts.root,
-    await withoutIgnored(eslint, opts.root, typed),
+    options.root,
+    await withoutIgnored(eslint, options.root, typed),
   )
-  const withTypes = toRun(opts.root, await lint(eslint, covered))
+  const withTypes = toRun(options.root, await lint(eslint, covered))
   const untyped: ReadonlyArray<UntypedFile> = [
     ...uncovered.map((path) => ({
       path,
-      reason: uncoveredReason(opts.root, path),
+      reason: uncoveredReason(options.root, path),
     })),
     ...withTypes.untyped.filter((file) => !uncovered.includes(file.path)),
   ]
   const untypedPaths = untyped.map((file) => file.path)
-  const untypedEslint = eslintWith(opts.root, untypedEslintConfig(opts.root))
-  const withoutTypes = toRun(opts.root, await lint(untypedEslint, untypedPaths))
-  const baseTexts = opts.baseTexts ?? new Map<string, string>()
+  const untypedEslint = eslintWith(options.root, [
+    ...untypedEslintConfig(options.root),
+    settings,
+  ])
+  const withoutTypes = toRun(
+    options.root,
+    await lint(untypedEslint, untypedPaths),
+  )
+  const baseTexts = options.baseTexts ?? new Map<string, string>()
   const typedBase = await lintBase(
     eslint,
-    opts.root,
+    options.root,
     covered.filter((path) => !untypedPaths.includes(path)),
     baseTexts,
   )
   const untypedBase = await lintBase(
     untypedEslint,
-    opts.root,
+    options.root,
     untypedPaths,
     baseTexts,
   )

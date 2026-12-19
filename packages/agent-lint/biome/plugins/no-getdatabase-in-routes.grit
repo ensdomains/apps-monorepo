@@ -2,8 +2,24 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: drizzle.md "Inject the db through `injectDb`; read it from `c.var.db`, never ambient
-// state": a route handler takes the database from injectDb, never getDatabase.
+// state": a route handler takes the database from injectDb, never getDatabase, and never
+// reaches for a module-scoped db import instead of the injected one.
 
-`getDatabase($...)` as $bad where {
-  register_diagnostic(span=$bad, message="[no-getdatabase-in-routes] Route handlers take the database from injectDb (c.var.db), not getDatabase().", severity="error")
+or {
+  `getDatabase($...)` as $bad where {
+    register_diagnostic(span=$bad, message="[no-getdatabase-in-routes] Route handlers take the database from injectDb (c.var.db), not getDatabase().", severity="error")
+  },
+  or {
+    JsShorthandNamedImportSpecifier() as $bad,
+    JsNamedImportSpecifier(name=$imported, local_name=$local) as $bad,
+    JsDefaultImportSpecifier() as $bad
+  } where {
+    or {
+      $imported <: r"^db$",
+      $local <: r"^db$",
+      $bad <: r"^db$"
+    },
+    $bad <: within JsImport() as $import where { $import <: not r"(?s)^import\s+type\b.*" },
+    register_diagnostic(span=$bad, message="[no-getdatabase-in-routes] Route handlers read the injected database from c.var.db, not a module-scoped db import.", severity="error")
+  }
 }

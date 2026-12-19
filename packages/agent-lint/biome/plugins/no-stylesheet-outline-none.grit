@@ -1,0 +1,47 @@
+engine biome(1.0)
+language css
+
+// Rule: react.md "Build accessible, semantic, keyboard-operable UI" (Default): never strip
+// a focus outline in a stylesheet without replacing it. outline: none or 0, or an @apply of
+// outline-none or outline-0, passes when the outline is replaced: the selector strips it only
+// for a mouse (:not(:focus-visible)); the selector is a focus state whose block sets a border,
+// background, shadow, colour or text decoration; the block nests a focus rule; or another
+// rule in the file styles the same selector's focus state. The class form in markup is
+// plugin/no-bare-outline-none.
+
+or {
+  CssQualifiedRule(prelude=$selector, block=CssDeclarationOrRuleBlock(items=$items)),
+  CssNestedQualifiedRule(prelude=$selector, block=CssDeclarationOrRuleBlock(items=$items))
+} as $rule where {
+  $items <: some or {
+    CssDeclarationWithSemicolon() as $strip where {
+      $strip <: r"(?is)^outline(?:-style|-width)?\s*:\s*(?:none|0(?:px)?)(?:\s+(?:none|0(?:px)?))?\s*(?:!important\s*)?;?$"
+    },
+    CssAtRule() as $strip where {
+      $strip <: contains TwApplyAtRule(),
+      $strip <: r"(?s).*(?:^|[\s:])outline-(?:none|0)(?:$|[\s;!]).*",
+      $strip <: not r"(?s).*(?:focus-visible|focus-within|focus):(?:[a-z0-9\[\]\-=:]*:)*(?:ring|border|bg|shadow|underline|text|opacity|outline-(?:1|2|4|8|offset)).*"
+    }
+  },
+  $selector <: not r"(?s).*:not\(\s*:focus-visible\s*\).*",
+  not and {
+    $selector <: r"(?s).*:focus.*",
+    $items <: some CssDeclarationWithSemicolon() as $replacement where {
+      $replacement <: r"(?is)^(?:box-shadow|border(?:-[a-z-]+)?|background(?:-color|-image)?|color|text-decoration(?:-[a-z]+)?|opacity)\s*:.*"
+    }
+  },
+  $items <: not some CssNestedQualifiedRule(prelude=$nested) where {
+    $nested <: r"(?s).*:focus.*"
+  },
+  $rule <: not within CssRoot() as $root where {
+    $root <: contains or {
+      CssQualifiedRule(prelude=$other),
+      CssNestedQualifiedRule(prelude=$other)
+    } where {
+      $other <: includes $selector,
+      $other <: not $selector,
+      $other <: r"(?s).*:focus.*"
+    }
+  },
+  register_diagnostic(span=$strip, message="[no-stylesheet-outline-none] Do not strip the focus outline without replacing it: add a :focus-visible style for this selector.", severity="error")
+}

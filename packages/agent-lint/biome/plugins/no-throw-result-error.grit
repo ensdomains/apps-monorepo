@@ -1,14 +1,51 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: neverthrow.md "Never mix Result with try-catch" (Must): never unwrap a Result and
-// `throw result.error` to bridge it into a throwing channel. Only a throw guarded by
-// isErr() or !isOk() is a Result unwrap; `.error` on other objects is left alone.
+// Rule: neverthrow.md "Never mix Result with try-catch" (Must): never throw a Result's error
+// to bridge it into a throwing channel; once a value is a Result, only Result combinators
+// touch it. Reported: `throw result.error` where an if or the function around it tests the
+// same name with isErr() or isOk(); a throw in the failure handler of .match, .mapErr or
+// .orElse (not in a function nested inside that handler); and _unsafeUnwrap or
+// _unsafeUnwrapErr. `.error` on other objects is left alone. The Result-aware wrappers in
+// packages/utils are exempt by the plugin's includes.
 
-JsThrowStatement(argument=`$result.error`) as $bad where {
-  $bad <: within JsIfStatement(test=or {
-    `$result.isErr()`,
-    `!$result.isOk()`
-  }) ,
-  register_diagnostic(span=$bad, message="[no-throw-result-error] Do not throw result.error to bridge a Result into a throwing channel. Chain with .andThen or .map, yield* it in a ResultFn generator, or return it.", severity="error")
+or {
+  JsThrowStatement(argument=`$result.error`) as $bad where {
+    or {
+      $bad <: within JsIfStatement(test=or { `$result.isErr()`, `!$result.isOk()` }),
+      $bad <: within JsFunctionBody() as $scope where {
+        $scope <: contains or { `$result.isErr()`, `$result.isOk()` }
+      }
+    }
+  },
+  or {
+    `$_.match($_, $handler)`,
+    `$_?.match($_, $handler)`,
+    `$_.mapErr($handler)`,
+    `$_?.mapErr($handler)`,
+    `$_.orElse($handler)`,
+    `$_?.orElse($handler)`
+  } where {
+    // A one-argument call binds its argument list, hence `some`.
+    $handler <: or {
+      JsArrowFunctionExpression(body=$body),
+      JsFunctionExpression(body=$body),
+      some or { JsArrowFunctionExpression(body=$body), JsFunctionExpression(body=$body) }
+    },
+    $body <: contains JsThrowStatement() as $bad where {
+      $bad <: not within or {
+        JsArrowFunctionExpression(),
+        JsFunctionExpression(),
+        JsFunctionDeclaration()
+      } as $inner where { $inner <: within $body }
+    }
+  },
+  or {
+    `$_._unsafeUnwrap($...)`,
+    `$_?._unsafeUnwrap($...)`,
+    `$_._unsafeUnwrapErr($...)`,
+    `$_?._unsafeUnwrapErr($...)`
+  } as $bad
+} where {
+  register_diagnostic(span=$bad, message="[no-throw-result-error] Do not throw a Result's error or unwrap it unsafely to bridge a Result into a throwing channel. Chain with .andThen or .map, yield* it in a ResultFn generator, or return it.", severity="error")
 }

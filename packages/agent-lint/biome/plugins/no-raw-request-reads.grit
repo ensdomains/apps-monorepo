@@ -3,14 +3,140 @@ language js(typescript, jsx)
 
 // Rule: valibot.md "Validate inbound HTTP bodies with vValidator at the boundary" (Must).
 // Handlers read `c.req.valid('json')`, never re-parse raw `c.req`. Syntax-only:
-// flag the raw readers named by the rule. Scope it with the plugin `includes`
-// glob (route files). A webhook handler that needs the raw bytes for a
-// signature check is reported too: its change says so in its description.
-or {
-  `$c.req.json($...)`,
-  `$c.req.query($...)`,
-  `$c.req.parseBody($...)`,
-  `$c.req.formData($...)`
-} as $raw where {
-  register_diagnostic(span=$raw, message="[no-raw-request-reads] Do not read the raw request. Validate at the boundary with vValidator('json' | 'query' | 'form', Schema) and read c.req.valid(...).", severity="error")
+// flag the raw readers named by the rule, and a body read through `c.req.raw`
+// or through a clone of it; `c.req.raw` or its clone handed on whole to another
+// handler is not a read. Scope it with the plugin `includes` glob (route files).
+// A route that verifies a signature needs the bytes as they arrived: a text,
+// arrayBuffer or blob read passes when it is awaited into a `const` that the same
+// function hands to crypto.subtle.verify or to a function of this file that calls
+// it (declared, or wrapped once as in ResultFn(fn)), and to a Valibot check outside
+// any function nested in it (`v.` from `import * as v from 'valibot'`, or a check
+// imported from valibot by name).
+// Known limit: a same-named constant in another block of the function counts too.
+
+private pattern parsed_read() {
+  or {
+    `$c.req.json($...)`,
+    `$c.req.query($...)`,
+    `$c.req.parseBody($...)`,
+    `$c.req.formData($...)`,
+    `$c.req.raw.json($...)`,
+    `$c.req.raw.formData($...)`,
+    `$c.req.raw.clone().json($...)`,
+    `$c.req.raw.clone().formData($...)`
+  }
+}
+
+private pattern bytes_read() {
+  or {
+    `$c.req.text($...)`,
+    `$c.req.arrayBuffer($...)`,
+    `$c.req.blob($...)`,
+    `$c.req.raw.text($...)`,
+    `$c.req.raw.arrayBuffer($...)`,
+    `$c.req.raw.blob($...)`,
+    `$c.req.raw.clone().text($...)`,
+    `$c.req.raw.clone().arrayBuffer($...)`,
+    `$c.req.raw.clone().blob($...)`
+  }
+}
+
+private pattern function_with_body($body) {
+  or {
+    JsArrowFunctionExpression(body=$body),
+    JsFunctionExpression(body=$body),
+    JsFunctionDeclaration(body=$body),
+    JsFunctionExportDefaultDeclaration(body=$body),
+    JsMethodObjectMember(body=$body),
+    JsMethodClassMember(body=$body)
+  }
+}
+
+// A Valibot parse imported by name, under the local name the file gives it.
+private pattern valibot_import_of($callee) {
+  or {
+    JsShorthandNamedImportSpecifier(local_name=$local) as $specifier where {
+      $specifier <: r"^(?:safeParse|safeParseAsync|parse|parseAsync)$"
+    },
+    JsNamedImportSpecifier(name=$imported, local_name=$local) as $specifier where {
+      $imported <: r"^(?:safeParse|safeParseAsync|parse|parseAsync)$"
+    }
+  } where {
+    $local <: $callee,
+    $specifier <: within JsImport() as $import where {
+      $import <: r"(?s).*\bfrom\s*['\x22]valibot['\x22].*"
+    }
+  }
+}
+
+private pattern valibot_check_of($name, $file) {
+  `$check($_, $input, $...)` where {
+    $input <: $name,
+    $check <: or {
+      or { `v.safeParse`, `v.safeParseAsync`, `v.parse`, `v.parseAsync` } where {
+        $file <: contains JsImport() as $import where {
+          $import <: r"(?s)^import\s+\*\s+as\s+v\s+from\s*['\x22]valibot['\x22].*"
+        }
+      },
+      JsIdentifierExpression() as $callee where { $file <: contains valibot_import_of($callee) }
+    }
+  }
+}
+
+private pattern reference_to($name) {
+  JsIdentifierExpression() as $reference where { $reference <: $name }
+}
+
+// A function of this file, by name, whose declaration calls crypto.subtle.verify.
+private pattern verifying_function_named($callee) {
+  or {
+    JsFunctionDeclaration(id=$id) as $declaration where {
+      $declaration <: contains `crypto.subtle.verify($...)`
+    },
+    JsVariableDeclarator(id=$id, initializer=JsInitializerClause(expression=$value)) where {
+      $value <: or {
+        JsArrowFunctionExpression(),
+        JsFunctionExpression(),
+        JsCallExpression(arguments=JsCallArguments(args=[or { JsArrowFunctionExpression(), JsFunctionExpression() }]))
+      },
+      $value <: contains `crypto.subtle.verify($...)`
+    }
+  } where { $id <: $callee }
+}
+
+// An argument names the constant inside the test of `some`: a `where` after it
+// would see the first argument only.
+private pattern verifying_call_of($name, $file) {
+  JsCallExpression(callee=$callee, arguments=JsCallArguments(args=some contains reference_to($name))) as $call where {
+    or {
+      $call <: `crypto.subtle.verify($...)`,
+      $callee <: JsIdentifierExpression() where { $file <: contains verifying_function_named($callee) }
+    }
+  }
+}
+
+// In this function's own body, not in a function nested in it.
+private pattern directly_in($body) {
+  not within function_with_body($_) as $nested where { $nested <: within $body }
+}
+
+private pattern verified_bytes_read() {
+  bytes_read() as $read where {
+    $read <: within JsVariableDeclarator(
+      id=$name,
+      initializer=JsInitializerClause(expression=JsAwaitExpression(argument=$read))
+    ) as $declarator,
+    $declarator <: within JsVariableDeclaration(declarators=some $declarator) as $declaration,
+    $declaration <: r"(?s)^const\b.*",
+    $read <: within JsModule() as $file,
+    $read <: within function_with_body($body),
+    $read <: directly_in($body),
+    $body <: contains valibot_check_of($name, $file) as $parse where { $parse <: directly_in($body) },
+    $body <: contains verifying_call_of($name, $file)
+  }
+}
+
+or { parsed_read(), bytes_read() } as $raw where {
+  $raw <: not verified_bytes_read(),
+  register_diagnostic(span=$raw, message="[no-raw-request-reads] Do not read the raw request. Validate at the boundary with vValidator('json' | 'query' | 'form', Schema) and read c.req.valid(...). A route that verifies a signature may await the bytes into a const, pass it to crypto.subtle.verify or a function of this file that calls it, then check the same const with Valibot.", severity="error")
 }

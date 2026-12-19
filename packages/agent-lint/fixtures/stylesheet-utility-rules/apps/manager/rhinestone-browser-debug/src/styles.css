@@ -1,0 +1,5 @@
+/* The debug app has no Tailwind, so its classes are its only styling. */
+.panel {
+  display: flex;
+  padding: 1rem;
+}

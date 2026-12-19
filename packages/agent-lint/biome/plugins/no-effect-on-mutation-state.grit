@@ -1,0 +1,73 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: tanstack-query.md "Handle a mutation's result in the mutation, not a useEffect", and
+// react.md "Extract non-trivial effects into named hooks": a useEffect whose body or
+// dependency list reads isSuccess, isError, data or error of a value bound by useMutation(
+// in the same function. The consequence goes in the mutation's onSuccess / onError. A
+// destructured value counts by its name only for isSuccess and isError, since a callback
+// parameter in the effect may well be called data or error.
+//
+// An effect passes when all it does is call focus or scrollIntoView on what a
+// ref holds (`<expression>.current`), also from an animation frame or a timer:
+// the node is not on the page yet when onSuccess or onError runs. Any other
+// call, an assignment, a new or a delete keeps the report, and so does the
+// node read under another name.
+
+pattern mutation_state() {
+  or { `isSuccess`, `isError`, `data`, `error` }
+}
+
+// Focus or scroll on the node a ref holds, wherever the ref comes from:
+// `alertRef.current?.focus()`, `props.rowRef.current.scrollIntoView()`.
+pattern ref_node_call() {
+  JsCallExpression(callee=JsStaticMemberExpression(object=JsStaticMemberExpression(member=`current`), member=or { `focus`, `scrollIntoView` }))
+}
+
+pattern scheduler_call() {
+  JsCallExpression(callee=or {
+    `requestAnimationFrame`, `cancelAnimationFrame`, `setTimeout`, `clearTimeout`, `queueMicrotask`,
+    `window.requestAnimationFrame`, `window.cancelAnimationFrame`, `window.setTimeout`, `window.clearTimeout`
+  })
+}
+
+// An effect callback that only works on a ref's node, and does so at least once.
+pattern only_ref_work() {
+  and {
+    contains ref_node_call(),
+    not contains JsCallExpression() as $call where {
+      $call <: not or { ref_node_call(), scheduler_call() }
+    },
+    not contains or {
+      JsAssignmentExpression(),
+      JsNewExpression(),
+      JsPreUpdateExpression(),
+      JsPostUpdateExpression(),
+      `delete $_`
+    }
+  }
+}
+
+or { `useEffect($...)`, `React.useEffect($...)` } as $bad where {
+  $bad <: within JsFunctionBody() as $scope where {
+    $scope <: contains or {
+      JsVariableDeclarator(id=JsIdentifierBinding() as $mutation, initializer=JsInitializerClause(expression=JsCallExpression(callee=$hook))) where {
+        $hook <: `useMutation`,
+        $bad <: contains JsStaticMemberExpression(object=$object, member=$state) where {
+          $object <: $mutation,
+          $state <: mutation_state()
+        }
+      },
+      JsVariableDeclarator(id=JsObjectBindingPattern() as $pattern, initializer=JsInitializerClause(expression=JsCallExpression(callee=$hook))) where {
+        $hook <: `useMutation`,
+        $pattern <: contains JsObjectBindingPatternShorthandProperty(identifier=$binding) where {
+          $binding <: or { `isSuccess`, `isError` },
+          $bad <: contains JsReferenceIdentifier() as $read where { $read <: $binding }
+        }
+      }
+    }
+  },
+  $bad <: or { `useEffect($callback, $_)`, `useEffect($callback)`, `React.useEffect($callback, $_)`, `React.useEffect($callback)` },
+  $callback <: not only_ref_work(),
+  register_diagnostic(span=$bad, message="[no-effect-on-mutation-state] Handle the mutation's result in its onSuccess / onError callback, not in a useEffect that watches its state.", severity="error")
+}

@@ -1,13 +1,18 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { agentPlugin } from '../rules/index.ts'
 import {
   baseFindingsFrom,
   countKey,
   isParseFailure,
+  OWN_TEXT_RULES,
   selectAdded,
   selectNew,
   toolPathKey,
 } from '../src/filter.ts'
+import { packageDir } from '../src/paths.ts'
 import type {
   BaseCounts,
   BaseFindings,
@@ -37,6 +42,18 @@ const modified = (
 })
 
 const noFileRules: ReadonlySet<string> = new Set()
+
+/** One hunk: head lines `start` to `end` replace `count` base lines from `baseStart`. */
+const hunk = (
+  start: number,
+  end: number,
+  baseStart: number,
+  count: number,
+): LineRange & { readonly replaces: BaseLines } => ({
+  start,
+  end,
+  replaces: { start: baseStart, count },
+})
 
 describe('selectNew', () => {
   it('keeps a problem on a changed line and drops one on an untouched line', () => {
@@ -271,6 +288,19 @@ describe('selectNew', () => {
       'src/b.ts:2',
     ])
   })
+
+  it('lists two findings on one line by column, whatever order they came in', () => {
+    const early = diag({ rule: 'r2', line: 4, endLine: 4, column: 3 })
+    const late = diag({ rule: 'r1', line: 4, endLine: 4, column: 9 })
+    const columnsOf = (diagnostics: ReadonlyArray<Diagnostic>) =>
+      selectNew({
+        diagnostics,
+        changed: [modified([{ start: 1, end: 10 }])],
+        fileLevelRules: noFileRules,
+      }).map((f) => `${f.rule}:${f.column}`)
+    expect(columnsOf([early, late])).toEqual(['r2:3', 'r1:9'])
+    expect(columnsOf([late, early])).toEqual(['r2:3', 'r1:9'])
+  })
 })
 
 describe('selectAdded: only what the change added', () => {
@@ -326,17 +356,6 @@ describe('selectAdded: only what the change added', () => {
   })
   const heads = (headText: string): ReadonlyMap<string, string> =>
     new Map([['src/a.ts', headText]])
-  /** One hunk: head lines `start` to `end` replace `count` base lines from `baseStart`. */
-  const hunk = (
-    start: number,
-    end: number,
-    baseStart: number,
-    count: number,
-  ): LineRange & { readonly replaces: BaseLines } => ({
-    start,
-    end,
-    replaces: { start: baseStart, count },
-  })
   const lineAndRule = (found: ReadonlyArray<Diagnostic>) =>
     found.map((f) => [f.line, f.rule])
 
@@ -758,6 +777,296 @@ describe('selectAdded: only what the change added', () => {
         })
       }),
     )
+  })
+})
+
+describe('selectAdded: a finding of an own-text rule on lines the change left alone', () => {
+  const VALUE = 'agent/no-arbitrary-tailwind'
+  const BADGE = "export const badge = cn('w-[13px]')"
+  const REASON = "// 13px: the exported badge's exact width"
+  const UNTOUCHED = 'new-on-untouched-line'
+  const ownText: ReadonlySet<string> = new Set([VALUE])
+
+  /** The text of `lines`, one per line. */
+  const textOf = (lines: ReadonlyArray<string>): string => lines.join('\n')
+  /** The value's finding on `line` of `text`, as ESLint reports it. */
+  const valueOn = (text: string, line: number): Diagnostic => {
+    const column = (text.split('\n')[line - 1] ?? '').indexOf('w-[13px]') + 1
+    return diag({
+      tool: 'eslint',
+      rule: VALUE,
+      line,
+      endLine: line,
+      column,
+      endColumn: column + 'w-[13px]'.length,
+      message: '`w-[13px]`: use a token',
+    })
+  }
+  const measured = (
+    diagnostics: ReadonlyArray<Diagnostic>,
+    text: string,
+  ): BaseFindings => ({
+    measured: new Set([toolPathKey('eslint', 'src/a.ts')]),
+    diagnostics,
+    texts: new Map([['src/a.ts', text]]),
+  })
+  const selected = (input: {
+    readonly base: string
+    readonly baseFound: ReadonlyArray<Diagnostic>
+    readonly head: string
+    readonly headFound: ReadonlyArray<Diagnostic>
+    readonly file: ChangedFile
+    readonly rules?: ReadonlySet<string>
+    readonly baseFindings?: BaseFindings
+  }) =>
+    selectAdded({
+      diagnostics: input.headFound,
+      changed: [input.file],
+      fileLevelRules: noFileRules,
+      ownTextRules: input.rules ?? ownText,
+      baseFindings: input.baseFindings ?? measured(input.baseFound, input.base),
+      headTexts: new Map([['src/a.ts', input.head]]),
+    })
+
+  // The reason on line 2 is deleted: base line 3 is head line 2.
+  const BASE = textOf(['// head', REASON, BADGE])
+  const HEAD = textOf(['// head', BADGE])
+  const DELETED: ChangedFile = {
+    ...modified([]),
+    deletions: [{ after: 1, start: 2, count: 1 }],
+  }
+
+  it('counts it once, with its reason and a note, when the base had none at its base line', () => {
+    const found = selected({
+      base: BASE,
+      baseFound: [],
+      head: HEAD,
+      headFound: [valueOn(HEAD, 2)],
+      file: DELETED,
+    })
+    expect(found.counted.map((f) => [f.line, f.reason, f.note])).toEqual([
+      [
+        2,
+        UNTOUCHED,
+        'this line did not change, but at the base it had no such problem: another edit of the change caused it, such as a removed or changed comment',
+      ],
+    ])
+    expect(found.preExisting).toEqual([])
+  })
+
+  it('leaves it out when the base had it at the line the hunks map it to, after an insertion and a deletion above', () => {
+    const base = textOf(['// one', '// two', BADGE, '// four'])
+    const head = textOf(['// new', '// one', BADGE, '// four'])
+    const found = selected({
+      base,
+      baseFound: [valueOn(base, 3)],
+      head,
+      headFound: [valueOn(head, 3)],
+      file: {
+        ...modified([hunk(1, 1, 0, 0)]),
+        deletions: [{ after: 2, start: 2, count: 1 }],
+      },
+    })
+    expect(found.counted).toEqual([])
+  })
+
+  it('counts it when the base finding at that line flags other text', () => {
+    const base = textOf(['// head', "export const badge = cn('p-2 w-[13px]')"])
+    const found = selected({
+      base,
+      baseFound: [valueOn(base, 2)],
+      head: HEAD,
+      headFound: [valueOn(HEAD, 2)],
+      file: modified([hunk(1, 1, 1, 1)]),
+    })
+    expect(found.counted.map((f) => f.reason)).toEqual([UNTOUCHED])
+  })
+
+  it('leaves it out for a rule outside the set, an unmeasured base, and a hunk above that does not say what it replaced', () => {
+    const outside = selected({
+      base: BASE,
+      baseFound: [],
+      head: HEAD,
+      headFound: [valueOn(HEAD, 2)],
+      file: DELETED,
+      rules: new Set(),
+    })
+    const unmeasured = selected({
+      base: BASE,
+      baseFound: [],
+      head: HEAD,
+      headFound: [valueOn(HEAD, 2)],
+      file: DELETED,
+      baseFindings: { ...measured([], BASE), measured: new Set() },
+    })
+    const unsaid = selected({
+      base: BASE,
+      baseFound: [],
+      head: HEAD,
+      headFound: [valueOn(HEAD, 2)],
+      file: modified([{ start: 1, end: 1 }]),
+    })
+    expect([outside, unmeasured, unsaid].map((s) => s.counted)).toEqual([
+      [],
+      [],
+      [],
+    ])
+  })
+
+  it('leaves out a finding whose later lines a hunk changed or removed', () => {
+    const multiLine = { ...valueOn(HEAD, 2), endLine: 4 }
+    const head = textOf(['// head', BADGE, '// three', '// four'])
+    const changedBelow = selected({
+      base: head,
+      baseFound: [],
+      head,
+      headFound: [multiLine],
+      file: modified([hunk(4, 4, 4, 1)]),
+    })
+    const removedWithin = selected({
+      base: head,
+      baseFound: [],
+      head,
+      headFound: [multiLine],
+      file: { ...modified([]), deletions: [{ after: 3, start: 4, count: 1 }] },
+    })
+    expect([changedBelow.counted, removedWithin.counted]).toEqual([[], []])
+  })
+
+  it('reports a finding once when the per-file count rose too, as count-rose', () => {
+    const found = selectAdded({
+      diagnostics: [valueOn(HEAD, 2)],
+      changed: [DELETED],
+      fileLevelRules: noFileRules,
+      ownTextRules: ownText,
+      base: {
+        measured: new Set([toolPathKey('eslint', 'src/a.ts')]),
+        counts: new Map(),
+      },
+      baseFindings: measured([], BASE),
+      headTexts: new Map([['src/a.ts', HEAD]]),
+    })
+    expect(found.counted.map((f) => f.reason)).toEqual(['count-rose'])
+  })
+
+  it('changes nothing for other rules, and adds only findings with its reason', () => {
+    const SAME = "export const value = cn('w-[13px]')"
+    const sameText = Array.from({ length: 250 }, () => SAME).join('\n')
+    const on = (rule: string, line: number): Diagnostic => ({
+      ...valueOn(sameText, line),
+      rule,
+    })
+    const arbFinding = fc
+      .tuple(fc.constantFrom(VALUE, 'r2'), fc.integer({ min: 1, max: 250 }))
+      .map(([rule, line]) => on(rule, line))
+    const arbHunk = fc
+      .tuple(
+        fc.integer({ min: 1, max: 200 }),
+        fc.integer({ min: 0, max: 20 }),
+        fc.integer({ min: 1, max: 200 }),
+        fc.integer({ min: 0, max: 20 }),
+      )
+      .map(([start, length, baseStart, baseCount]) =>
+        hunk(start, start + length, baseStart, baseCount),
+      )
+    const arbDeletion = fc
+      .tuple(
+        fc.integer({ min: 0, max: 250 }),
+        fc.integer({ min: 1, max: 250 }),
+        fc.integer({ min: 1, max: 5 }),
+      )
+      .map(([after, start, count]) => ({ after, start, count }))
+    const unique = {
+      maxLength: 30,
+      selector: (d: Diagnostic) => `${d.rule}:${d.line}`,
+    }
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(arbFinding, unique),
+        fc.uniqueArray(arbFinding, unique),
+        fc.array(arbHunk, { maxLength: 6 }),
+        fc.array(arbDeletion, { maxLength: 4 }),
+        (headFound, baseFound, ranges, deletions) => {
+          const input = {
+            diagnostics: headFound,
+            changed: [{ ...modified(ranges), deletions }],
+            fileLevelRules: noFileRules,
+            baseFindings: measured(baseFound, sameText),
+            headTexts: new Map([['src/a.ts', sameText]]),
+          }
+          const without = selectAdded(input)
+          const withSet = selectAdded({ ...input, ownTextRules: ownText })
+          expect(withSet.preExisting).toEqual(without.preExisting)
+          expect(withSet.counted.filter((f) => f.reason !== UNTOUCHED)).toEqual(
+            without.counted,
+          )
+          expect(
+            withSet.counted
+              .filter((f) => f.reason === UNTOUCHED)
+              .every((f) => f.rule === VALUE),
+          ).toBe(true)
+        },
+      ),
+    )
+  })
+})
+
+describe('OWN_TEXT_RULES', () => {
+  /** Rule files that read comments and stay out of the set, each with why. */
+  const LEFT_OUT: Readonly<Record<string, string>> = {
+    'rules/noSilentFallback.ts':
+      "reads a called parameter's declared name through the type checker, and the tool lints a base text with the other files of the head, so its verdict at the base can differ from the true base's",
+    'biome/plugins/no-empty-catch.grit':
+      "a Biome plugin: the Biome stage compares each rule's count per file with the base",
+    'biome/plugins/effect-in-named-hook.grit':
+      "a Biome plugin: the Biome stage compares each rule's count per file with the base",
+    'biome/plugins/icon-button-name.grit':
+      "a Biome plugin: the Biome stage compares each rule's count per file with the base",
+  }
+  const READS_COMMENTS =
+    /getAllComments|getCommentsBefore|getCommentsAfter|getCommentsInside|getJSDocComment|\.comments\b|leadingComments|trailingComments|includeComments:\s*true/u
+  /** A pattern line of a plugin, not one of its own comments, that matches comment text. */
+  const MATCHES_COMMENTS = /^(?!\s*\/\/).*(?:\/\/|\/\\\*|\/\[\*\])/mu
+  const filesIn = (folder: string, extension: string): ReadonlyArray<string> =>
+    readdirSync(join(packageDir, folder))
+      .filter((name) => name.endsWith(extension))
+      .map((name) => `${folder}/${name}`)
+  const textOf = (path: string): string =>
+    readFileSync(join(packageDir, path), 'utf8')
+  const ruleIdOf = (path: string): string =>
+    `agent/${/name: '(?<name>[^']+)'/u.exec(textOf(path))?.groups?.name ?? ''}`
+
+  it('holds every rule file that reads comments, or names it here with why not', () => {
+    const readers = [
+      ...filesIn('rules', '.ts').filter((path) =>
+        READS_COMMENTS.test(textOf(path)),
+      ),
+      ...filesIn('biome/plugins', '.grit').filter((path) =>
+        MATCHES_COMMENTS.test(textOf(path)),
+      ),
+    ]
+    const unplaced = readers.filter(
+      (path) => !(path in LEFT_OUT) && !OWN_TEXT_RULES.has(ruleIdOf(path)),
+    )
+    expect(unplaced).toEqual([])
+    expect(Object.keys(LEFT_OUT).every((path) => readers.includes(path))).toBe(
+      true,
+    )
+  })
+
+  it('holds only agent rules that exist and read no types', () => {
+    const rules: Readonly<Record<string, unknown>> = agentPlugin.rules
+    const files = filesIn('rules', '.ts')
+    expect(
+      [...OWN_TEXT_RULES].every((id) => {
+        const file = files.find((path) => ruleIdOf(path) === id)
+        return (
+          id.replace(/^agent\//u, '') in rules &&
+          file !== undefined &&
+          !/getParserServices|getTypeChecker/u.test(textOf(file))
+        )
+      }),
+    ).toBe(true)
   })
 })
 

@@ -1,0 +1,57 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: web3.md "Instantiate clients once; access them through a safe accessor" (Default):
+// inside a Result flow a client comes from a safe accessor that yields a Result, not from
+// wagmi's getters, which return a client that may be undefined or throw. A Result flow is
+// a ResultFn generator or a function whose return type is written as a Result. A getter
+// lifted into a Result in place (fromPromise, fromThrowable, fromSync) is such an accessor.
+// Only getters the file imports from wagmi count, so a local accessor of the same name passes.
+// A function that binds the getter's client and returns it as ok(client), with an err for its
+// absence, is itself the safe accessor and passes.
+
+or {
+  `getPublicClient($...)`,
+  `getWalletClient($...)`,
+  `getConnectorClient($...)`
+} as $bad where {
+  $bad <: or {
+    within `ResultFn($...)`,
+    within or {
+      JsFunctionDeclaration(return_type_annotation=$returns),
+      JsFunctionExpression(return_type_annotation=$returns),
+      JsArrowFunctionExpression(return_type_annotation=$returns),
+      JsMethodClassMember(return_type_annotation=$returns),
+      JsMethodObjectMember(return_type_annotation=$returns)
+    } where {
+      $returns <: r"(?s)^:\s*(?:Result|ResultAsync|Promise\s*<\s*Result)\s*<.*"
+    }
+  },
+  $bad <: within JsModule() as $module where {
+    $module <: contains JsImport() as $import where {
+      $import <: r"(?s).*\bget(?:Public|Wallet|Connector)Client\b.*\bfrom\s*['\x22](?:@wagmi/core|wagmi|wagmi/actions)['\x22].*"
+    }
+  },
+  $bad <: not within or {
+    `fromPromise($...)`,
+    `fromThrowable($...)`,
+    `fromSync($...)`,
+    `fromAsyncThrowable($...)`,
+    `$_.fromPromise($...)`,
+    `$_.fromThrowable($...)`
+  },
+  not and {
+    $bad <: within JsVariableDeclarator(id=$client),
+    $bad <: within or {
+      JsFunctionDeclaration(),
+      JsFunctionExpression(),
+      JsArrowFunctionExpression(),
+      JsMethodClassMember(),
+      JsMethodObjectMember()
+    } as $accessor where {
+      $accessor <: contains `ok($client)`,
+      $accessor <: contains `err($...)`
+    }
+  },
+  register_diagnostic(span=$bad, message="[safe-client-accessor] Inside a Result flow, get the client from a safe accessor that yields a Result, not from wagmi's getter.", severity="error")
+}

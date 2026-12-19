@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { eslintConfig } from '../src/eslintConfig.ts'
 import { biomeConfig } from '../src/paths.ts'
 import { RULES } from '../src/registry.ts'
+import { severityOf } from '../src/severity.ts'
 import { TEXT_RULES } from '../src/text.ts'
 import { STRICT_FLAGS } from '../src/tsc.ts'
 
@@ -81,16 +82,45 @@ describe('the rule registry', () => {
     ).toEqual([])
   })
 
-  it('leaves uncited only the rule that neither the wiki nor STYLEGUIDE.md states yet', () => {
+  it('leaves no rule uncited', () => {
     expect(
       RULES.filter(
         (entry) => entry.wiki.length === 0 && entry.styleguide.length === 0,
       ).map((entry) => entry.id),
-    ).toEqual(['plugin/alias-xstate-from-promise'])
+    ).toEqual([])
   })
 
   it('lists each rule once', () => {
     const ids = RULES.map((r) => r.id)
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
+  })
+
+  it('gives every entry the wiki rule field', () => {
+    expect(
+      RULES.filter((entry) => !Object.hasOwn(entry, 'wikiRule')).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual([])
+  })
+
+  it('writes each wiki rule name in lower case with hyphens', () => {
+    expect(
+      RULES.filter((entry) => {
+        const names = [entry.wikiRule].flat()
+        return (
+          names.length === 0 ||
+          names.some((name) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name))
+        )
+      }).map((entry) => entry.id),
+    ).toEqual([])
+  })
+
+  it('fails for a focused test in a test file, as before the rule was registered', () => {
+    expect(
+      severityOf({
+        rule: 'lint/suspicious/noFocusedTests',
+        path: 'src/a.test.ts',
+      }),
+    ).toBe('error')
   })
 })
