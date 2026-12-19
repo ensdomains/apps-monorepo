@@ -74,7 +74,7 @@ function Component() {
 **Examples of acceptable hooks:**
 ```tsx
 // ✅ Third-party integration
-const { address } = useAccount()
+const { address } = useConnection()
 const publicClient = usePublicClient()
 
 // ✅ XState integration
