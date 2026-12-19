@@ -220,6 +220,29 @@ ruleTester.run('match-state-variants', matchStateVariants, {
       ],
     },
     {
+      // The enum member may come first.
+      ...at(`enum Kind { Root, Branch, Leaf }
+      declare const kind: Kind
+      export const f = Kind.Root === kind ? 'root' : 'other'`),
+      errors: [
+        {
+          messageId: 'variant',
+          data: { text: 'Kind.Root === kind', count: '3', subject: 'kind' },
+        },
+      ],
+    },
+    {
+      ...at(`enum Kind { A = 'a', B = 'b', C = 'c' }
+      declare const kind: Kind
+      export const f = Kind.A === kind ? 1 : 2`),
+      errors: [
+        {
+          messageId: 'variant',
+          data: { text: 'Kind.A === kind', count: '3', subject: 'kind' },
+        },
+      ],
+    },
+    {
       // A && that gives a value or runs a call is a branch.
       ...at("export const g = status === 'error' && 'Failed'"),
       errors: [{ messageId: 'variant' }],
