@@ -199,7 +199,11 @@ const declarationOf = (
   if (definitions.length !== 1 || definition === undefined) return undefined
   return match(definition.node)
     .with(
-      { type: AST_NODE_TYPES.VariableDeclarator, parent: { kind: 'const' } },
+      {
+        type: AST_NODE_TYPES.VariableDeclarator,
+        id: { type: AST_NODE_TYPES.Identifier, typeAnnotation: P.nullish },
+        parent: { kind: 'const' },
+      },
       (declarator) => declarator.init ?? undefined,
     )
     .with(
@@ -209,7 +213,7 @@ const declarationOf = (
     .otherwise(() => undefined)
 }
 
-/** The value an object written in this file holds under `name`; none when a spread could replace it. */
+/** The value an object written in this file holds under `name`; none when a spread or a computed key could replace it. */
 const memberValue = (
   container: TSESTree.Node | undefined,
   name: string,
@@ -228,10 +232,10 @@ const memberValue = (
       const properties = object.properties.flatMap((property) =>
         property.type === 'Property' ? [property] : [],
       )
-      return properties.length === object.properties.length
-        ? properties.findLast(
-            (property) => !property.computed && keyName(property.key) === name,
-          )?.value
+      return properties.length === object.properties.length &&
+        properties.every((property) => !property.computed)
+        ? properties.findLast((property) => keyName(property.key) === name)
+            ?.value
         : undefined
     })
     .with(
@@ -273,27 +277,59 @@ const ownTextName = (
     )
     .otherwise(() => spelledName(key))
 
-/** A key's name: a computed key's by `computedName`, any other's as written. */
-const propName = (
-  key: TSESTree.Node,
-  computedName: ComputedName,
-): string | undefined => (isComputedKey(key) ? computedName(key) : keyName(key))
+/** The type literal, interface body or pattern a key is written in; none for a key a `Pick` names. */
+const partOf = (key: TSESTree.Node): TSESTree.Node | undefined =>
+  match(key.parent)
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.TSPropertySignature,
+          AST_NODE_TYPES.TSMethodSignature,
+          AST_NODE_TYPES.Property,
+        ),
+      },
+      (member) => member.parent,
+    )
+    .otherwise(() => undefined)
+
+/**
+ * Whether every key is written in one type literal, interface body or
+ * pattern. TypeScript lets no two keys of one part be one prop, except the
+ * signatures of one method; only across parts can a prop be declared twice.
+ */
+const isOnePart = (keys: Keys): boolean => {
+  const parts = keys.map(partOf)
+  return parts.every((part) => part !== undefined && part === parts[0])
+}
 
 /**
  * Each prop once: a key declared again, narrowed or as another signature, is
- * the same prop. A computed key whose name cannot be known is not counted, so
- * that no prop is counted twice.
+ * the same prop. A computed key whose name the file does not hold is a prop
+ * of its own, by its text, where the props type has one part, and is not
+ * counted where it has several, since it may declare again a prop another
+ * part names.
  */
-const distinct = (keys: Keys, computedName: ComputedName): Keys => {
+const distinct = (
+  keys: Keys,
+  computedName: ComputedName,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): Keys => {
+  const hasOnePart = isOnePart(keys)
+  const nameOf = (key: TSESTree.Node): string | undefined => {
+    if (!isComputedKey(key)) return keyName(key)
+    const name = computedName(key)
+    return name === undefined && hasOnePart
+      ? `[${sourceCode.getText(key)}]`
+      : name
+  }
   const counted = keys.filter(
-    (key) => !isComputedKey(key) || computedName(key) !== undefined,
+    (key) => !isComputedKey(key) || nameOf(key) !== undefined,
   )
   return counted.filter((key, index) => {
-    const name = propName(key, computedName)
+    const name = nameOf(key)
     return (
       name === undefined ||
-      counted.findIndex((other) => propName(other, computedName) === name) ===
-        index
+      counted.findIndex((other) => nameOf(other) === name) === index
     )
   })
 }
@@ -428,9 +464,9 @@ const destructuredKeys = (pattern: TSESTree.Parameter | undefined): Keys =>
  * the type argument of `FC<…>` where the parameter has no type), or, with no
  * such type, each property its parameter destructures. A rest element is
  * not counted, and a name declared twice is one prop; a computed key counts
- * by the name this file's own text gives it, and not at all where the file
- * does not hold it, so the rule reads no types (OWN_TEXT_RULES in
- * src/filter.ts). Each prop beyond the tenth is reported on its own line, and
+ * by the name this file's own text gives it, so the rule reads no types
+ * (OWN_TEXT_RULES in src/filter.ts). One the file does not name is a prop of
+ * its own in a props type of one part, and is not counted in one of several. Each prop beyond the tenth is reported on its own line, and
  * the message starts with the component's name in backticks: the tool
  * matches a finding to the base version's by that name (COMPONENT_RULES in
  * src/filter.ts).
@@ -480,7 +516,9 @@ export const maxComponentProps = createRule({
               : declaredProps(componentType, context.sourceCode, new Set())) ??
             destructuredKeys(pattern))
           : (declaredProps(type, context.sourceCode, new Set()) ?? [])
-      for (const key of distinct(props, computedName).slice(MAX_PROPS)) {
+      for (const key of distinct(props, computedName, context.sourceCode).slice(
+        MAX_PROPS,
+      )) {
         context.report({
           node: key,
           messageId: 'tooMany',

@@ -115,13 +115,10 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `enum Field { Title = 'title' }\ntype BaseProps = {\n${members(9)}\n  [Field.Title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
     },
-    // A computed key whose name this file does not hold is not counted: ten and one.
+    // Across parts, a computed key whose name this file does not hold is not
+    // counted: it may declare again a prop another part names.
     {
-      code: `import { KEY } from './keys'\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
-      filename: 'react.tsx',
-    },
-    {
-      code: `const KEY = Symbol('title')\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      code: `import { KEY } from './keys'\ntype BaseProps = {\n${members(10)}\n}\ntype CardProps = BaseProps & { [KEY]: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
     },
   ],
@@ -173,6 +170,30 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `export const Card = (props: {\n${members(10)}\n  [\`p11\`]: string\n}) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
       errors: at(12),
+    },
+    // In one type literal, a computed key whose name this file does not hold
+    // is a prop of its own: an imported name, a Symbol, a declared constant.
+    {
+      code: `import { KEY } from './keys'\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    {
+      code: `const KEY = Symbol('title')\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    {
+      code: `declare const KEY: 'heading'\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    // A constant taken from a pattern is not read by its initialiser: here
+    // `Keys.title` is 'heading', not the outer 'title', so eleven.
+    {
+      code: `const { inner: Keys }: { readonly inner: { readonly title: 'heading' }; readonly title: 'title' } = { inner: { title: 'heading' }, title: 'title' }\nexport const Card = (props: {\n${members(9)}\n  title: string\n  [Keys.title]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
     },
     // An intersection: the part of another file adds nothing, the inline part counts.
     {
