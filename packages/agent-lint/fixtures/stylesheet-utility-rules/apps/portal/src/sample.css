@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+/* A class whose every declaration has a utility. */
+.card { /* expect: stylesheet-utility-rules */
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 14px 16px;
+  margin: 0 auto;
+  border-radius: 0;
+  z-index: 40;
+}
+
+.title { /* expect: stylesheet-utility-rules */
+  @apply text-h1 font-serif;
+}
+
+.badge { /* expect: stylesheet-utility-rules */
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  color: currentColor;
+  @apply rounded-sm;
+}
+
+.short { /* expect: stylesheet-utility-rules */
+  gap: .25rem;
+  margin: -0.5rem auto;
+  height: 100dvh;
+  font-weight: 600;
+}
+
+@layer components {
+  .panel { /* expect: stylesheet-utility-rules */
+    width: 100%;
+    max-width: none;
+    opacity: 0.5;
+  }
+}
+
+@layer base {
+  .row { /* expect: stylesheet-utility-rules */
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+
+/* One declaration no utility sets exactly: the rule passes. */
+.with-variable {
+  display: flex;
+  color: var(--brand);
+}
+
+.with-calc {
+  width: calc(100% - 2rem);
+}
+
+.with-important {
+  z-index: 40 !important;
+}
+
+.with-prefix {
+  display: block;
+  -webkit-font-smoothing: antialiased;
+}
+
+.odd-length {
+  padding: 3px;
+}
+
+.rem-off-step {
+  padding: 0.3rem;
+}
+
+.theme-size {
+  font-size: 1.125rem;
+}
+
+.dark {
+  --background: #1e1e1e;
+}
+
+/* Not one bare class. */
+.text-h1.font-serif {
+  display: block;
+}
+
+.list > .item {
+  display: block;
+}
+
+.link:hover {
+  cursor: pointer;
+}
+
+.first,
+.second {
+  display: block;
+}
+
+:root {
+  display: block;
+}
+
+body {
+  display: block;
+}
+
+[data-state="open"] {
+  display: block;
+}
+
+/* Nested rules and other at-rules make it more than utilities. */
+.nested {
+  display: flex;
+  &:hover {
+    display: block;
+  }
+}
+
+.with-media {
+  display: flex;
+  @media (min-width: 449px) {
+    display: block;
+  }
+}
+
+/* Third-party markup. */
+.intercom-namespace {
+  position: relative;
+  z-index: 40;
+}
+
+.rdp-day {
+  @apply rounded-sm;
+}
+
+.lucide-check {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Inside at-rules that utilities do not replace. */
+@layer utilities {
+  .leading-zero {
+    line-height: 0.5;
+  }
+
+  .animate-fee-decay {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer {
+    display: none;
+  }
+}
+
+@supports (display: grid) {
+  .grid-only {
+    display: grid;
+  }
+}
+
+@layer base {
+  @media (min-width: 768px) {
+    .wide {
+      display: flex;
+    }
+  }
+}
+
+@keyframes shimmer {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.empty {
+}

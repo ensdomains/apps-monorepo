@@ -16,6 +16,16 @@ const FOREIGN_TESTID = "screen.getByTestId('row')\n"
 const SILENT_CATCH =
   'export const read = (text: string) => {\n  try {\n    return JSON.parse(text)\n  } catch {\n    return null\n  }\n}\n'
 
+/** A group's key typed as a one-item array in a refresh, which TanStack's own rule reports. */
+const TYPED_GROUP_KEY = [
+  "import { useQueryClient } from '@tanstack/react-query'",
+  'export const useRefreshNames = () => {',
+  '  const queryClient = useQueryClient()',
+  "  return () => queryClient.invalidateQueries({ queryKey: ['names'] })",
+  '}',
+  '',
+].join('\n')
+
 /** Breaks one rule that needs types and one that does not. */
 const MIXED = UNPREFIXED_BOOLEAN + SILENT_CATCH
 
@@ -56,6 +66,7 @@ const repo = (): string => {
     }),
     'src/flags.ts': UNPREFIXED_BOOLEAN,
     'src/mixed.ts': MIXED,
+    'src/refresh.ts': TYPED_GROUP_KEY,
     'src/flags.test.ts': UNPREFIXED_BOOLEAN,
     'src/ids.test.ts': FOREIGN_TESTID,
     'vitest.config.ts': MIXED,
@@ -178,6 +189,20 @@ describe('runEslint', () => {
     })
     expect(lint).not.toHaveBeenCalled()
     expect(run.untyped).toEqual([])
+  })
+
+  it("reports a query key typed in a filter, like every other message of TanStack's rule", async () => {
+    const run = await runEslint({ root: repo(), files: ['src/refresh.ts'] })
+    expect(
+      run.diagnostics
+        .filter((d) => d.rule === '@tanstack/query/prefer-query-options')
+        .map((d) => [d.line, d.message]),
+    ).toEqual([
+      [
+        4,
+        'Prefer referencing a queryKey from a queryOptions() result instead of typing it manually.',
+      ],
+    ])
   })
 
   it('has nothing to run for files that are not TypeScript', async () => {

@@ -1,5 +1,6 @@
 import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
 import ts from 'typescript'
+import { calleeName } from './ast.ts'
 import { createRule } from './create.ts'
 
 /** Helpers whose second argument maps an unknown failure to a typed error. */
@@ -11,18 +12,6 @@ const ERROR_MAPPERS: ReadonlySet<string> = new Set([
   'fromSafePromise',
 ])
 
-const calleeName = (call: TSESTree.CallExpression): string | undefined => {
-  const callee = call.callee
-  if (callee.type === 'Identifier') return callee.name
-  if (
-    callee.type === 'MemberExpression' &&
-    callee.property.type === 'Identifier'
-  ) {
-    return callee.property.name
-  }
-  return undefined
-}
-
 /** True inside the error-mapping argument of fromPromise and its kin. */
 const inErrorMapper = (node: TSESTree.Node): boolean => {
   const parent = node.parent
@@ -30,7 +19,7 @@ const inErrorMapper = (node: TSESTree.Node): boolean => {
   if (parent === undefined || parent === null) return false
   if (
     parent.type === 'CallExpression' &&
-    ERROR_MAPPERS.has(calleeName(parent) ?? '') &&
+    ERROR_MAPPERS.has(calleeName(parent.callee) ?? '') &&
     parent.arguments.slice(1).some((argument) => argument === node)
   ) {
     return true
@@ -70,12 +59,20 @@ const isConstAssertion = (
   node.typeAnnotation.typeName.type === 'Identifier' &&
   node.typeAnnotation.typeName.name === 'const'
 
+const isAny = (type: ts.Type): boolean =>
+  (type.getFlags() & ts.TypeFlags.Any) !== 0
+
+/** The checker's stand-in for a type it could not resolve, such as a missing import. */
+const isUnresolved = (type: ts.Type): boolean =>
+  isAny(type) && 'intrinsicName' in type && type.intrinsicName === 'error'
+
 /**
  * core.md "Type-safety first" (no unchecked casts around a type error, Must):
- * a cast that narrows a value to a type it is not known to have. Widening
- * casts, `as const`, the error mapper of fromPromise and its kin, XState's
- * type placeholders, React style objects of CSS custom properties, and casts
- * of values the checker could not type are left alone.
+ * a cast that narrows a value to a type it is not known to have, a cast from
+ * `any` to a specific type among them. Widening casts, casts to `any` or
+ * `unknown`, `as const`, the error mapper of fromPromise and its kin,
+ * XState's type placeholders, React style objects of CSS custom properties,
+ * and casts of values whose type the checker could not resolve are left alone.
  */
 export const noUncheckedCast = createRule({
   name: 'no-unchecked-cast',
@@ -88,7 +85,6 @@ export const noUncheckedCast = createRule({
     },
     schema: [],
   },
-  defaultOptions: [],
   create(context) {
     const services = ESLintUtils.getParserServices(context)
     const checker = services.program.getTypeChecker()
@@ -109,9 +105,10 @@ export const noUncheckedCast = createRule({
         services.esTreeNodeToTSNodeMap.get(node),
       )
       const untyped = ts.TypeFlags.Any | ts.TypeFlags.Unknown
-      if ((from.getFlags() & ts.TypeFlags.Any) !== 0) return
+      if (isUnresolved(from)) return
       if ((to.getFlags() & untyped) !== 0) return
-      if (checker.isTypeAssignableTo(from, to)) return
+      // `any` is assignable to every type, so a cast from it is checked apart.
+      if (!isAny(from) && checker.isTypeAssignableTo(from, to)) return
       context.report({
         node,
         messageId: 'narrowing',

@@ -3,15 +3,53 @@ language js(typescript, jsx)
 
 // Rule: valibot.md "Lift parse failures into a Result, never let them throw at non-HTTP
 // boundaries" (Must). A parse already lifted with fromSync or fromThrowable is a value.
+// Every valibot function that throws on bad input counts: parse, parseAsync, assert,
+// and the parsers that parser and parserAsync build, whether called on the namespace or
+// imported by name. A name imported from valibot that the file uses only inside fromSync
+// or fromThrowable is a value too, so its import passes.
 
-or {
-  `v.parse($...)`,
-  `v.parseAsync($...)`
-} as $bad where {
-  $bad <: not within or {
+// Inside a call that lifts a throw into a Result.
+private pattern lifted() {
+  within or {
     `fromSync($...)`,
     `fromThrowable($...)`,
     `Result.fromThrowable($...)`
-  } ,
-  register_diagnostic(span=$bad, message="[no-throwing-parse] v.parse throws a ValiError. At non-HTTP boundaries use v.safeParse or parseIntoResult and handle the failure as a value.", severity="error")
+  }
+}
+
+or {
+  or {
+    `v.parse($...)`,
+    `v.parseAsync($...)`,
+    `v.assert($...)`,
+    `v.parser($...)`,
+    `v.parserAsync($...)`
+  } as $bad where {
+    $bad <: not lifted(),
+    register_diagnostic(span=$bad, message="[no-throwing-parse] v.parse, v.assert and v.parser throw a ValiError. At non-HTTP boundaries use v.safeParse or parseIntoResult and handle the failure as a value.", severity="error")
+  },
+  or {
+    JsShorthandNamedImportSpecifier(local_name=$local) as $bad,
+    JsNamedImportSpecifier(name=$imported, local_name=$local) as $bad
+  } where {
+    or {
+      $imported <: r"^(?:parse|parseAsync|assert|parser|parserAsync)$",
+      $bad <: r"^(?:parse|parseAsync|assert|parser|parserAsync)$"
+    },
+    $bad <: within JsImport() as $import where {
+      $import <: r"(?s).*\bfrom\s*['\x22]valibot['\x22].*"
+    },
+    $bad <: within JsModule() as $file,
+    not and {
+      $file <: contains JsReferenceIdentifier() as $lifted_use where {
+        $lifted_use <: $local,
+        $lifted_use <: lifted()
+      },
+      $file <: not contains JsReferenceIdentifier() as $bare_use where {
+        $bare_use <: $local,
+        $bare_use <: not lifted()
+      }
+    },
+    register_diagnostic(span=$bad, message="[no-throwing-parse] Valibot's parse, assert and parser throw a ValiError. Import safeParse and handle the failure as a value.", severity="error")
+  }
 }

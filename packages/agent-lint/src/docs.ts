@@ -1,6 +1,9 @@
 import { match, P } from 'ts-pattern'
 import type { RuleEntry } from './registry.ts'
 
+/** What the table shows of a registry entry. */
+type TableEntry = Pick<RuleEntry, 'id' | 'wiki' | 'styleguide'>
+
 const cell = (text: string): string => text.replaceAll('|', '\\|')
 
 /** What holds a rule, read from its id. */
@@ -34,7 +37,7 @@ export const holderOf = (id: string): string =>
     .otherwise(() => 'ESLint rule')
 
 /** Where the rule is stated: its wiki headings, or STYLEGUIDE.md where the wiki has none. */
-const statedIn = (rule: RuleEntry): string => {
+const statedIn = (rule: TableEntry): string => {
   if (rule.wiki.length > 0) return rule.wiki.join('<br>')
   if (rule.styleguide.length > 0) {
     return rule.styleguide
@@ -45,7 +48,7 @@ const statedIn = (rule: RuleEntry): string => {
 }
 
 /** The markdown table of every agent-lint rule, what holds it and the wiki heading it follows. */
-export const ruleTable = (rules: ReadonlyArray<RuleEntry>): string =>
+export const ruleTable = (rules: ReadonlyArray<TableEntry>): string =>
   [
     '| Rule | Held by | Wiki page › heading (under standards/engineering) |',
     '| --- | --- | --- |',

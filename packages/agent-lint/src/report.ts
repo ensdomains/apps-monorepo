@@ -13,6 +13,7 @@ const REASON_NOTE: Readonly<Record<Finding['reason'], string>> = {
   'file-rule': ' (whole-file rule on a new or renamed file)',
   'count-rose':
     ' (off the changed lines, but this file has more of these than at the base)',
+  'new-on-untouched-line': ' (off the changed lines)',
 }
 
 /** The files ESLint linted without type information, counted per folder, each with why. */
@@ -90,7 +91,7 @@ export const formatReport = (input: {
   /** Changed files it did not lint at all, each with why. */
   readonly skipped?: ReadonlyArray<UntypedFile>
   readonly selfFixes?: ReadonlyArray<SelfFix>
-  /** Findings on changed lines the base already had; counted, never listed. */
+  /** Findings on changed lines the base already had; named, not counted as problems. */
   readonly preExisting?: ReadonlyArray<Finding>
 }): string => {
   const fixes = input.selfFixes ?? []
@@ -131,7 +132,8 @@ export const formatReport = (input: {
     preExisting.length === 0
       ? []
       : [
-          `${preExisting.length} finding(s) on the changed lines were already there before the change and are not counted.`,
+          `${preExisting.length} finding(s) on the changed lines were already there before the change and are not counted:`,
+          ...preExisting.map((f) => `  ${f.path}:${f.line}  ${f.rule}`),
         ]
   const compilerNote = input.findings.some(
     (f) => f.tool === COMPILER_WITHOUT_BASE,

@@ -118,12 +118,85 @@
               },
               "styled-components": "Style with Tailwind utilities.",
               "@emotion/styled": "Style with Tailwind utilities.",
-              "@emotion/react": "Style with Tailwind utilities."
+              "@emotion/react": "Style with Tailwind utilities.",
+              "@emotion/css": "Style with Tailwind utilities.",
+              "wagmi": {
+                "importNames": [
+                  "useWriteContract",
+                  "useWriteContractSync",
+                  "useSendTransaction",
+                  "useSendTransactionSync",
+                  "useSendCalls",
+                  "useSendCallsSync",
+                  "useDeployContract"
+                ],
+                "message": "Send every write through the transaction manager (startTransaction), not a wagmi write hook."
+              },
+              "@wagmi/core": {
+                "importNames": [
+                  "writeContract",
+                  "writeContractSync",
+                  "sendTransaction",
+                  "sendTransactionSync",
+                  "sendCalls",
+                  "sendCallsSync",
+                  "deployContract"
+                ],
+                "message": "Send every write through the transaction manager (startTransaction), not a wagmi write action."
+              },
+              "wagmi/actions": {
+                "importNames": [
+                  "writeContract",
+                  "writeContractSync",
+                  "sendTransaction",
+                  "sendTransactionSync",
+                  "sendCalls",
+                  "sendCallsSync",
+                  "deployContract"
+                ],
+                "message": "Send every write through the transaction manager (startTransaction), not a wagmi write action."
+              },
+              "viem/actions": {
+                "importNames": [
+                  "writeContract",
+                  "writeContractSync",
+                  "sendTransaction",
+                  "sendTransactionSync",
+                  "sendRawTransaction",
+                  "sendRawTransactionSync",
+                  "sendCalls",
+                  "sendCallsSync",
+                  "deployContract"
+                ],
+                "message": "Send every write through the transaction manager (startTransaction), not a viem write action."
+              }
             },
             "patterns": [
               {
-                "group": ["**/*.module.css"],
+                "group": [
+                  "**/*.module.css",
+                  "**/*.module.scss",
+                  "**/*.module.sass",
+                  "**/*.module.less"
+                ],
                 "message": "Style with Tailwind utilities, not CSS Modules."
+              },
+              // A pattern, so the write names above keep their own message:
+              // every export of the installed wagmi, @wagmi/core and viem that
+              // reads the wallet's capabilities.
+              {
+                "group": [
+                  "wagmi",
+                  "wagmi/actions",
+                  "wagmi/query",
+                  "@wagmi/core",
+                  "@wagmi/core/actions",
+                  "@wagmi/core/query",
+                  "viem/actions",
+                  "viem/experimental"
+                ],
+                "importNamePattern": "useCapabilities|getCapabilities|getCapabilitiesQueryOptions",
+                "message": "Read batch support from `@ens-apps/transaction-manager`: `useAtomicBatchSupport` in a component or hook, `getAtomicBatchSupport` in plain code."
               }
             ]
           }
@@ -137,6 +210,11 @@
           }
         },
         "noNegationElse": "error",
+        // The root biome.jsonc's limit (test/config.test.ts holds them equal).
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": { "maxLines": 3094 }
+        },
         "noNestedTernary": "error",
         "noNonNullAssertion": "error",
         "noUnusedTemplateLiteral": "error",
@@ -147,6 +225,9 @@
         "noConfusingVoidType": "error",
         "noDocumentCookie": "error",
         "noExplicitAny": "error",
+        // Switched on by the test domain too; named here so that the registry
+        // lists it.
+        "noFocusedTests": "error",
         // Replaced by the no-skipped-tests plugin, which spares Playwright's
         // runtime guard test.skip(condition, reason).
         "noSkippedTests": "off",
@@ -174,7 +255,10 @@
         "!**/_fixtures/**",
         "!**/*.fixture.ts",
         "!**/*.test-d.ts",
-        "!**/test-db.setup.ts"
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     "./plugins/no-yield-await.grit",
@@ -196,11 +280,41 @@
         "!**/_fixtures/**",
         "!**/*.fixture.ts",
         "!**/*.test-d.ts",
-        "!**/test-db.setup.ts"
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**",
+        "!**/packages/utils/src/tanstack-query/**",
+        "!**/packages/utils/src/xstate/**"
       ]
     },
     "./plugins/no-effect-data-fetching.grit",
     "./plugins/no-effect-transactions.grit",
+    {
+      "path": "./plugins/no-chained-writes.grit",
+      "includes": [
+        "**/*.tsx",
+        "**/use*.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**",
+        // A standalone debug app inside the Manager, not shipped code.
+        "!**/rhinestone-browser-debug/**"
+      ]
+    },
     "./plugins/no-try-in-resultfn.grit",
     {
       "path": "./plugins/jsonb-needs-type.grit",
@@ -210,8 +324,32 @@
       "path": "./plugins/no-raw-request-reads.grit",
       "includes": [
         "**/workers/api-worker/src/app/**/*.ts",
+        "**/workers/api-worker/src/app/**/*.tsx",
         "!**/*.test.*",
         "!**/*.spec.*"
+      ]
+    },
+    {
+      "path": "./plugins/validator-after-middleware.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     {
@@ -231,7 +369,10 @@
         "!**/_fixtures/**",
         "!**/*.fixture.ts",
         "!**/*.test-d.ts",
-        "!**/test-db.setup.ts"
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     {
@@ -239,6 +380,19 @@
       // Tests, mocks and stories too: Greptile's readonly-immutable-types
       // reviews every TypeScript file.
       "includes": ["**/*.ts", "**/*.tsx", "!**/*.d.ts", "!**/_fixtures/**"]
+    },
+    {
+      "path": "./plugins/props-types.grit",
+      "includes": [
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**"
+      ]
     },
     "./plugins/no-copied-mutation-state.grit",
     {
@@ -268,20 +422,111 @@
         "!**/_fixtures/**",
         "!**/*.fixture.ts",
         "!**/*.test-d.ts",
-        "!**/test-db.setup.ts"
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     {
       "path": "./plugins/no-client-in-function.grit",
       "includes": [
+        "**/*.ts",
         "**/*.tsx",
-        "**/use*.ts",
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
         "!**/test-utils/**",
         "!**/*.stories.tsx",
-        "!**/rhinestone-browser-debug/**"
+        "!**/_fixtures/**",
+        "!**/rhinestone-browser-debug/**",
+        "!**/packages/dev-time-travel/src/anvilSetupOwner.ts",
+        "!**/apps/manager/src/l2Sources.ts",
+        "!**/apps/manager/src/lib/wallet/followChain.ts",
+        "!**/apps/manager/src/features/migration/service/upgradeReadCoordinator.ts",
+        "!**/apps/portal/src/features/wallet/followChain.ts",
+        "!**/apps/portal/src/worker/clients.ts",
+        "!**/workers/api-worker/src/core/eth/client.ts",
+        "!**/workers/api-worker/src/app/routes/wallet/index.ts"
+      ]
+    },
+    {
+      "path": "./plugins/no-client-method-writes.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**",
+        "!**/packages/transaction-manager/**",
+        "!**/workers/**",
+        "!**/rhinestone-browser-debug/**",
+        "!**/packages/dev-time-travel/**",
+        "!**/scripts/**"
+      ]
+    },
+    {
+      "path": "./plugins/no-ensjs-wallet-sends.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**",
+        "!**/packages/transaction-manager/**",
+        "!**/workers/**",
+        "!**/rhinestone-browser-debug/**",
+        "!**/packages/dev-time-travel/**",
+        "!**/scripts/**"
+      ]
+    },
+    {
+      "path": "./plugins/safe-client-accessor.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     {
@@ -312,7 +557,77 @@
         "!**/*.mock.ts"
       ]
     },
+    {
+      // Only the packages that can import TaggedError: those whose package.json
+      // depends on @ens-apps/utils, and the package itself.
+      "path": "./plugins/error-class-from-tagged-error.grit",
+      "includes": [
+        "**/apps/manager/**/*.ts",
+        "**/apps/manager/**/*.tsx",
+        "**/apps/portal/**/*.ts",
+        "**/apps/portal/**/*.tsx",
+        "**/workers/api-worker/**/*.ts",
+        "**/workers/api-worker/**/*.tsx",
+        "**/packages/utils/**/*.ts",
+        "**/packages/utils/**/*.tsx",
+        "**/packages/indexer/**/*.ts",
+        "**/packages/indexer/**/*.tsx",
+        "**/packages/smart-account/**/*.ts",
+        "**/packages/smart-account/**/*.tsx",
+        "**/packages/transaction-manager/**/*.ts",
+        "**/packages/transaction-manager/**/*.tsx",
+        "**/packages/migration/**/*.ts",
+        "**/packages/migration/**/*.tsx",
+        "**/packages/dev-migration-tool/**/*.ts",
+        "**/packages/dev-migration-tool/**/*.tsx",
+        "**/packages/dev-time-travel/**/*.ts",
+        "**/packages/dev-time-travel/**/*.tsx",
+        "**/packages/weave-loader/**/*.ts",
+        "**/packages/weave-loader/**/*.tsx",
+        "!**/*.d.ts",
+        "!**/packages/utils/src/neverthrow/error-classes.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
     "./plugins/no-try-in-query-fn.grit",
+    {
+      "path": "./plugins/no-manual-loading-flag.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
     "./plugins/picklist-over-literal-union.grit",
     {
       "path": "./plugins/no-getdatabase-in-routes.grit",
@@ -320,6 +635,29 @@
         "**/workers/api-worker/src/app/routes/**",
         "!**/*.test.*",
         "!**/*.spec.*"
+      ]
+    },
+    {
+      "path": "./plugins/no-db-singleton.grit",
+      "includes": [
+        "**/workers/**/*.ts",
+        "**/workers/**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     {
@@ -368,6 +706,51 @@
       ]
     },
     {
+      // Only where the code can import fromSync: the folders whose
+      // package.json depends on @ens-apps/utils, and the package itself.
+      "path": "./plugins/from-sync-for-one-shot-lift.grit",
+      "includes": [
+        "**/apps/manager/**/*.ts",
+        "**/apps/manager/**/*.tsx",
+        "**/apps/portal/**/*.ts",
+        "**/apps/portal/**/*.tsx",
+        "**/workers/api-worker/**/*.ts",
+        "**/workers/api-worker/**/*.tsx",
+        "**/packages/utils/**/*.ts",
+        "**/packages/utils/**/*.tsx",
+        "**/packages/indexer/**/*.ts",
+        "**/packages/indexer/**/*.tsx",
+        "**/packages/smart-account/**/*.ts",
+        "**/packages/smart-account/**/*.tsx",
+        "**/packages/transaction-manager/**/*.ts",
+        "**/packages/transaction-manager/**/*.tsx",
+        "**/packages/migration/**/*.ts",
+        "**/packages/migration/**/*.tsx",
+        "**/packages/dev-migration-tool/**/*.ts",
+        "**/packages/dev-migration-tool/**/*.tsx",
+        "**/packages/dev-time-travel/**/*.ts",
+        "**/packages/dev-time-travel/**/*.tsx",
+        "**/packages/weave-loader/**/*.ts",
+        "**/packages/weave-loader/**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
+    {
       "path": "./plugins/constants-upper-snake.grit",
       "includes": [
         "**/*.ts",
@@ -377,6 +760,29 @@
         "!**/e2e/**",
         "!**/test-utils/**",
         "!**/*.mock.ts"
+      ]
+    },
+    {
+      "path": "./plugins/generic-parameter-names.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     },
     {
@@ -403,10 +809,34 @@
       ]
     },
     {
+      "path": "./plugins/chain-quantity-not-number.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.d.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
+    {
       "path": "./plugins/no-bare-outline-none.grit",
       "includes": [
-        "**/*.tsx",
         "**/*.ts",
+        "**/*.tsx",
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
@@ -414,19 +844,160 @@
       ]
     },
     {
-      "path": "./plugins/no-arbitrary-tailwind.grit",
+      "path": "./plugins/composite-widget-keys.grit",
       "includes": [
         "**/*.tsx",
-        "**/*.ts",
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
-        "!**/*.stories.tsx"
+        "!**/*.stories.tsx",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**"
+      ]
+    },
+    {
+      "path": "./plugins/no-stylesheet-outline-none.grit",
+      "includes": ["**/*.css"]
+    },
+    {
+      "path": "./plugins/stylesheet-utility-rules.grit",
+      "includes": [
+        "**/apps/portal/src/**/*.css",
+        "**/apps/manager/src/**/*.css"
       ]
     },
     {
       "path": "./plugins/no-skipped-tests.grit",
       "includes": ["**/*.test.*", "**/*.spec.*", "**/e2e/**"]
+    },
+    {
+      "path": "./plugins/as-const-literals.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.d.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
+    {
+      "path": "./plugins/match-long-branches.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.d.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
+    {
+      "path": "./plugins/no-literal-style-prop.grit",
+      "includes": [
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/workers/**",
+        "!**/rhinestone-browser-debug/**",
+        "!**/packages/dev-dqa-overlay/**",
+        "!**/packages/dev-migration-tool/**",
+        "!**/packages/dev-time-travel/**",
+        "!**/packages/dev-tools/**"
+      ]
+    },
+    {
+      "path": "./plugins/no-effect-on-mutation-state.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.d.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
+    {
+      "path": "./plugins/long-and-then-chain.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.d.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
+    {
+      "path": "./plugins/icon-button-name.grit",
+      "includes": [
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**"
+      ]
     }
   ],
   "overrides": [
@@ -466,28 +1037,15 @@
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
     },
     {
-      // Route files are URLs, declarations and Vitest type tests follow
-      // their tools' names, e2e and worker code follow their own convention.
-      "includes": [
-        "**/src/routes/**",
-        "**/*.d.ts",
-        "**/*.test-d.ts",
-        "**/MOCK.ts",
-        "**/e2e/**",
-        "**/workers/**",
-        "**/.github/**"
-      ],
-      "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
-    },
-    {
-      // The shadcn CLI writes kebab-case files, and these packages use
-      // kebab-case by convention.
+      // The shadcn CLI writes kebab-case files, and these packages and the
+      // workers use kebab-case by convention.
       "includes": [
         "**/components/ui/**",
         "**/packages/transaction-manager/**",
         "**/packages/smart-account/**",
         "**/packages/shared-schema/**",
-        "**/packages/utils/**"
+        "**/packages/utils/**",
+        "**/workers/**"
       ],
       "linter": {
         "rules": {
@@ -510,6 +1068,25 @@
       }
     },
     {
+      // Route files are URLs, declarations and Vitest type tests follow
+      // their tools' names, and e2e code follows its own convention. The
+      // kebab-case folders above, the workers aside, keep their check here.
+      "includes": [
+        "**/src/routes/**",
+        "**/*.d.ts",
+        "**/*.test-d.ts",
+        "**/MOCK.ts",
+        "**/e2e/**",
+        "**/.github/**",
+        "!**/components/ui/**",
+        "!**/packages/transaction-manager/**",
+        "!**/packages/smart-account/**",
+        "!**/packages/shared-schema/**",
+        "!**/packages/utils/**"
+      ],
+      "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
+    },
+    {
       // Test-like files. agent-lint reports the rules it switches on there as
       // warnings, which do not fail the run (src/severity.ts). These rules are
       // off there: they make tests harder to write, not better.
@@ -526,13 +1103,77 @@
         "**/_fixtures/**",
         "**/*.fixture.ts",
         "**/*.test-d.ts",
-        "**/test-db.setup.ts"
+        "**/test-db.setup.ts",
+        "**/__mocks__/**",
+        "**/__tests__/**",
+        "**/.storybook/**"
       ],
       "linter": {
         "rules": {
           "complexity": { "noExcessiveCognitiveComplexity": "off" },
           "nursery": { "noJsRestrictedProperties": "off" },
-          "style": { "useFilenamingConvention": "off" }
+          "style": {
+            "noExcessiveLinesPerFile": "off",
+            "useFilenamingConvention": "off"
+          }
+        }
+      }
+    },
+    {
+      // web3.md › Every write goes through the transaction manager: the
+      // transaction manager is where writes are sent and batch support is
+      // read, and tests import the write actions and useCapabilities to mock
+      // them.
+      "includes": [
+        "**/packages/transaction-manager/**",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/e2e/**",
+        "**/*.stories.tsx",
+        "**/*.mock.ts",
+        "**/*.mocks.ts",
+        "**/MOCK.ts",
+        "**/test-utils/**",
+        "**/test-utils.tsx",
+        "**/_fixtures/**",
+        "**/*.fixture.ts",
+        "**/*.test-d.ts",
+        "**/test-db.setup.ts",
+        "**/__mocks__/**",
+        "**/__tests__/**",
+        "**/.storybook/**",
+        "!**/packages/utils/src/tanstack-query/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tanstack/react-query": {
+                    "importNames": ["queryOptions"],
+                    "message": "Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher."
+                  },
+                  "styled-components": "Style with Tailwind utilities.",
+                  "@emotion/styled": "Style with Tailwind utilities.",
+                  "@emotion/react": "Style with Tailwind utilities.",
+                  "@emotion/css": "Style with Tailwind utilities."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/*.module.css",
+                      "**/*.module.scss",
+                      "**/*.module.sass",
+                      "**/*.module.less"
+                    ],
+                    "message": "Style with Tailwind utilities, not CSS Modules."
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     }

@@ -1,0 +1,98 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: TypeScript README "Immutability constructs" (`as const` for literals): a
+// module-level const array or object built only of literals, with no type annotation,
+// ends in `as const`. Empty arrays and objects, and values that read a name, a spread,
+// a call or a computed key, are left alone. So is a literal the same file writes into
+// (`COUNTS.seen += 1`, `PENDING.push(item)`): that data changes, `as const` would not
+// compile, and the write is agent/no-shared-mutation's to report.
+
+pattern literal_value() {
+  or {
+    JsStringLiteralExpression(),
+    JsNumberLiteralExpression(),
+    JsBigintLiteralExpression(),
+    JsBooleanLiteralExpression(),
+    JsNullLiteralExpression(),
+    r"^-\s*[0-9][0-9_.eE+-]*n?$",
+    r"^`[^`$]*`$",
+    JsArrayExpression(elements=$elements) where {
+      $elements <: some literal_value(),
+      $elements <: every literal_value()
+    },
+    JsObjectExpression(members=$members) where {
+      $members <: some literal_member(),
+      $members <: every literal_member()
+    }
+  }
+}
+
+pattern literal_member() {
+  JsPropertyObjectMember(name=JsLiteralMemberName(), value=$value) where {
+    $value <: literal_value()
+  }
+}
+
+// This name, or a member of it up to two levels down.
+private pattern rooted_at($name) {
+  or {
+    $name,
+    JsStaticMemberExpression(object=$name),
+    JsComputedMemberExpression(object=$name),
+    JsStaticMemberExpression(object=or {
+      JsStaticMemberExpression(object=$name),
+      JsComputedMemberExpression(object=$name)
+    }),
+    JsComputedMemberExpression(object=or {
+      JsStaticMemberExpression(object=$name),
+      JsComputedMemberExpression(object=$name)
+    })
+  }
+}
+
+// A place written through this name: `name.x`, `name[x]`, or one level further down.
+private pattern written_member($name) {
+  or {
+    JsStaticMemberAssignment(object=rooted_at($name)),
+    JsComputedMemberAssignment(object=rooted_at($name))
+  }
+}
+
+// The file writes into the value held by this name: an assignment, `++`, `--` or
+// `delete` on a member of it, a method that changes an array in place, or Object.assign.
+private pattern written_in_file($name) {
+  contains or {
+    JsAssignmentExpression(left=written_member($name)),
+    JsPostUpdateExpression(operand=written_member($name)),
+    JsPreUpdateExpression(operand=written_member($name)),
+    `delete $gone` where {
+      $gone <: or {
+        JsStaticMemberExpression(object=rooted_at($name)),
+        JsComputedMemberExpression(object=rooted_at($name))
+      }
+    },
+    `$target.$method($...)` where {
+      $target <: rooted_at($name),
+      $method <: r"^(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin)$"
+    },
+    `Object.assign($target, $...)` where { $target <: rooted_at($name) }
+  }
+}
+
+JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$value)) as $bad where {
+  $bad <: within JsVariableDeclaration() as $declaration,
+  $declaration <: r"(?s)^const\b.*",
+  $bad <: not within or {
+    JsFunctionBody(),
+    JsArrowFunctionExpression(),
+    JsClassDeclaration(),
+    JsClassExpression()
+  },
+  $bad <: not r"(?s)^[\w$]+\s*!?\s*:.*",
+  $value <: or { JsArrayExpression(), JsObjectExpression() },
+  $value <: literal_value(),
+  $bad <: within JsModule() as $file,
+  $file <: not written_in_file($name),
+  register_diagnostic(span=$bad, message="[as-const-literals] End this literal with `as const`, or give it a type, so the data cannot change.", severity="error")
+}

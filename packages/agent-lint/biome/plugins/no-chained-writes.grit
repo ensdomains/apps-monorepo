@@ -1,0 +1,100 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: web3.md "Every write goes through the transaction manager" (Must):
+// dependent writes are never chained from component state. Syntax-only, in
+// components and use* hooks (the plugin's includes): one function whose
+// statements start a second transaction after a first, and a transaction
+// started inside a mutation's onSuccess. A start inside a nested function
+// counts for that function, not the outer one, and the two branches of one if
+// count as one statement. A first start that leaves the function after it (in
+// a block or case that ends in return or throw, or inside a return or throw
+// statement) never runs together with a later one, so it pairs with none.
+// Dependent writes go in one atomic batch, an XState machine or the app's step
+// runner.
+
+pattern transaction_start() {
+  or {
+    `startTransaction($...)`,
+    `$_.startTransaction($...)`,
+    `writeContract($...)`,
+    `$_.writeContract($...)`,
+    `writeContractAsync($...)`,
+    `$_.writeContractAsync($...)`,
+    `sendTransaction($...)`,
+    `$_.sendTransaction($...)`,
+    `sendTransactionAsync($...)`,
+    `$_.sendTransactionAsync($...)`
+  }
+}
+
+pattern leaves_function() {
+  or {
+    JsReturnStatement(),
+    JsThrowStatement()
+  }
+}
+
+// A statement list that always leaves the function once it reaches its end.
+pattern leaving_block() {
+  or {
+    JsBlockStatement(statements=$leaving_statements),
+    JsCaseClause(consequent=$leaving_statements),
+    JsDefaultClause(consequent=$leaving_statements)
+  } where {
+    $leaving_statements <: [..., leaves_function()]
+  }
+}
+
+pattern function_node() {
+  or {
+    JsArrowFunctionExpression(),
+    JsFunctionDeclaration(),
+    JsFunctionExpression(),
+    JsMethodObjectMember(),
+    JsMethodClassMember()
+  }
+}
+
+or {
+  or {
+    JsBlockStatement(statements=$statements),
+    JsFunctionBody(statements=$statements)
+  } where {
+    // Conditions sit inside the list's elements so that the gaps backtrack.
+    $statements <: [
+      ...,
+      $earlier where {
+        $earlier <: contains transaction_start() as $first where {
+          $first <: not within $inner where {
+            $inner <: function_node(),
+            $inner <: within $earlier
+          },
+          $first <: not within $leaving where {
+            $leaving <: or { leaving_block(), leaves_function() },
+            $leaving <: within $earlier
+          }
+        }
+      },
+      ...,
+      $later where {
+        $later <: contains transaction_start() as $bad where {
+          $bad <: not within $nested where {
+            $nested <: function_node(),
+            $nested <: within $later
+          }
+        }
+      },
+      ...
+    ]
+  },
+  or {
+    JsPropertyObjectMember(name=$name, value=$handler),
+    JsMethodObjectMember(name=$name) as $handler
+  } where {
+    $name <: r"^onSuccess$",
+    $handler <: contains transaction_start() as $bad
+  }
+} where {
+  register_diagnostic(span=$bad, message="[no-chained-writes] Do not chain dependent writes from a component or hook: send them as one atomic batch, or run dependent steps in an XState machine or the app's step runner, each advancing only when the previous one is confirmed.", severity="error")
+}

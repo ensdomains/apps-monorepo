@@ -1,0 +1,75 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: tanstack-query.md "TanStack Query owns all server and async state" (Default): no
+// loading boolean set by hand around a request; a read is a query and a write a mutation.
+// Two forms: a setter called with true as a statement, followed in its block by a statement
+// that awaits a request or chains .then or .finally on one, in a block that calls the same
+// setter with false; and a useState named loading, isLoading, isFetching or fetchError whose
+// setter runs in a .then, .catch or .finally callback, or in a function that awaits a request.
+// Local work is no request: a timer (new Promise, sleep, delay, wait, timeout) and image work
+// named crop, resize, compress or createImageBitmap.
+
+pattern local_work() {
+  or {
+    r"(?s)^new\s+Promise\b.*",
+    r"(?s)^(?:[\w$]+(?:\?\.|\.))*(?:sleep|delay|wait|timeout)\s*\(.*",
+    r"(?s)^(?:[\w$]+(?:\?\.|\.))*(?:crop|resize|compress)(?:[A-Z][\w$]*)?\s*\(.*",
+    r"(?s)^(?:[\w$]+(?:\?\.|\.))*createImageBitmap\s*\(.*"
+  }
+}
+
+pattern awaits_a_request() {
+  or {
+    JsAwaitExpression(argument=$awaited) where { $awaited <: not local_work() },
+    `$receiver.then($...)` where { $receiver <: not local_work() },
+    `$receiver.finally($...)` where { $receiver <: not local_work() }
+  }
+}
+
+pattern settled_by_a_request($setter) {
+  or {
+    `$receiver.then($...)` as $chain where {
+      $receiver <: not local_work(),
+      $chain <: contains `$setter($...)`
+    },
+    `$receiver.catch($...)` as $chain where {
+      $receiver <: not local_work(),
+      $chain <: contains `$setter($...)`
+    },
+    `$receiver.finally($...)` as $chain where {
+      $receiver <: not local_work(),
+      $chain <: contains `$setter($...)`
+    },
+    or { JsArrowFunctionExpression(), JsFunctionExpression(), JsFunctionDeclaration() } as $function where {
+      $function <: contains JsAwaitExpression(argument=$awaited) where { $awaited <: not local_work() },
+      $function <: contains `$setter($...)`
+    }
+  }
+}
+
+or {
+  or { JsFunctionBody(statements=$statements), JsBlockStatement(statements=$statements) } as $block where {
+    $statements <: [
+      ...,
+      JsExpressionStatement(expression=$on) where {
+        $on <: `$setter(true)`,
+        $setter <: r"^set[A-Z][A-Za-z0-9]*$",
+        $block <: contains `$setter(false)`
+      },
+      ...,
+      contains awaits_a_request(),
+      ...
+    ],
+    register_diagnostic(span=$on, message="[no-manual-loading-flag] Do not set a loading flag by hand around a request: read it as a query (useQuery) or write it as a mutation (useMutation) and use its isPending.", severity="error")
+  },
+  or { JsFunctionBody(statements=$statements), JsBlockStatement(statements=$statements) } as $block where {
+    $statements <: some JsVariableStatement() as $state where {
+      $state <: contains JsVariableDeclarator(id=JsArrayBindingPattern(elements=[$flag, $setter]), initializer=JsInitializerClause(expression=JsCallExpression(callee=$hook))),
+      $hook <: r"^(?:React\.)?useState$",
+      $flag <: r"^(?:loading|isLoading|isFetching|fetchError)$",
+      $block <: contains settled_by_a_request($setter),
+      register_diagnostic(span=$state, message="[no-manual-loading-flag] Do not hold a loading or fetch error flag in useState: read the data through a query (useQuery) and use its isPending and error.", severity="error")
+    }
+  }
+}
