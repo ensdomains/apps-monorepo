@@ -19,13 +19,13 @@ VM=.agents/skills/verify-manager/scripts/verify-manager
 
 ## Driving conventions
 
-- Run every browser action through a drive script you wrote for the change you are checking, kept in `.verify/manager/scripts/` or a temporary folder, never in the skill folder: `$VM drive <path to your script.mjs> --instance <id> --label <feature-id>`. The contract (what the script receives and what makes a run pass) is in `SKILL.md` under Drive.
+- Write a [drive script](../SKILL.md#drive) for the change in `.verify/manager/scripts/` or a temporary folder. Run it with `$VM drive <path to your script.mjs> --instance <id> --label <sub-feature-id>-from-<entry-point>`.
 - Prefer ARIA roles and accessible names, then placeholders, then `href` paths, over CSS selectors or DOM position.
 - Call `await hydrated(locator)` before typing into any input.
 - Use `step(name, fn, { soft: true })` for a check whose failure should not end the script.
 - Use a fresh unregistered label such as `verifymgr<epoch ms>` for any name that must be available. Use `vitalik.eth` as a name that is registered on Sepolia, and `/debug.example` as a rendering fixture (development servers only, no chain read).
 - Wait for a result element, never a fixed sleep. The landing search debounces input by 500 ms.
-- Start every recipe from a fresh page load of its entry URL.
+- Start each independent check with a fresh load of its entry URL. For one journey across features, follow the user through the links. For example, use `--label profile-name-from-landing`, open `/`, find the [registered result](./landing-search.md) in one step, then click it and check the [registered profile](./profile.md) in the next. Skip the profile guide’s direct `goto` for this journey. Check direct entry separately with `--label profile-name-from-direct`.
 
 ## Proof and skip reporting
 

@@ -16,9 +16,6 @@ WRAPPER="$SELF/vite.verify.config.mjs"
 CLI_REL=".agents/skills/verify-manager/scripts/verify-manager"
 CHAIN="$SKILL_DIR/../verify-chain/scripts/verify-chain"
 
-TMP_BASE="${TMPDIR:-/tmp}"
-TMP_BASE="${TMP_BASE%/}"
-STATE_ROOT="${VERIFY_MANAGER_STATE_ROOT:-$TMP_BASE/verify-manager}"
 EVIDENCE="$WORKTREE/.verify/manager"
 PORT_BASE=26550
 SLOT_STRIDE=5
@@ -30,6 +27,19 @@ die() {
   echo "verify-manager: $*" >&2
   exit 2
 }
+
+USE_HOME_STATE=false
+if [ -n "${VERIFY_MANAGER_STATE_ROOT:-}" ]; then
+  STATE_ROOT="$VERIFY_MANAGER_STATE_ROOT"
+elif [ -n "${TMPDIR:-}" ]; then
+  STATE_ROOT="${TMPDIR%/}/verify-manager"
+else
+  [ -n "${HOME:-}" ] || die "set HOME, TMPDIR or VERIFY_MANAGER_STATE_ROOT to locate Manager state"
+  STATE_ROOT="${HOME%/}/.local/state/verify-manager"
+  USE_HOME_STATE=true
+  # The private fork must validate instances against this same fallback.
+  export VERIFY_MANAGER_STATE_ROOT="$STATE_ROOT"
+fi
 
 for tool in node lsof ps git awk sed find; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is required and was not found on PATH"
@@ -350,6 +360,9 @@ cmd_launch() {
   [ -f "$APP_DIR/node_modules/vite/bin/vite.js" ] || die "launch: $APP_DIR/node_modules/vite/bin/vite.js not found; dependencies are not installed"
   "$NODE" "$UTIL" check-vite-config "$APP_DIR/vite.config.ts" || exit 1
   head=$(git_head) || { echo "verify-manager: launch failed: cannot read Git HEAD" >&2; exit 1; }
+  if [ "$USE_HOME_STATE" = true ]; then
+    (umask 077; mkdir -p "$STATE_ROOT") || die "cannot create $STATE_ROOT"
+  fi
   ensure_evidence
   mkdir -p "$STATE_ROOT/instances" "$STATE_ROOT/slots" || die "cannot create $STATE_ROOT"
 

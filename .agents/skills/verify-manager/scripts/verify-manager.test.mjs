@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -100,8 +101,56 @@ function fixture() {
     writeFileSync(join(instance, 'meta.json'), JSON.stringify(meta))
   }
   const vite = `vite --config ${scripts}/vite.verify.config.mjs --port 26565`
-  return { command, record, run, slot, signals, vite }
+  return { command, record, root, run, slot, signals, vite }
 }
+
+it.each([
+  [undefined, undefined, '.local/state/verify-manager'],
+  ['', '', '.local/state/verify-manager'],
+  ['temporary/', undefined, 'temporary/verify-manager'],
+  ['temporary/', 'explicit', 'explicit'],
+])(
+  'resolves state with TMPDIR=%s and override=%s',
+  (temporary, override, expected) => {
+    const { root, run } = fixture()
+    const result = run(['help'], {
+      HOME: root,
+      TMPDIR: temporary && `${root}/${temporary}`,
+      VERIFY_MANAGER_STATE_ROOT: override && join(root, override),
+    })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain(`State root: ${join(root, expected)}.`)
+  },
+)
+
+it('requires a home only when neither state location is set', () => {
+  const { run } = fixture()
+  const result = run(['help'], { VERIFY_MANAGER_STATE_ROOT: undefined })
+  expect(result.status).toBe(2)
+  expect(result.stderr).toContain('HOME')
+})
+
+it('passes the home fallback to the private fork', () => {
+  const { root, run, vite, command } = fixture()
+  const environment = {
+    HOME: root,
+    VERIFY_MANAGER_STATE_ROOT: undefined,
+    COMMAND: vite,
+  }
+  const state = join(root, '.local/state/verify-manager')
+  expect(run(['help'], environment).stdout).toContain(`State root: ${state}.`)
+  expect(existsSync(state)).toBe(false)
+  command(
+    '.agents/skills/verify-chain/scripts/verify-chain',
+    `
+    [ "$VERIFY_MANAGER_STATE_ROOT" = "$HOME/.local/state/verify-manager" ] || exit 1
+    touch "$2/chain.json"`,
+  )
+  const result = run(['launch', '--slot', '3', '--stack'], environment)
+  expect(result.stderr).toContain('vite exited before the app answered')
+  expect(existsSync(join(state, 'slots/3'))).toBe(false)
+  expect(statSync(state).mode & 0o777).toBe(0o700)
+})
 
 it.each(['launch', 'stop'])(
   'checks the Vite leader before cleanup during %s',

@@ -19,7 +19,7 @@ Terms:
 
 - Instance: one running dev server with its own slot, cache and state.
 - Slot: a block of five ports, numbered 0 to 9.
-- State root: the folder `${TMPDIR:-/tmp}/verify-manager/` (override with `VERIFY_MANAGER_STATE_ROOT`) holding `slots/<k>/`, `instances/<id>/` (`meta.json`, `server.log`) and `cache/<worktree-key>/slot-<k>/`.
+- The [launcher](scripts/verify-manager) stores state in `$TMPDIR/verify-manager/`, falling back to `$HOME/.local/state/verify-manager/` when `TMPDIR` is unset or empty. `VERIFY_MANAGER_STATE_ROOT` overrides both. The folder holds `slots/<k>/`, `instances/<id>/` (`meta.json`, `server.log`) and `cache/<worktree-key>/slot-<k>/`.
 - SSR marker: the text `placeholder=".eth"` in the server-rendered HTML of `/` (the landing input).
 - Drive script: the `.mjs` file you write for the change you are checking; `drive` runs it in the browser.
 - Evidence folder: `.verify/manager/` in the worktree.
@@ -136,6 +136,31 @@ Use `--wallet` only with an instance you started with `launch --stack`. Without 
 
 What makes a run pass: the script returns without throwing, no step failed (soft steps included), the run finished within `--timeout`, and `video.webm` was written and is not empty. Anything else is `fail`, `timeout`, `interrupted` or `error`.
 
+### Network checks
+
+Start `page.waitForResponse` before the action. Match the method, path and query, then assert the status, response data and visible result in the same step. For [dashboard search](../../../e2e/projects/manager/tests/dashboard-names.spec.ts), connect the first test account, open My Names and use the name it registered on the fork as a fresh search term (`name`).
+
+```js
+await step('Search my names', async () => {
+  const search = page.getByPlaceholder('Search my names')
+  await hydrated(search)
+  const path = `/v1/addresses/${accounts[0].toLowerCase()}/names`
+  const [response] = await Promise.all([
+    page.waitForResponse((reply) => {
+      const url = new URL(reply.url())
+      return reply.request().method() === 'GET' &&
+        url.pathname.toLowerCase() === path && url.searchParams.get('q') === name
+    }, { timeout: 30_000 }),
+    search.fill(name),
+  ])
+  await expect(search).toHaveValue(name)
+  expect(response.ok()).toBe(true)
+  const { data } = await response.json()
+  expect(data.map((row) => row.name)).toContain(name)
+  await expect(page.getByRole('link', { name, exact: true })).toBeVisible({ timeout: 30_000 })
+})
+```
+
 ## Evidence
 
 Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/verify-manager) creates `.verify/.gitignore` with `*` if the file is missing.
@@ -145,13 +170,13 @@ Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/veri
 - GIF: after each drive whose video was written, `drive` makes `video.gif` beside `video.webm`, at 8 pictures a second and at most 960 pixels wide. It needs a full ffmpeg on `PATH` (`command -v ffmpeg`); the ffmpeg that comes with Playwright cannot write a GIF. GitHub takes a GIF of up to 10 MB in a pull request: a larger one is made again smaller (6 pictures a second and 720 pixels, then 5 and 540). The conversion has a time limit of 120 s; when it passes, `drive` ends its own ffmpeg and makes no GIF. An interrupted run gets no GIF. `report.json` (`gif`), `report.md` and the last line of `drive`'s output say whether a GIF was made, its size, and whether it was made smaller, or why there is none. Say the same in your report. The verdict never depends on the GIF.
 - Keep `trace.zip` and all logs inside the team. The [recorder](scripts/drive.mjs) saves video, GIFs and screenshots without redaction. Before sharing any of them in a public pull request, watch each recording in full and inspect each screenshot for private details. Omit sensitive files or redact a copy and review the entire copy again. Share only files you have verified are safe.
 - `logs/<instance-id>.server.log` (copied at stop) and `logs/<instance-id>-warmup/`.
-- Evidence accumulates. The skill never deletes it.
+- Keep the run's local evidence until a pull request is open and contains the evidence for the change. After that, keeping the local copies is optional. [`stop` and launch cleanup](scripts/verify-manager) leave the evidence in place.
 - Proof standards:
   - Exercise the real user path in the browser (search, click, read the page), never an internal setter or a test-only endpoint.
   - Capture the action and the resulting state, not only the final screen.
-  - Verify side effects alongside what is visible (the URL, the redirect, the network response in `network.jsonl`).
+  - Assert the final URL after redirects. Use [network checks](#network-checks) for response data. The [runner](scripts/drive.mjs) records status and redacted URLs in `network.jsonl` without response bodies.
   - Use mocks only where a production boundary already isolates the external system.
-  - Name the feature id and entry point in `--label`.
+  - Use `--label <sub-feature-id>-from-<entry-point>`, for example `--label profile-name-from-landing`. Use lowercase letters and digits with single hyphens between words. Stay within 60 characters so the [run folder](scripts/drive.mjs) retains the label in full.
   - Read `report.json` for the verdict and open `final.png`.
   - Report an unreachable path with the command tried and the unmet precondition.
   - Never report a skipped entry point as verified through another.
