@@ -33,7 +33,7 @@ Terms:
 - `launch` claims a port slot, starts `vite dev` in its own process group, waits until `GET /` returns 200 with the SSR marker, then, as an internal part of launch, loads `/` once in headless Chromium and waits for the landing input to be visible, enabled and hydrated. Ready means this warm-up passed. Its video and report are in `.verify/manager/logs/<instance-id>-warmup/`. It proves only that the app came up, never your change.
 - Output: instance id, slot, URL (`http://127.0.0.1:<port>`), process group id, evidence folder, and the exact doctor, drive and stop commands. Keep the instance id; `drive` and `stop` require `--instance <id>`.
 - Allow up to 240 seconds for HTTP readiness, 180 seconds for warm-up, and 60 seconds to finish. A private fork starts before these checks.
-- If launch fails, it stops the server and removes the fork before releasing the slot. If cleanup fails, retry the printed `stop` command with the same instance.
+- If launch fails, it checks server ownership as `stop` does before sending a signal. It stops the server and removes the fork before releasing the slot. If cleanup fails, retry the printed `stop` command with the same instance.
 - Only `--mode development` is supported. The first launch of a slot runs longer; later launches reuse the slot's cache.
 - Before starting, launch compares the `cloudflare(...)` call in `apps/manager/vite.config.ts` with the options the wrapper config reproduces and stops with a message when they differ.
 
@@ -61,7 +61,7 @@ Slot k (0 to 9) owns ports `26550 + 5k` to `26554 + 5k`. Every port the skill pi
 ### State
 
 - Caches are reused by the next launch on the same slot and are never deleted by the skill.
-- The server starts with a clean environment: only `PATH`, `TMPDIR`, user and locale variables, proxy and certificate variables, plus `HOME` (inside the cache), `TZ=UTC`, `WRANGLER_*`, `MINIFLARE_*`, `NODE_COMPILE_CACHE`, `TSR_TMP_DIR` and `VERIFY_MANAGER_*`.
+- The server inherits only `PATH`, `TMPDIR`, user, shell and locale settings, and proxy and certificate settings. Launch sets `HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME` inside the slot cache. It also sets `TZ=UTC`, `BROWSER=none`, `DO_NOT_TRACK=1`, `WRANGLER_*`, `MINIFLARE_*`, `NODE_COMPILE_CACHE`, `TSR_TMP_DIR` and `VERIFY_MANAGER_*`. For `--stack`, [the launcher](scripts/util.mjs) also sets the local endpoints, network and wallet options.
 - The server runs as `<node> apps/manager/node_modules/vite/bin/vite.js dev --config scripts/vite.verify.config.mjs --configLoader native --port <port> --strictPort --host 127.0.0.1 --mode development`.
 - The Vite config `scripts/vite.verify.config.mjs` calls the base `apps/manager/vite.config.ts`, replaces the Cloudflare plugin in its original position with one that has the inspector off and persisted state inside the cache, and sets the cache directory. `--configLoader native` writes no bundled copy. The wrapper imports `@cloudflare/vite-plugin` by its path under `apps/manager/node_modules`.
 
@@ -71,7 +71,7 @@ Slot k (0 to 9) owns ports `26550 + 5k` to `26554 + 5k`. Every port the skill pi
 .agents/skills/verify-manager/scripts/verify-manager doctor [--instance <id>]
 ```
 
-Read-only; prints `PASS`, `FAIL` and `INFO` lines and exits 1 on any `FAIL`. `--instance` may be left out when exactly one instance belongs to this worktree. Run it first whenever anything looks off. It checks:
+`doctor` prints `PASS`, `FAIL` and `INFO` lines without changing the instance. It exits 1 on any `FAIL` and 2 if it finds no instance. Omit `--instance` only when exactly one instance belongs to this worktree. Run it first whenever anything looks off.
 
 - `meta.json` present and the app port equals the slot's port.
 - The process group is alive and its leader is this worktree's wrapper-configured `vite` on that port.
@@ -79,7 +79,8 @@ Read-only; prints `PASS`, `FAIL` and `INFO` lines and exits 1 on any `FAIL`. `--
 - Every TCP listener of the group (`lsof -nP -a -g <pgid> -iTCP -sTCP:LISTEN`): the app port, or `127.0.0.1` in the OS ephemeral range owned by `workerd` or `node`. A fixed port (such as 9229), a non-loopback address or another owner fails.
 - `GET /` returns 200 with the SSR marker.
 - For `--stack`, the instance still owns its slot, the fork and indexer are running, and bigname has indexed the chain head.
-- Informational: git HEAD at launch against now, count of changed files, mode, and the network (the value of `VITE_ENS_NETWORK` in `apps/manager/.env`; doctor reads that one key and prints only a plain network name).
+- `doctor` compares Git HEAD at launch with the current HEAD and counts changed or untracked files. A failed Git read produces a `FAIL`. `launch` and `drive` also require a readable HEAD.
+- `doctor` reports the mode and network. For a visitor instance it reads only `VITE_ENS_NETWORK` in `apps/manager/.env` and prints only a plain network name.
 
 ## Drive
 
@@ -137,12 +138,12 @@ What makes a run pass: the script returns without throwing, no step failed (soft
 
 ## Evidence
 
-Folder: `.verify/manager/` in the worktree. Its `.gitignore` contains `*`, so git ignores everything in it.
+Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/verify-manager) creates `.verify/.gitignore` with `*` if the file is missing.
 
 - `runs/<UTC timestamp>-<script name>-<viewport>[-<label>]-s<slot>/` per drive: `report.json` and `report.md` (script, instance, URL, git HEAD, viewport, steps, verdict, error, GIF), `script.mjs` (a copy of the script that ran), `steps/NN-<slug>.png`, `final.png`, `final.aria.yml` (ARIA snapshot of the body), `trace.zip` (Playwright trace with screenshots and DOM snapshots), `video.webm`, `video.gif` (see below), `console.log` (console, page errors, the script's `log` lines) and `network.jsonl` (every response with status, failed requests). `console.log` and `network.jsonl` cut query strings and long token-like path segments from http, https, ws and wss URLs.
 - `scripts/` holds the drive scripts you write, if you keep them here.
-- GIF: after each drive whose video was written, `drive` makes `video.gif` beside `video.webm` for a pull request, at 8 pictures a second and at most 960 pixels wide. It needs a full ffmpeg on `PATH` (`command -v ffmpeg`); the ffmpeg that comes with Playwright cannot write a GIF. GitHub takes a GIF of up to 10 MB in a pull request: a larger one is made again smaller (6 pictures a second and 720 pixels, then 5 and 540). The conversion has a time limit of 120 s; when it passes, `drive` ends its own ffmpeg and makes no GIF. An interrupted run gets no GIF. `report.json` (`gif`), `report.md` and the last line of `drive`'s output say whether a GIF was made, its size, and whether it was made smaller, or why there is none. Say the same in your report. The verdict never depends on the GIF.
-- `trace.zip`, the video, the GIF and the screenshots are not redacted. They stay inside the team.
+- GIF: after each drive whose video was written, `drive` makes `video.gif` beside `video.webm`, at 8 pictures a second and at most 960 pixels wide. It needs a full ffmpeg on `PATH` (`command -v ffmpeg`); the ffmpeg that comes with Playwright cannot write a GIF. GitHub takes a GIF of up to 10 MB in a pull request: a larger one is made again smaller (6 pictures a second and 720 pixels, then 5 and 540). The conversion has a time limit of 120 s; when it passes, `drive` ends its own ffmpeg and makes no GIF. An interrupted run gets no GIF. `report.json` (`gif`), `report.md` and the last line of `drive`'s output say whether a GIF was made, its size, and whether it was made smaller, or why there is none. Say the same in your report. The verdict never depends on the GIF.
+- Keep `trace.zip` and all logs inside the team. The [recorder](scripts/drive.mjs) saves video, GIFs and screenshots without redaction. Before sharing any of them in a public pull request, watch each recording in full and inspect each screenshot for private details. Omit sensitive files or redact a copy and review the entire copy again. Share only files you have verified are safe.
 - `logs/<instance-id>.server.log` (copied at stop) and `logs/<instance-id>-warmup/`.
 - Evidence accumulates. The skill never deletes it.
 - Proof standards:

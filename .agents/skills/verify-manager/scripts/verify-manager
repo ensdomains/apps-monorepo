@@ -35,6 +35,8 @@ for tool in node lsof ps git awk sed find; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is required and was not found on PATH"
 done
 NODE=$(command -v node)
+NODE_VERSION=$("$NODE" --version) || die "cannot read Node version"
+case "$NODE_VERSION" in v24.*) ;; *) die "Node 24 is required (found $NODE_VERSION)" ;; esac
 [ -f "$APP_DIR/vite.config.ts" ] || die "apps/manager/vite.config.ts not found under $WORKTREE"
 WORKTREE_KEY=$("$NODE" "$UTIL" hash "$WORKTREE") || die "node failed to run $UTIL"
 
@@ -45,6 +47,7 @@ proc_cmd() { ps -ww -o command= -p "$1" 2>/dev/null; }
 pid_alive() { kill -0 "$1" 2>/dev/null; }
 meta_get() { "$NODE" "$UTIL" json-get "$STATE_ROOT/instances/$1/meta.json" "$2"; }
 slot_port() { echo $((PORT_BASE + SLOT_STRIDE * $1)); }
+git_head() { git --no-optional-locks -C "$WORKTREE" rev-parse HEAD; }
 now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # Sets MEMBERS to the pids whose process group is $1.
@@ -235,7 +238,6 @@ terminate_group() {
   if [ -n "$MEMBERS" ]; then
     for m in $MEMBERS; do
       cmd=$(proc_cmd "$m")
-      [ -z "$cmd" ] && continue
       case "$cmd" in
         *"$WORKTREE/"*) [ -z "$quiet" ] && echo "still alive after ${waited}s: member $m: $cmd" ;;
         *) echo "verify-manager: member $m does not run from this worktree; refusing SIGKILL: $cmd" >&2; return 1 ;;
@@ -282,6 +284,12 @@ LAUNCH_SLOT=""
 LAUNCH_PGID=""
 STACK=false
 
+save_pending_stack() {
+  local id="$1" slot="$2" port="$3"
+  "$NODE" "$UTIL" json-write "$STATE_ROOT/instances/$id/meta.json" "id=$id" "worktree=$WORKTREE" "slot:=$slot" \
+    "port:=$port" "pgid=pending" "stack:=true" "started=$(now_utc)"
+}
+
 launch_teardown() {
   local reason="$1" log_file pidfile
   echo "verify-manager: launch failed: $reason" >&2
@@ -300,12 +308,20 @@ launch_teardown() {
       cp "$log_file" "$EVIDENCE/logs/$LAUNCH_ID.server.log" 2>/dev/null
     fi
     if valid_group "$LAUNCH_PGID"; then
-      if ! terminate_group "$LAUNCH_PGID" quiet; then
+      if ! stop_app_group "$LAUNCH_ID" "$LAUNCH_SLOT" "$(slot_port "$LAUNCH_SLOT")" "$LAUNCH_PGID" "$STACK" quiet; then
         echo "verify-manager: group $LAUNCH_PGID may still be running; run: $CLI_REL stop --instance $LAUNCH_ID" >&2
-        [ "$STACK" = false ] || exit 1
+        exit 1
       fi
     fi
-    stop_chain "$LAUNCH_ID" "$LAUNCH_SLOT" || exit 1
+    if ! stop_chain "$LAUNCH_ID" "$LAUNCH_SLOT"; then
+      # If the app stopped before the slot handoff, retry as a fork without an app.
+      if [ "$STACK" = true ] && valid_group "$LAUNCH_PGID" && stack_owner_matches "$LAUNCH_ID" "$LAUNCH_SLOT" "$(slot_port "$LAUNCH_SLOT")" "$$"; then
+        if [ "$(meta_get "$LAUNCH_ID" pgid)" = pending ] || save_pending_stack "$LAUNCH_ID" "$LAUNCH_SLOT" "$(slot_port "$LAUNCH_SLOT")"; then
+          rm -f "$pidfile"
+        fi
+      fi
+      exit 1
+    fi
     remove_instance_state "$LAUNCH_ID"
   fi
   if [ -n "$LAUNCH_SLOT" ]; then
@@ -333,6 +349,7 @@ cmd_launch() {
   fi
   [ -f "$APP_DIR/node_modules/vite/bin/vite.js" ] || die "launch: $APP_DIR/node_modules/vite/bin/vite.js not found; dependencies are not installed"
   "$NODE" "$UTIL" check-vite-config "$APP_DIR/vite.config.ts" || exit 1
+  head=$(git_head) || { echo "verify-manager: launch failed: cannot read Git HEAD" >&2; exit 1; }
   ensure_evidence
   mkdir -p "$STATE_ROOT/instances" "$STATE_ROOT/slots" || die "cannot create $STATE_ROOT"
 
@@ -372,13 +389,11 @@ cmd_launch() {
     "$cache/registry" "$cache/wrangler-state" "$cache/wrangler-logs" "$cache/node-compile-cache" \
     "$EVIDENCE/tsr-tmp/slot-$k" || launch_teardown "cannot create the cache folders"
   : >"$instance_dir/server.log"
-  head=$(git --no-optional-locks -C "$WORKTREE" rev-parse HEAD 2>/dev/null || echo unknown)
   url="http://127.0.0.1:$port"
 
   if [ "$STACK" = true ]; then
     chain_dir="$instance_dir"
-    "$NODE" "$UTIL" json-write "$instance_dir/meta.json" "id=$id" "worktree=$WORKTREE" "slot:=$k" \
-      "port:=$port" "pgid=pending" "stack:=true" "started=$(now_utc)" || launch_teardown "cannot save stack owner"
+    save_pending_stack "$id" "$k" "$port" || launch_teardown "cannot save stack owner"
     echo "starting private fork for $id on slot $k ..."
     "$CHAIN" up "$instance_dir" "$((port + 1))" "$((port + 2))" || launch_teardown "private fork failed"
   fi
@@ -458,8 +473,46 @@ stack_owner_matches() {
   [ "$(cat "$lock/owner")" = "$expected" ]
 }
 
+stop_app_group() {
+  local id="$1" slot="$2" port="$3" pgid="$4" stack="$5" quiet="${6:-}" m cmd leader_alive=0
+  refresh_members "$pgid"
+  if [ -z "$MEMBERS" ]; then
+    [ -n "$quiet" ] || echo "group $pgid already empty"
+    return 0
+  fi
+  for m in $MEMBERS; do
+    [ -n "$quiet" ] || echo "group $pgid member $m: $(proc_cmd "$m")"
+    [ "$m" = "$pgid" ] && leader_alive=1
+  done
+  if [ "$leader_alive" -eq 1 ]; then
+    if ! is_our_vite "$(proc_cmd "$pgid")" "$port"; then
+      echo "verify-manager: the group leader is not this worktree's vite on port $port (--config $WRAPPER); refusing to signal it" >&2
+      return 1
+    fi
+  else
+    [ -n "$quiet" ] || echo "group leader $pgid is gone; checking that every remaining member runs from $WORKTREE/"
+    for m in $MEMBERS; do
+      cmd=$(proc_cmd "$m")
+      case "$cmd" in
+        *"$WORKTREE/"*) ;;
+        *) echo "verify-manager: cannot verify member $m runs from this worktree; refusing to signal group $pgid" >&2; return 1 ;;
+      esac
+    done
+  fi
+  if [ "$stack" = true ]; then
+    stack_owner_matches "$id" "$slot" "$port" "$pgid" || {
+      # The launcher owns the slot until it writes the Vite pid.
+      [ "$LAUNCH_ID" = "$id" ] && stack_owner_matches "$id" "$slot" "$port" "$$" || {
+        echo "verify-manager: stack ownership changed; refusing to signal group $pgid" >&2
+        return 1
+      }
+    }
+  fi
+  terminate_group "$pgid" "$quiet"
+}
+
 cmd_stop() {
-  local named="" id pgid port slot m cmd leader_alive=0 owner skip=0 stack
+  local named="" id pgid port slot owner skip=0 stack
   while [ $# -gt 0 ]; do
     case "$1" in
       --instance) need_value "$@"; named="$2"; shift 2 ;;
@@ -492,33 +545,7 @@ cmd_stop() {
   valid_group "$pgid" || die "stop: meta for $id holds an invalid process group id \"$pgid\""
   ensure_evidence
 
-  refresh_members "$pgid"
-  if [ -n "$MEMBERS" ]; then
-    for m in $MEMBERS; do
-      echo "group $pgid member $m: $(proc_cmd "$m")"
-      [ "$m" = "$pgid" ] && leader_alive=1
-    done
-    if [ "$leader_alive" -eq 1 ]; then
-      is_our_vite "$(proc_cmd "$pgid")" "$port" \
-        || die "stop: the group leader is not this worktree's vite on port $port (--config $WRAPPER); refusing to signal it"
-    else
-      echo "group leader $pgid is gone; checking that every remaining member runs from $WORKTREE/"
-      for m in $MEMBERS; do
-        cmd=$(proc_cmd "$m")
-        [ -z "$cmd" ] && continue
-        case "$cmd" in
-          *"$WORKTREE/"*) ;;
-          *) die "stop: member $m does not run from this worktree; refusing to signal group $pgid" ;;
-        esac
-      done
-    fi
-    if [ "$stack" = true ]; then
-      stack_owner_matches "$id" "$slot" "$port" "$pgid" || die "stop: stack ownership changed"
-    fi
-    terminate_group "$pgid" || die "stop: group $pgid still has members after SIGKILL"
-  else
-    echo "group $pgid already empty"
-  fi
+  stop_app_group "$id" "$slot" "$port" "$pgid" "$stack" || die "stop: could not stop group $pgid"
 
   owner=$(slot_owner_field "$slot" instance)
   if [ -n "$owner" ] && [ "$owner" != "$id" ]; then
@@ -642,9 +669,11 @@ EOF
     fail "GET $url/ did not return 200 with $SSR_MARKER"
   fi
 
-  head_now=$(git --no-optional-locks -C "$WORKTREE" rev-parse HEAD 2>/dev/null || echo unknown)
-  changed=$(git --no-optional-locks -C "$WORKTREE" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
-  if [ "$head_then" = "$head_now" ]; then
+  if ! head_now=$(git_head); then
+    fail "cannot read Git HEAD"
+  elif ! changed=$(git --no-optional-locks -C "$WORKTREE" status --porcelain | wc -l | tr -d ' '); then
+    fail "cannot read Git status"
+  elif [ "$head_then" = "$head_now" ]; then
     info "HEAD unchanged since launch ($head_now); $changed changed or untracked files"
   else
     info "HEAD at launch $head_then, now $head_now; $changed changed or untracked files"
@@ -712,7 +741,7 @@ cmd_drive() {
   refresh_members "$pgid_check"
   [ -n "$MEMBERS" ] || die "drive: instance $id is not running"
   ensure_evidence
-  head=$(git --no-optional-locks -C "$WORKTREE" rev-parse HEAD 2>/dev/null || echo unknown)
+  head=$(git_head) || die "drive: cannot read Git HEAD"
   exec "$NODE" ${wallet:+--experimental-transform-types} "$DRIVE" "$file" --base-url "$(meta_get "$id" url)" --worktree "$WORKTREE" --evidence "$EVIDENCE" \
     --instance "$id" --slot "$slot" --head "$head" ${chain_dir:+--chain "$chain_dir"} ${wallet:+--wallet true} \
     --viewport "$viewport" --consent "$consent" ${label:+--label "$label"} ${timeout:+--timeout "$timeout"}
@@ -743,7 +772,7 @@ cmd_help() {
   cat <<EOF
 verify-manager <command> [options]
   launch [--slot 0-9] [--mode development] [--stack]   add a private Anvil fork and bigname with --stack
-  doctor [--instance ID]                      read-only health check, exit 1 on any FAIL
+  doctor [--instance ID]                      read-only health check, exit 1 on any FAIL, 2 if no instance is found
   drive <script.mjs> --instance ID [--wallet] [--viewport desktop|mobile] [--label TEXT] [--consent pending] [--timeout SECONDS]
                                               --wallet requires launch --stack and uses only its test accounts
                                               run a script you wrote for your change; a GIF beside the video when ffmpeg is on PATH
