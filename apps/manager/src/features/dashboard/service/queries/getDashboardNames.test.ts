@@ -11,7 +11,7 @@ import {
   type ReadNamesForAddress,
 } from '@ens-apps/indexer/reads'
 import { QueryClient } from '@tanstack/react-query'
-import { errAsync, okAsync } from 'neverthrow'
+import { errAsync, ok, okAsync } from 'neverthrow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolverWriteAccessQuery } from '@/features/profile/service/resolverWriteAccess'
 import { bigname } from '@/lib/bigname'
@@ -22,6 +22,7 @@ import {
   type DashboardNamesQuery,
   getDashboardGraceNames,
   getDashboardNamesInfiniteQueryOptions,
+  getDashboardOwnedNames,
   getRenewableDashboardNames,
   readDashboardChunks,
 } from './getDashboardNames'
@@ -45,6 +46,7 @@ const summary = (
   relations: ['owner'],
   isPrimary: false,
   isMigrated: false,
+  isWrapped: false,
   registrationStatus: 'active',
   expiresAt: new Date('2027-01-01T00:00:00Z'),
   servedExpiry: null,
@@ -98,6 +100,32 @@ const graceResponse = (
 })
 
 describe('readDashboardChunks', () => {
+  it('fills a 25-name dashboard page when the first read lists only 20 names', async () => {
+    const names = Array.from({ length: 25 }, (_, index) =>
+      summary(`name${index}.eth`, `0x${index.toString(16)}`),
+    )
+    const readNames = vi.fn<ReadNamesForAddress>(({ cursor }) =>
+      okAsync(
+        cursor === undefined
+          ? page(names.slice(0, 20), 'next', 55)
+          : page(names.slice(20), 'more'),
+      ),
+    )
+
+    const result = await readDashboardChunks(
+      readNames,
+      { ...QUERY, addresses: [EOA] },
+      {},
+    )
+    const chunks = result._unsafeUnwrap()
+
+    expect(chunks[0]?.names.map(({ name }) => name)).toEqual(
+      names.map(({ name }) => name),
+    )
+    expect(chunks[0]?.nextCursor).toBe('more')
+    expect(readNames).toHaveBeenCalledTimes(2)
+  })
+
   it('reads the first chunk of every address in the requested order, with totals, until it lists a page', async () => {
     const readNames = vi.fn<ReadNamesForAddress>(({ address, cursor }) =>
       okAsync(
@@ -155,7 +183,7 @@ describe('readDashboardChunks', () => {
       },
       {
         address: SMART_ACCOUNT,
-        names: [['bob.eth', ['manager']]],
+        names: [['bob.eth', ['roles']]],
         hiddenCount: 0,
         nextCursor: null,
         totalCount: null,
@@ -452,5 +480,46 @@ describe('getRenewableDashboardNames', () => {
         .map(({ name }) => name)
         .sort(),
     ).toEqual(['alapsed.eth', 'alice.eth', 'alpha.eth'])
+  })
+})
+
+describe('getDashboardOwnedNames', () => {
+  it("reads every page of each address's owned names, at any depth and in either version, without the ones the dashboard hides", async () => {
+    const readNames = vi.fn<ReadNamesForAddress>(({ address, cursor }) =>
+      okAsync(
+        address === SMART_ACCOUNT
+          ? page([summary('bob.eth', '0x05')])
+          : cursor
+            ? page([summary('dev.team.alice.eth', '0x03')])
+            : page(
+                [
+                  summary('alice.eth', '0x01'),
+                  summary('team.alice.eth', '0x02', { protocol: 'v1' }),
+                  summary('abc.addr.reverse', '0x04'),
+                ],
+                'next',
+              ),
+      ),
+    )
+
+    const result = await getDashboardOwnedNames(readNames, [EOA, SMART_ACCOUNT])
+
+    expect(readNames).toHaveBeenCalledWith(
+      { address: EOA, relations: ['owner'], pageSize: 200 },
+      expect.anything(),
+    )
+    expect(result).toEqual(
+      ok(['alice.eth', 'team.alice.eth', 'dev.team.alice.eth', 'bob.eth']),
+    )
+  })
+
+  it('fails when a read fails', async () => {
+    const readNames = vi.fn<ReadNamesForAddress>(() =>
+      errAsync(new IndexerReadError({ kind: 'unavailable', cause: null })),
+    )
+
+    const result = await getDashboardOwnedNames(readNames, [EOA])
+
+    expect(result.isErr() && result.error._tag).toBe('GetDashboardNamesError')
   })
 })

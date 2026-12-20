@@ -42,7 +42,7 @@ const EXPECTED_ROLES_ALL =
 describe('computeResolverAddress', () => {
   it('uses the pinned proxy logic to derive the exact CREATE2 address', () => {
     expect(computeResolverAddress({ chainId: sepolia.id, hca: HCA })).toBe(
-      '0x3f30117Db553fc15aB3FFBD1287f4E8838D53C14',
+      '0x17C5e9F05C45e664236050e5cC7778ffbcc58f8f',
     )
   })
 })
@@ -83,8 +83,8 @@ describe('buildRevealBatch ordering', () => {
     // HCAResolverPolicyLib.checkDeployment requires grants of exactly
     // [(hca, ALL_ROLES), (owner, ALL_ROLES)], re-encodes the call around its
     // own PERMITTED_RESOLVER_IMPL and compares keccak hashes. Reproduced here
-    // from the deployed validator's source (0x4bf64159, the build-info in
-    // contracts-v2 `deployments/sepolia` @ 95de2ee0), so drift in the grants,
+    // from the deployed validator's source (0xD7B6F9a5, the build-info in
+    // contracts-v2 `deployments/sepolia` @ 2d1a5f27), so drift in the grants,
     // the encoding or the impl address fails here rather than on chain as an
     // opaque PolicyRuleFailed()/InvalidSignature().
     const calls = buildRevealBatch({ ...base, resolverDeployed: false })

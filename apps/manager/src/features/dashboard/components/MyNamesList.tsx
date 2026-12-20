@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Mountain } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
@@ -20,8 +20,17 @@ import { canRenewV2Name } from '@/features/renew/utils/renewableName'
 import { cn } from '@/lib/utils'
 import { getV1NameStatus } from '../dashboardMigrationEligibility'
 import { type DashboardName, isHeldName } from '../dashboardNames'
+import { type HeldRolesState, heldRolesFor } from '../heldRoles'
+import { getDashboardSubnameCountsQueryOptions } from '../service/queries/getDashboardNames'
+import { getDashboardRolesQueryOptions } from '../service/queries/getDashboardRoles'
+import { getSubnameCount, type SubnameCount } from '../subnameCounts'
 import { useDashboardMigrationEligibility } from '../useDashboardMigrationEligibility'
 import { DASHBOARD_PAGE_SIZE, useDashboardNames } from '../useDashboardNames'
+import {
+  useDashboardPage,
+  useDashboardPageNavigation,
+  useResetDashboardPage,
+} from '../useDashboardPage'
 import { ChoosePrimaryNameDialog } from './ChoosePrimaryNameDialog'
 import { DashboardPagination } from './DashboardPagination'
 import { NameRow, type NameRowCta, type NameStatus } from './NameRow'
@@ -85,6 +94,8 @@ const AnimatedNameRow = ({
   isV1Renewable,
   isEligibilityPending,
   primaryNameAction,
+  heldRoles,
+  subnameCount,
 }: {
   readonly metadata: MergedNameRowMetadata
   readonly item: MergedItem
@@ -101,6 +112,8 @@ const AnimatedNameRow = ({
   readonly isV1Renewable: boolean
   readonly isEligibilityPending: boolean
   readonly primaryNameAction?: ReactNode
+  readonly heldRoles: HeldRolesState
+  readonly subnameCount: SubnameCount
 }) => {
   const {
     label,
@@ -179,6 +192,7 @@ const AnimatedNameRow = ({
         expiringInDays={!isInGrace && expiringSoon ? daysUntilExpiry : null}
         expiryLabel={formattedExpiryDate}
         graceEndLabel={formattedGraceEndDate}
+        heldRoles={heldRoles}
         isAuthenticated={isAuthenticated}
         isFavorite={favoriteLabels.has(label.toLowerCase())}
         isInGrace={isInGrace}
@@ -192,6 +206,7 @@ const AnimatedNameRow = ({
         selectable={!isV1 && isRenewable && isHeldName(item.name)}
         showFavoriteButton
         status={status}
+        subnameCount={subnameCount}
         themeColor={profilePreview.themeColor}
         verified={isPrimary}
       />
@@ -211,7 +226,8 @@ export const MyNamesList = ({
   onToggleSelect = noopToggleSelect,
 }: MyNamesListProps) => {
   const shouldReduceMotion = useReducedMotion()
-  const [page, setPage] = useState(1)
+  const page = useDashboardPage()
+  const setPage = useDashboardPageNavigation()
   const [isChooserOpen, setIsChooserOpen] = useState(false)
   const primaryNameTriggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -232,7 +248,6 @@ export const MyNamesList = ({
     isPagePending,
     isError: isNamesError,
     isGraceError,
-    loadPage,
     addresses,
   } = useDashboardNames({
     sortField,
@@ -241,16 +256,14 @@ export const MyNamesList = ({
     version,
     page,
   })
+  const subnameCounts = useQuery(
+    getDashboardSubnameCountsQueryOptions(addresses),
+  )
 
   const filterKey = `${addresses.join(',')}:${searchQuery}:${version ?? 'all'}:${sort}`
-  const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
-  if (filterKey !== prevFilterKey) {
-    setPrevFilterKey(filterKey)
-    setPage(1)
-  }
+  useResetDashboardPage(filterKey, page)
   const onPageChange = (next: number) => {
-    setPage(next)
-    void loadPage(next)
+    void setPage(next)
   }
 
   const totalPages = Math.max(1, Math.ceil(total / DASHBOARD_PAGE_SIZE))
@@ -271,6 +284,7 @@ export const MyNamesList = ({
     item,
     metadata: mergedRowMetadata(item, primaryLabel),
     name: item.sortName,
+    subnameCount: getSubnameCount(subnameCounts, item.sortName),
   }))
   const shownExpiries = useRowShownExpiries(
     ownRows.map(({ item, metadata }) => ({
@@ -296,6 +310,7 @@ export const MyNamesList = ({
         isLoading: result.isLoading,
       })),
   })
+  const nameRoles = useQuery(getDashboardRolesQueryOptions(addresses))
   const { isRenewable: isV1Renewable } = useV1Renewable(
     pageRows.filter(({ item }) => item.kind === 'v1').map(({ name }) => name),
   )
@@ -368,6 +383,7 @@ export const MyNamesList = ({
               return (
                 <AnimatedNameRow
                   favoriteLabels={favoriteLabels}
+                  heldRoles={heldRolesFor(nameRoles, row.name)}
                   index={index}
                   isAuthenticated={isAuthenticated}
                   isEligibilityPending={isEligibilityPending}
@@ -395,6 +411,7 @@ export const MyNamesList = ({
                   profileRecords={profileRecordState?.records}
                   selectedLabels={selectedLabels}
                   shouldReduceMotion={shouldReduceMotion}
+                  subnameCount={row.subnameCount}
                 />
               )
             }),

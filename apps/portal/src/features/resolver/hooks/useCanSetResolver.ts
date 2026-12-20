@@ -15,7 +15,7 @@
  * query errored, and a falsy answer read as "not permitted".
  */
 
-import { useQuery } from '@tanstack/react-query'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { type Address, zeroAddress } from 'viem'
 import { useConnection } from 'wagmi'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
@@ -29,6 +29,7 @@ import { canSetV1Resolver } from '@/features/transfer/v1/rules'
 import { type ResourceId, resourceIdForName } from '@/lib/resource/resourceId'
 
 type UseCanSetResolverReturn = {
+  readonly refetchPermission: (client: QueryClient) => Promise<void>
   readonly canSet: boolean
   readonly isLoading: boolean
   /**
@@ -82,6 +83,18 @@ const deriveCanSet = ({
   return !!v1Subject && canSetV1Resolver({ subject: v1Subject, account })
 }
 
+const resolverRoleQuery = (
+  registryAddress: Address,
+  resource: ResourceId | null,
+  account: Address,
+) =>
+  getHasRolesQueryOptions({
+    registryAddress,
+    resource,
+    roles: ['ROLE_SET_RESOLVER'],
+    account,
+  })
+
 export function useCanSetResolver({
   name,
 }: {
@@ -127,12 +140,11 @@ export function useCanSetResolver({
     !readIdQuery.data
 
   const roleQuery = useQuery({
-    ...getHasRolesQueryOptions({
-      registryAddress: registryAddress ?? zeroAddress,
-      resource: resourceId,
-      roles: ['ROLE_SET_RESOLVER'],
-      account: account ?? zeroAddress,
-    }),
+    ...resolverRoleQuery(
+      registryAddress ?? zeroAddress,
+      resourceId,
+      account ?? zeroAddress,
+    ),
     // Asked only once the id is known: a null resource answers a flat `false`,
     // which the route would otherwise report as a permission problem.
     enabled: !!account && !!registryAddress && !!resourceId,
@@ -152,7 +164,30 @@ export function useCanSetResolver({
     isResourceIdLoading ||
     (!!registryAddress && !!resourceId && roleQuery.isLoading)
 
+  const refetchPermission = async (client: QueryClient) => {
+    if (isV1) {
+      await v1Query.refetch({ throwOnError: true })
+      return
+    }
+    if (isV2 === false || account === undefined) return
+    const discovery = await registryQuery.refetch({ throwOnError: true })
+    const registry = discovery.data?.[1]
+    if (registry == null) return
+    const id =
+      idFromName ??
+      (await client.fetchQuery({
+        ...getNameResourceIdQueryOptions({ name, registryAddress: registry }),
+        staleTime: 0,
+      }))
+    if (id == null) return
+    await client.fetchQuery({
+      ...resolverRoleQuery(registry, id, account),
+      staleTime: 0,
+    })
+  }
+
   return {
+    refetchPermission,
     canSet: deriveCanSet({ account, isV2, hasRole: roleQuery.data, v1Subject }),
     isLoading:
       ownerQuery.isLoading ||

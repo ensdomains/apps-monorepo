@@ -2,7 +2,7 @@ import type {
   RegistrationMachineActor,
   UnsettledL2Bridge,
 } from '@ens-apps/transaction-manager'
-import type { Address } from 'viem'
+import { type Address, isAddress, isHex } from 'viem'
 
 /**
  * L2 bridges into an account that may not have settled, kept apart from the
@@ -16,6 +16,7 @@ type StoredL2Bridge = {
   intentId: string
   claimableUntil: number
   fundsHcaTo: string
+  escrow?: UnsettledL2Bridge['escrow']
 }
 
 /** Bridges by `chainId:account`. */
@@ -23,6 +24,25 @@ type PendingL2Bridges = Record<string, StoredL2Bridge>
 
 const isDecimal = (value: unknown): value is string =>
   typeof value === 'string' && /^\d+$/.test(value)
+
+/** A stored escrow, or none: a bridge without one settles as it always did. */
+const readEscrow = (value: unknown): UnsettledL2Bridge['escrow'] => {
+  if (!value || typeof value !== 'object') return undefined
+  const { chainId, portal, intentHash, refundableAt } = value as Record<
+    string,
+    unknown
+  >
+  if (
+    typeof chainId !== 'number' ||
+    typeof portal !== 'string' ||
+    !isAddress(portal) ||
+    !isHex(intentHash) ||
+    typeof refundableAt !== 'number'
+  ) {
+    return undefined
+  }
+  return { chainId, portal, intentHash, refundableAt }
+}
 
 const keyFor = (chainId: number, account: Address) =>
   `${chainId}:${account.toLowerCase()}`
@@ -66,10 +86,12 @@ export const readPendingL2Bridge = (
   ) {
     return undefined
   }
+  const escrow = readEscrow(stored.escrow)
   return {
     intentId: BigInt(stored.intentId),
     claimableUntil: stored.claimableUntil,
     fundsHcaTo: BigInt(stored.fundsHcaTo),
+    ...(escrow ? { escrow } : {}),
   }
 }
 
@@ -84,6 +106,7 @@ export const savePendingL2Bridge = (
       intentId: bridge.intentId.toString(),
       claimableUntil: bridge.claimableUntil,
       fundsHcaTo: bridge.fundsHcaTo.toString(),
+      ...(bridge.escrow ? { escrow: bridge.escrow } : {}),
     },
   })
 }

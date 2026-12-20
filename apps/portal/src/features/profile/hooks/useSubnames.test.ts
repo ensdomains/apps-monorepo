@@ -102,6 +102,7 @@ describe('subname pages', () => {
         owner: '0x1234567890AbcdEF1234567890aBcdef12345678',
         protocol: null,
         v1Wrapping: null,
+        isInOldRegistry: false,
         subnameCount: undefined,
       },
     ])
@@ -170,6 +171,26 @@ describe('subname pages', () => {
         v1Wrapping?.isWrapped ? v1Wrapping.isLocked : null,
       ),
     ).toEqual([true, false])
+  })
+
+  // WEB-2345: the V1 registry only reads these, so their holder writes the 2017 one.
+  it('marks a V1 subname whose record is only in the 2017 registry', async () => {
+    vi.mocked(bigname.subnames).mockReturnValue(
+      page(
+        [
+          row('old', { authority: 'ens_v0' }),
+          row('moved', { authority: 'ens_v1' }),
+        ],
+        { total: 2 },
+      ),
+    )
+
+    const subnames = await firstPage('test.eth')
+
+    expect(subnames.map(({ isInOldRegistry }) => isInOldRegistry)).toEqual([
+      true,
+      false,
+    ])
   })
 
   it('counts expired children only when asked, as a row’s count does', async () => {

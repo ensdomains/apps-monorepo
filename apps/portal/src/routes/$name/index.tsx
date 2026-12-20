@@ -38,6 +38,7 @@ import { RecordCount } from '@/features/profile/components/RecordCount'
 import { RegistryCard } from '@/features/profile/components/RegistryCard'
 import { ResolverCard } from '@/features/profile/components/ResolverCard'
 import { SubnameCount } from '@/features/profile/components/SubnameCount'
+import { V1WrapperRow } from '@/features/profile/components/V1WrapperRow'
 import { getDnsSecEnabledQueryOptions } from '@/features/profile/hooks/useDnsSecEnabled'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
@@ -48,7 +49,9 @@ import { readRegistrationSuccessState } from '@/features/register/types/registra
 import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
 import { ExtendNameButton } from '@/features/renew/components/ExtendNameButton'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
+import { SetPrimaryNameButton } from '@/features/reverse-resolution/components/SetPrimaryNameButton'
 import { universalResolverAddress } from '@/lib/constants/universalResolver'
+import { cn } from '@/lib/utils'
 import {
   getTLD,
   is2LD,
@@ -448,10 +451,13 @@ const Profile = ({
       {/* Header */}
       <div className="flex flex-row justify-between items-center">
         <NameHeading name={name} />
-        <ExtendNameButton
-          name={name}
-          protocolVersion={resolvedProtocolVersion}
-        />
+        <div className={cn('flex flex-row flex-wrap justify-end gap-2')}>
+          <SetPrimaryNameButton name={name} isExpired={grace.isExpired} />
+          <ExtendNameButton
+            name={name}
+            protocolVersion={resolvedProtocolVersion}
+          />
+        </div>
       </div>
 
       {/* Profile | metadata | counters at xl; counters wrap to their own row below that */}
@@ -487,7 +493,10 @@ const Profile = ({
             protocolVersion={resolvedProtocolVersion}
           />
           {resolvedProtocolVersion === 'ENSv1' ? (
-            <V1ProtocolRow name={name} />
+            <>
+              <V1ProtocolRow name={name} />
+              <V1WrapperRow name={name} />
+            </>
           ) : (
             <ProtocolRow protocolVersion={resolvedProtocolVersion} />
           )}

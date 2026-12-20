@@ -113,7 +113,7 @@ export const getNameHasOwnResolver = ResultFn(async function* ({
   return ok(resolver !== zeroAddress && offset === 0n)
 })
 
-const nameHasOwnResolverQueryKey = createQueryKey<
+export const nameHasOwnResolverQueryKey = createQueryKey<
   'name-has-own-resolver',
   GetNameHasOwnResolverParams
 >('name-has-own-resolver')

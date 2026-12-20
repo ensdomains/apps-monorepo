@@ -1,10 +1,10 @@
+import type { RegistryRole } from '@ens-apps/indexer/bigname'
 import { TransactionManagerProvider } from '@ens-apps/transaction-manager'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePublicClient } from 'wagmi'
-import type { RegistryRole } from '@/lib/roles/registryPowerRoles'
 import {
   createTestWrapper,
   expectSettled,
@@ -65,6 +65,25 @@ const BASE_NAMES: AddressNameItem[] = [
 ]
 
 let NAMES = BASE_NAMES
+
+const isOwnAddress = vi.fn(() => false)
+vi.mock('@/hooks/useIsConnectedAddress', () => ({
+  useIsConnectedAddress: () => isOwnAddress(),
+}))
+const startPrimary = vi.fn()
+vi.mock('@/features/reverse-resolution/hooks/useSetPrimaryNameFlow', () => ({
+  useSetPrimaryNameFlow: ({
+    name,
+    isExpired,
+  }: {
+    name: string
+    isExpired: boolean
+  }) => ({
+    isOffered: !isExpired,
+    transactions: [],
+    start: () => startPrimary(name),
+  }),
+}))
 
 const ADDRESS_ROLES: ReadonlyMap<string, readonly RegistryRole[]> = new Map([
   [V2_NAME, ['ROLE_RENEW', 'ROLE_SET_RESOLVER_ADMIN']],
@@ -165,11 +184,41 @@ const renderRoute = () => {
 const MAX_SETTLED_COMMITS = { onMount: 14, afterSelection: 14 }
 
 beforeEach(() => {
+  isOwnAddress.mockReturnValue(false)
   NAMES = BASE_NAMES
   requestedQueryKeys.length = 0
 })
 
 describe('addr names route', () => {
+  it('offers the shortcut for exactly one selection on the connected wallet’s list', async () => {
+    const user = userEvent.setup()
+    NAMES = [
+      BASE_NAMES[0],
+      {
+        ...BASE_NAMES[1],
+        graceEndDate: new Date(Date.now() + 820 * MS_PER_DAY),
+      },
+    ]
+    const counter = renderRoute()
+    const shortcut = () =>
+      screen.queryByRole('button', { name: 'Set primary name' })
+    const [first, second] = await screen.findAllByRole('checkbox', {
+      name: 'Select row',
+    })
+    await user.click(first)
+    expect(shortcut()).toBeNull()
+    isOwnAddress.mockReturnValue(true)
+    counter.rerenderSubject()
+    expect(shortcut()).toBeInTheDocument()
+    await user.click(second)
+    expect(shortcut()).toBeNull()
+    await user.click(first)
+    await user.click(screen.getByRole('button', { name: 'Set primary name' }))
+    expect(startPrimary).toHaveBeenCalledWith(V2_NAME)
+    await user.click(second)
+    expect(shortcut()).toBeNull()
+  })
+
   it('stops re-rendering once the names are shown', async () => {
     const counter = renderRoute()
 

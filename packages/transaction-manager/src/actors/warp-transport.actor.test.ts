@@ -689,6 +689,21 @@ describe('submitWarpTransaction — paid from an L2', () => {
     expect(signer.account.prepareTransaction).not.toHaveBeenCalled()
   })
 
+  it('reports where the route holds the payment, along with its id', async () => {
+    const { request, onIntentSubmitted, signer } = setup()
+    const escrow = {
+      chainId: baseSepolia.id,
+      portal: '0xec000769a73b70e16f361a442292500b3bcf4a85',
+      intentHash: `0x${'ab'.repeat(32)}`,
+      refundableAt: 1_800_000_000_000,
+    } as const
+    vi.mocked(quoteL2Bridge).mockReturnValue(okAsync({ ...QUOTE, escrow }))
+
+    await submitWarpTransaction({ request, signer })
+
+    expect(onIntentSubmitted).toHaveBeenCalledWith(7n, escrow)
+  })
+
   it('pays one that only delivers, with nothing to run on the target', async () => {
     const { wallet, request, signer } = setup()
     const bridge = {

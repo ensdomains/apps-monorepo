@@ -92,7 +92,7 @@ recovered and it is the very first check,
 
 `HCAResolverPolicyLib.checkDeployment` decodes `deployProxy`'s arguments,
 checks them, then **re-encodes the call around its own constants and compares
-keccak hashes** (validator `0x4bf64159`, the 2026-10-01 Sepolia deployment):
+keccak hashes** (validator `0xD7B6F9a5`, the 2026-12-07 Sepolia deployment):
 
 ```solidity
 (address impl, uint256 salt, bytes memory initData) = abi.decode(args, ...);
@@ -251,7 +251,7 @@ the `relayFeeUsd`, token prices and gas prices it used.
 
 ## 7. Every session signature carries the owner's authorization
 
-The deployed validator (`0x4bf64159`, contracts-v2 #426) is **stateless**.
+The deployed validator (`0xD7B6F9a5` on Sepolia, contracts-v2 #426) is **stateless**.
 There is no `enableSessionWithRefund`, no `revokeSessions()`, and
 `isPermissionEnabled` always returns `false`. The only session envelopes it
 accepts carry the owner's multi-chain authorization inline:
@@ -274,6 +274,11 @@ Anything else — including the old `0x01`/`0x02` steady-state modes — reverts
   execution that targets the validator.
 - **No validator call in the batch.** `_checkRegistrationExecutions` has no
   branch for the validator itself, so such a call reverts `ActionNotAllowed`.
+- **The authorization's EIP-712 domain is per validator.** Sepolia's
+  (contracts-v2 #498) recovers the owner under `{ name: 'ENS HCA Authorization',
+  version: '1' }`; mainnet's still uses the SDK's `SmartSessionEmissary` domain.
+  `sessionAuthorizationDomain` in `manifest.ts` picks it; a mismatch recovers
+  the wrong signer, so the validator rejects the authorization.
 
 The SDK patch (`patches/@rhinestone%2Fsdk@1.8.0.patch`) must be the one
 contracts-v2 ships for this validator (`patches/` at the deployment commit).
@@ -487,12 +492,44 @@ the rule in its message.
   the route needs, with or without a `permit` (the EIP-2612 typed data the
   wallet signs in place of an approve transaction).
 
-**The default route is not Across.** Since the orchestrator update of
-2026-11-19 an L2 to mainnet USDC quote without `settlementLayers` comes back as
-`SAME_CHAIN` with an `ECO` bridge fill, on the same API version
-(`2026-01.alps`). `quoteL2Bridge` therefore sends
-`settlementLayers: ['ACROSS']`; Rhinestone confirmed Across stays available
-when asked for. If every L2 source turns unavailable at once, check this first.
+**The route is Eco.** Rhinestone turned Across off on 2026-12-15, when Across
+deprecated the version it used, so an Across quote fails with
+`No single relayer has capacity for ACROSS`. `quoteL2Bridge` sends
+`settlementLayers: ['ECO']`, and the quote comes back as `SAME_CHAIN` with an
+`ECO` bridge fill. Pinning means no fallback: when Eco cannot fill, every L2
+source shows as unavailable. Unpinned, the orchestrator may pick another bridge
+(Relay, CCTP), whose payload `validateL2BridgeQuote` does not read.
+
+What the wallet signs on an Eco route: a Permit2 transfer to Rhinestone's
+same-chain arbiter, which on the L2 approves Eco's portal, calls
+`publishAndFund` (an Eco intent whose one target call is
+`USDC.transfer(recipient, amount)`, with the wallet as creator, so an unfilled
+intent refunds it), then resets the approval, pays Rhinestone's fee and returns
+leftovers to the wallet. Eco carries no target calls, so the route's `calls`
+must be empty. Eco sometimes rotates these addresses (Rhinestone, 2026-12-17);
+a rotation makes every quote fail as "the route runs other operations" or
+"pays another account", and the constants in `l2-bridge-eco.ts` need updating.
+
+**An unfilled Eco payment sits in escrow.** `publishAndFund` moves the USDC
+into Eco's portal on the L2 as soon as the intent is claimed, before anything
+arrives on the target. If Eco never fills, the USDC stays there until the
+portal's `refund(destination, routeHash, reward)` is called after the reward
+deadline, which pays the creator (the wallet). Eco refunds an unfilled intent
+itself, and `COMPLETED` on the intent means delivered on the target
+(Rhinestone, 2026-12-17), so the app does not call `refund`. It does keep the intent's hash with the pending payment (`escrow` on the quote),
+and before paying again for one the orchestrator reports `FAILED`, `EXPIRED`
+or no longer knows, reads the portal's `getRewardStatus(intentHash)` on the L2:
+`1` (funded) stops the flow with the refund date and no new payment, `2`
+(the solver was paid) counts as landed, `0` and `3` (never funded, refunded)
+let the wallet pay again. A read that fails also stops the flow. Renewal runs
+the same check before paying any other way (ETH, a mainnet token, bulk), but
+only for a pending payment that has an escrow. The intent
+status lists refunds the orchestrator has seen under `refunds`.
+
+**Sepolia has no working route.** Across is off there too and Eco has no
+testnet balance (`No single Eco origin balance can fund the requested
+delivery`); the default testnet route is CCTP, which the app refuses. Test the
+L2 path on mainnet.
 
 **A delegated payer may get no permit.** The `approval` requirement carries a
 `permit` for a wallet with no code. For a wallet with an EIP-7702 delegation it

@@ -6,14 +6,11 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import {
-  useAccount,
-  usePublicClient,
-  useSwitchChain,
-  useWalletClient,
-} from 'wagmi'
+import { useAccount, usePublicClient, useSwitchChain } from 'wagmi'
 import { profileQueryKey } from '@/features/profile/hooks/useProfile'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
+import { primaryNameForwardAddressKey } from '@/features/reverse-resolution/queries/getPrimaryNameForwardAddress'
+import { useAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
 import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
 import { type SaveRecordsParameters, saveRecords } from '../helpers/saveRecords'
@@ -40,7 +37,7 @@ export function useSaveRecords(options: UseSaveRecordsOptions = {}) {
   const chainId = ensChain.id
   const queryClient = useQueryClient()
   const { chain, isConnected } = useAccount()
-  const { data: walletClient } = useWalletClient()
+  const { data: walletClient } = useAppWalletClient()
   const publicClient = usePublicClient()
   const { switchChain, isPending: isSwitchingChain } = useSwitchChain()
   const [isSyncing, setIsSyncing] = useState(false)
@@ -112,6 +109,9 @@ export function useSaveRecords(options: UseSaveRecordsOptions = {}) {
       }
     },
     onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: primaryNameForwardAddressKey({ name: variables.name }),
+      })
       // Start refetching with retry logic (don't await - let it run in background)
       syncAfterSave(variables.name)
     },

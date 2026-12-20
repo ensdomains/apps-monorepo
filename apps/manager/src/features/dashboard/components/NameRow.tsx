@@ -24,6 +24,10 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { EXPLORER_URL } from '@/constants'
+import {
+  isSubnameCountShown,
+  type SubnameCount,
+} from '@/features/dashboard/subnameCounts'
 import { NON_EXPIRING_DATE_LABEL } from '@/features/dashboard/utils'
 import { GracePeriodBadge } from '@/features/grace/components/GracePeriodBadge'
 import {
@@ -38,14 +42,17 @@ import {
   type RenewalProtocol,
 } from '@/features/renew/utils/renewalProtocol'
 import { cn } from '@/lib/utils'
+import type { HeldRolesState } from '../heldRoles'
 import {
   EligibleForUpgradePill,
   Ensv1Pill,
   type NameRole,
   RolePill,
+  SubnameCountPill,
 } from './DashboardPills'
 import { NamePill } from './NamePill'
 import { PrimaryBadge } from './PrimaryBadge'
+import { RolesPill } from './RolesPill'
 
 export type NameStatus = 'eligibleUpgrade' | 'ensv1' | 'ensv1Only'
 export type NameRowCta = 'renew' | 'remindMe' | 'manageExplorer'
@@ -59,6 +66,8 @@ interface NameRowProps {
   readonly primaryNameAction?: ReactNode
   readonly nameRole?: NameRole | null
   readonly nameRoles?: readonly NameRole[] | null
+  /** The count and list behind an ENSv2 Roles pill; without it the pill shows no count. */
+  readonly heldRoles?: HeldRolesState
   readonly status?: NameStatus | null
   readonly expiringInDays?: number | null
   readonly expiryLabel?: string | null
@@ -75,6 +84,8 @@ interface NameRowProps {
   readonly isSelected?: boolean
   readonly onToggleSelect?: () => void
   readonly renewalProtocol?: RenewalProtocol
+  /** Names the connected accounts own below this one, at any depth. */
+  readonly subnameCount?: SubnameCount
 }
 
 const ctaVariants = cva(
@@ -249,17 +260,28 @@ const FavoriteControl = ({
 const NameRowTop = ({
   status,
   nameRoles,
+  heldRoles = 'unavailable',
   isInGrace,
   verified,
   primaryNameAction,
+  subnameCount,
 }: Pick<
   NameRowProps,
-  'status' | 'isInGrace' | 'verified' | 'primaryNameAction'
+  | 'status'
+  | 'isInGrace'
+  | 'verified'
+  | 'primaryNameAction'
+  | 'heldRoles'
+  | 'subnameCount'
 > & {
   readonly nameRoles: readonly NameRole[]
 }) => {
   const hasTopRow = Boolean(
-    isInGrace || status || nameRoles.length > 0 || verified,
+    isInGrace ||
+      status ||
+      nameRoles.length > 0 ||
+      verified ||
+      isSubnameCountShown(subnameCount),
   )
   if (!hasTopRow) return null
 
@@ -275,9 +297,16 @@ const NameRowTop = ({
         {(status === 'ensv1' || status === 'ensv1Only') && (
           <Ensv1Pill isOnly={status === 'ensv1Only'} />
         )}
-        {nameRoles.map((role) => (
-          <RolePill key={role} role={role} />
-        ))}
+        {nameRoles.map((role) =>
+          role === 'roles' ? (
+            <RolesPill heldRoles={heldRoles} key={role} />
+          ) : (
+            <RolePill key={role} role={role} />
+          ),
+        )}
+        {isSubnameCountShown(subnameCount) && (
+          <SubnameCountPill count={subnameCount} />
+        )}
       </div>
       {isInGrace ? <GracePeriodBadge /> : <span />}
     </div>
@@ -559,6 +588,7 @@ export const NameRow = ({
   primaryNameAction,
   nameRole = null,
   nameRoles = null,
+  heldRoles,
   status = null,
   expiringInDays = null,
   expiryLabel = null,
@@ -575,6 +605,7 @@ export const NameRow = ({
   isSelected = false,
   onToggleSelect,
   renewalProtocol = 'v2',
+  subnameCount,
 }: NameRowProps) => {
   const themeVars =
     themeColor && !isInGrace ? getThemeVars(themeColor) : undefined
@@ -584,10 +615,12 @@ export const NameRow = ({
   return (
     <div className="flex w-full flex-col gap-4 md:gap-6">
       <NameRowTop
+        heldRoles={heldRoles}
         isInGrace={isInGrace}
         nameRoles={resolvedNameRoles}
         primaryNameAction={primaryNameAction}
         status={status}
+        subnameCount={subnameCount}
         verified={verified}
       />
 

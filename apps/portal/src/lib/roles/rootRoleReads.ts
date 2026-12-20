@@ -1,11 +1,15 @@
 import {
   type BignameError,
+  decodeRegistryRoleBitmap,
   type EventRow,
   MAX_PAGE_SIZE,
   type PermissionRow,
   type Power,
+  REGISTRY_ROLE_ORDER,
+  type RegistryRole,
   readAllCollectionPages,
   readAllEnvelopes,
+  registryPowersToRoles,
   toExactSeconds,
 } from '@ens-apps/indexer/bigname'
 import { logger } from '@ens-apps/utils/logger'
@@ -15,12 +19,6 @@ import { type Address, getAddress, isAddressEqual, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
 import { bigname } from '@/lib/bigname'
 import { previousPowers } from '@/lib/roles/permissionPowers'
-import {
-  decodeRegistryRoleBitmap,
-  REGISTRY_ROLE_ORDER,
-  type RegistryRole,
-  registryPowersToRoles,
-} from '@/lib/roles/registryPowerRoles'
 import {
   getNodeRoleChangeLogs,
   toRoleHistoryEntries,

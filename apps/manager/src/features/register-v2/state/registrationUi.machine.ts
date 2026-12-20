@@ -34,6 +34,7 @@ import {
   sendTo,
   setup,
 } from 'xstate'
+import { l2Sources } from '@/config'
 import { getCanonicalPrimaryName } from '@/features/profile/service/profileName'
 import { profileReverseNameQuery } from '@/features/profile/service/profileReverseName'
 import { MIN_REGISTER_DURATION_SECONDS } from '@/features/shared/registration/pricing'
@@ -45,6 +46,7 @@ import {
   getAnalyticsExecutionMethod,
 } from '@/lib/posthog/flow'
 import { ENS_LABS_REFERRER } from '@/lib/referrer'
+import { buildL2BridgeEscrowReader } from '@/lib/smart-account/l2BridgeEscrow'
 import { buildIntentStatusFetcher } from '@/lib/smart-account/rhinestone'
 import type { SmartAccountContextValue } from '@/lib/smart-account/SmartAccountContext'
 import { getRunPaymentToken, type SUPPORTED_TOKEN } from '@/lib/tokens'
@@ -85,7 +87,7 @@ import {
 } from './registration.stages'
 import type { RegistrationPostRegistrationSetup } from './registrationAutoSetup'
 
-export const REGISTRATION_V2_ACTOR_ID = 'registrationActor'
+const REGISTRATION_V2_ACTOR_ID = 'registrationActor'
 
 type RegistrationSnapshot = SnapshotFrom<typeof registrationMachine>
 type ApprovalOutcome = 'none' | 'failed' | 'rejected'
@@ -1130,6 +1132,7 @@ const startRegistrationAction = machineSetup.createAction(
         // so a dead intent fails verification in one orchestrator read instead
         // of sitting out the full grace poll before the retry screen.
         fetchIntentStatus: buildIntentStatusFetcher(),
+        readL2BridgeEscrow: buildL2BridgeEscrowReader(l2Sources),
         // A leg whose quoted fee outgrows the session asks for a new one.
         reauthorizeSession: event.account.reauthorizeSession,
       } satisfies RegistrationEvent),
@@ -1281,6 +1284,7 @@ const resumeRegistrationAction = machineSetup.createAction(
           // persisted reveal intent is still filling or dead, instead of
           // sitting out the full grace poll before showing the retry screen.
           fetchIntentStatus: buildIntentStatusFetcher(),
+          readL2BridgeEscrow: buildL2BridgeEscrowReader(l2Sources),
           reauthorizeSession: event.account.reauthorizeSession,
         },
       } satisfies RegistrationEvent),

@@ -9,7 +9,7 @@ import { type Address, type Hex, zeroAddress, zeroHash } from 'viem'
 import { V1_RESOLVER_PROFILE_ABI } from '../contracts/abis'
 import type { Profile } from './fetchV1Profiles'
 
-export class LegacyResolverContentError extends TaggedError(
+class LegacyResolverContentError extends TaggedError(
   'LegacyResolverContentError',
 )<{ readonly ensName: string }> {}
 
@@ -218,11 +218,11 @@ export const initEmptyProfileBuckets = (
   return out
 }
 
+/** All record results share one pass, aligned with the calls by index. */
 export const mergeMulticallResultsIntoProfiles = (params: {
   readonly buckets: Map<Hex, Profile>
   readonly calls: readonly ResolverCall[]
   readonly results: readonly MulticallResult[]
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: text and address result handling intentionally share one index-aligned multicall pass.
 }): Map<Hex, Profile> => {
   const { buckets, calls, results } = params
   for (const [i, call] of calls.entries()) {

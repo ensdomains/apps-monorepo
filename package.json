@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "check": "biome check",
+    "lint:agent": "node --max-old-space-size=8192 --experimental-strip-types --disable-warning=ExperimentalWarning packages/agent-lint/src/cli.ts",
     "check:fix": "biome check --fix",
     "knip": "LINGUI_CONFIG=apps/manager/lingui.config.ts knip",
     "prepare": "lefthook install",
@@ -42,7 +43,7 @@
     "dev:manager:mainnet": "pnpm --filter=manager dev:mainnet",
     "dev:portal:mainnet": "pnpm --filter=portal dev:mainnet"
   },
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.27.0",
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
     "@vitest/coverage-v8": "catalog:",

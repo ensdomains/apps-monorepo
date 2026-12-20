@@ -317,7 +317,7 @@ function useWalletConnectionSync(
 ) {
   const connectedKeyRef = useRef<string | null>(null)
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: wallet connection transitions must remain ordered to prevent stale sessions during disconnect and account switches.
+  // Wallet connection transitions stay in this order to prevent stale sessions during disconnect and account switches.
   useEffect(() => {
     const walletSource = detectWalletSource(wagmiWalletClient)
 

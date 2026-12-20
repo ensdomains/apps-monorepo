@@ -856,11 +856,11 @@ export const AutoFocusInput = () => {
 
 ### Component Size and Complexity (🟢 Guideline)
 
-**Split by responsibility, not line counts.** There's no objective maximum — line and prop counts are just "look here" prompts to ask "is this doing too much?" The real signal is **cognitive complexity** (how hard the control flow is to follow), checked by Biome's `noExcessiveCognitiveComplexity` (threshold 15). The rule is set to `warn`; see [Key Linting Rules](#key-linting-rules) for how warnings are treated.
+**Split by responsibility, not line counts.** There's no objective maximum — line and prop counts are just "look here" prompts to ask "is this doing too much?" The real signal is **cognitive complexity** (how hard the control flow is to follow), checked by Biome's `noExcessiveCognitiveComplexity`; its limit is set in `biome.jsonc`. The rule is set to `error`, so a function above the limit fails the check.
 
 | Dimension | Tripwire | How it's checked |
 | --- | --- | --- |
-| Cognitive complexity | 15 per function | Biome (`warn`); an agent treats it as an error |
+| Cognitive complexity | the limit in `biome.jsonc`, per function | Biome (`error`) |
 | File length | ~500 lines | Greptile soft signal |
 | Component/function length | ~150 lines | Manual — covered by the complexity gate above |
 | One primary component per file | 1 primary (small helpers OK, even with minor state) | Greptile soft signal |
@@ -3238,20 +3238,13 @@ export const Button = ({ className, variant, size, ...props }: ButtonProps) => {
 
 ### Conditional Classes and Class Helpers 🟡 Default
 
-**Pick one approach (`clsx`/`cn` or `tw`/`twm`) and use it consistently across the codebase.**
+**Use one class helper, `cn`.** Do not call `clsx` directly and do not add another class helper.
 
-#### Using `clsx` and `cn`
-
-`clsx` merges class names conditionally. `cn` wraps `clsx` with `tailwind-merge` to resolve conflicting Tailwind utilities (e.g., `bg-red-500` vs `bg-blue-500`, `p-2` vs `p-4`).
+`cn` joins classes conditionally, as `clsx` does, and resolves conflicting Tailwind utilities with `tailwind-merge`, so the last one wins (e.g., `bg-red-500` vs `bg-blue-500`, `p-2` vs `p-4`). Each app defines it in `src/lib/utils.ts`. Import it from `@/lib/utils`.
 
 ```typescript
 import { cn } from '@/lib/utils'
-import clsx from 'clsx'
 
-// Use clsx when you just need to merge classes without Tailwind conflict resolution
-const simpleClasses = clsx('text-sm', isActive && 'font-bold')
-
-// Use cn when you need Tailwind conflict resolution
 export const Card = ({ isActive, className }: CardProps) => {
   return (
     <div
@@ -3267,55 +3260,13 @@ export const Card = ({ isActive, className }: CardProps) => {
 }
 ```
 
-**When to use `clsx` vs `cn`:**
-- Use `clsx` when you just need to merge classes and don't have conflicting Tailwind utilities
-- Use `cn` when composing classes that might conflict (e.g., different padding/margin values, different background colors)
-
-#### Using `tw` and `twm` (Alternative)
-
-`tw` and `twm` are custom utilities that provide a single API for all class name use cases. They handle single strings, template literals, and `clsx`-style function calls, choosing the most efficient method based on input.
-
-```typescript
-import { tw, twm } from '@/utils/tailwind'
-
-// tw: Single string (returns directly, no clsx overhead)
-<Button className={tw`px-4 py-2`} />
-
-// tw: Tagged template with interpolations
-<Button className={tw`px-4 py-2 ${isActive ? 'bg-primary' : ''}`} />
-
-// tw: Function call form (clsx-compatible)
-<Button className={tw('px-4 py-2', isActive && 'bg-primary')} />
-
-// twm: Same as tw but with tailwind-merge for conflict resolution
-<Button className={twm('px-4 py-2', isActive && 'bg-primary')} />
-```
-
-**About `tw` and `twm`:**
-- `tw` is a unified utility that handles all use cases: single strings, template literals, and `clsx` function syntax
-- **Performance-optimized**: Only invokes `clsx` when there are multiple inputs; single string inputs are returned directly
-- Supports all `clsx` features: strings, arrays, objects, conditionals, nested structures
-- `twm` adds `twMerge` for Tailwind-aware conflict resolution (equivalent to `cn` but with the same unified API)
-- Prefer `tw` by default for the lightest helper; use `twm` when you need conflict resolution
-
-**Note**: Autocomplete is the same for `clsx`, `cn`, `tw`, and `twm` - they're all configured identically in the Tailwind config. The benefit of `tw`/`twm` is the unified API that enables Tailwind autocomplete even for simple string assignments where you'd normally just use a plain string:
-
-```typescript
-// No intellisense
-const myVar = "text-red-500"
-
-// Intellisense enabled from var name
-const className = "text-red-500"
-
-// Intellisense manually enabled (works everywhere)
-const myVar = tw`text-red-500`
-```
+Use `cn` for every conditional or combined class list: a base style plus a caller's `className`, or two utilities that may conflict. A fixed class string needs no helper.
 
 **Benefits of consistency:**
 - ✅ **One import** - Team knows where to look
 - ✅ **Better IDE support** - Configure once
 - ✅ **Easier onboarding** - One pattern to learn
-- ✅ **Biome integration** - `useSortedClasses` works with `tw` helper
+- ✅ **Sorted classes** - Where Biome's class sorter runs, it knows `cn`, so classes passed to it are sorted too
 
 ### Avoid Arbitrary Values 🟡 Default
 
@@ -3933,7 +3884,7 @@ const publicClient: any = { getBlockNumber: async () => 1n }
 ```
 
 **When to ignore**: Third-party type issues, generated files, documented edge cases, each with a reason only that site has (see [Rule Severity](#rule-severity))  
-**When NOT to ignore**: To avoid fixing real issues, skip proper typing, suppress a11y warnings
+**When NOT to ignore**: To avoid fixing real issues, skip proper typing, suppress a11y errors
 
 ## Summary
 
@@ -4017,7 +3968,7 @@ const publicClient: any = { getBlockNumber: async () => 1n }
 
 #### Styling & UI
 
-50. **Choose one class helper** - Use `cn` or `tw` consistently (🟡 Default)
+50. **One class helper** - Use `cn` for every conditional or combined class list (🟡 Default)
 51. **Avoid arbitrary values** - Use design tokens, not `w-[37px]` (🟡 Default)
 
 #### Code Formatting

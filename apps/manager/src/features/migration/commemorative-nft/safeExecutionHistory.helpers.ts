@@ -1,5 +1,5 @@
-export const SAFE_HISTORY_LOG_BLOCKS = 10_000n
-export const SAFE_HISTORY_LOG_REQUESTS = 24
+const SAFE_HISTORY_LOG_BLOCKS = 10_000n
+const SAFE_HISTORY_LOG_REQUESTS = 24
 const SAFE_HISTORY_REORG_OVERLAP = 100n
 
 export type CommemorativeNftSafeHistoryPage = {

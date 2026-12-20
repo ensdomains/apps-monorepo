@@ -291,7 +291,7 @@ export const EntityBadge = ({
   const contractName =
     variant === 'contract' && address ? getEnsContractName(address) : undefined
 
-  const highlight = useAddressHighlight(address)
+  const { isHighlighted, ...highlightHandlers } = useAddressHighlight(address)
   const chipsTap = useEntityChipsTap()
 
   const derivedCopyValue =
@@ -469,7 +469,7 @@ export const EntityBadge = ({
           // Content entities keep the fill hidden until hover/focus reveals
           // the chips, so resting rows read as plain text.
           type === 'content' &&
-            !highlight.isHighlighted &&
+            !isHighlighted &&
             'opacity-0 group-hover/entity:opacity-100 group-has-[:focus-visible]/entity:opacity-100 group-data-[chips-open]/entity:opacity-100',
           // Horizontal px-1 on the pill adds 4px of internal colored area on
           // each side; vertical centering in h-5 adds only 3px. Use -1px x-inset
@@ -488,7 +488,7 @@ export const EntityBadge = ({
               : 'inset-x-[-1px]',
           'group-hover/entity:inset-[-12px] group-data-[chips-open]/entity:inset-[-12px]',
           variantBgClass[variant],
-          highlight.isHighlighted && highlightClass[variant],
+          isHighlighted && highlightClass[variant],
         )}
         aria-hidden="true"
       />
@@ -514,14 +514,13 @@ export const EntityBadge = ({
   )
 
   return (
+    // Not a control: hover and focus only drive the address highlight; a touch toggles the chips, which the keyboard reaches by focus.
     <div
       {...chipsTap.badgeProps}
       data-entity-badge
-      data-address-highlighted={highlight.isHighlighted || undefined}
-      onPointerEnter={highlight.onPointerEnter}
-      onPointerLeave={highlight.onPointerLeave}
-      onFocus={highlight.onFocus}
-      onBlur={highlight.onBlur}
+      data-compact={compact}
+      data-address-highlighted={isHighlighted || undefined}
+      {...highlightHandlers}
       title={fullText}
       className={cn(
         'relative group/entity inline-flex',
