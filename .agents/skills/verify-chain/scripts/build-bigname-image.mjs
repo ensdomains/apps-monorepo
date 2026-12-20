@@ -1,23 +1,32 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { localDocker } from './compose.mjs'
 
-const commit = '4a263226d0bd2541435baa49dcfdc2dabf2902d2'
-const patch = join(import.meta.dirname, 'bigname-sepolia-start.patch')
-const digest = createHash('sha256').update(readFileSync(patch)).digest('hex')
+const commit = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
 // Keep Explorer's image tag so each Docker engine needs only one build.
-export const bignameImage = `bigname:verify-explorer-${commit.slice(0, 12)}-p${digest.slice(0, 8)}`
+export const bignameImage = `bigname:verify-explorer-${commit.slice(0, 12)}`
 
 export function checkImage(env = localDocker()) {
-  const format = '{{index .Config.Labels "verify-explorer.bigname-commit"}} {{index .Config.Labels "verify-explorer.bigname-patch-sha256"}}'
+  const format =
+    '{{println (json (index .Config.Labels "verify-explorer.bigname-commit"))}}' +
+    '{{range $key, $_ := .Config.Labels}}{{println $key}}{{end}}'
   const result = spawnSync('docker', ['image', 'inspect', '--format', format, bignameImage], { env, encoding: 'utf8' })
   if (result.status !== 0) return false
-  if (result.stdout.trim() !== `${commit} ${digest}`) throw new Error('Unexpected bigname revision or patch label.')
+  const [revision, ...labels] = result.stdout.trim().split('\n')
+  const inputs = labels.filter((name) =>
+    name.startsWith('verify-explorer.bigname-'),
+  )
+  if (
+    revision !== JSON.stringify(commit) ||
+    inputs.length !== 1 ||
+    inputs[0] !== 'verify-explorer.bigname-commit'
+  ) {
+    throw new Error('Unexpected bigname build labels.')
+  }
   return true
 }
 
@@ -57,12 +66,25 @@ function build() {
     git('fetch', '--depth=1', 'https://github.com/ensdomains/bigname.git', commit)
     git('checkout', '--detach', 'FETCH_HEAD')
     if (git('rev-parse', 'HEAD').trim() !== commit) throw new Error('Unexpected bigname revision.')
-    git('apply', '--check', patch)
-    git('apply', patch)
-    execFileSync('docker', [
-      'build', '--builder', 'default', '--iidfile', imageFile, '--build-arg', `BIGNAME_BUILD_SHA=${commit.slice(0, 12)}+verify-explorer-${digest.slice(0, 12)}`,
-      '--label', `verify-explorer.bigname-commit=${commit}`, '--label', `verify-explorer.bigname-patch-sha256=${digest}`, source,
-    ], { env: { ...env, BUILDX_CONFIG: join(directory, 'buildx') }, stdio: 'inherit' })
+    execFileSync(
+      'docker',
+      [
+        'build',
+        '--builder',
+        'default',
+        '--iidfile',
+        imageFile,
+        '--build-arg',
+        `BIGNAME_BUILD_SHA=${commit.slice(0, 12)}`,
+        '--label',
+        `verify-explorer.bigname-commit=${commit}`,
+        source,
+      ],
+      {
+        env: { ...env, BUILDX_CONFIG: join(directory, 'buildx') },
+        stdio: 'inherit',
+      },
+    )
     const image = readFileSync(imageFile, 'utf8').trim()
     checkSwitch(env, image, false)
     checkSwitch(env, image, true)

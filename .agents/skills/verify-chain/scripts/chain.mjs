@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { anvilResult } from './anvil.mjs'
 import { bignameImage, checkImage } from './build-bigname-image.mjs'
 import { docker, inventory, prepare, runningService } from './compose.mjs'
+import { checkDeployment, consumers } from './deployment.mjs'
 
 const worktree = resolve(import.meta.dirname, '../../../..')
 const infra = join(worktree, 'e2e/infra')
@@ -123,9 +124,16 @@ async function start(path, identity, ports) {
   if (!checkImage()) throw new Error(`Missing ${bignameImage}. To build it, run .agents/skills/verify-chain/scripts/build-bigname-image.mjs`)
   const forkBlock = Number(readFileSync(join(infra, 'fork-block'), 'utf8').trim())
   if (!Number.isSafeInteger(forkBlock) || forkBlock <= 0) throw new Error('Invalid fork block.')
-  const require = createRequire(join(worktree, 'e2e/package.json'))
-  const { ensL1Contracts, supportedL1Chains } = await import(require.resolve('@ensdomains/ensjs/chain'))
-  const contracts = ensL1Contracts[supportedL1Chains.sepolia]
+  const deployments = await Promise.all(
+    consumers.map(async (project) => {
+      const require = createRequire(join(worktree, project, 'package.json'))
+      const { ensL1Contracts, supportedL1Chains } = await import(
+        require.resolve('@ensdomains/ensjs/chain')
+      )
+      return [project, ensL1Contracts[supportedL1Chains.sepolia]]
+    }),
+  )
+  const contracts = checkDeployment(forkBlock, Object.fromEntries(deployments))
   const choice = process.env.VERIFY_CHAIN_FOUNDRY_1_9 ?? '0'
   if (!['0', '1'].includes(choice)) throw new Error('Set VERIFY_CHAIN_FOUNDRY_1_9 to 0 or 1.')
   const run = { ...identity, forkBlock, bignameImage, engineId, status: 'starting', foundry19: choice === '1' }

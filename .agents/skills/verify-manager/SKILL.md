@@ -41,7 +41,7 @@ Terms:
 
 Use `--stack` for a plain test wallet (EOA). The instance gets its own Anvil fork and bigname indexer. Anvil reads upstream Sepolia state. Manager uses the local RPC and indexer. The browser can reach only those services and the local app. The stack omits backend sign-in, smart accounts, cross-chain payments, the bundler, the paymaster, and the orchestrator.
 
-If the patched bigname image is missing, launch stops. Ask before running the [image builder](../verify-chain/scripts/build-bigname-image.mjs). It can download source and build dependencies. Retry launch after the build finishes.
+If the pinned bigname image is missing, launch stops. Ask before running the [image builder](../verify-chain/scripts/build-bigname-image.mjs). It can download source and build dependencies. Retry launch after the build finishes.
 
 ### Port slots
 

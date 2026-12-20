@@ -1,17 +1,44 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { anvilResult } from './anvil.mjs'
 import { bignameImage } from './build-bigname-image.mjs'
 import { projectConfig } from './compose.mjs'
+import { checkDeployment } from './deployment.mjs'
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
 const id = 'm0-20261220T120000Z-abcd'
 const run = { id, project: `verify-chain-${id.toLowerCase()}`, anvilPort: 26551, apiPort: 26552, bignameImage,
   engineId: 'test-engine', chainId: 11155111, status: 'ready' }
 const pin = 'ghcr.io/foundry-rs/foundry@sha256:8347b728d5d393dac1c018691b36f506d23b9dcd78341d40ea0fcb11c3a19cdd'
+
+const revision = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
+const current = {
+  ensRegistry: { address: '0x8883AD83d864B980E4E59616064435a3E4e13Da0' },
+  ensEthRegistrar: { address: '0xCb652D346b20CddECcae9083Bcf4B3A0a7999E4c' },
+}
+
+test('the private fork and every ENSjs consumer must use the indexed Sepolia deployment', () => {
+  const projects = {
+    'apps/manager': current,
+    'packages/config': current,
+    'packages/smart-account': current,
+    e2e: current,
+  }
+  assert.equal(checkDeployment(12_287_880, projects), current)
+  assert.throws(() => checkDeployment(12_125_900, projects), /fork block/)
+  for (const project of Object.keys(projects)) {
+    for (const name of ['ensRegistry', 'ensEthRegistrar']) {
+      const mismatched = { ...current, [name]: { address: 'other' } }
+      assert.throws(
+        () => checkDeployment(12_287_880, { ...projects, [project]: mismatched }),
+        (error) => error.message.includes(project) && error.message.includes('ENSjs'),
+      )
+    }
+  }
+})
 
 test('Anvil setters can acknowledge with null while reads must produce a value', () => {
   for (const method of ['evm_setNextBlockTimestamp', 'anvil_mine', 'anvil_setCode', 'anvil_setBalance']) {
@@ -76,8 +103,9 @@ test('a changed epoch or an unreviewed bind mount stops launch', () => {
   assert.throws(() => projectConfig(source, run, '/infra'), /mount/)
 })
 
-function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'chain-test-'))
+function fixture({ isolated = false } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'chain-test-')))
+  const scripts = isolated ? join(root, '.agents/skills/verify-chain/scripts') : import.meta.dirname
   const directory = join(root, 'instances', id)
   const slot = join(root, 'slots/0')
   const manifest = join(directory, 'chain.json')
@@ -85,7 +113,7 @@ function fixture() {
   const calls = join(root, 'commands')
   mkdirSync(directory, { recursive: true })
   mkdirSync(slot, { recursive: true })
-  writeFileSync(owner, `pid=1\ninstance=${id}\nworktree=${resolve(import.meta.dirname, '../../../..')}\n`)
+  writeFileSync(owner, `pid=1\ninstance=${id}\nworktree=${resolve(scripts, '../../../..')}\n`)
   writeFileSync(calls, '')
   // Restrict PATH to this fixture and use an absolute Node executable.
   writeFileSync(join(root, 'docker'), `#!/bin/sh
@@ -94,7 +122,17 @@ if [ "$1" != context ] && { [ "$DOCKER_HOST" != unix:///example.sock ] || [ -n "
 case "$1 $2" in
   'context inspect') if [ "$DOCKER_CONTEXT" = remote ]; then echo tcp://invalid; else echo unix:///example.sock; fi ;;
   'info --format') echo test-engine ;;
-  'image inspect') exit 1 ;;
+  'info ') exit 0 ;;
+  'image inspect') [ -f "$HOME/image" ] || exit 1
+    while read -r line; do echo "$line"; done < "$HOME/image" ;;
+  'build --builder') echo local-image > "$5" ;;
+  'run --rm')
+    case "$*" in
+      *BIGNAME_DEV_ALLOW_SEPOLIA_START=1*) [ -f "$HOME/override" ] || echo dev_sepolia_start_allowed ;;
+      *) [ -f "$HOME/default" ] || echo 'Sepolia intake must start at block zero' ;;
+    esac
+    exit 1 ;;
+  'tag local-image') exit 0 ;;
   'volume ls') [ -f "$HOME/clean" ] && exit 0
     case "$*" in *verify-chain.run*) exit 0 ;; *) echo other ;; esac ;;
   'container ls') [ -f "$HOME/done" ] || echo owned ;;
@@ -103,7 +141,7 @@ case "$1 $2" in
   *) exit 2 ;;
 esac
 `, { mode: 0o700 })
-  const invoke = (action, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, 'chain.mjs'), action, directory, ...args], {
+  const invoke = (action, ...args) => spawnSync(process.execPath, [join(scripts, 'chain.mjs'), action, directory, ...args], {
     env: { VERIFY_MANAGER_STATE_ROOT: root, PATH: root, HOME: root }, encoding: 'utf8',
   })
   const build = overrides => spawnSync(process.execPath, [join(import.meta.dirname, 'build-bigname-image.mjs')], {
@@ -111,6 +149,144 @@ esac
   })
   return { invoke, build, owner, manifest, root, calls: () => readFileSync(calls, 'utf8'), dispose: () => rmSync(root, { recursive: true }) }
 }
+
+test('up rejects an incompatible checkout before rendering Compose', () => {
+  const state = fixture({ isolated: true })
+  try {
+    const scripts = join(state.root, '.agents/skills/verify-chain/scripts')
+    mkdirSync(scripts, { recursive: true })
+    for (const file of [
+      'anvil',
+      'build-bigname-image',
+      'chain',
+      'compose',
+      'deployment',
+    ]) {
+      copyFileSync(
+        join(import.meta.dirname, `${file}.mjs`),
+        join(scripts, `${file}.mjs`),
+      )
+    }
+    const install = (project, contracts) => {
+      const directory = join(
+        state.root,
+        project,
+        'node_modules/@ensdomains/ensjs',
+      )
+      mkdirSync(directory, { recursive: true })
+      writeFileSync(
+        join(directory, 'chain.js'),
+        `exports.supportedL1Chains = {sepolia: 11155111}; exports.ensL1Contracts = {11155111: ${JSON.stringify(contracts)}}`,
+      )
+    }
+    install('', current)
+    install('apps/manager', {})
+    mkdirSync(join(state.root, 'e2e/infra'), { recursive: true })
+    const fork = join(state.root, 'e2e/infra/fork-block')
+    writeFileSync(
+      join(state.root, 'image'),
+      `"${revision}"\nverify-explorer.bigname-commit\n`,
+    )
+    const launch = () => state.invoke('up', '26551', '26552')
+    writeFileSync(fork, '12125900')
+    assert.match(launch().stderr, /fork block/)
+    writeFileSync(fork, '12287880')
+    assert.match(launch().stderr, /ENSjs in apps\/manager/)
+    assert.doesNotMatch(state.calls(), /^compose /m)
+    assert.equal(existsSync(state.manifest), false)
+    install('apps/manager', current)
+    assert.match(launch().stderr, /Cannot render the test stack/)
+    assert.match(state.calls(), /^compose .* config /m)
+  } finally {
+    state.dispose()
+  }
+})
+
+test('a fresh build fetches the pinned source and tags only after both switch checks', () => {
+  for (const failure of ['default', 'override', 'none']) {
+    const state = fixture()
+    try {
+      writeFileSync(join(state.root, failure), '')
+      writeFileSync(
+        join(state.root, 'git'),
+        `#!/bin/sh
+echo "$*" >> "$PATH/commands"
+case "$*" in
+  init*|*fetch*|*checkout*) exit 0 ;;
+  *rev-parse*) echo ${revision} ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o700 },
+      )
+      const result = state.build()
+      const calls = state.calls()
+      assert.ok(
+        calls.includes(
+          `fetch --depth=1 https://github.com/ensdomains/bigname.git ${revision}`,
+        ),
+      )
+      assert.doesNotMatch(calls, / apply /)
+      assert.ok(
+        calls.includes(
+          `--build-arg BIGNAME_BUILD_SHA=${revision.slice(0, 12)} --label verify-explorer.bigname-commit=${revision}`,
+        ),
+      )
+      if (failure === 'none') {
+        assert.equal(result.status, 0)
+        assert.equal(calls.match(/^run /gm).length, 2)
+        assert.equal(
+          calls.trim().split('\n').at(-1),
+          `tag local-image ${bignameImage}`,
+        )
+      } else {
+        assert.equal(result.status, 1)
+        assert.match(result.stderr, /failed its switch check/)
+        assert.doesNotMatch(calls, /^tag /m)
+      }
+    } finally {
+      state.dispose()
+    }
+  }
+})
+
+test('the builder reuses only the unpatched image for the full pinned revision', () => {
+  const state = fixture()
+  try {
+    const labels = [
+      'org.opencontainers.image.version',
+      'verify-explorer.bigname-commit',
+    ]
+    const image = join(state.root, 'image')
+    const build = (source, keys) => {
+      writeFileSync(image, [JSON.stringify(source), ...keys, ''].join('\n'))
+      return state.build()
+    }
+    const cached = build(revision, labels)
+    assert.equal(cached.status, 0)
+    assert.equal(
+      cached.stdout.trim(),
+      `IMAGE=bigname:verify-explorer-${revision.slice(0, 12)}`,
+    )
+    for (const [source, keys] of [
+      ['', []],
+      [`${revision.slice(0, 12)}${'0'.repeat(28)}`, labels],
+      [revision, [...labels, 'verify-explorer.bigname-patch-sha256']],
+      [revision, [...labels, 'verify-explorer.bigname-extra']],
+    ]) {
+      const result = build(source, keys)
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, /Unexpected bigname build labels/)
+    }
+    assert.match(
+      state.calls(),
+      /image inspect .*verify-explorer\.bigname-commit.*range .*\.Config\.Labels/,
+    )
+    assert.doesNotMatch(state.calls(), /^(build|tag|pull) /m)
+  } finally {
+    state.dispose()
+  }
+})
 
 test('manual builds reject daemon and builder overrides before invoking Docker', () => {
   const state = fixture()

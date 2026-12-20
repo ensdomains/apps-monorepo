@@ -15,9 +15,13 @@ If the launcher reports a missing bigname image, get approval for the download b
 .agents/skills/verify-chain/scripts/build-bigname-image.mjs
 ```
 
-The build checks the pinned revision and applies the bundled patch. It verifies that bigname rejects a late Sepolia start by default and accepts the override before it tags the image. Only the run's indexer gets the override.
+Manager and Explorer share the same image tag. The launcher and builder accept a cached image only if its full commit label matches the pinned revision and it has no other `verify-explorer.bigname-*` labels.
 
-Use the checkout's Foundry image by default. For the reviewed Manager fork, set `VERIFY_CHAIN_FOUNDRY_1_9=1` on launch to select the pinned local Foundry 1.9.0 image. Check compatibility before you use this option on another fork.
+The builder checks the pinned revision before compiling bigname. Before tagging the image, it checks that bigname rejects a late Sepolia start by default and accepts the override. Only the run's indexer gets the override.
+
+Use a checkout with the December 2026 Sepolia deployment and its matching dependencies. Before starting any containers, the launcher checks that the fork includes the resolver switch and that Manager, config, smart-account and e2e use the registry and registrar bigname indexes. An older deployment can register a name on the fork while leaving the owner's list empty.
+
+Use the checkout's Foundry image by default. Leave `VERIFY_CHAIN_FOUNDRY_1_9` unset when the checkout already pins Foundry 1.9.0. The override only applies to the earlier Foundry pin.
 
 ## Launcher interface
 
