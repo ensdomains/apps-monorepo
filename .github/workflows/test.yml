@@ -28,6 +28,13 @@ jobs:
       - name: Test release tracking scripts
         run: node --test scripts/*.test.mjs
 
+      # One Manager test checks the browser's network limits in headless Chromium.
+      - name: Install Chromium for the Manager verification scripts
+        run: pnpm --filter @ens-apps/e2e exec playwright install --with-deps --only-shell chromium
+
+      - name: Test Manager verification scripts
+        run: node --test .agents/skills/verify-manager/scripts/*.test.mjs .agents/skills/verify-chain/scripts/*.test.mjs
+
       # On push, origin/main already is HEAD, so diffing against it selects
       # nothing; diff against the commit main pointed to before the push.
       - name: Determine base ref

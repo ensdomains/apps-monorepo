@@ -212,6 +212,7 @@ Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/veri
 Constraints that bite:
 
 - Never add a drive script to the skill folder; it holds the map and the harness only.
+- After changing a script of this skill or of verify-chain, run `node --test .agents/skills/verify-manager/scripts/*.test.mjs .agents/skills/verify-chain/scripts/*.test.mjs` from the repository root. One case starts headless Chromium.
 - Call tools by path; do not run `pnpm`, `npx` or `playwright install` for this skill. Vite loads env files itself; do not source an `.env` file into a shell.
 - Never use port 3000, 9229 or any fixed port. Never start a second dev server on a slot's app port.
 - Vite's dev server can rewrite `apps/manager/src/routeTree.gen.ts`. Check `git --no-optional-locks status` after a run.

@@ -3,12 +3,12 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { test } from 'node:test'
 import { anvilResult } from './anvil.mjs'
 import { bignameImage } from './build-bigname-image.mjs'
 import { projectConfig } from './compose.mjs'
 import { checkDeployment } from './deployment.mjs'
 
-const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
 const id = 'm0-20261220T120000Z-abcd'
 const run = { id, project: `verify-chain-${id.toLowerCase()}`, anvilPort: 26551, apiPort: 26552, bignameImage,
   engineId: 'test-engine', chainId: 11155111, status: 'ready' }

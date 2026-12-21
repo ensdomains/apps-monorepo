@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -12,10 +13,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { it } from 'node:test'
 
-function fixture() {
+function fixture(context) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'manager-cli-')))
-  onTestFinished(() => rmSync(root, { recursive: true }))
+  context.after(() => rmSync(root, { recursive: true }))
   const scripts = join(root, '.agents/skills/verify-manager/scripts')
   const app = join(root, 'apps/manager')
   const state = join(root, 'state')
@@ -104,42 +106,41 @@ function fixture() {
   return { command, record, root, run, slot, signals, vite }
 }
 
-it.each([
+for (const [temporary, override, expected] of [
   [undefined, undefined, '.local/state/verify-manager'],
   ['', '', '.local/state/verify-manager'],
   ['temporary/', undefined, 'temporary/verify-manager'],
   ['temporary/', 'explicit', 'explicit'],
-])(
-  'resolves state with TMPDIR=%s and override=%s',
-  (temporary, override, expected) => {
-    const { root, run } = fixture()
+]) {
+  it(`resolves state with TMPDIR=${temporary} and override=${override}`, (context) => {
+    const { root, run } = fixture(context)
     const result = run(['help'], {
       HOME: root,
       TMPDIR: temporary && `${root}/${temporary}`,
       VERIFY_MANAGER_STATE_ROOT: override && join(root, override),
     })
-    expect(result.status).toBe(0)
-    expect(result.stdout).toContain(`State root: ${join(root, expected)}.`)
-  },
-)
+    assert.equal(result.status, 0)
+    assert.ok(result.stdout.includes(`State root: ${join(root, expected)}.`))
+  })
+}
 
-it('requires a home only when neither state location is set', () => {
-  const { run } = fixture()
+it('requires a home only when neither state location is set', (context) => {
+  const { run } = fixture(context)
   const result = run(['help'], { VERIFY_MANAGER_STATE_ROOT: undefined })
-  expect(result.status).toBe(2)
-  expect(result.stderr).toContain('HOME')
+  assert.equal(result.status, 2)
+  assert.match(result.stderr, /HOME/)
 })
 
-it('passes the home fallback to the private fork', () => {
-  const { root, run, vite, command } = fixture()
+it('passes the home fallback to the private fork', (context) => {
+  const { root, run, vite, command } = fixture(context)
   const environment = {
     HOME: root,
     VERIFY_MANAGER_STATE_ROOT: undefined,
     COMMAND: vite,
   }
   const state = join(root, '.local/state/verify-manager')
-  expect(run(['help'], environment).stdout).toContain(`State root: ${state}.`)
-  expect(existsSync(state)).toBe(false)
+  assert.ok(run(['help'], environment).stdout.includes(`State root: ${state}.`))
+  assert.equal(existsSync(state), false)
   command(
     '.agents/skills/verify-chain/scripts/verify-chain',
     `
@@ -147,53 +148,51 @@ it('passes the home fallback to the private fork', () => {
     touch "$2/chain.json"`,
   )
   const result = run(['launch', '--slot', '3', '--stack'], environment)
-  expect(result.stderr).toContain('vite exited before the app answered')
-  expect(existsSync(join(state, 'slots/3'))).toBe(false)
-  expect(statSync(state).mode & 0o777).toBe(0o700)
+  assert.match(result.stderr, /vite exited before the app answered/)
+  assert.equal(existsSync(join(state, 'slots/3')), false)
+  assert.equal(statSync(state).mode & 0o777, 0o700)
 })
 
-it.each(['launch', 'stop'])(
-  'checks the Vite leader before cleanup during %s',
-  (action) => {
-    const { run, record, signals, vite, slot } = fixture()
+for (const action of ['launch', 'stop']) {
+  it(`checks the Vite leader before cleanup during ${action}`, (context) => {
+    const { run, record, signals, vite, slot } = fixture(context)
     if (action === 'stop') record()
     const args =
       action === 'launch'
         ? ['launch', '--slot', '3']
         : ['stop', '--instance', 'm3-test']
     const result = run(args, { COMMAND: vite.replace('26565', '26570') })
-    expect(result.stderr).toContain('refusing to signal')
-    expect(existsSync(signals)).toBe(false)
+    assert.match(result.stderr, /refusing to signal/)
+    assert.equal(existsSync(signals), false)
     if (action === 'launch') {
-      expect(result.stderr).toContain('stop --instance')
-      expect(existsSync(join(slot, 'owner'))).toBe(true)
+      assert.match(result.stderr, /stop --instance/)
+      assert.equal(existsSync(join(slot, 'owner')), true)
     }
-  },
-)
+  })
+}
 
-it.each(['/another/folder/worker', ''])(
-  'checks each remaining command after the leader exits (%s)',
-  (member) => {
-    const { run, signals } = fixture()
+for (const member of ['/another/folder/worker', '']) {
+  it(`checks each remaining command after the leader exits (${member})`, (context) => {
+    const { run, signals } = fixture(context)
     const result = run(['launch', '--slot', '3'], {
       MEMBER: '99999996',
       COMMAND: member,
     })
-    expect(result.stderr).toContain('refusing to signal')
-    expect(existsSync(signals)).toBe(false)
-  },
-)
+    assert.match(result.stderr, /refusing to signal/)
+    assert.equal(existsSync(signals), false)
+  })
+}
 
-it('releases the slot after stopping its own failed launch', () => {
-  const { run, signals, vite, slot } = fixture()
+it('releases the slot after stopping its own failed launch', (context) => {
+  const { run, signals, vite, slot } = fixture(context)
   const result = run(['launch', '--slot', '3'], { COMMAND: vite })
-  expect(result.status).toBe(1)
-  expect(readFileSync(signals, 'utf8')).toBe('99999997 TERM\n')
-  expect(existsSync(slot)).toBe(false)
+  assert.equal(result.status, 1)
+  assert.equal(readFileSync(signals, 'utf8'), '99999997 TERM\n')
+  assert.equal(existsSync(slot), false)
 })
 
-it('stops escalation if a remaining member cannot be identified', () => {
-  const { command, run, signals, vite } = fixture()
+it('stops escalation if a remaining member cannot be identified', (context) => {
+  const { command, run, signals, vite } = fixture(context)
   command('sleep', 'exit 0')
   command(
     'ps',
@@ -202,30 +201,28 @@ it('stops escalation if a remaining member cannot be identified', () => {
     else echo "$COMMAND"; fi`,
   )
   const result = run(['launch', '--slot', '3'], { COMMAND: vite })
-  expect(result.stderr).toContain('refusing SIGKILL')
-  expect(readFileSync(signals, 'utf8')).toBe('99999997 TERM\n')
+  assert.match(result.stderr, /refusing SIGKILL/)
+  assert.equal(readFileSync(signals, 'utf8'), '99999997 TERM\n')
 })
 
-it.each([true, false])(
-  'checks the launch owner before final metadata is saved (owner changed: %s)',
-  (changed) => {
-    const { run, signals, vite, slot } = fixture()
+for (const changed of [true, false]) {
+  it(`checks the launch owner before final metadata is saved (owner changed: ${changed})`, (context) => {
+    const { run, signals, vite, slot } = fixture(context)
     const result = run(['launch', '--stack', '--slot', '3'], {
       COMMAND: vite,
       FAIL_METADATA: 'yes',
       CHANGE_OWNER: changed ? 'yes' : '',
     })
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('could not write meta')
-    expect(existsSync(signals)).toBe(changed === false)
-    expect(existsSync(slot)).toBe(changed)
-  },
-)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /could not write meta/)
+    assert.equal(existsSync(signals), changed === false)
+    assert.equal(existsSync(slot), changed)
+  })
+}
 
-it.each(['FAIL_METADATA', 'FAIL_HANDOFF'])(
-  'retries fork cleanup after %s',
-  (failure) => {
-    const { command, run, slot, vite } = fixture()
+for (const failure of ['FAIL_METADATA', 'FAIL_HANDOFF']) {
+  it(`retries fork cleanup after ${failure}`, (context) => {
+    const { command, run, slot, vite } = fixture(context)
     command(
       'mv',
       `if [ -n "$FAIL_HANDOFF" ] && grep -q '^pid=99999997$' "$2"; then exit 1; fi
@@ -237,44 +234,45 @@ it.each(['FAIL_METADATA', 'FAIL_HANDOFF'])(
       FAIL_CHAIN_DOWN: 'yes',
     })
     const instance = result.stderr.match(/stop --instance (m3-\S+)/)?.[1]
-    expect(instance).toMatch(/^m3-/)
-    expect(run(['stop', '--instance', instance]).status).toBe(0)
-    expect(existsSync(slot)).toBe(false)
-  },
-)
+    assert.match(instance, /^m3-/)
+    assert.equal(run(['stop', '--instance', instance]).status, 0)
+    assert.equal(existsSync(slot), false)
+  })
+}
 
-it('requires Node 24', () => {
-  const { run, command } = fixture()
+it('requires Node 24', (context) => {
+  const { run, command } = fixture(context)
   command(
     'node',
     `if [ "$1" = --version ]; then echo v22.14.0; else exec "${process.execPath}" "$@"; fi`,
   )
   const result = run(['list'])
-  expect(result.status).toBe(2)
-  expect(result.stderr).toContain('Node 24')
+  assert.equal(result.status, 2)
+  assert.match(result.stderr, /Node 24/)
 })
 
-it('reports a missing instance as a usage error', () => {
-  const { run } = fixture()
-  expect(run(['doctor']).status).toBe(2)
+it('reports a missing instance as a usage error', (context) => {
+  const { run } = fixture(context)
+  assert.equal(run(['doctor']).status, 2)
 })
 
-it.each([
+for (const args of [
   ['launch', '--slot', '3'],
   ['drive', 'journey.mjs', '--instance', 'm3-test'],
-])('requires a readable Git HEAD for %s', (...args) => {
-  const { run, command, record, slot } = fixture()
-  if (args[0] === 'drive') record()
-  command('git', 'exit 128')
-  const result = run(args)
-  expect(result.stderr).toContain('Git HEAD')
-  expect(existsSync(slot)).toBe(false)
-})
+]) {
+  it(`requires a readable Git HEAD for ${args[0]}`, (context) => {
+    const { run, command, record, slot } = fixture(context)
+    if (args[0] === 'drive') record()
+    command('git', 'exit 128')
+    const result = run(args)
+    assert.match(result.stderr, /Git HEAD/)
+    assert.equal(existsSync(slot), false)
+  })
+}
 
-it.each(['rev-parse', 'status'])(
-  'reports a failed git %s during doctor',
-  (subcommand) => {
-    const { run, command, record, vite } = fixture()
+for (const subcommand of ['rev-parse', 'status']) {
+  it(`reports a failed git ${subcommand} during doctor`, (context) => {
+    const { run, command, record, vite } = fixture(context)
     record()
     command(
       'git',
@@ -282,8 +280,8 @@ it.each(['rev-parse', 'status'])(
     if [ "$4" = rev-parse ]; then echo test-head; fi`,
     )
     const result = run(['doctor'], { COMMAND: vite })
-    expect(result.status).toBe(1)
-    expect(result.stdout).toMatch(/FAIL .*Git/)
-    expect(result.stdout).not.toContain('0 changed')
-  },
-)
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /FAIL .*Git/)
+    assert.doesNotMatch(result.stdout, /0 changed/)
+  })
+}
