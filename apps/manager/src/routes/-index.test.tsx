@@ -13,12 +13,10 @@ vi.mock('@/lib/connection-cookie', () => ({ getConnectionCookie: vi.fn() }))
 const { bignameFetch } = vi.hoisted(() => ({
   bignameFetch: vi.fn<typeof fetch>(),
 }))
-vi.mock('@/lib/indexer', async () => {
-  const { createBignameIndexer } = await import('@ens-apps/indexer')
+vi.mock('@/lib/bigname', async () => {
+  const { createBignameClient } = await import('@ens-apps/indexer/bigname')
   return {
-    indexer: createBignameIndexer({
-      baseUrl: 'https://bigname.test',
-      chainId: 11155111,
+    bigname: createBignameClient('https://bigname.test', {
       fetch: (input, init) => bignameFetch(input, init),
     }),
   }

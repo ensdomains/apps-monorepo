@@ -1,4 +1,4 @@
-import { toHistoryEvent } from '@ens-apps/indexer/bigname'
+import type { NameHistoryRow } from '@ens-apps/indexer/bigname'
 import { describe, expect, it } from 'vitest'
 import {
   mockHistoryRegistration,
@@ -6,21 +6,18 @@ import {
 } from '@/test-utils/bigname/bigname.mock'
 import { mergeRegistrationTwins } from './registrationTwins'
 
-const registeredRow = {
+const registered = {
   ...mockHistoryRegistrationPayment,
   registration_id: null,
-} as const satisfies Parameters<typeof toHistoryEvent>[0]
+} as const satisfies NameHistoryRow
 
-const linkedRow = {
+const linked = {
   ...mockHistoryRegistrationPayment,
   id: 'b'.repeat(64),
   log_index: 43,
   kind: 'RegistrationGranted',
   data: { ...mockHistoryRegistrationPayment.data, action_role: 'linked' },
-} as const satisfies Parameters<typeof toHistoryEvent>[0]
-
-const registered = toHistoryEvent(registeredRow)
-const linked = toHistoryEvent(linkedRow)
+} as const satisfies NameHistoryRow
 
 describe('mergeRegistrationTwins', () => {
   it('keeps the registered row and takes its registration id from the linked twin', () => {
@@ -28,14 +25,14 @@ describe('mergeRegistrationTwins', () => {
     expect(rest).toEqual([])
     expect(row.id).toBe(registered.id)
     expect(row.kind).toBe('LabelRegistered')
-    expect(row.registrationId).toBe(linked.registrationId)
+    expect(row.registration_id).toBe(linked.registration_id)
     expect(row.data).toEqual(registered.data)
   })
 
   it('takes a charge only the linked twin carries', () => {
-    const { base_cost, premium, payment_token, ...bare } = registeredRow.data
+    const { base_cost, premium, payment_token, ...bare } = registered.data
     const [row] = mergeRegistrationTwins([
-      toHistoryEvent({ ...registeredRow, data: bare }),
+      { ...registered, data: bare },
       linked,
     ])
     expect(row.data).toMatchObject({ base_cost, premium, payment_token })
@@ -47,14 +44,18 @@ describe('mergeRegistrationTwins', () => {
   })
 
   it('leaves rows of other actions, and rows with no action, alone', () => {
-    const other = toHistoryEvent({
-      ...linkedRow,
-      data: { ...linkedRow.data, action_id: 'd'.repeat(64) },
-    })
-    const plain = toHistoryEvent(mockHistoryRegistration)
-    const result = mergeRegistrationTwins([registered, other, plain])
+    const other = {
+      ...linked,
+      data: { ...linked.data, action_id: 'd'.repeat(64) },
+    } as const satisfies NameHistoryRow
+    const rows: readonly NameHistoryRow[] = [
+      registered,
+      other,
+      mockHistoryRegistration,
+    ]
+    const result = mergeRegistrationTwins(rows)
     expect(result).toHaveLength(3)
     expect(result[1]).toBe(other)
-    expect(result[2]).toBe(plain)
+    expect(result[2]).toBe(mockHistoryRegistration)
   })
 })

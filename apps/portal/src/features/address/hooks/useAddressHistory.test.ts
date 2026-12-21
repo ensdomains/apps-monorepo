@@ -1,15 +1,15 @@
-import type { HistoryEvent } from '@ens-apps/indexer/reads'
+import type { NameHistoryRow } from '@ens-apps/indexer/bigname'
 import type { QueryFunctionContext } from '@tanstack/react-query'
 import { ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getAddressHistory = vi.fn()
 const listAddressNames = vi.fn()
-vi.mock('@/lib/indexer', () => ({
-  indexer: {
-    getAddressHistory: (...args: unknown[]) =>
+vi.mock('@/lib/bigname', () => ({
+  bigname: {
+    addressHistory: (...args: unknown[]) =>
       ResultAsync.fromPromise(getAddressHistory(...args), (e) => e),
-    getNamesForAddress: (...args: unknown[]) =>
+    addressNames: (...args: unknown[]) =>
       ResultAsync.fromPromise(listAddressNames(...args), (e) => e),
   },
 }))
@@ -23,26 +23,32 @@ const {
 
 const ADDRESS = '0x00000000000000000000000000000000000000Aa'
 
-const row = (over: Partial<HistoryEvent>): HistoryEvent =>
+const row = (over: Partial<NameHistoryRow>): NameHistoryRow =>
   ({
     id: 'a'.repeat(64),
     type: 'transfer',
     name: 'held.eth',
-    registrationId: '1',
-    blockNumber: 100,
-    timestamp: new Date(1_781_049_606_000),
-    transactionHash: '0xabc',
-    logIndex: 2,
-    contractAddress: null,
+    namespace: 'ens',
+    registration_id: '1',
+    block_number: 100,
+    timestamp: '1781049606',
+    transaction_hash: '0xabc',
+    log_index: 2,
     kind: 'TokenControlTransferred',
     data: { to: '0x00000000000000000000000000000000000000aa' },
     ...over,
-  }) as HistoryEvent
+  }) as NameHistoryRow
 
-const page = <T>(items: T[], next: string | null = null) => ({
-  items,
-  nextCursor: next,
-  totalCount: items.length,
+const page = <T>(data: T[], next: string | null = null) => ({
+  data,
+  page: {
+    cursor: null,
+    next_cursor: next,
+    page_size: 200,
+    total_count: data.length,
+    has_more: next !== null,
+  },
+  meta: {},
 })
 
 const read = (pageSize = 200) => {
@@ -69,10 +75,12 @@ describe('getAddressHistoryQueryOptions', () => {
     getAddressHistory.mockResolvedValue(page([]))
     await read(5)
     expect(getAddressHistory).toHaveBeenCalledWith(
+      ADDRESS.toLowerCase(),
       {
-        address: ADDRESS.toLowerCase(),
+        relation: 'any',
+        include: ['data', 'raw'],
         order: 'desc',
-        pageSize: 5,
+        page_size: 5,
       },
       { signal: expect.any(AbortSignal) },
     )
@@ -83,14 +91,14 @@ describe('getAddressHistoryQueryOptions', () => {
     getAddressHistory.mockResolvedValue(
       page([
         row({}),
-        row({ name: 'assigned.eth', logIndex: 3 }),
+        row({ name: 'assigned.eth', log_index: 3 }),
         row({
           name: '',
           type: 'record',
-          logIndex: 4,
+          log_index: 4,
           data: { key: 'text:x' },
         }),
-        row({ name: 'held.eth', transactionHash: null, type: 'release' }),
+        row({ name: 'held.eth', transaction_hash: null, type: 'release' }),
       ]),
     )
 
@@ -133,8 +141,8 @@ describe('getAddressHistoryPagesQueryOptions', () => {
       pageParam: 'c1',
     } as unknown as QueryFunctionContext)) as { nextCursor: string | null }
     expect(getAddressHistory).toHaveBeenCalledTimes(1)
-    expect(getAddressHistory.mock.lastCall?.[0]).toMatchObject({
-      pageSize: 100,
+    expect(getAddressHistory.mock.lastCall?.[1]).toMatchObject({
+      page_size: 100,
       cursor: 'c1',
     })
     expect(result.nextCursor).toBe('next')
@@ -146,7 +154,7 @@ describe('getAddressHeldNamesQueryOptions', () => {
   it('reads every owned name past the default page limit', async () => {
     listAddressNames.mockReset()
     listAddressNames.mockImplementation(
-      async ({ cursor }: { cursor?: string }) => {
+      async (_address, { cursor }: { cursor?: string }) => {
         const offset = Number(cursor ?? 0)
         return page(
           Array.from({ length: 200 }, (_, i) => ({
@@ -165,11 +173,8 @@ describe('getAddressHeldNamesQueryOptions', () => {
     } as unknown as QueryFunctionContext)) as ReadonlySet<string>
     expect(held.size).toBe(1_000)
     expect(listAddressNames).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: ADDRESS,
-        relations: ['owner'],
-        pageSize: 200,
-      }),
+      ADDRESS,
+      expect.objectContaining({ relation: ['owner'], page_size: 200 }),
       expect.anything(),
     )
   })
@@ -178,7 +183,7 @@ describe('getAddressHeldNamesQueryOptions', () => {
 describe('countWholeTransactions', () => {
   const tx = (hash: string, count: number) =>
     Array.from({ length: count }, () =>
-      row({ transactionHash: hash as `0x${string}` }),
+      row({ transaction_hash: hash as `0x${string}` }),
     )
   const rows = [...tx('0xa', 2), ...tx('0xb', 3), ...tx('0xc', 2)]
 

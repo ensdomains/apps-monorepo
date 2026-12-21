@@ -81,7 +81,7 @@ describe('csp', () => {
       // The wildcard is the single source of truth — a bare host alongside it
       // means someone re-added a redundant (and easily-stale) entry.
       expect(connectSrc).toContain('https://*.ens.dev')
-      expect(connectSrc).not.toContain('https://sepolia-graphql.ens.dev')
+      expect(connectSrc).not.toContain('https://graphql.ens.dev')
       expect(connectSrc).not.toContain('https://sepolia.app-api.ens.domains')
 
       expect(connectSrc).toContain('https://*.ens.domains')

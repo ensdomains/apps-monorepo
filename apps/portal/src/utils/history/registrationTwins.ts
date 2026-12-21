@@ -1,15 +1,12 @@
-import type {
-  HistoryEventData,
-  HistoryEventType,
-} from '@ens-apps/indexer/reads'
+import type { EventDataByType, EventType } from '@ens-apps/indexer/bigname'
 
 /** A history row, its `data` typed by its friendly type. */
 type HistoryRow = {
-  readonly [TType in HistoryEventType]: {
+  readonly [TType in EventType]: {
     readonly type: TType
-    readonly data?: HistoryEventData[TType] | null
+    readonly data?: EventDataByType[TType] | null
   }
-}[HistoryEventType]
+}[EventType]
 
 const registrationData = (row: HistoryRow) =>
   row.type === 'registration' ? (row.data ?? undefined) : undefined
@@ -33,7 +30,7 @@ const withFallback = (primary: object, fallback: object) => ({
  * One row per registration action. bigname repeats a registration's grant as a
  * `linked` row beside the `registered` one, under the same `action_id`; the
  * `registered` row stays and takes what it lacks from its twin (the
- * `registrationId`, a charge only the twin carries). A `linked` row whose
+ * `registration_id`, a charge only the twin carries). A `linked` row whose
  * twin is not loaded stays as it is.
  */
 export const mergeRegistrationTwins = <TRow extends HistoryRow>(

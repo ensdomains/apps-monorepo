@@ -1,5 +1,10 @@
+import {
+  type BignameClient,
+  type BignameError,
+  readGraceNames,
+  readNamesForAddress,
+} from '@ens-apps/indexer/bigname'
 import type {
-  IndexerClient,
   IndexerReadError,
   NamesForAddressQuery,
   ReadNamesForAddress,
@@ -15,7 +20,7 @@ import { type QueryClient, skipToken } from '@tanstack/react-query'
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { resolverWriteAccessQuery } from '@/features/profile/service/resolverWriteAccess'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { toBulkRenewName, toSelectableDomain } from '../../bulkRenewSelection'
 import {
   type AddressNamesChunk,
@@ -64,18 +69,23 @@ export const invalidateDashboardNames = (
   )
 
 class GetDashboardNamesError extends TaggedError('GetDashboardNamesError')<{
-  cause: IndexerReadError
+  cause: BignameError | IndexerReadError
 }> {}
 
 /** `relation=any` drops an ENSv2 name once it expires, but it stays renewable through grace. */
 const getGraceNames = (
-  readGraceNames: IndexerClient['getGraceNames'],
+  addressNames: BignameClient['addressNames'],
   address: Address,
   now: Date,
   signal: AbortSignal | undefined,
 ) =>
-  readGraceNames({ address, now }, { signal })
-    .map((names) => names.flatMap((name) => toGraceName(name) ?? []))
+  readGraceNames(
+    { addressNames },
+    address,
+    BigInt(Math.floor(now.getTime() / 1000)),
+    signal,
+  )
+    .map((rows) => rows.flatMap((row) => toGraceName(row) ?? []))
     .mapErr((error) => new GetDashboardNamesError({ cause: error }))
 
 export const DASHBOARD_PAGE_SIZE = 25
@@ -229,7 +239,7 @@ export const getDashboardNamesInfiniteQueryOptions = (
     initialPageParam: START,
     queryFn: ({ pageParam }) =>
       readDashboardChunks(
-        indexer.getNamesForAddress,
+        readNamesForAddress(bigname),
         query,
         pageParam,
         getDashboardNameVisibility((name) =>
@@ -251,7 +261,7 @@ export const getDashboardNamesInfiniteQueryOptions = (
 
 /** The connected addresses' ENSv2 names in grace, which `relation=any` no longer lists. */
 export const getDashboardGraceNames = (
-  readGraceNames: IndexerClient['getGraceNames'],
+  addressNames: BignameClient['addressNames'],
   addresses: readonly Address[],
   {
     now = new Date(),
@@ -260,7 +270,7 @@ export const getDashboardGraceNames = (
 ) =>
   ResultAsync.combine(
     addresses.map((address) =>
-      getGraceNames(readGraceNames, address, now, signal),
+      getGraceNames(addressNames, address, now, signal),
     ),
   ).map((collections) => mergeDashboardNames(collections.flat()))
 
@@ -274,9 +284,7 @@ export const getDashboardGraceNamesQueryOptions = (
     queryFn:
       addresses.length > 0
         ? ({ signal }) =>
-            getDashboardGraceNames(indexer.getGraceNames, addresses, {
-              signal,
-            })
+            getDashboardGraceNames(bigname.addressNames, addresses, { signal })
         : skipToken,
     meta: {
       dependsOn: ['indexer'],
@@ -314,7 +322,7 @@ export const getDashboardSubnameCountsQueryOptions = (
       addresses.length > 0
         ? ({ signal }) =>
             getDashboardOwnedNames(
-              indexer.getNamesForAddress,
+              readNamesForAddress(bigname),
               addresses,
               signal,
             )
@@ -331,7 +339,7 @@ const isRenewable = (name: DashboardName) =>
 /** Every held ENSv2 `.eth` name that can be renewed, for bulk renewal's select-all. */
 export const getRenewableDashboardNames = ResultFn(async function* (
   readNames: ReadNamesForAddress,
-  readGraceNames: IndexerClient['getGraceNames'],
+  addressNames: BignameClient['addressNames'],
   addresses: readonly Address[],
   search: string,
   signal?: AbortSignal,
@@ -351,7 +359,7 @@ export const getRenewableDashboardNames = ResultFn(async function* (
       ),
     ),
   ).mapErr((error) => new GetDashboardNamesError({ cause: error }))
-  const lapsed = yield* getDashboardGraceNames(readGraceNames, addresses, {
+  const lapsed = yield* getDashboardGraceNames(addressNames, addresses, {
     signal,
   })
   const searchLower = search.toLowerCase()
@@ -374,8 +382,8 @@ export const getRenewableDashboardNamesQueryOptions = (
     }),
     queryFn: ({ signal }) =>
       getRenewableDashboardNames(
-        indexer.getNamesForAddress,
-        indexer.getGraceNames,
+        readNamesForAddress(bigname),
+        bigname.addressNames,
         addresses,
         search,
         signal,

@@ -1,24 +1,22 @@
+import type { BignameError } from '@ens-apps/indexer/bigname'
 import {
-  type HistoryEvent,
-  type IndexerReadError,
-  readAllItems,
-} from '@ens-apps/indexer/reads'
+  MAX_PAGE_SIZE,
+  type NameHistoryRow,
+  readAllCollectionPages,
+  toUnixSeconds,
+} from '@ens-apps/indexer/bigname'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import type { Hash } from 'viem'
 import { dropUnassignedRecords } from '@/features/history/assignedResolvers'
-import { requireIndexed } from '@/features/history/requireIndexed'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
 import { recordValueText } from '@/utils/history/recordValue'
 
 class GetRecordHistoryError extends TaggedError('GetRecordHistoryError')<{
-  cause: IndexerReadError
+  cause: BignameError
 }> {}
-
-/** The indexer's largest history page. */
-const MAX_PAGE_SIZE = 200
 
 /** Every record of one family. */
 type RecordHistoryFamily = 'coins' | 'texts' | 'contentHash' | 'abi'
@@ -26,7 +24,7 @@ type RecordHistoryFamily = 'coins' | 'texts' | 'contentHash' | 'abi'
 export type RecordHistoryParameters = {
   readonly name: string
   /**
-   * A record family, or one stored record key in the record-key grammar
+   * A record family, or one stored record key as bigname spells it
    * (`addr:60`, `text:email`, `contenthash`).
    */
   readonly key: RecordHistoryFamily | (string & {})
@@ -66,7 +64,7 @@ const isFamily = (key: string): key is RecordHistoryFamily =>
  * to all of them.
  */
 const matchesKey = (
-  row: HistoryEvent,
+  row: NameHistoryRow,
   wanted: RecordHistoryParameters['key'],
 ): boolean => {
   if (row.type !== 'record') return false
@@ -76,21 +74,22 @@ const matchesKey = (
   return isFamily(wanted) ? FAMILY_MATCHERS[wanted](key) : key === wanted
 }
 
-const toRecordHistoryEvent = (row: HistoryEvent): RecordHistoryEvent[] => {
+const toRecordHistoryEvent = (row: NameHistoryRow): RecordHistoryEvent[] => {
+  const timestamp = toUnixSeconds(row.timestamp)
   if (
     row.type !== 'record' ||
-    !row.transactionHash ||
-    row.blockNumber === null ||
-    row.timestamp === null
+    !row.transaction_hash ||
+    row.block_number === null ||
+    timestamp === null
   )
     return []
   const value = recordValueText(row.data?.value)
   return [
     {
-      id: `${row.transactionHash}-${String(row.logIndex ?? '')}`,
-      transactionID: row.transactionHash,
-      blockNumber: row.blockNumber,
-      timestamp: BigInt(Math.floor(row.timestamp.getTime() / 1000)),
+      id: `${row.transaction_hash}-${String(row.log_index ?? '')}`,
+      transactionID: row.transaction_hash,
+      blockNumber: row.block_number,
+      timestamp: BigInt(timestamp),
       type: row.kind ?? row.type,
       ...(row.data?.key !== undefined && { key: row.data.key }),
       ...(value !== undefined && { value }),
@@ -104,28 +103,28 @@ const toRecordHistoryEvent = (row: HistoryEvent): RecordHistoryEvent[] => {
 /**
  * A record's write history across every resolver the name has pointed at,
  * ENSv1 and ENSv2 alike, newest first. One exact key is asked for by
- * `recordKey`, which keeps that key's writes and every record reset; a family
+ * `record_key`, which keeps that key's writes and every record reset; a family
  * reads every `record` row and filters them here.
  */
 const getRecordHistory = (
   { name, key }: RecordHistoryParameters,
   signal?: AbortSignal,
 ) =>
-  readAllItems(
+  readAllCollectionPages<NameHistoryRow>(
     (cursor, pageSignal) =>
-      indexer
-        .getNameHistory(
-          {
-            name: normalizeOrLower(name),
-            types: ['record'],
-            ...(!isFamily(key) && { recordKey: key }),
-            order: 'desc',
-            pageSize: MAX_PAGE_SIZE,
-            ...(cursor && { cursor }),
-          },
-          { signal: pageSignal },
-        )
-        .andThen(requireIndexed(name)),
+      bigname.nameHistory(
+        normalizeOrLower(name),
+        {
+          namespace: 'ens',
+          type: ['record'],
+          ...(!isFamily(key) && { record_key: key }),
+          include: ['data', 'raw'],
+          order: 'desc',
+          page_size: MAX_PAGE_SIZE,
+          ...(cursor && { cursor }),
+        },
+        { signal: pageSignal },
+      ),
     { signal },
   )
     .andThen((rows) => dropUnassignedRecords(rows, signal))

@@ -1,9 +1,13 @@
+import type { BignameError } from '@ens-apps/indexer/bigname'
 import {
-  type HistoryEvent,
-  type IndexerReadError,
-  readAllNames,
-  retryStaleRead,
-} from '@ens-apps/indexer/reads'
+  type EventRow,
+  isStale,
+  readNamesForAddress,
+  retryStale,
+  toUnixSeconds,
+} from '@ens-apps/indexer/bigname'
+import type { IndexerReadError } from '@ens-apps/indexer/reads'
+import { readAllNames } from '@ens-apps/indexer/reads'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import {
   resultInfiniteQueryOptions,
@@ -13,7 +17,7 @@ import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { dropUnassignedRecords } from '@/features/history/assignedResolvers'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import {
   flattenHistoryData,
   historyEventLogId,
@@ -25,7 +29,7 @@ import type {
 } from '@/utils/history/transformAddressHistory'
 
 class GetAddressHistoryError extends TaggedError('GetAddressHistoryError')<{
-  cause: IndexerReadError
+  cause: BignameError | IndexerReadError
 }> {}
 
 type GetAddressHistoryParameters = {
@@ -34,7 +38,7 @@ type GetAddressHistoryParameters = {
   readonly pageSize: number
 }
 
-const toError = (cause: IndexerReadError) =>
+const toError = (cause: BignameError | IndexerReadError) =>
   new GetAddressHistoryError({ cause })
 
 const readHistoryPage = (
@@ -43,20 +47,22 @@ const readHistoryPage = (
   cursor: string | undefined,
   signal: AbortSignal | undefined,
 ) =>
-  indexer
-    .getAddressHistory(
+  bigname
+    .addressHistory(
+      address.toLowerCase(),
       {
-        address: address.toLowerCase() as Address,
+        relation: 'any',
+        include: ['data', 'raw'],
         order: 'desc',
-        pageSize,
+        page_size: pageSize,
         ...(cursor && { cursor }),
       },
       { signal },
     )
-    .andThen((page) =>
-      dropUnassignedRecords(page.items, signal).map((items) => ({
-        ...page,
-        items,
+    .andThen((envelope) =>
+      dropUnassignedRecords(envelope.data, signal).map((data) => ({
+        ...envelope,
+        data,
       })),
     )
 
@@ -69,22 +75,23 @@ const readHistoryPage = (
  */
 const readHeldNames = (address: Address, signal: AbortSignal | undefined) =>
   readAllNames(
-    indexer.getNamesForAddress,
+    readNamesForAddress(bigname),
     { address, relations: ['owner'] },
     { signal },
   )
     .map((names) => new Set(names.map(({ name }) => name)))
     .mapErr(toError)
 
-const toEvent = (row: HistoryEvent): AddressHistoryEvent[] => {
-  const timestamp = row.timestamp && Math.floor(row.timestamp.getTime() / 1000)
+const toEvent = (row: EventRow): AddressHistoryEvent[] => {
+  const timestamp = toUnixSeconds(row.timestamp)
   // A state-derived row has no transaction for the table to group under.
-  if (!row.transactionHash || row.blockNumber === null || !timestamp) return []
+  if (!row.transaction_hash || row.block_number === null || !timestamp)
+    return []
   return [
     {
       id: historyEventLogId(row),
-      transactionHash: row.transactionHash,
-      blockNumber: row.blockNumber,
+      transactionHash: row.transaction_hash,
+      blockNumber: row.block_number,
       name: row.name ?? '',
       type: row.kind ?? row.type,
       timestamp,
@@ -103,7 +110,7 @@ const toEvent = (row: HistoryEvent): AddressHistoryEvent[] => {
  */
 export const toAddressNameHistory = (
   address: Address,
-  rows: readonly HistoryEvent[],
+  rows: readonly EventRow[],
   heldNames: ReadonlySet<string>,
 ): AddressNameHistory[] => {
   const byName = new Map<string, AddressHistoryEvent[]>()
@@ -115,7 +122,7 @@ export const toAddressNameHistory = (
     byName.set(key, [...(byName.get(key) ?? []), ...events])
   }
   return [...byName].map(([name, events]) => ({
-    // A record write the indexer could not attribute to a name has none.
+    // A record write bigname could not attribute to a name has none.
     name: name || null,
     registrarHolder: name && heldNames.has(name) ? address : null,
     events,
@@ -137,14 +144,14 @@ export const getAddressHistoryQueryOptions = (
       ResultAsync.combine([
         readHistoryPage(address, pageSize, undefined, signal).mapErr(toError),
         readHeldNames(address, signal),
-      ]).map(([{ items }, heldNames]) => ({
-        history: toAddressNameHistory(address, items, heldNames),
+      ]).map(([{ data }, heldNames]) => ({
+        history: toAddressNameHistory(address, data, heldNames),
         heldNames,
       })),
   })
 
-const txOf = (row: HistoryEvent): string | null =>
-  row.transactionHash?.toLowerCase() ?? null
+const txOf = (row: EventRow): string | null =>
+  row.transaction_hash?.toLowerCase() ?? null
 
 /**
  * How many of `rows` (newest first) to show for a window of `window`, so no
@@ -153,7 +160,7 @@ const txOf = (row: HistoryEvent): string | null =>
  * it. A registration's twin rows sit in one transaction, so they stay together.
  */
 export const countWholeTransactions = (
-  rows: readonly HistoryEvent[],
+  rows: readonly EventRow[],
   window: number,
   hasMore: boolean,
 ): number => {
@@ -171,7 +178,7 @@ export const countWholeTransactions = (
 export const ADDRESS_HISTORY_PAGE_SIZE = 100
 
 export type AddressHistoryPage = {
-  readonly rows: readonly HistoryEvent[]
+  readonly rows: readonly EventRow[]
   readonly nextCursor: string | null
 }
 
@@ -180,14 +187,14 @@ const getAddressHistoryPagesQueryKey = createQueryKey<
   { readonly address: Address }
 >('get-address-history-pages')
 
-/** One indexer stream over every name the address owns, manages or holds a role on, a page at a time. */
+/** One bigname stream over every name the address owns, manages or holds a role on, a page at a time. */
 export const getAddressHistoryPagesQueryOptions = (params: {
   readonly address: Address
 }) =>
   resultInfiniteQueryOptions({
     queryKey: getAddressHistoryPagesQueryKey(params),
     queryFn: ({ queryKey: [, { address }], pageParam, signal }) =>
-      retryStaleRead(
+      retryStale(
         (requestSignal) =>
           readHistoryPage(
             address,
@@ -195,12 +202,13 @@ export const getAddressHistoryPagesQueryOptions = (params: {
             pageParam,
             requestSignal,
           ),
+        isStale,
         { signal },
       )
         .map(
-          ({ items, nextCursor }): AddressHistoryPage => ({
-            rows: items,
-            nextCursor,
+          ({ data, page }): AddressHistoryPage => ({
+            rows: data,
+            nextCursor: page?.has_more ? (page.next_cursor ?? null) : null,
           }),
         )
         .mapErr(toError),

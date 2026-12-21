@@ -5,7 +5,7 @@ import { type Address, type Hex, namehash, zeroAddress } from 'viem'
 import { sepolia } from 'viem/chains'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { envConfig } from '@/config'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 
 const mocks = vi.hoisted(() => ({
   getPublicClient: vi.fn(),
@@ -107,8 +107,8 @@ const submittedBatch = {
 beforeEach(() => {
   vi.stubGlobal('localStorage', new Storage())
   vi.resetAllMocks()
-  vi.spyOn(indexer, 'getNameHistory').mockReturnValue(
-    okAsync({ items: [], nextCursor: null, totalCount: null }),
+  vi.spyOn(bigname, 'nameHistory').mockReturnValue(
+    okAsync({ data: [], meta: { as_of: {} } }),
   )
   mocks.restoreCheckpoint.mockResolvedValue(null)
   mocks.getPublicClient.mockReturnValue(publicClient)

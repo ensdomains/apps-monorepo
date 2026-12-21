@@ -1,4 +1,4 @@
-import { IndexerReadError } from '@ens-apps/indexer/reads'
+import { BignameError } from '@ens-apps/indexer/bigname'
 import { render as baseRender, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
@@ -223,10 +223,9 @@ describe('HistoryTimelineView', () => {
         model={model({
           actions: [],
           sourcesError: new GetTimelineEventPageError({
-            cause: new IndexerReadError({
-              kind: 'unavailable',
-              message: 'indexer down',
-              cause: undefined,
+            cause: new BignameError({
+              code: 'overloaded',
+              message: 'bigname down',
             }),
           }),
         })}
@@ -252,10 +251,9 @@ describe('HistoryTimelineView', () => {
       <HistoryTimelineView
         model={model({
           sourcesError: new GetTimelineEventPageError({
-            cause: new IndexerReadError({
-              kind: 'unavailable',
-              message: 'indexer down',
-              cause: undefined,
+            cause: new BignameError({
+              code: 'overloaded',
+              message: 'bigname down',
             }),
           }),
           totalCount: 9,

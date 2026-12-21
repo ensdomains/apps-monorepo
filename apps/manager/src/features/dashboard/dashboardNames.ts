@@ -1,3 +1,4 @@
+import { type AddressName, toExactSeconds } from '@ens-apps/indexer/bigname'
 import type { NameSummary, ProtocolVersion } from '@ens-apps/indexer/reads'
 import type { Address, Hex } from 'viem'
 import { isNormalizedName } from '@/features/register-v2/utils/name-parser'
@@ -62,20 +63,20 @@ export const isHeldName = (name: DashboardName): boolean =>
   name.nameRoles.includes('owner') || name.isLapsed
 
 /**
- * A name `getGraceNames` returned: an ENSv2 `.eth` name the address held until
- * it expired, still renewable. It holds no current role, so it carries none.
+ * A row `readGraceNames` kept: an ENSv2 `.eth` name the address held until it
+ * expired, still renewable. It holds no current role, so it carries none.
  */
-export const toGraceName = (name: NameSummary): DashboardName | null => {
-  const expiryDate = name.servedExpiry
-  if (expiryDate === null || !isNormalizedName(name.name)) return null
+export const toGraceName = (row: AddressName): DashboardName | null => {
+  const expiryDate = toExactSeconds(row.expires_at)
+  if (expiryDate === null || !isNormalizedName(row.name)) return null
   return {
-    key: name.namehash,
-    name: name.name,
+    key: row.namehash,
+    name: row.name,
     protocol: 'v2',
     expiryDate,
     servedExpiry: expiryDate,
-    graceEndsAt: toSeconds(name.graceEndsAt),
-    createdAt: toSeconds(name.createdAt),
+    graceEndsAt: toExactSeconds(row.grace_ends_at),
+    createdAt: toExactSeconds(row.created_at),
     nameRoles: [],
     isLapsed: true,
   }

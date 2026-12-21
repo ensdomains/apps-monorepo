@@ -1,4 +1,4 @@
-import type { RecordInventory } from '@ens-apps/indexer/reads'
+import type { RecordInventory } from '@ens-apps/indexer/bigname'
 import { describe, expect, it } from 'vitest'
 import { mainProfileRecords } from '../data/records'
 import {
@@ -9,22 +9,23 @@ import {
 const inventory = (
   overrides: Partial<RecordInventory> = {},
 ): RecordInventory => ({
-  knownKeys: ['text:org.example', 'addr:2147483785'],
-  unsetKeys: [],
-  unsupportedKeys: [],
-  abiContentTypes: [],
+  known_keys: ['text:org.example', 'addr:2147483785'],
+  unset_keys: [],
+  unsupported_keys: [],
+  abi_content_types: [],
   ...overrides,
 })
 
 describe('selectProfileRecordKeys', () => {
   it.each([
-    { state: 'no inventory', value: null, isRead: false },
+    { state: 'no inventory', value: undefined, isRead: false },
     {
       state: 'inventory_not_authoritative',
       value: inventory({
-        knownKeys: [],
-        unsupportedKeys: ['text:org.example', 'addr:2147483785'],
-        abiContentTypes: null,
+        known_keys: [],
+        unsupported_keys: ['text:org.example', 'addr:2147483785'],
+        abi_content_types: null,
+        abi_unsupported_reason: 'inventory_not_authoritative',
       }),
       isRead: false,
     },
@@ -47,7 +48,7 @@ describe('selectProfileRecordKeys', () => {
   )
 
   it('keeps reading a custom key the last fetch held before the index lists it', () => {
-    const keys = selectProfileRecordKeys(inventory({ knownKeys: [] }), [
+    const keys = selectProfileRecordKeys(inventory({ known_keys: [] }), [
       'inphinity.symbol',
       'description',
     ])

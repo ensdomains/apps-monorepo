@@ -1,18 +1,18 @@
-import type { IndexerReadError } from '@ens-apps/indexer/reads'
-import { retryStaleRead } from '@ens-apps/indexer/reads'
+import type { BignameError } from '@ens-apps/indexer/bigname'
+import { isStale, retryStale } from '@ens-apps/indexer/bigname'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { skipToken } from '@tanstack/react-query'
 import { errAsync, okAsync } from 'neverthrow'
 import type { Address } from 'viem'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 
 class GetMigratedNamesCountError extends TaggedError(
   'GetMigratedNamesCountError',
 )<{
-  /** Absent when the indexer answered but gave no exact count. */
-  cause: IndexerReadError | undefined
+  /** Absent when bigname answered but gave no exact count. */
+  cause: BignameError | undefined
 }> {}
 
 /**
@@ -20,26 +20,24 @@ class GetMigratedNamesCountError extends TaggedError(
  * A name registered natively on ENSv2 does not count.
  */
 export const getMigratedNamesCount = (address: Address) =>
-  retryStaleRead((signal) =>
-    indexer.getNamesForAddress(
-      {
-        address: address.toLowerCase() as Address,
-        relations: ['owner'],
-        migratedOnly: true,
-        distinctBy: 'name',
-        includeTotal: true,
-        pageSize: 1,
-      },
-      { signal },
-    ),
+  retryStale(
+    () =>
+      bigname.addressNames(address.toLowerCase(), {
+        relation: ['owner'],
+        is_migrated: 'true',
+        dedupe: 'name',
+        include: ['total_count'],
+        page_size: 1,
+      }),
+    isStale,
   )
     .mapErr((error) => new GetMigratedNamesCountError({ cause: error }))
-    .andThen(({ items, nextCursor, totalCount }) => {
-      if (totalCount !== null) return okAsync(totalCount)
-      if (nextCursor === null) return okAsync(items.length)
+    .andThen(({ data, page }) => {
+      if (page?.total_count != null) return okAsync(page.total_count)
+      if (!page?.has_more) return okAsync(data.length)
       return errAsync(
         new GetMigratedNamesCountError({
-          message: 'the indexer gave no exact count of upgraded names',
+          message: 'bigname gave no exact count of upgraded names',
           cause: undefined,
         }),
       )

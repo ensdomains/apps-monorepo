@@ -1,36 +1,32 @@
-import { IndexerReadError, type NameSummary } from '@ens-apps/indexer/reads'
+import type { AddressName } from '@ens-apps/indexer/bigname'
+import { BignameError } from '@ens-apps/indexer/bigname'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { errAsync, okAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import {
   getAddressRoleCountsQueryOptions,
   withAddressRoles,
   withRoleCounts,
 } from './useAddressRoleCounts'
 
-vi.mock('@/lib/indexer', () => ({
-  indexer: { getNamesForAddress: vi.fn() },
-}))
+vi.mock('@/lib/bigname', () => ({ bigname: { addressNames: vi.fn() } }))
 
 const ADDRESS = '0x1111111111111111111111111111111111111111'
+const SCOPE = { kind: 'registry', detail: {} } as const
 
-const row = (name: string, heldPowers: readonly string[]): NameSummary => ({
+const row = (name: string, powers: readonly string[]): AddressName => ({
   name,
-  displayName: name,
+  display_name: name,
+  namespace: 'ens',
   namehash: '0x01',
-  protocol: 'v2',
+  status: 'active',
+  authority: 'ens_v2',
   relations: ['owner'],
-  isPrimary: false,
-  isMigrated: false,
-  isWrapped: false,
-  registrationStatus: 'active',
-  expiresAt: null,
-  servedExpiry: null,
-  graceEndsAt: null,
-  registeredAt: null,
-  createdAt: null,
-  heldPowers,
+  is_primary: false,
+  role_summary: [
+    { address: ADDRESS, grants: [{ grant_scope: SCOPE, powers }] },
+  ],
 })
 
 const roleCounts = async () => {
@@ -47,9 +43,9 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('getAddressRoleCountsQueryOptions', () => {
   it('counts the registry roles the powers stand for, can_name included', async () => {
-    vi.mocked(indexer.getNamesForAddress).mockReturnValue(
+    vi.mocked(bigname.addressNames).mockReturnValue(
       okAsync({
-        items: [
+        data: [
           row('alice.eth', [
             'set_resolver',
             'admin_set_resolver',
@@ -57,30 +53,28 @@ describe('getAddressRoleCountsQueryOptions', () => {
             'admin_can_name',
           ]),
         ],
-        nextCursor: null,
-        totalCount: null,
+        page: {
+          cursor: null,
+          next_cursor: null,
+          page_size: 50,
+          total_count: null,
+          has_more: false,
+        },
+        meta: { as_of: {} },
       }),
     )
 
     expect(await roleCounts()).toEqual(new Map([['alice.eth', 4]]))
-    expect(
-      vi.mocked(indexer.getNamesForAddress).mock.calls[0]?.[0],
-    ).toMatchObject({
-      protocol: 'v2',
-      includeRoles: true,
-      pageSize: 50,
+    expect(vi.mocked(bigname.addressNames).mock.calls[0]?.[1]).toMatchObject({
+      authority: ['ens_v2'],
+      include: ['role_summary'],
+      page_size: 50,
     })
   })
 
   it('fails on its own, leaving the names list to render without counts', async () => {
-    vi.mocked(indexer.getNamesForAddress).mockReturnValue(
-      errAsync(
-        new IndexerReadError({
-          kind: 'unavailable',
-          message: 'slow',
-          cause: undefined,
-        }),
-      ),
+    vi.mocked(bigname.addressNames).mockReturnValue(
+      errAsync(new BignameError({ code: 'request_timeout', message: 'slow' })),
     )
 
     await expect(roleCounts()).rejects.toMatchObject({

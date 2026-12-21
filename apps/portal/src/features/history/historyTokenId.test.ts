@@ -1,4 +1,4 @@
-import { type EventDataByType, toHistoryEvent } from '@ens-apps/indexer/bigname'
+import type { EventDataByType } from '@ens-apps/indexer/bigname'
 import { describe, expect, it } from 'vitest'
 import {
   mockHistoryPermissionToken,
@@ -159,11 +159,10 @@ describe('historyTokenId', () => {
 
 describe('historyTokenId', () => {
   it('reads the token an ENSv2 registry row serves', () => {
-    const [registration, transfer] = toTimelineEvents(
-      [mockHistoryRegistrationPayment, mockHistoryTransferOperator].map(
-        toHistoryEvent,
-      ),
-    )
+    const [registration, transfer] = toTimelineEvents([
+      mockHistoryRegistrationPayment,
+      mockHistoryTransferOperator,
+    ])
     expect(historyTokenId(registration)).toEqual({
       contract: 'Registry',
       tokenId: mockHistoryRegistrationPayment.data.token_id,
@@ -196,16 +195,12 @@ describe('historyTokenId', () => {
   })
 
   it('still names no token on a permission row, which lists its own', () => {
-    const [permission] = toTimelineEvents(
-      [mockHistoryPermissionToken].map(toHistoryEvent),
-    )
+    const [permission] = toTimelineEvents([mockHistoryPermissionToken])
     expect(historyTokenId(permission)).toBeUndefined()
   })
 
   it('has none for an ENSv2 registration that serves no token', () => {
-    const [registration] = toTimelineEvents(
-      [mockHistoryRegistration].map(toHistoryEvent),
-    )
+    const [registration] = toTimelineEvents([mockHistoryRegistration])
     expect(historyTokenId(registration)).toBeUndefined()
   })
 })

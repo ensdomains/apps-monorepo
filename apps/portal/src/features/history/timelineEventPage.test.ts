@@ -1,14 +1,14 @@
-import type { HistoryEvent } from '@ens-apps/indexer/reads'
+import type { NameHistoryRow } from '@ens-apps/indexer/bigname'
 import { okAsync, ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getNameHistory = vi.fn()
 const listEvents = vi.fn()
-vi.mock('@/lib/indexer', () => ({
-  indexer: {
-    getNameHistory: (...args: unknown[]) =>
+vi.mock('@/lib/bigname', () => ({
+  bigname: {
+    nameHistory: (...args: unknown[]) =>
       ResultAsync.fromPromise(getNameHistory(...args), (e) => e),
-    getEvents: (...args: unknown[]) =>
+    events: (...args: unknown[]) =>
       ResultAsync.fromPromise(listEvents(...args), (e) => e),
   },
 }))
@@ -21,27 +21,34 @@ const { fetchContractEventsPage, fetchNameHistoryPage } = await import(
   './timelineEventPage'
 )
 
-const row = (over: Partial<HistoryEvent> = {}): HistoryEvent =>
+const row = (over: Partial<NameHistoryRow> = {}): NameHistoryRow =>
   ({
     id: 'a'.repeat(64),
     type: 'record',
     name: 'alice.eth',
-    registrationId: null,
-    blockNumber: 100,
-    timestamp: new Date(1_781_049_606_000),
-    transactionHash: '0xabc',
-    logIndex: 12,
-    contractAddress: '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63',
+    namespace: 'ens',
+    registration_id: null,
+    block_number: 100,
+    timestamp: '1781049606',
+    transaction_hash: '0xabc',
+    log_index: 12,
+    contract_address: '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63',
     kind: 'RecordChanged',
     data: { key: 'addr:60', coin_type: 60, value: '0x01' },
     ...over,
-  }) as HistoryEvent
+  }) as NameHistoryRow
 
-const page = (items: HistoryEvent[], over = {}) => ({
-  items,
-  nextCursor: 'next',
-  totalCount: 7,
-  ...over,
+const page = (data: NameHistoryRow[], over = {}) => ({
+  data,
+  page: {
+    cursor: null,
+    next_cursor: 'next',
+    page_size: 100,
+    total_count: 7,
+    has_more: true,
+    ...over,
+  },
+  meta: {},
 })
 
 describe('fetchNameHistoryPage', () => {
@@ -60,14 +67,15 @@ describe('fetchNameHistoryPage', () => {
     })
 
     expect(getNameHistory).toHaveBeenCalledWith(
+      'alice.eth',
       {
-        name: 'alice.eth',
-        includeChildRegistrations: false,
-        types: ['resolver', 'record'],
-        from: new Date(1_700_000_000_000),
-        to: new Date(1_700_086_399_000),
+        namespace: 'ens',
+        include: ['data', 'raw'],
+        type: ['resolver', 'record'],
+        from_timestamp: '1700000000',
+        to_timestamp: '1700086399',
         order: 'desc',
-        pageSize: 100,
+        page_size: 100,
         cursor: 'c1',
       },
       expect.anything(),
@@ -95,17 +103,17 @@ describe('fetchNameHistoryPage', () => {
       name: 'alice.eth',
       includeChildRegistrations: true,
     })
-    expect(getNameHistory.mock.lastCall?.[0].includeChildRegistrations).toBe(
-      true,
-    )
+    expect(getNameHistory.mock.lastCall?.[1].include).toEqual([
+      'data',
+      'raw',
+      'child_registrations',
+    ])
 
     await fetchNameHistoryPage({ name: 'eth', includeChildRegistrations: true })
-    expect(getNameHistory.mock.lastCall?.[0].includeChildRegistrations).toBe(
-      false,
-    )
+    expect(getNameHistory.mock.lastCall?.[1].include).toEqual(['data', 'raw'])
   })
 
-  it('does not ask the indexer for an empty type set', async () => {
+  it('does not ask bigname for an empty type set', async () => {
     const result = await fetchNameHistoryPage({ name: 'alice.eth', types: [] })
     expect(getNameHistory).not.toHaveBeenCalled()
     expect(result._unsafeUnwrap()).toMatchObject({
@@ -121,12 +129,12 @@ describe('fetchNameHistoryPage', () => {
           row({
             id: 'lapse',
             type: 'release',
-            transactionHash: null,
-            logIndex: null,
+            transaction_hash: null,
+            log_index: null,
           }),
-          row({ id: 'nowhere', blockNumber: null, timestamp: null }),
+          row({ id: 'nowhere', block_number: null, timestamp: null }),
         ],
-        { totalCount: null, nextCursor: null },
+        { total_count: null, has_more: false, next_cursor: null },
       ),
     )
     const result = (
@@ -137,22 +145,13 @@ describe('fetchNameHistoryPage', () => {
     expect(result.totalCount).toBeUndefined()
   })
 
-  it('reads a name the indexer has not indexed as an empty history', async () => {
-    getNameHistory.mockResolvedValue(null)
+  it('reads a name bigname has not indexed as an empty history', async () => {
+    getNameHistory.mockRejectedValue({ code: 'not_found' })
     const result = await fetchNameHistoryPage({ name: 'jesse.base.eth' })
     expect(result._unsafeUnwrap()).toMatchObject({ events: [], totalCount: 0 })
   })
 
-  it('fails when a later page finds the name no longer indexed', async () => {
-    getNameHistory.mockResolvedValue(null)
-    const result = await fetchNameHistoryPage({
-      name: 'jesse.base.eth',
-      cursor: 'c1',
-    })
-    expect(result.isErr()).toBe(true)
-  })
-
-  it('surfaces an indexer failure as an error result', async () => {
+  it('surfaces a bigname failure as an error result', async () => {
     getNameHistory.mockRejectedValue(new Error('stale'))
     const result = await fetchNameHistoryPage({ name: 'alice.eth' })
     expect(result.isErr()).toBe(true)
@@ -161,16 +160,17 @@ describe('fetchNameHistoryPage', () => {
 
 describe('fetchContractEventsPage', () => {
   it('reads one contract’s events, newest first, without asking for a total', async () => {
-    listEvents.mockResolvedValue(page([row()], { totalCount: null }))
+    listEvents.mockResolvedValue(page([row()], { total_count: null }))
     const result = await fetchContractEventsPage({
       contractAddress: '0xABCdef0000000000000000000000000000000001',
       cursor: 'c2',
     })
     expect(listEvents).toHaveBeenCalledWith(
       {
-        contractAddress: '0xabcdef0000000000000000000000000000000001',
+        contract_address: '0xabcdef0000000000000000000000000000000001',
+        include: ['data', 'raw'],
         order: 'desc',
-        pageSize: 100,
+        page_size: 100,
         cursor: 'c2',
       },
       expect.anything(),
@@ -213,7 +213,7 @@ describe('fetchContractEventsPage', () => {
           }),
           row({ id: 'future', type: 'future_type' as never, data: {} }),
         ],
-        { nextCursor: null },
+        { has_more: false, next_cursor: null },
       ),
     )
     const result = (

@@ -1,27 +1,28 @@
 import {
-  type HistoryEvent,
-  type HistoryEventKind,
-  type IndexerReadError,
-  type Page,
-  retryStaleRead,
-} from '@ens-apps/indexer/reads'
+  type BignameError,
+  type Envelope,
+  type EventKind,
+  type EventRow,
+  type EventType,
+  isStale,
+  MAX_PAGE_SIZE,
+  type NameHistoryRow,
+  retryStale,
+  secondsToTimestamp,
+} from '@ens-apps/indexer/bigname'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
-import { ok, okAsync, type Result, type ResultAsync } from 'neverthrow'
+import { errAsync, okAsync, type ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
-import { indexer } from '@/lib/indexer'
+import { envConfig } from '@/config'
+import { bigname } from '@/lib/bigname'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
 import { dropUnassignedRecords } from './assignedResolvers'
-import { requireIndexed } from './requireIndexed'
-import {
-  type EventType,
-  type TimelineEvent,
-  toTimelineEvents,
-} from './timelineEvent'
+import { type TimelineEvent, toTimelineEvents } from './timelineEvent'
 
 export class GetTimelineEventPageError extends TaggedError(
   'GetTimelineEventPageError',
 )<{
-  cause: IndexerReadError
+  cause: BignameError
 }> {}
 
 /** One page of a cursor-paginated event feed, whichever route produced it. */
@@ -29,7 +30,7 @@ export type TimelinePage = {
   readonly events: readonly TimelineEvent[]
   readonly endCursor: string | null
   readonly hasNextPage: boolean
-  /** Rows matching the filter across every page; absent when the indexer does not count. */
+  /** Rows matching the filter across every page; absent when bigname does not count. */
   readonly totalCount: number | undefined
 }
 
@@ -64,37 +65,32 @@ const NO_CHILD_REGISTRATIONS = new Set(['eth', 'base.eth'])
 const canIncludeChildRegistrations = (name: string) =>
   !NO_CHILD_REGISTRATIONS.has(normalizeOrLower(name))
 
-type HistoryPage = Page<HistoryEvent>
+type HistoryPage =
+  | Envelope<readonly NameHistoryRow[]>
+  | Envelope<readonly EventRow[]>
 
-const toPage = ({
-  items,
-  nextCursor,
-  totalCount,
-}: HistoryPage): TimelinePage => ({
-  events: toTimelineEvents(items),
-  endCursor: nextCursor,
-  hasNextPage: nextCursor !== null,
-  totalCount: totalCount ?? undefined,
+const toPage = ({ data, page }: HistoryPage): TimelinePage => ({
+  events: toTimelineEvents(data),
+  endCursor: page?.next_cursor ?? null,
+  hasNextPage: page?.has_more ?? false,
+  totalCount: page?.total_count ?? undefined,
 })
 
-/** One page read, sent again while the indexer answers stale. */
+/** One page read, sent again while bigname answers stale. */
 const wrap = (
-  read: (signal?: AbortSignal) => ResultAsync<HistoryPage, IndexerReadError>,
+  read: (signal?: AbortSignal) => ResultAsync<HistoryPage, BignameError>,
   signal: AbortSignal | undefined,
 ) =>
-  retryStaleRead(read, { signal })
+  retryStale(read, isStale, { signal })
     .map(toPage)
     .mapErr((cause) => new GetTimelineEventPageError({ cause }))
-
-/** The indexer's largest history page. */
-const MAX_PAGE_SIZE = 200
 
 export type NameHistoryPageParameters = {
   readonly name: string
   /** A positive type set; omitted reads every type. */
   readonly types?: readonly EventType[]
   /** Raw kinds, intersecting `types`; omitted reads every kind. */
-  readonly kinds?: readonly HistoryEventKind[]
+  readonly kinds?: readonly EventKind[]
   /** Inclusive unix-second bounds. */
   readonly from?: number
   readonly to?: number
@@ -110,12 +106,6 @@ const EMPTY_PAGE: TimelinePage = {
   events: [],
   endCursor: null,
   hasNextPage: false,
-  totalCount: 0,
-}
-
-const EMPTY_HISTORY_PAGE: HistoryPage = {
-  items: [],
-  nextCursor: null,
   totalCount: 0,
 }
 
@@ -137,37 +127,42 @@ export const fetchNameHistoryPage = ({
     ? okAsync<TimelinePage, GetTimelineEventPageError>(EMPTY_PAGE)
     : wrap(
         (requestSignal) =>
-          indexer
-            .getNameHistory(
+          bigname
+            .nameHistory(
+              normalizeOrLower(name),
               {
-                name: normalizeOrLower(name),
-                includeChildRegistrations:
+                namespace: 'ens',
+                include:
                   includeChildRegistrations &&
-                  canIncludeChildRegistrations(name),
-                ...(types && { types }),
-                ...(kinds && { kinds }),
-                ...(from !== undefined && { from: new Date(from * 1000) }),
-                ...(to !== undefined && { to: new Date(to * 1000) }),
+                  canIncludeChildRegistrations(name)
+                    ? ['data', 'raw', 'child_registrations']
+                    : ['data', 'raw'],
+                ...(types && { type: types }),
+                ...(kinds && { kind: kinds }),
+                ...(from !== undefined && {
+                  from_timestamp: secondsToTimestamp(from),
+                }),
+                ...(to !== undefined && {
+                  to_timestamp: secondsToTimestamp(to),
+                }),
                 order,
-                pageSize,
+                page_size: pageSize,
                 ...(cursor && { cursor }),
               },
               { signal: requestSignal },
             )
-            .andThen(
-              // A name the indexer has not indexed, such as an offchain one, has no history.
-              (page): Result<HistoryPage, IndexerReadError> =>
-                page === null && !cursor
-                  ? ok(EMPTY_HISTORY_PAGE)
-                  : requireIndexed(name)(page),
-            )
-            .andThen((page) =>
-              dropUnassignedRecords(page.items, requestSignal).map((items) => ({
-                ...page,
-                items,
-              })),
+            .andThen((envelope) =>
+              dropUnassignedRecords(envelope.data, requestSignal).map(
+                (data) => ({ ...envelope, data }),
+              ),
             ),
         signal,
+      ).orElse(
+        // A name bigname has not indexed, such as an offchain one, has no history.
+        (error) =>
+          error.cause.code === 'not_found' && !cursor
+            ? okAsync<TimelinePage, GetTimelineEventPageError>(EMPTY_PAGE)
+            : errAsync(error),
       )
 
 /** Every registration a registry emits is of one of its labels: a subname. */
@@ -178,7 +173,7 @@ const asSubnames = (page: TimelinePage): TimelinePage => ({
   ),
 })
 
-/** Everything one contract emitted; the indexer does not count contract reads. */
+/** Everything one contract emitted; bigname does not count `contract_address` reads. */
 export const fetchContractEventsPage = ({
   contractAddress,
   cursor,
@@ -190,11 +185,12 @@ export const fetchContractEventsPage = ({
 }) =>
   wrap(
     (requestSignal) =>
-      indexer.getEvents(
+      bigname.events(
         {
-          contractAddress: contractAddress.toLowerCase() as Address,
+          contract_address: contractAddress.toLowerCase() as Address,
+          include: ['data', 'raw'],
           order: 'desc',
-          pageSize: HISTORY_TIMELINE_PAGE_SIZE,
+          page_size: HISTORY_TIMELINE_PAGE_SIZE,
           ...(cursor && { cursor }),
         },
         { signal: requestSignal },
@@ -217,12 +213,12 @@ export const fetchResolverEventsPage = ({
 }) =>
   wrap(
     (requestSignal) =>
-      indexer.getEvents(
+      bigname.events(
         {
-          resolver: resolverAddress,
-          includeTotal: true,
+          resolver: `${envConfig.chain.id}:${resolverAddress.toLowerCase()}`,
+          include: ['data', 'raw', 'total_count'],
           order: 'desc',
-          pageSize: MAX_PAGE_SIZE,
+          page_size: MAX_PAGE_SIZE,
           ...(cursor && { cursor }),
         },
         { signal: requestSignal },

@@ -1,18 +1,22 @@
-import type { ResolverPower } from '@ens-apps/indexer/bigname'
 import {
-  type AuditedPage,
-  type BoundName,
+  type BignameError,
+  type ResolverLink as BignameResolverLink,
+  type ResolverOverview as BignameResolverOverview,
+  type ResolverRole as BignameResolverRole,
   type Completeness,
-  type HistoryEvent,
-  type ResolverOverview as IndexedResolverOverview,
-  IndexerReadError,
-  type Page,
+  type Envelope,
+  type EventRow,
+  isStale,
+  MAX_PAGE_SIZE,
+  type NameRecord,
+  type Power,
   type RecordResource,
-  type ResolverLink as ResolverLinkRow,
-  type ResolverRoleGrant,
-  readAllItems,
-  retryStaleRead,
-} from '@ens-apps/indexer/reads'
+  type RecordResourceSelector,
+  type ResolverPower,
+  readAllEnvelopes,
+  retryStale,
+  toUnixSeconds,
+} from '@ens-apps/indexer/bigname'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import {
   resultInfiniteQueryOptions,
@@ -20,14 +24,15 @@ import {
 } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import type { QueryClient } from '@tanstack/react-query'
-import { errAsync, ok, okAsync, Result, ResultAsync } from 'neverthrow'
+import { errAsync, okAsync, ResultAsync } from 'neverthrow'
 import { match, P } from 'ts-pattern'
 import type { Address } from 'viem'
+import { envConfig } from '@/config'
 import {
   fetchResolverEventsPage,
   timelinePageParams,
 } from '@/features/history/timelineEventPage'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import {
   encodeResolverRoleBitmap,
   type ResolverRole as ResolverRoleName,
@@ -42,7 +47,7 @@ import { RESOLVER_ROLES_FOR_ACCOUNT } from './useResolverCallerAdminRoles'
  * Records are internal inodes: a setter creates one and links the name to it,
  * and `linkToNode` points a second name at the same `recordId`. So a link is
  * not a stored `from -> to` pair, it is two names resolving to one record —
- * the indexer's links rows, grouped by `recordId`.
+ * bigname's `/links` rows, grouped by `record_id`.
  */
 export type ResolverLink = {
   readonly name: string
@@ -76,7 +81,7 @@ export type ResolverRole = {
 
 export type ResolverEvent = {
   readonly id: string
-  /** The raw storage kind, else the indexer's friendly type. */
+  /** The raw storage kind, else bigname's friendly type. */
   readonly type: string
   readonly blockNumber: number
   readonly timestamp: number | null
@@ -95,10 +100,10 @@ export type ResolverNode = {
 export type ResolverOverview = {
   readonly address: string
   /**
-   * Names whose current registration declares this resolver: the indexer's
+   * Names whose current registration declares this resolver: bigname's
    * count when it gives one, else the first page's length, a lower bound
-   * while `nodeCountIsLowerBound` (shown as "N+"). Null when the indexer
-   * could not serve the bound names.
+   * while `nodeCountIsLowerBound` (shown as "N+"). Null when bigname could
+   * not serve the bound names.
    */
   readonly nodeCount: number | null
   readonly nodeCountIsLowerBound: boolean
@@ -117,15 +122,15 @@ export type ResolverOverview = {
   readonly roles: readonly ResolverRole[]
   /**
    * The newest events (see `RESOLVER_EVENTS_PAGE_SIZE`), newest first; null
-   * when the indexer could not serve them, which leaves the rest of the page up.
+   * when bigname could not serve them, which leaves the rest of the page up.
    */
   readonly events: readonly ResolverEvent[] | null
-  /** True when the indexer holds older events than `events` lists. */
+  /** True when bigname holds older events than `events` lists. */
   readonly eventsHasMore: boolean
 }
 
 class GetResolverOverviewError extends TaggedError('GetResolverOverviewError')<{
-  cause: IndexerReadError
+  cause: BignameError
 }> {}
 
 type GetResolverOverviewParameters = {
@@ -185,20 +190,18 @@ export const pruneLinksAfterUnlink = (
 
 /** Bound names counted on the overview; a fuller resolver reads as this many plus. */
 const OVERVIEW_NODES_PAGE_SIZE = 100
-/** Events listed; a busy resolver's full feed is its events read, paged. */
-const RESOLVER_EVENTS_PAGE_SIZE = 200
-/** Rows per page of the links and roles collections. */
-const COLLECTION_PAGE_SIZE = 200
+/** Events listed; a busy resolver's full feed is `/v1/events`, paged. */
+const RESOLVER_EVENTS_PAGE_SIZE = MAX_PAGE_SIZE
 
 /**
- * A links row as a named link. The resolver's default record (the empty-name
- * node) and a node the indexer has never seen a name for have no name to link
- * or unlink by, so they are left out.
+ * A `/links` row as a named link. The resolver's default record (the empty-name
+ * node) and a node bigname has never seen a name for have no name to link or
+ * unlink by, so they are left out.
  */
-const toLinkedName = (row: ResolverLinkRow): LinkedName[] =>
-  row.isDefault || !row.name
+const toLinkedName = (row: BignameResolverLink): LinkedName[] =>
+  row.default || !row.name
     ? []
-    : [{ name: row.name, namehash: row.namehash, recordId: row.recordId }]
+    : [{ name: row.name, namehash: row.namehash, recordId: row.record_id }]
 
 /**
  * bigname's power names for a `PermissionedResolver` role, mapped onto the
@@ -230,103 +233,112 @@ const RESOLVER_ROLE_BY_POWER: Readonly<
   admin_upgrade: 'ROLE_UPGRADE_ADMIN',
 }
 
-const isResolverPower = (power: string): power is ResolverPower =>
+const isResolverPower = (power: Power): power is ResolverPower =>
   Object.hasOwn(RESOLVER_ROLE_BY_POWER, power)
 
-export const powersToResolverRoleBitmap = (powers: readonly string[]): bigint =>
+export const powersToResolverRoleBitmap = (powers: readonly Power[]): bigint =>
   encodeResolverRoleBitmap(
     powers.flatMap((power) =>
       isResolverPower(power) ? [RESOLVER_ROLE_BY_POWER[power]] : [],
     ),
   )
 
-/** An `argument` resource arrives as its first setter, under the argument's own hash. */
-const toNamedResource = (resource: RecordResource): ResolverNamedResource => {
+/** The setter argument a scoped grant is about; an `argument` resource names its first. */
+const readingOf = (
+  resource: RecordResource,
+): RecordResourceSelector | undefined =>
+  resource.kind === 'argument' ? resource.selectors[0] : resource
+
+const toNamedResource = (
+  resource: RecordResource,
+): ResolverNamedResource | undefined => {
+  const reading = readingOf(resource)
+  if (!reading) return undefined
   const base = { resource: BigInt(resource.hash).toString() }
-  return match(resource)
-    .returnType<ResolverNamedResource>()
+  return match(reading)
+    .returnType<ResolverNamedResource | undefined>()
     .with({ kind: 'address' }, (address) => ({
       ...base,
       recordKind: 'addr',
       recordKey: null,
-      coinType: address.coinType?.toString() ?? null,
+      coinType:
+        address.coin_type?.toString() ?? address.coin_type_decimal ?? null,
     }))
     .with({ kind: P.union('text', 'data') }, (keyed) => ({
       ...base,
       recordKind: keyed.kind,
-      recordKey: keyed.key,
+      recordKey: keyed.key ?? keyed.key_bytes ?? null,
       coinType: null,
     }))
     .with({ kind: 'abi' }, (abi) => ({
       ...base,
       recordKind: 'ABI content type',
-      recordKey: abi.contentType?.toString() ?? null,
+      recordKey:
+        abi.content_type?.toString() ?? abi.content_type_decimal ?? null,
       coinType: null,
     }))
     .with({ kind: 'interface' }, (iface) => ({
       ...base,
       recordKind: 'interface',
-      recordKey: iface.interfaceId,
+      recordKey: iface.interface_id,
       coinType: null,
     }))
-    .exhaustive()
+    .otherwise(() => undefined)
 }
 
-const namedResourceOf = (grant: ResolverRoleGrant) =>
-  grant.recordResource ? [toNamedResource(grant.recordResource)] : []
+const namedResourceOf = (row: BignameResolverRole) =>
+  row.record_resource ? (toNamedResource(row.record_resource) ?? []) : []
 
 /**
- * The EAC resource a grant targets: the indexer's EAC resource when it serves
+ * The EAC resource a grant targets: bigname's `eac_resource` when it serves
  * one, else the hash of the record it is scoped to. Neither present does not
  * prove root, so the scope stays unknown and no write can target 0 by
  * inference. The registration handle is opaque and cannot recover it.
  */
-const resourceOf = (grant: ResolverRoleGrant): string | null =>
-  grant.eacResource ??
-  (grant.recordResource ? BigInt(grant.recordResource.hash).toString() : null)
+const resourceOf = (row: BignameResolverRole): string | null =>
+  row.eac_resource ??
+  (row.record_resource ? BigInt(row.record_resource.hash).toString() : null)
 
-const toUnixSeconds = (date: Date | null | undefined): number | null =>
-  date ? Math.floor(date.getTime() / 1000) : null
-
-const toResolverRole = (grant: ResolverRoleGrant): ResolverRole => ({
-  account: grant.account,
-  resource: resourceOf(grant),
-  registrationId: grant.registrationId ?? undefined,
-  roleBitmap: powersToResolverRoleBitmap(grant.powers).toString(),
-  blockNumber: grant.grantedAt?.blockNumber ?? 0,
-  transactionHash: grant.grantedAt?.transactionHash ?? null,
-  timestamp: toUnixSeconds(grant.grantedAt?.timestamp),
-  name: grant.name,
+const toResolverRole = (row: BignameResolverRole): ResolverRole => ({
+  account: row.address,
+  resource: resourceOf(row),
+  registrationId: row.registration_id,
+  roleBitmap: powersToResolverRoleBitmap(row.powers).toString(),
+  blockNumber: row.grant_event?.block_number ?? 0,
+  transactionHash: row.grant_event?.transaction_hash ?? null,
+  timestamp: toUnixSeconds(row.grant_event?.timestamp) ?? null,
+  name: row.name ?? null,
 })
 
 /** A bound name as a node; every bound name's current resolver is this one. */
 const toResolverNode =
   (resolver: { readonly address: string }) =>
-  (bound: BoundName): ResolverNode => ({
-    id: bound.namehash,
-    name: bound.name,
-    owner: bound.owner ? { id: bound.owner } : null,
+  (detail: NameRecord): ResolverNode => ({
+    id: detail.namehash,
+    name: detail.name,
+    owner: detail.owner ? { id: detail.owner } : null,
     resolver: { id: resolver.address, address: resolver.address },
   })
 
-/** A row the indexer derived from state has no transaction to show. */
-const toResolverEvent = (row: HistoryEvent): ResolverEvent[] =>
-  row.blockNumber === null || row.transactionHash === null
+/** A row bigname derived from state has no transaction to show. */
+const toResolverEvent = (row: EventRow): ResolverEvent[] =>
+  row.block_number === null || row.transaction_hash === null
     ? []
     : [
         {
           id: row.id,
           type: row.kind ?? row.type,
-          blockNumber: row.blockNumber,
-          timestamp: toUnixSeconds(row.timestamp),
-          transactionHash: row.transactionHash,
+          blockNumber: row.block_number,
+          timestamp: toUnixSeconds(row.timestamp) ?? null,
+          transactionHash: row.transaction_hash,
           data: JSON.stringify(flattenHistoryData(row.data)),
         },
       ]
 
-type ResolverRef = { readonly address: Address }
+type ResolverRef = { readonly chainId: number; readonly address: Address }
 
 const resolverRefOf = (address: Address): ResolverRef => ({
+  chainId: envConfig.chain.id,
   address: address.toLowerCase() as Address,
 })
 
@@ -349,18 +361,13 @@ const readResolverCollection = <T>(
   read: (
     cursor: string | undefined,
     signal?: AbortSignal,
-  ) => ResultAsync<AuditedPage<T>, IndexerReadError>,
+  ) => ResultAsync<Envelope<readonly T[]>, BignameError>,
   signal: AbortSignal | undefined,
-): ResultAsync<Collection<T>, IndexerReadError> =>
-  readAllItems(
-    // Each page is read whole, so its completeness survives the walk.
-    (cursor, pageSignal) =>
-      read(cursor, pageSignal).map((page) => ({ ...page, items: [page] })),
-    { signal },
-  ).map((pages) => ({
-    rows: pages.flatMap((page) => page.items),
+): ResultAsync<Collection<T>, BignameError> =>
+  readAllEnvelopes(read, { signal }).map((pages) => ({
+    rows: pages.flatMap((page) => page.data),
     status: pages.reduce<Completeness>(
-      (status, page) => weaker(status, page.completeness),
+      (status, page) => weaker(status, page.meta.completeness ?? 'full'),
       'full',
     ),
   }))
@@ -383,58 +390,57 @@ export const formatRoleHolderCount = (
     .otherwise((formatted) => `${formatted} role holders`)
 
 const readOverview = (
-  { address }: ResolverRef,
+  { chainId, address }: ResolverRef,
   signal: AbortSignal | undefined,
 ) =>
-  retryStaleRead(
+  retryStale(
     (requestSignal) =>
-      indexer.getResolver(
-        { address, pageSize: OVERVIEW_NODES_PAGE_SIZE },
+      bigname.resolver(
+        chainId,
+        address,
+        { page_size: OVERVIEW_NODES_PAGE_SIZE },
         { signal: requestSignal },
       ),
+    isStale,
     { signal },
   )
 
-/** The overview, which only the node count comes from; a failure leaves the rest to render. */
-type BoundNamesRead =
-  | { readonly status: 'served'; readonly overview: IndexedResolverOverview }
-  | { readonly status: 'unknown' }
-  | { readonly status: 'failed' }
+type OverviewPage = Envelope<BignameResolverOverview>
 
+/**
+ * The overview, or null when bigname fails to serve it for any reason but an
+ * unknown resolver: only the node count comes from it, so the rest still renders.
+ */
 const readBoundNames = (
   resolver: ResolverRef,
   signal: AbortSignal | undefined,
-): Promise<BoundNamesRead> =>
+) =>
   readOverview(resolver, signal)
-    .map(
-      (overview): BoundNamesRead =>
-        overview === null
-          ? { status: 'unknown' }
-          : { status: 'served', overview },
+    .map((overview): OverviewPage | null => overview)
+    .orElse((error) =>
+      error.code === 'not_found' ? errAsync(error) : okAsync(null),
     )
-    .unwrapOr({ status: 'failed' })
 
 const toOverview = (
   resolver: ResolverRef,
-  bound: BoundNamesRead,
-  links: Collection<ResolverLinkRow>,
-  roles: Collection<ResolverRoleGrant>,
-  events: Page<HistoryEvent> | null,
+  overview: OverviewPage | null,
+  links: Collection<BignameResolverLink>,
+  roles: Collection<BignameResolverRole>,
+  events: Envelope<readonly EventRow[]> | null,
 ): ResolverOverview => {
-  const overview = bound.status === 'served' ? bound.overview : null
-  const boundNames = overview?.boundNames
+  const boundNames = overview?.data.bound_names
   const resolverLinks = toLinks(links.rows.flatMap(toLinkedName))
   const resolverRoles = roles.rows.map(toResolverRole)
   return {
     address: resolver.address,
     nodeCount: boundNames
-      ? (boundNames.totalCount ?? boundNames.items.length)
+      ? (boundNames.page.total_count ?? boundNames.data.length)
       : null,
     nodeCountIsLowerBound:
       !!boundNames &&
-      boundNames.totalCount === null &&
-      boundNames.nextCursor !== null,
-    mirrorRegistry: overview?.mirrorRegistry ?? null,
+      boundNames.page.total_count === null &&
+      boundNames.page.has_more,
+    mirrorRegistry: overview?.data.mirror?.registry.address ?? null,
     links: resolverLinks,
     linkCount: links.status === 'unsupported' ? null : resolverLinks.length,
     linksStatus: links.status,
@@ -446,38 +452,27 @@ const toOverview = (
         : new Set(resolverRoles.map(({ account }) => account.toLowerCase()))
             .size,
     namedResources: roles.rows.flatMap(namedResourceOf),
-    events: events ? events.items.flatMap(toResolverEvent) : null,
-    eventsHasMore: events ? events.nextCursor !== null : false,
+    events: events ? events.data.flatMap(toResolverEvent) : null,
+    eventsHasMore: events?.page?.has_more ?? false,
   }
 }
 
-const readResolverLinks = (
-  { address }: ResolverRef,
-  signal: AbortSignal | undefined,
-) =>
-  readResolverCollection(
-    (cursor, pageSignal) =>
-      indexer.getResolverLinks(
-        { address, pageSize: COLLECTION_PAGE_SIZE, ...(cursor && { cursor }) },
-        { signal: pageSignal },
-      ),
-    signal,
-  )
-
 const readResolverRoles = (
-  { address }: ResolverRef,
+  { chainId, address }: ResolverRef,
   signal: AbortSignal | undefined,
 ) =>
-  readResolverCollection(
+  readResolverCollection<BignameResolverRole>(
     (cursor, pageSignal) =>
-      indexer.getResolverRoles(
-        { address, pageSize: COLLECTION_PAGE_SIZE, ...(cursor && { cursor }) },
+      bigname.resolverRoles(
+        chainId,
+        address,
+        { page_size: MAX_PAGE_SIZE, ...(cursor && { cursor }) },
         { signal: pageSignal },
       ),
     signal,
   )
 
-/** `account`'s grants on the resolver, with the setter arguments the indexer decoded for them. */
+/** `account`'s grants on the resolver, with the setter arguments bigname decoded for them. */
 export const getResolverRoleGrants = (
   {
     address,
@@ -487,7 +482,7 @@ export const getResolverRoleGrants = (
 ) =>
   readResolverRoles(resolverRefOf(address), signal).map(({ rows }) => {
     const held = rows.filter(
-      (grant) => grant.account.toLowerCase() === account.toLowerCase(),
+      (row) => row.address.toLowerCase() === account.toLowerCase(),
     )
     return {
       roles: held.map(toResolverRole),
@@ -496,52 +491,66 @@ export const getResolverRoleGrants = (
   })
 
 /**
- * The newest events, or null when the indexer fails to serve them, so a
- * failure does not take the other tabs down.
+ * The newest events, or null when bigname fails to serve them, so a failure
+ * does not take the other tabs down.
  */
 const readRecentEvents = (
-  { address }: ResolverRef,
+  { chainId, address }: ResolverRef,
   signal: AbortSignal | undefined,
-): Promise<Page<HistoryEvent> | null> =>
-  retryStaleRead(
+) =>
+  retryStale(
     (requestSignal) =>
-      indexer.getEvents(
+      bigname.events(
         {
-          resolver: address,
+          resolver: `${chainId}:${address}`,
+          include: ['data', 'raw'],
           order: 'desc',
-          pageSize: RESOLVER_EVENTS_PAGE_SIZE,
+          page_size: RESOLVER_EVENTS_PAGE_SIZE,
         },
         { signal: requestSignal },
       ),
+    isStale,
     { signal },
-  ).unwrapOr(null)
+  )
+    .map((events): Envelope<readonly EventRow[]> | null => events)
+    .orElse(() =>
+      okAsync<Envelope<readonly EventRow[]> | null, BignameError>(null),
+    )
 
 /**
- * A resolver's overview in four indexer reads, together: the overview for its
- * bound names, the links and roles collections, and its events.
+ * A resolver's overview in four bigname reads, together: the overview for its
+ * bound names, the `/links` and `/roles` collections, and its events.
  * The overview itself carries no counts or samples (bigname #954). Null when
- * the indexer knows no resolver at this address.
+ * bigname knows no resolver at this address.
  */
 const getResolverOverview = (
   { address }: GetResolverOverviewParameters,
   signal?: AbortSignal,
 ) => {
   const resolver = resolverRefOf(address)
-  return ResultAsync.fromSafePromise(
-    Promise.all([
-      readBoundNames(resolver, signal),
-      readResolverLinks(resolver, signal),
-      readResolverRoles(resolver, signal),
-      readRecentEvents(resolver, signal),
-    ]),
-  )
-    .andThen(([bound, links, roles, events]) =>
-      // An unknown resolver's collections fail too; only the overview says it is unknown.
-      bound.status === 'unknown'
-        ? ok<ResolverOverview | null, IndexerReadError>(null)
-        : Result.combine([links, roles]).map(([links, roles]) =>
-            toOverview(resolver, bound, links, roles, events),
-          ),
+  const { chainId } = resolver
+  return ResultAsync.combine([
+    readBoundNames(resolver, signal),
+    readResolverCollection<BignameResolverLink>(
+      (cursor, pageSignal) =>
+        bigname.resolverLinks(
+          chainId,
+          resolver.address,
+          { page_size: MAX_PAGE_SIZE, ...(cursor && { cursor }) },
+          { signal: pageSignal },
+        ),
+      signal,
+    ),
+    readResolverRoles(resolver, signal),
+    readRecentEvents(resolver, signal),
+  ])
+    .map(([overview, links, roles, events]): ResolverOverview | null =>
+      toOverview(resolver, overview, links, roles, events),
+    )
+    .orElse((error) =>
+      error.code === 'not_found'
+        ? okAsync<ResolverOverview | null, BignameError>(null)
+        : errAsync(error),
     )
     .mapErr((cause) => new GetResolverOverviewError({ cause }))
 }
@@ -561,41 +570,35 @@ const readBoundNamesPage = (
   cursor: string | undefined,
   signal: AbortSignal | undefined,
 ) =>
-  retryStaleRead(
+  retryStale(
     (requestSignal) =>
-      indexer.getResolver(
-        {
-          address: resolver.address,
-          pageSize: RESOLVER_NODES_PAGE_SIZE,
-          ...(cursor && { cursor }),
-        },
+      bigname.resolver(
+        resolver.chainId,
+        resolver.address,
+        cursor
+          ? { page_size: RESOLVER_NODES_PAGE_SIZE, cursor }
+          : { page_size: RESOLVER_NODES_PAGE_SIZE },
         { signal: requestSignal },
       ),
+    isStale,
     { signal },
   )
-    .andThen((overview) =>
-      match({ overview, cursor })
-        .returnType<ResultAsync<ResolverNodesPage, IndexerReadError>>()
-        .with({ overview: P.nonNullable }, ({ overview }) =>
-          okAsync({
-            nodes: overview.boundNames.items.map(toResolverNode(resolver)),
-            nextCursor: overview.boundNames.nextCursor,
-            totalCount: overview.boundNames.totalCount,
-          }),
-        )
-        // A resolver the indexer has not indexed serves no names.
-        .with({ cursor: undefined }, () =>
-          okAsync({ nodes: [], nextCursor: null, totalCount: 0 }),
-        )
-        .otherwise(() =>
-          errAsync(
-            new IndexerReadError({
-              kind: 'unavailable',
-              message: 'The resolver is no longer indexed',
-              cause: undefined,
-            }),
-          ),
-        ),
+    .map(
+      ({ data }): ResolverNodesPage => ({
+        nodes: data.bound_names.data.map(toResolverNode(resolver)),
+        nextCursor: data.bound_names.page.next_cursor,
+        totalCount: data.bound_names.page.total_count,
+      }),
+    )
+    // A resolver bigname has not indexed serves no names.
+    .orElse((error) =>
+      error.code === 'not_found' && cursor === undefined
+        ? okAsync<ResolverNodesPage, BignameError>({
+            nodes: [],
+            nextCursor: null,
+            totalCount: 0,
+          })
+        : errAsync(error),
     )
     .mapErr((cause) => new GetResolverOverviewError({ cause }))
 
