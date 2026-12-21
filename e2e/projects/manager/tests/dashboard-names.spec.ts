@@ -103,6 +103,11 @@ test.describe('Names read from bigname', () => {
   }, async ({ connectedPage: page, mockBigname, accounts }) => {
     const prefix = uniquePrefix('pg')
     const names = numberedNames(prefix)
+    // Make page one differ until the debounced search has filtered the list.
+    addName(mockBigname, {
+      name: `${uniquePrefix('aaa')}.eth`,
+      owner: accounts.getAddress('user'),
+    })
     // The later the name, the sooner it expires.
     names.forEach((name, index) => {
       addName(mockBigname, {

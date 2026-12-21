@@ -7,7 +7,7 @@
  * label for an EAC resource, and grouping role rows by account and scope.
  */
 
-import type { Power, ResolverPower } from '@ens-apps/indexer/bigname'
+import type { ResolverPower } from '@ens-apps/indexer/bigname'
 import {
   computeResolverResource,
   decodeResolverRoleBitmap,
@@ -59,10 +59,10 @@ const RESOLVER_ROLE_BY_POWER: Readonly<Record<ResolverPower, ResolverRole>> = {
   admin_upgrade: 'ROLE_UPGRADE_ADMIN',
 }
 
-const isResolverPower = (power: Power): power is ResolverPower =>
+const isResolverPower = (power: string): power is ResolverPower =>
   Object.hasOwn(RESOLVER_ROLE_BY_POWER, power)
 
-export const powersToResolverRoleBitmap = (powers: readonly Power[]): bigint =>
+export const powersToResolverRoleBitmap = (powers: readonly string[]): bigint =>
   encodeResolverRoleBitmap(
     powers.flatMap((power) =>
       isResolverPower(power) ? [RESOLVER_ROLE_BY_POWER[power]] : [],

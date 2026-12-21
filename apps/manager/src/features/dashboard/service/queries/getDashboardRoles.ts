@@ -1,4 +1,3 @@
-import { readNamesForAddress } from '@ens-apps/indexer/bigname'
 import {
   type IndexerReadError,
   type ReadNamesForAddress,
@@ -10,7 +9,7 @@ import { qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { skipToken } from '@tanstack/react-query'
 import { ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
-import { bigname } from '@/lib/bigname'
+import { indexer } from '@/lib/indexer'
 import { toHeldRolesByName } from '../../heldRoles'
 
 class GetDashboardRolesError extends TaggedError('GetDashboardRolesError')<{
@@ -46,7 +45,7 @@ export const getDashboardRolesQueryOptions = (addresses: readonly Address[]) =>
     queryFn:
       addresses.length > 0
         ? ({ signal }) =>
-            getDashboardRoles(readNamesForAddress(bigname), addresses, signal)
+            getDashboardRoles(indexer.getNamesForAddress, addresses, signal)
         : skipToken,
     meta: {
       dependsOn: ['indexer'],
