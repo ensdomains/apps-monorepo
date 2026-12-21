@@ -314,7 +314,7 @@ export const getDashboardSubnameCountsQueryOptions = (
       addresses.length > 0
         ? ({ signal }) =>
             getDashboardOwnedNames(
-              readNamesForAddress(bigname),
+              indexer.getNamesForAddress,
               addresses,
               signal,
             )

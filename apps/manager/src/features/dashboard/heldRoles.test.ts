@@ -21,6 +21,16 @@ const summary = (name: string, heldPowers: readonly string[]): NameSummary => ({
 })
 
 describe('toHeldRolesByName', () => {
+  it('distinguishes transfer from transfer admin', () => {
+    const roles = toHeldRolesByName([
+      summary('test.eth', ['can_transfer', 'can_transfer_admin']),
+    ])
+    expect(roles.get('test.eth')).toEqual({
+      count: 2,
+      roles: [{ role: 'ROLE_CAN_TRANSFER', isAdmin: true, isUser: true }],
+    })
+  })
+
   it('counts admin and user grants apart, as Explorer does', () => {
     const roles = toHeldRolesByName([
       summary('jringenberg.eth', [

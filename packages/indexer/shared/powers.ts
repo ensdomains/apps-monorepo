@@ -35,7 +35,7 @@ const NYBBLES: Readonly<
 
 const ADMIN_OFFSET = 32
 
-// The transfer role exists only as an admin role, which bigname names by its contract constant.
+// Bigname names the transfer admin role by its contract constant.
 const toAdminPower = (power: string) =>
   power === 'can_transfer' ? 'can_transfer_admin' : `admin_${power}`
 
@@ -43,6 +43,7 @@ const toAdminPower = (power: string) =>
 export const decodePowers = (
   bitmap: bigint,
   contract: RoleContract,
+  registryScope?: 'root' | 'token',
 ): readonly string[] =>
   Array.from({ length: 2 * ADMIN_OFFSET }, (_, nybble) => nybble).flatMap(
     (nybble) => {
@@ -50,9 +51,12 @@ export const decodePowers = (
       const isAdmin = nybble >= ADMIN_OFFSET
       const power = NYBBLES[contract][nybble % ADMIN_OFFSET]
       if (power === undefined) return []
+      if (registryScope === 'token' && power === 'renew') return []
       if (isAdmin) return [toAdminPower(power)]
-      // A bare transfer bit carries no power; only its admin form does.
-      return power === 'can_transfer' ? [] : [power]
+      // Older registries only have the admin form of the transfer role.
+      return power === 'can_transfer' && registryScope === undefined
+        ? []
+        : [power]
     },
   )
 
@@ -61,10 +65,11 @@ export const diffPowers = (
   before: bigint,
   after: bigint,
   contract: RoleContract,
+  registryScope?: 'root' | 'token',
 ) => ({
-  powers: decodePowers(after, contract),
-  addedPowers: decodePowers(after & ~before, contract),
-  removedPowers: decodePowers(before & ~after, contract),
+  powers: decodePowers(after, contract, registryScope),
+  addedPowers: decodePowers(after & ~before, contract, registryScope),
+  removedPowers: decodePowers(before & ~after, contract, registryScope),
 })
 
 // zigens names roles after the contract constants, e.g. `SET_RESOLVER_ADMIN`.
@@ -74,8 +79,7 @@ const ZIGENS_RESOLVER_NAMES: Readonly<Record<string, string>> = {
 
 /** A zigens role name in bigname's vocabulary. */
 export const toPowerName = (role: string): string => {
-  if (role === 'CAN_TRANSFER_ADMIN' || role === 'CAN_TRANSFER')
-    return 'can_transfer_admin'
+  if (role === 'CAN_TRANSFER_ADMIN') return 'can_transfer_admin'
   const isAdmin = role.endsWith('_ADMIN')
   const base = (isAdmin ? role.slice(0, -'_ADMIN'.length) : role).replace(
     /^ROLE_/,

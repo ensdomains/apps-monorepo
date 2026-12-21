@@ -43,6 +43,27 @@ describe('parseEventData', () => {
 })
 
 describe('toHistoryEvent', () => {
+  it.each([
+    [12287092, '0x1', ['renew']],
+    [12287093, '0x1', ['can_transfer']],
+    [12287093, '0x0', ['renew', 'can_transfer']],
+  ] as const)(
+    'decodes Sepolia registry permissions at block %s on resource %s',
+    (blockNumber, resource, powers) => {
+      const row = event(
+        'EACRolesChanged',
+        JSON.stringify({
+          resource,
+          oldRoleBitmap: '0x0',
+          newRoleBitmap: '0x10010000',
+        }),
+      )
+      expect(toHistoryEvent({ ...row, blockNumber }, CONTEXT)).toMatchObject({
+        data: { powers, added_powers: powers },
+      })
+    },
+  )
+
   it('pairs each registration only with its own payment in a batch', () => {
     const actionId = (
       type: string,
@@ -128,6 +149,24 @@ describe('toHistoryEvent', () => {
       ).toBe(expected)
     },
   )
+
+  it.each([
+    ['ABIUpdated', { contentType: 1 }, { key: 'abi:1' }],
+    [
+      'InterfaceUpdated',
+      { interfaceID: '0x01ffc9a7' },
+      { key: 'interface:0x01ffc9a7' },
+    ],
+    ['NameUpdated', { name: 'test.eth' }, { key: 'name', value: 'test.eth' }],
+    ['AddressUpdated', { coinType: 60 }, { key: 'addr:60' }],
+    ['Cleared', {}, { action: 'record_version_changed' }],
+  ] as const)('maps %s on a shared record', (type, fields, data) => {
+    const row = event(type, JSON.stringify({ ...fields, recordId: '4' }))
+    expect(toHistoryEvent(row, CONTEXT)).toMatchObject({
+      kind: type === 'Cleared' ? 'RecordVersionChanged' : 'RecordChanged',
+      data: { ...data, record_id: '4' },
+    })
+  })
 
   it.each([
     ['NameUnwrapped', 'AuthorityTransferred', { action: 'name_unwrapped' }],

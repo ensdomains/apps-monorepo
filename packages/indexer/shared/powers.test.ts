@@ -41,6 +41,7 @@ describe('toPowerName', () => {
     ['SET_ADDRESS', 'set_addr'],
     ['SET_ADDRESS_ADMIN', 'admin_set_addr'],
     ['CAN_TRANSFER_ADMIN', 'can_transfer_admin'],
+    ['CAN_TRANSFER', 'can_transfer'],
   ])('names %s as %s', (role, power) => {
     expect(toPowerName(role)).toBe(power)
   })

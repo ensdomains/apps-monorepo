@@ -6,7 +6,34 @@ import type {
   HistoryEventType,
 } from '../reads/history.types'
 import { toUnixSeconds } from '../shared/values'
-import { toZigensTypes, toZigensTypesForKinds } from './history'
+import { parseEventData, toZigensTypes, toZigensTypesForKinds } from './history'
+import type { Connection, ZigensEvent } from './zigens.types'
+
+// `involved` covers owner/from/to, but an EAC grant or revoke names its grantee in `account`.
+export const addressRoleFilter = (where: Readonly<Record<string, unknown>>) => {
+  const { involved, ...filters } = where
+  // An unfiltered address feed would otherwise page through every grant on the chain.
+  const scoped =
+    filters.contractAddress !== undefined || filters.namehash !== undefined
+  const types = filters.type_in
+  if (
+    typeof involved !== 'string' ||
+    (Array.isArray(types) ? !types.includes('EACRolesChanged') : !scoped)
+  )
+    return null
+  return {
+    where: { ...filters, or: [{ involved }, { type: 'EACRolesChanged' }] },
+    select: (page: Connection<ZigensEvent>): Connection<ZigensEvent> => ({
+      ...page,
+      totalCount: null,
+      edges: page.edges.filter(({ node }) => {
+        if (node.type !== 'EACRolesChanged') return true
+        const { account } = parseEventData(node.data)
+        return typeof account === 'string' && account.toLowerCase() === involved
+      }),
+    }),
+  }
+}
 
 /** The filters every history read takes, besides its subject. */
 export type HistoryFilter = Readonly<{
