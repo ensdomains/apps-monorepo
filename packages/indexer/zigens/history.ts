@@ -67,7 +67,7 @@ const ZERO_RESOURCE = /^0x0*$/
 export type EventContext = Readonly<{
   protocol?: 'v1' | 'v2'
   chainId: number
-  /** Which role table decodes `EACRolesChanged`; registries unless read for a resolver. */
+  /** Role table of the emitting contract. */
   roleContract: RoleContract
   children?: Readonly<{
     parent: string
@@ -98,6 +98,17 @@ const toBitmap = (value: unknown) => {
 
 const isRoot = ({ data }: Input) => ZERO_RESOURCE.test(str(data.resource) ?? '')
 
+// Matches Zigens' registryRoleVersion: Sepolia switched to root-only renewal here.
+const registryScope = (input: Input) => {
+  if (
+    input.context.roleContract !== 'registry' ||
+    input.context.chainId !== 11155111 ||
+    input.event.blockNumber < 12_287_093
+  )
+    return undefined
+  return isRoot(input) ? 'root' : 'token'
+}
+
 const tokenIdOf = ({ data }: Input) => str(data.tokenId ?? data.id)
 
 const registrationActionId = ({ event, data }: Input) => {
@@ -121,6 +132,7 @@ const currentRegistrationId = ({ event, context, data }: Input) => {
 }
 
 const toRecordTarget = ({ event, data, context }: Input) => ({
+  record_id: str(data.recordId),
   resolver: contractRef(
     context.chainId,
     data.resolver ?? event.contractAddress,
@@ -151,17 +163,22 @@ const fixed = (kind: HistoryEventKind) => ({
   toKind: () => kind,
 })
 
-const TEXT_RECORD: Mapper = {
+const namedRecord = (prefix: 'text' | 'data'): Mapper => ({
   type: 'record',
   ...fixed('RecordChanged'),
   toData: (input) => ({
     action: 'record_changed',
     key:
-      input.data.key === undefined ? undefined : `text:${str(input.data.key)}`,
+      input.data.key === undefined
+        ? undefined
+        : `${prefix}:${str(input.data.key)}`,
     value: str(input.data.value),
     ...toRecordTarget(input),
   }),
-}
+})
+
+const TEXT_RECORD = namedRecord('text')
+const DATA_RECORD = namedRecord('data')
 
 const ADDRESS_RECORD: Mapper = {
   type: 'record',
@@ -189,7 +206,6 @@ const keyedRecord = (
     action: 'record_changed',
     key,
     value: str(toValue(input)),
-    record_id: str(input.data.recordId),
     ...toRecordTarget(input),
   }),
 })
@@ -198,6 +214,39 @@ const CONTENTHASH_RECORD = keyedRecord(
   'contenthash',
   ({ data }) => data.contentHash ?? data.hash,
 )
+
+const NAME_RECORD = keyedRecord('name', ({ data }) => data.name)
+
+const ABI_RECORD: Mapper = {
+  type: 'record',
+  ...fixed('RecordChanged'),
+  toData: (input) => ({
+    action: 'record_changed',
+    key: `abi:${input.data.contentType}`,
+    ...toRecordTarget(input),
+  }),
+}
+
+const INTERFACE_RECORD: Mapper = {
+  type: 'record',
+  ...fixed('RecordChanged'),
+  toData: (input) => ({
+    action: 'record_changed',
+    key: `interface:${input.data.interfaceID}`,
+    value: str(input.data.implementer),
+    ...toRecordTarget(input),
+  }),
+}
+
+const RECORD_CLEAR: Mapper = {
+  type: 'record',
+  ...fixed('RecordVersionChanged'),
+  toData: (input) => ({
+    action: 'record_version_changed',
+    record_version: str(input.data.newVersion),
+    ...toRecordTarget(input),
+  }),
+}
 
 const RESOLVER_CHANGE: Mapper = {
   type: 'resolver',
@@ -337,41 +386,22 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
     }),
   },
   TextUpdated: TEXT_RECORD,
+  DataUpdated: DATA_RECORD,
+  DataChanged: DATA_RECORD,
   ContenthashUpdated: CONTENTHASH_RECORD,
   ContenthashChanged: CONTENTHASH_RECORD,
   PubkeyChanged: keyedRecord('pubkey', () => undefined),
-  NameChanged: keyedRecord('name', ({ data }) => data.name),
-  VersionChanged: {
-    type: 'record',
-    ...fixed('RecordVersionChanged'),
-    toData: (input) => ({
-      action: 'record_version_changed',
-      record_version: str(input.data.newVersion),
-      ...toRecordTarget(input),
-    }),
-  },
+  NameChanged: NAME_RECORD,
+  NameUpdated: NAME_RECORD,
+  VersionChanged: RECORD_CLEAR,
+  Cleared: RECORD_CLEAR,
   TextChanged: TEXT_RECORD,
   AddressUpdated: ADDRESS_RECORD,
   AddressChanged: ADDRESS_RECORD,
-  ABIChanged: {
-    type: 'record',
-    ...fixed('RecordChanged'),
-    toData: (input) => ({
-      action: 'record_changed',
-      key: `abi:${input.data.contentType}`,
-      ...toRecordTarget(input),
-    }),
-  },
-  InterfaceChanged: {
-    type: 'record',
-    ...fixed('RecordChanged'),
-    toData: (input) => ({
-      action: 'record_changed',
-      key: `interface:${input.data.interfaceID}`,
-      value: str(input.data.implementer),
-      ...toRecordTarget(input),
-    }),
-  },
+  ABIChanged: ABI_RECORD,
+  ABIUpdated: ABI_RECORD,
+  InterfaceChanged: INTERFACE_RECORD,
+  InterfaceUpdated: INTERFACE_RECORD,
   SubregistryUpdated: {
     type: 'subregistry',
     ...fixed('SubregistryChanged'),
@@ -400,6 +430,7 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
         toBitmap(input.data.oldRoleBitmap),
         toBitmap(input.data.newRoleBitmap),
         input.context.roleContract,
+        registryScope(input),
       )
       return {
         action: 'permission_changed',

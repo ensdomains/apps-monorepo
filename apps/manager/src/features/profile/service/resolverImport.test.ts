@@ -248,6 +248,15 @@ const fixture = (nameBased = false) => {
 beforeEach(() => vi.resetAllMocks())
 
 describe('resolver record import', () => {
+  it('blocks an inventory that belongs to a different resolver', async () => {
+    fixture()
+    mocks.getRecordKeys.mockReturnValue(
+      okAsync({ resolver: WALLET, inventory: inventory([]) }),
+    )
+    const imported = await importResolverRecords(NAME, source)
+    expect(imported.blockedKeys).toContain('record inventory')
+  })
+
   it.each([['abi'], ['ABI'], []])(
     'blocks a failed ABI read advertised by the inventory with keys %j',
     async (...knownKeys: string[]) => {
@@ -302,6 +311,12 @@ describe('resolver record import', () => {
     state.data['org.example.binary'] = '0x00ff0100'
     const imported = await importResolverRecords(NAME, source)
     expect(imported.blockedKeys).toEqual([])
+    expect(mocks.getRecordKeys).toHaveBeenCalledWith({
+      name: NAME,
+      resolver: RESOLVER,
+    })
+    expect(imported.warnings.join(' ')).toContain('data:org.example.binary')
+    expect(imported.warnings.join(' ')).toContain('interface:0x12345678')
     expect(imported.records.interfaces).toEqual([
       { interfaceId: '0x12345678', implementer: WALLET },
     ])

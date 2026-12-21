@@ -147,6 +147,164 @@ describe('createZigensIndexer', () => {
     expect(page.items.map((row) => row.name)).toEqual(['a.test.eth'])
   })
 
+  it('includes binary keys in the active resolver inventory', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} ResolverOfName`]: () => ({
+        domains: [
+          {
+            ...v2('test.eth'),
+            resolver: {
+              address: ADDRESS,
+              dataKeys: ['app:config'],
+              interfaces: [{ interfaceId: '0x01ffc9a7' }],
+            },
+          },
+        ],
+      }),
+      [`${ZIGENS_V1} ResolverOfName`]: () => ({ domains: [] }),
+    })
+    expect(await indexer.getRecordKeys({ name: 'test.eth' })).toMatchObject({
+      value: {
+        inventory: { knownKeys: ['data:app:config', 'interface:0x01ffc9a7'] },
+      },
+    })
+  })
+
+  it('discovers binary keys from record writes even when only a value hash is indexed', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} EventConnection`]: () =>
+        events([
+          event('DataUpdated', 3970146, {
+            key: 'binary',
+            recordId: '4',
+            valueHash: '0x1234',
+          }),
+        ]),
+      [`${ZIGENS_V1} EventConnection`]: () =>
+        events([
+          event('DataChanged', 3970145, { key: 'legacy', value: '0xab' }),
+        ]),
+    })
+    const result = await indexer.getEvents({
+      name: 'test.eth',
+      resolver: ADDRESS,
+      types: ['record'],
+    })
+    const items = result.isOk() ? result.value.items : []
+    expect(items[0]?.data).not.toHaveProperty('value')
+    expect(items).toMatchObject([
+      { data: { key: 'data:binary', record_id: '4' } },
+      { data: { key: 'data:legacy', value: '0xab' } },
+    ])
+  })
+
+  it('keeps the first page of general address activity scoped to that address', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} EventConnection`]: ({ where }) => {
+        expect(where).toEqual({ involved: ADDRESS, protocol: 'v2' })
+        return events([event('Transfer', 3970147, { to: ADDRESS })])
+      },
+      [`${ZIGENS_V1} EventConnection`]: () => events([]),
+    })
+    expect(await indexer.getAddressHistory({ address: ADDRESS })).toMatchObject(
+      {
+        value: { items: [{ type: 'transfer' }] },
+      },
+    )
+  })
+
+  it.each(['address', 'root'])(
+    'includes only the grantee’s role events in %s history',
+    async (source) => {
+      const grant = {
+        resource: '0x0',
+        oldRoleBitmap: '0x0',
+        newRoleBitmap: '0x1',
+      }
+      const { indexer } = indexerWith({
+        [`${ZIGENS} EventConnection`]: ({ where }) => {
+          // Zigens only indexes owner, from and to under `involved`.
+          if (where && typeof where === 'object' && 'involved' in where)
+            return events([])
+          return events([
+            event('EACRolesChanged', 3970147, {
+              ...grant,
+              account: '0x0000000000000000000000000000000000000002',
+            }),
+            event('EACRolesChanged', 3970146, { ...grant, account: ADDRESS }),
+          ])
+        },
+        [`${ZIGENS_V1} EventConnection`]: () => events([]),
+        [`${ZIGENS} RoleEmitters`]: () => ({ r0: { address: ADDRESS } }),
+      })
+      const page = await (source === 'address'
+        ? indexer.getAddressHistory({ address: ADDRESS, types: ['permission'] })
+        : indexer.getEvents({
+            address: ADDRESS,
+            contractAddress: ADDRESS,
+            kinds: ['RootPermissionChanged'],
+          }))
+      expect(page).toMatchObject({
+        value: { items: [{ data: { address: ADDRESS } }], totalCount: null },
+      })
+    },
+  )
+
+  it.each(['events', 'name', 'address'])(
+    'decodes mixed permission emitters in %s history',
+    async (source) => {
+      const resolver = '0x0000000000000000000000000000000000000002'
+      const grant = {
+        account: ADDRESS,
+        oldRoleBitmap: '0x0',
+        newRoleBitmap: '0x1',
+        resource: '0x0',
+      }
+      const { indexer } = indexerWith({
+        [`${ZIGENS} DomainsByNames`]: () => ({ domains: [v2('test.eth')] }),
+        [`${ZIGENS_V1} DomainsByNames`]: () => ({ domains: [] }),
+        [`${ZIGENS} EventConnection`]: () =>
+          events([
+            event('EACRolesChanged', 3970147, grant),
+            {
+              ...event('EACRolesChanged', 3970146, grant),
+              contractAddress: resolver,
+            },
+            {
+              ...event('EACRolesChanged', 3970145, {
+                ...grant,
+                oldRoleBitmap: '0x1',
+                newRoleBitmap: '0x0',
+              }),
+              contractAddress: resolver,
+            },
+          ]),
+        [`${ZIGENS_V1} EventConnection`]: () => events([]),
+        [`${ZIGENS} RoleEmitters`]: (variables) =>
+          Object.fromEntries(
+            Object.entries(variables).map(([key, address]) => [
+              key,
+              address === ADDRESS ? { address } : null,
+            ]),
+          ),
+      })
+      const page = await (source === 'name'
+        ? indexer.getNameHistory({ name: 'test.eth' })
+        : source === 'address'
+          ? indexer.getAddressHistory({ address: ADDRESS })
+          : indexer.getEvents({}))
+      expect(page).toMatchObject({
+        value: {
+          items: [
+            { data: { added_powers: ['registrar'] } },
+            { data: { added_powers: ['set_addr'] } },
+            { data: { removed_powers: ['set_addr'] } },
+          ],
+        },
+      })
+    },
+  )
+
   it('reads ABI and text keys from a specific ENSv1 resolver by namehash', async () => {
     const { indexer } = indexerWith({
       [`${ZIGENS} ResolverAt`]: () => ({ resolvers: [] }),

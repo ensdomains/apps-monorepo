@@ -46,6 +46,7 @@ import {
 } from './filters'
 import { type EventContext, toHistoryEvent, toZigensTypes } from './history'
 import {
+  addressRoleFilter,
   type HistoryFilter,
   isWithinHistoryFilter,
   type RegistrationAnchor,
@@ -304,7 +305,7 @@ export const createZigensIndexer = ({
     fetch,
     timeoutMs,
   })
-  const eventContext: EventContext = { chainId, roleContract: 'registry' }
+  const eventContext = { chainId }
 
   // Full domain selections cost up to 28 units per row against a 10,000-unit budget.
   const readDomains = <Domain>(
@@ -478,31 +479,71 @@ export const createZigensIndexer = ({
     )
   }
 
+  const readRoleRegistries = (
+    request: GraphqlRequest,
+    connection: Connection<ZigensEvent>,
+    signal?: AbortSignal,
+  ) => {
+    const emitters = new Set(
+      connection.edges
+        .filter(({ node }) => node.type === 'EACRolesChanged')
+        .map(({ node }) => node.contractAddress.toLowerCase()),
+    )
+    return ResultAsync.combine(
+      toBatches([...emitters], 20).map((batch) => {
+        const { query, variables } = V2.roleEmitters(batch)
+        return request<Record<string, { address: string } | null>>(
+          query,
+          variables,
+          signal,
+        ).map((rows) =>
+          Object.values(rows).flatMap((row) =>
+            row ? [row.address.toLowerCase()] : [],
+          ),
+        )
+      }),
+    ).map((batches) => new Set(batches.flat()))
+  }
+
   const readEvents = (
     protocol: 'v1' | 'v2',
     where: Readonly<Record<string, unknown>> | null,
     order: 'asc' | 'desc' | undefined,
     after: string | undefined,
     pageSize: number,
-    context: EventContext,
+    context: Omit<EventContext, 'roleContract'>,
     signal?: AbortSignal,
   ): ResultAsync<SourcePage<HistoryEvent>, IndexerReadError> => {
     if (where === null) return okAsync(EMPTY_PAGE)
     const request = protocol === 'v1' ? zigensV1 : zigens
+    const roles = protocol === 'v2' ? addressRoleFilter(where) : null
     return request<{ eventConnection: Connection<ZigensEvent> }>(
       V2.EVENT_CONNECTION,
       {
-        where: { ...where, protocol },
-        first: pageSize,
+        where: { ...(roles?.where ?? where), protocol },
+        first: roles ? MAX_PAGE_SIZE : pageSize,
         after,
         orderDirection: order ?? 'desc',
       },
       signal,
-    ).map(({ eventConnection }) =>
-      fromConnection(eventConnection, (event) =>
-        toHistoryEvent(event, { ...context, protocol }),
-      ),
     )
+      .map(
+        ({ eventConnection }) =>
+          roles?.select(eventConnection) ?? eventConnection,
+      )
+      .andThen((eventConnection) =>
+        readRoleRegistries(request, eventConnection, signal).map((registries) =>
+          fromConnection(eventConnection, (event) =>
+            toHistoryEvent(event, {
+              ...context,
+              protocol,
+              roleContract: registries.has(event.contractAddress.toLowerCase())
+                ? 'registry'
+                : 'resolver',
+            }),
+          ),
+        ),
+      )
   }
 
   const readHistoryChildren = (
@@ -532,7 +573,7 @@ export const createZigensIndexer = ({
     const parent = { namehash: domain.id }
     const read = (
       subject: Readonly<Record<string, unknown>>,
-      context: EventContext,
+      context: Omit<EventContext, 'roleContract'>,
     ) =>
       readEvents(
         protocol,
@@ -973,10 +1014,6 @@ export const createZigensIndexer = ({
     getEvents: (query, options) => {
       const signal = options?.signal
       const pageSize = toPageSize(query.pageSize)
-      const context: EventContext = {
-        chainId,
-        roleContract: query.resolver ? 'resolver' : 'registry',
-      }
       // A registration id is the versioned token id; its rows start at that registration.
       const registration: ResultAsync<
         RegistrationAnchor | null,
@@ -1012,7 +1049,7 @@ export const createZigensIndexer = ({
               query.order,
               after,
               pageSize,
-              context,
+              eventContext,
               signal,
             ),
           readSecond: anchor
@@ -1024,7 +1061,7 @@ export const createZigensIndexer = ({
                   query.order,
                   after,
                   pageSize,
-                  context,
+                  eventContext,
                   signal,
                 ),
           compare: byBlock(query.order),
