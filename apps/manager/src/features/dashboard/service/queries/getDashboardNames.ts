@@ -1,4 +1,3 @@
-import { MAX_PAGE_SIZE } from '@ens-apps/indexer/bigname'
 import type {
   IndexerClient,
   IndexerReadError,
@@ -83,6 +82,8 @@ const getGraceNames = (
 export const DASHBOARD_PAGE_SIZE = 25
 // Rows per read: this covers two dashboard pages.
 export const DASHBOARD_CHUNK_SIZE = 50
+// Rows per subnames read; each indexer caps it at its own page limit.
+const SUBNAMES_CHUNK_SIZE = 200
 
 const SORTS: Readonly<Record<SortField, NamesForAddressQuery['sort']>> = {
   name: 'name',
@@ -98,7 +99,7 @@ export type DashboardNamesQuery = {
   readonly search: string
   /** Only ENSv1 or only ENSv2 names; `null` lists both. */
   readonly version: NameVersion | null
-  /** Only third-level names and deeper, which bigname cannot filter on. */
+  /** Only third-level names and deeper, which the indexer cannot filter on. */
   readonly isSubnamesOnly?: boolean
   /** The wallet that signs profile record writes, not the smart account. */
   readonly recordEditorAddress?: Address
@@ -119,7 +120,7 @@ const readChunk = (
     sort: SORTS[query.sortField],
     order: query.sortDir,
     // A subnames read scans every name the address has, so it reads the most.
-    pageSize: query.isSubnamesOnly ? MAX_PAGE_SIZE : DASHBOARD_CHUNK_SIZE,
+    pageSize: query.isSubnamesOnly ? SUBNAMES_CHUNK_SIZE : DASHBOARD_CHUNK_SIZE,
     ...(query.search && { contains: query.search }),
     ...(query.version && { protocol: query.version }),
     ...(cursor === undefined ? { includeTotal: true } : { cursor }),
@@ -159,7 +160,7 @@ const readChunk = (
 
 // Reads on while a chunk lists less than a page, so every read releases at
 // least a page of names and a page is short only once the names run out.
-// bigname cannot filter subnames, so their read goes to the end for a count.
+// The indexer cannot filter subnames, so their read goes to the end for a count.
 const readListedChunk = ResultFn(async function* (
   readNames: ReadNamesForAddress,
   query: DashboardNamesQuery,
