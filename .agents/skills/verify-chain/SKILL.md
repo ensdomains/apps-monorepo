@@ -21,7 +21,7 @@ The builder checks the pinned revision before compiling bigname. Before tagging 
 
 Use a checkout with the December 2026 Sepolia deployment and its matching dependencies. Before starting any containers, the launcher checks that the fork includes the resolver switch and that Manager, config, smart-account and e2e use the registry and registrar bigname indexes. An older deployment can register a name on the fork while leaving the owner's list empty.
 
-Use the checkout's Foundry image by default. Leave `VERIFY_CHAIN_FOUNDRY_1_9` unset when the checkout already pins Foundry 1.9.0. The override only applies to the earlier Foundry pin.
+The fork runs the Foundry image pinned in the checkout's `e2e/infra/docker-compose.yml`.
 
 ## Launcher interface
 

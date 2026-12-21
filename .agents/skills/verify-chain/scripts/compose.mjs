@@ -8,8 +8,6 @@ const services = [
 const bindings = ['upstream-cache.mjs', 'fork-rpc.mjs', 'runner.sh', 'roles.sql']
 const runLabel = 'verify-chain.run'
 const endpoints = { anvil: ['anvilPort', 8545], 'bigname-api': ['apiPort', 3000] }
-const managerFoundry = 'ghcr.io/foundry-rs/foundry@sha256:8347b728d5d393dac1c018691b36f506d23b9dcd78341d40ea0fcb11c3a19cdd'
-const foundry19 = 'ghcr.io/foundry-rs/foundry@sha256:3a392c18f9b16e665e932de159fb6fa9ed972c4b4352f2f76a1a8c7ca9b57d39'
 const environment = { PATH: process.env.PATH, HOME: process.env.HOME }
 let checkedSocket
 
@@ -64,8 +62,7 @@ function localService(service, name, run, infra) {
   if (index < 0 || index !== command.lastIndexOf('--slots-in-an-epoch') || command[index + 1] !== '1024') {
     throw new Error('Check the Anvil epoch setting in the test stack.')
   }
-  if (run.foundry19 && service.image !== managerFoundry) throw new Error('Check the new Foundry pin first.')
-  return { ...local, image: run.foundry19 ? foundry19 : service.image, command: command.with(index + 1, '32') }
+  return { ...local, command: command.with(index + 1, '32') }
 }
 
 export function projectConfig(config, run, infra) {

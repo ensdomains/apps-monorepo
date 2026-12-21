@@ -12,7 +12,6 @@ import { checkDeployment } from './deployment.mjs'
 const id = 'm0-20261220T120000Z-abcd'
 const run = { id, project: `verify-chain-${id.toLowerCase()}`, anvilPort: 26551, apiPort: 26552, bignameImage,
   engineId: 'test-engine', chainId: 11155111, status: 'ready' }
-const pin = 'ghcr.io/foundry-rs/foundry@sha256:8347b728d5d393dac1c018691b36f506d23b9dcd78341d40ea0fcb11c3a19cdd'
 
 const revision = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
 const current = {
@@ -64,7 +63,7 @@ function stack() {
   const indexer = { ...service, image: bignameImage }
   return { services: {
     'upstream-cache': service, 'anvil-cache-init': service,
-    anvil: { ...service, image: pin, command: ['--slots-in-an-epoch', '1024'] },
+    anvil: { ...service, image: 'foundry', command: ['--slots-in-an-epoch', '1024'] },
     'bigname-postgres': { ...service, volumes: [{ type: 'volume', source: 'bigname-data' }] },
     'bigname-init': indexer, 'bigname-roles': service, 'bigname-rpc': service,
     'bigname-runner': indexer, 'bigname-api': indexer, unrelated: service,
@@ -78,21 +77,12 @@ test('only the private RPC and API publish ports, and the source model stays int
   assert.equal(project.services.unrelated, undefined)
   assert.deepEqual(Object.values(project.services).flatMap(service => service.ports), ['127.0.0.1:26551:8545', '127.0.0.1:26552:3000'])
   assert.deepEqual(project.services.anvil.command, ['--slots-in-an-epoch', '32'])
-  assert.equal(project.services.anvil.image, pin)
+  assert.equal(project.services.anvil.image, 'foundry')
   assert.equal(project.services['bigname-runner'].environment.BIGNAME_DEV_ALLOW_SEPOLIA_START, '1')
   assert.equal(project.volumes['bigname-data'].name, `${run.project}_bigname-data`)
   for (const group of [project.services, project.networks, project.volumes]) {
     for (const resource of Object.values(group)) assert.equal(resource.labels['verify-chain.run'], id)
   }
-})
-
-test('the optional Foundry image requires the reviewed source pin', () => {
-  const choice = { ...run, foundry19: true }
-  const source = stack()
-  assert.equal(projectConfig(source, choice, '/infra').services.anvil.image,
-    'ghcr.io/foundry-rs/foundry@sha256:3a392c18f9b16e665e932de159fb6fa9ed972c4b4352f2f76a1a8c7ca9b57d39')
-  source.services.anvil.image = 'unknown'
-  assert.throws(() => projectConfig(source, choice, '/infra'), /Foundry pin/)
 })
 
 test('a changed epoch or an unreviewed bind mount stops launch', () => {

@@ -134,9 +134,7 @@ async function start(path, identity, ports) {
     }),
   )
   const contracts = checkDeployment(forkBlock, Object.fromEntries(deployments))
-  const choice = process.env.VERIFY_CHAIN_FOUNDRY_1_9 ?? '0'
-  if (!['0', '1'].includes(choice)) throw new Error('Set VERIFY_CHAIN_FOUNDRY_1_9 to 0 or 1.')
-  const run = { ...identity, forkBlock, bignameImage, engineId, status: 'starting', foundry19: choice === '1' }
+  const run = { ...identity, forkBlock, bignameImage, engineId, status: 'starting' }
   const up = prepare(run, infra)
   if (inventory(run).some(group => group.ids.length)) throw new Error('The Compose project already exists.')
   writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
