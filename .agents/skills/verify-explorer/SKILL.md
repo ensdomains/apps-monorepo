@@ -14,7 +14,8 @@ Scripts live in `.agents/skills/verify-explorer/scripts/` (`.claude/skills/verif
 - Every port this skill picks is inside `VERIFY_EXPLORER_PORTS` (default `26600-26649`): one port per dev or preview run, three per stack run (the app, Anvil, the bigname API). The other listeners of a preview take OS-picked loopback ports. Start servers only with `launch.sh`.
 - Runs are isolated: each has its own port, its own slot (Vite cache, HOME, XDG folders, build output, Worker root) and no persisted Worker state. A stack run also has its own Compose project, network and volumes. Several runs of any mode can run at once from one checkout.
 - Docker only in stack mode, on the current Docker engine, whose name launch prints. Start, stop, change or remove only containers, volumes and networks of the run's own Compose project, and only through `launch.sh`, `stack.sh` and `cleanup.sh`, or the `docker restart` of the run's runner that the doctor names. Never prune, never remove by a pattern, never remove an image, never change an engine setting. The shared e2e stack (`pnpm e2e:infra:up`) and every other container on the engine stay untouched.
-- Write only inside the checkout and the system temp folder. Run state goes to `VERIFY_EXPLORER_HOME` (default `/tmp/verify-explorer`). No `pnpm install`, `playwright install`, `docker pull`, global installs or downloads. The bigname image is built only by `build-bigname-image.sh`, run on purpose. ffmpeg for the GIF is used only when it is already on the PATH; never install it.
+- Write only inside the checkout and the system temp folder. Run state goes to `VERIFY_EXPLORER_HOME` (default `/tmp/verify-explorer`). Never install packages or browsers or download tools. Use ffmpeg only if it is already on the PATH.
+- If images are missing, stop. Only the Docker engine owner runs the launcher's `docker pull` commands for shared images. Explain the [bigname build](#the-bigname-image) downloads, time and disk use before running the builder, and run it only at the owner's explicit request. Retry launch after setup.
 - Stop servers only with `cleanup.sh`. Never kill by process name. Before any manual kill, print `ps -o pid,ppid,command -p <pid>` and kill only a pid recorded in a run's `run.json`.
 - Never delete a directory tree. Evidence and slot scratch stay. The exceptions are a stack run's copy of `e2e/infra`, which `cleanup.sh` removes file by file, and the bigname clone of `build-bigname-image.sh`, which it removes the same way when it ends.
 - A stack run's copy of `e2e/infra` holds the stack's default upstream address, which carries a key. Never print it or copy it into evidence; the scripts filter it from everything they keep, and cleanup counts what reached the evidence.
@@ -50,12 +51,11 @@ Scripts live in `.agents/skills/verify-explorer/scripts/` (`.claude/skills/verif
 .agents/skills/verify-explorer/scripts/launch.sh stack --no-app
 ```
 
-- `stack --no-app` starts the stack alone, for checks on the chain and the indexer with `stack.sh` (no server, no browser, no `drive.mjs`). It prints `RUN_DIR=`, `ANVIL=` and `BIGNAME=`; the doctor runs its checks 1 and 9 to 14; the run counts as live while its chain answers.
-
-- Ready signal: the command exits 0 and its last two stdout lines are `RUN_DIR=<path>` and `URL=http://localhost:<port>`. Launch waits for a 200 on `/`, then runs the full doctor (browser smoke included); exit 0 means the doctor passed. In stack mode the stack is ready first (see Stack mode).
+- Exit 0 means the doctor passed. Launch sends its progress and the doctor's report to stderr.
+- With an app server, launch waits for a 200 on `/`, runs the full doctor (including a browser check), then prints `RUN_DIR=<path>` and `URL=http://localhost:<port>` on stdout. In stack mode the stack must be ready first.
+- Use `stack --no-app` to check the chain and indexer with `stack.sh`. Launch still checks that Chromium is available. The doctor runs checks 1 and 9 to 14 without an app server or browser smoke test. Launch prints `RUN_DIR=`, `ANVIL=` and `BIGNAME=` on stdout. The run counts as live while the chain answers.
 - Exit 1: the server, the stack or the doctor failed. Launch has already run `cleanup.sh` on its own run; stderr names `server.log`, `build.log`, the doctor log or the stack step that failed.
-- Exit 2: bad usage, no free port left in `VERIFY_EXPLORER_PORTS`, or (stack) no Docker engine, compose older than 2.24.4, or a missing or mislabeled bigname image. Nothing was started.
-- Launch prints the doctor's output on stderr and only `RUN_DIR=` and `URL=` on stdout.
+- Exit 2 means bad usage, no free port in `VERIFY_EXPLORER_PORTS` or a failed prerequisite check. Stack mode requires a running Docker engine, Compose 2.24.4 or newer, all required images and matching bigname labels. Nothing was started.
 - To capture the run folder, use the assignment below. If launch fails, the assignment returns its exit status. The doctor's output still goes to the terminal. Add `2>launch.err` after `dev` to keep it in a file.
 
   ```sh
@@ -68,7 +68,7 @@ Scripts live in `.agents/skills/verify-explorer/scripts/` (`.claude/skills/verif
 - The server is detached into its own session and outlives the shell that launched it.
 - To stop a launch before it is ready, send it SIGTERM: it then cleans its run up. A launch started in the background (`&`) from a script ignores SIGINT, as bash does for background jobs; measured on 2026-12-15.
 
-Steps launch takes, in order:
+For runs with an app server, launch follows these steps. [Stack mode](#stack-mode) adds the chain and indexer before the server starts.
 
 1. Claims the first port inside `VERIFY_EXPLORER_PORTS` that has no listener and no live run, and the slot `slots/<P>/` that goes with it.
 2. Records git HEAD, a fingerprint of the working tree and `git status --short` in the run folder.
@@ -130,27 +130,33 @@ Environment variables read by the scripts: `VERIFY_EXPLORER_PORTS` (`<low>-<high
 
 What launch does, in order (progress lines on stderr, at least every 20 s while waiting):
 
-1. Prints the Docker engine it uses (`docker context <name>`, or `DOCKER_HOST`), checks compose is 2.24.4 or newer, and checks the bigname image and its labels. If the image is missing, launch exits before starting anything and prints the build command. If the labels conflict, ask the engine owner to check the tag.
+1. Prints the Docker engine (`docker context <name>` or `DOCKER_HOST`), checks the Compose version and verifies the required images before claiming ports. For missing images, launch prints the owner's pull commands for shared images or the build command for bigname and exits. If the bigname labels conflict, ask the owner to check the tag.
 2. Claims three ports of `VERIFY_EXPLORER_PORTS`: the app, Anvil and the bigname API.
 3. Copies the tracked files of `e2e/infra` (as they are in the working tree; untracked files such as a local `.env` stay behind) to `stack/infra/` in the run folder, and changes two values there and nowhere else: Anvil's `--slots-in-an-epoch` from `1024` to `32` in `docker-compose.yml`, and the blocks mined at the start from `FINALITY_DEPTH=2048` to `64` in `scripts/start-local-env.sh`. When either line is not there exactly once, launch fails with a sentence that says the shared stack has moved on. The runner's own `ANVIL_SLOTS_IN_AN_EPOCH=1024` stays: with 32 its start would lie above the contracts of the 2026-12-07 Sepolia redeploy. `evidence/stack/copy-changes.diff` shows the two lines.
-4. Names the Compose project `verify-explorer-<run id in lower case>` and writes `stack/compose.override.yaml`: Anvil on `127.0.0.1:<Anvil port>`, the bigname API on `127.0.0.1:<API port>`, every other service's ports taken away, the network named `<project>_e2e` (the cache init joins `<project>_default`), and the label `verify-explorer.run=<run id>` on every service it starts. Volumes are the project's own (`<project>_anvil-fork-cache` and the others) and carry the label too. Launch checks the rendered configuration (`evidence/stack/compose-summary.txt`) and that every image is on the engine; a missing image of the shared stack fails the launch with its name (exit 1): ask the owner, the skill fetches nothing. Compose output goes, filtered, to `evidence/stack/compose-up.log`.
+4. Names the Compose project `verify-explorer-<run id in lower case>` and writes `stack/compose.override.yaml`. Only Anvil and the bigname API publish ports, both on `127.0.0.1`. The network is `<project>_e2e` (the cache init joins `<project>_default`). Every service and project volume, including `<project>_anvil-fork-cache`, carries the label `verify-explorer.run=<run id>`. Launch rechecks the images in the rendered configuration (`evidence/stack/compose-summary.txt`). A missing image here triggers cleanup and exit 1. Filtered Compose output goes to `evidence/stack/compose-up.log`.
 5. Starts `upstream-cache`, `anvil-cache-init` and `anvil` (Anvil forks through the cache, as `start-local-env.sh` does), waits until Anvil is healthy, then mines the copy's 64 blocks one second apart up to now.
 6. Prepares the wallet's accounts as the browser tests' wallet fixture does: Anvil accounts 0 to 3 become plain accounts with 10,000 ETH each, and account 0 gets 10,000 USDC and DAI (`evidence/stack/wallet-accounts.txt`).
 7. Starts `bigname-postgres`, `bigname-init`, `bigname-roles`, `bigname-rpc`, `bigname-runner` and `bigname-api`. Ready means bigname's `/v1/status` reports an `indexed_block` at the chain's head, within `VERIFY_EXPLORER_STACK_TIMEOUT`. Its `status` may read `degraded` while caught up; launch does not wait on it.
-8. Starts the dev server with `VITE_RPC_URL` and `VITE_BIGNAME_API_URL` set to the run's Anvil and bigname, and the dev server's proxies pointed at the run's Anvil or at a closed port, then runs the doctor.
+8. Unless you passed `--no-app`, starts the dev server with `VITE_RPC_URL` and `VITE_BIGNAME_API_URL` set to the run's Anvil and bigname, and the proxies pointed at the run's Anvil or a closed port. Runs the doctor in either mode.
 
 Measured on 2026-12-15 with `origin/main`'s stack and these two values: Anvil healthy in about 20 s, the 64 blocks in 88 s, bigname at the head 4 min 44 s after the first `up`.
 
 ### The bigname image
 
-The pinned bigname commit includes the development switch `BIGNAME_DEV_ALLOW_SEPOLIA_START=1`. The stack sets it so the runner can start above block zero on the Sepolia fork. Build the image only when launch asks for it.
+The stack sets `BIGNAME_DEV_ALLOW_SEPOLIA_START=1` so the runner can start above block zero on the Sepolia fork. If launch reports a missing bigname image, explain the costs below to the engine owner before they decide whether to build it.
+
+Use these measurements from one machine as planning estimates. Time and disk use vary with the hardware, network and cache.
+
+- A cold build fetches the pinned source, downloads Rust and Ubuntu base images and compiles bigname. The build took “7 min 31 s”. Starting the stack took “about 5 more minutes”.
+- Docker kept a “276 MB” image and “about 5.4 GB” of build cache. The default temporary folder `/tmp/verify-explorer` held “213 MB after about 10 runs”. Cleanup keeps the run folders, evidence and reusable slots. The skill never prunes Docker images or build cache.
+
+Run this command from the repository root only if the engine owner explicitly asks you to build the image.
 
 ```bash
 .agents/skills/verify-explorer/scripts/build-bigname-image.sh
 ```
 
 - The builder checks out `VE_BIGNAME_COMMIT` from [the stack library](scripts/stack-lib.sh) in a temporary clone. It reads bigname’s public GitHub repository by default. Set `VERIFY_EXPLORER_BIGNAME_SOURCE` to use another Git address or a local clone. The builder verifies the full commit before running `docker build` on the current engine. It removes its temporary clone when it finishes.
-- A first build downloads the Rust and Ubuntu base images and compiles bigname. Allow about 20 minutes for a cold build or 2 minutes with a warm build cache. Cleanup leaves the image on the engine.
 - Before tagging the image, the builder tries a Sepolia start above block zero without a network or database. The runner must refuse with `Sepolia intake must start at block zero` by default and warn `dev_sepolia_start_allowed` with the switch set to `1`. The work folder’s `switch-off.txt` records the end of each run.
 - The builder prints `IMAGE=bigname:verify-explorer-<first 12 characters of the commit>` last. The builder and launcher reuse that tag only when the full commit label matches and no other bigname build labels are present.
 - When updating `VE_BIGNAME_COMMIT`, check that the manifests cover the ENSv2 deployment used by `e2e/infra/fork-block` and ensjs. Verify the new image on a fresh fork.
@@ -205,7 +211,7 @@ Stack mode adds, before the smoke (a check on another engine than the run's fail
 13. bigname's `indexed_block` is at the head (10 s of grace).
 14. `bigname-runner` warned that `BIGNAME_DEV_ALLOW_SEPOLIA_START` is on, and has no terminal error in its log (the stop after a deep rewind; the failure names the `docker restart` command).
 
-Every doctor call without `--quick`, the one inside launch included, adds a `<time>-doctor-smoke-desktop` folder with its `video.webm` to `evidence/drives/`. Count those apart from the drives you asked for.
+When the doctor runs the browser check, it adds a `<time>-doctor-smoke-desktop` folder with its `video.webm` to `evidence/drives/`. Count those apart from the drives you asked for.
 
 ## Drive (pages)
 
@@ -229,14 +235,18 @@ You write the script for the change you are checking, every time: one script, wr
 5. Read each viewport's `SUMMARY.md`, any `-failure.png`, `console.jsonl` and `network.jsonl`, then report (see Evidence).
 
 ```bash
-| `video.gif` | GIF of the video, when a full ffmpeg is on the PATH (see GIF below) |
-| `wallet.jsonl` | with `--wallet`: each approval (time, request kind, outcome) |
+node .agents/skills/verify-explorer/scripts/drive.mjs --run "$RUN_DIR" --script <path> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--no-gif] [--wallet]
+```
+
+- `--script` accepts an absolute path or one relative to the current folder. The evidence folder takes the script's base name. Inside the skill folder, only `scripts/snapshot.mjs` and the doctor's `scripts/doctor-smoke.mjs` are allowed.
+- `--path /tld/eth` reaches the script as `path` in its argument (`null` without it). `snapshot.mjs` needs it.
+- `--wallet` requires a stack run with an app server. On dev and preview it exits 2. It injects `@ensdomains/headless-web3-provider` before each viewport's first navigation, using the [browser tests' wallet](../../../e2e/fixtures/playwright.portal.fixture.ts) with Anvil accounts 0 to 3. Connect `Headless Web3 Provider` in the app and approve each request in your script. The wallet signs only on the run's own Anvil.
 - `--viewport` defaults to `both`: desktop 1280x800, then mobile 390x844 with touch. Each viewport gets a fresh Chromium context with locale `en-US` and timezone UTC.
 - Third-party analytics and support hosts are blocked by default: `edge.ens.domains` (PostHog), `posthog.com`, `pulse.walletconnect.org`, `intercom.io`, `intercomcdn.com`, `intercomassets.com`, `intercom-attachments.com`, subdomains included. An unblocked home page load on 2026-12-09, before any consent, made one GET to `edge.ens.domains` under `/array/<project key>/` (PostHog remote config), one GET of the Intercom widget script from `widget.intercom.io`, and one POST to `pulse.walletconnect.org/e`. Runs with the block on also logged a blocked POST to `edge.ens.domains/flags/`. Each blocked request is logged in `network.jsonl` with `"blocked":true`. `--allow-third-party` turns the block off. The consent banner still appears with the block on.
 - `--trace` also writes a Playwright `trace.zip`.
 - `--no-gif` makes no GIF. The doctor passes it for its own check.
 - `--label` and `--path` are recorded in `result.json` and `SUMMARY.md`; neither changes the folder name.
-- Refuses (exit 2) a run that is not running, whose pid is dead, or whose pid does not hold `P`, and a script that is missing or sits in the skill folder.
+- For a `stack --no-app` run, relaunch without `--no-app` before driving pages. The driver checks the run status and requires a live server process that owns port `P`.
 - Drives of different runs can run at the same time. The browser keeps the real HOME and the shared Playwright browser install; each drive gets its own Chromium context and evidence folder.
 - Exit 0: the script passed at every viewport. Exit 1: it failed at a viewport. Exit 2: harness or run-health error.
 - Prints `RESULT=pass|fail <script> <viewport>`, `ERROR=<first line>` on failure, a `GIF=` line, and `EVIDENCE=<folder>` per viewport.
@@ -246,12 +256,8 @@ Per viewport it writes `evidence/drives/<UTC time>-<script>-<viewport>/`:
 | File | Content |
 |---|---|
 | `video.webm` | video of the whole context, sized to the viewport |
-node .agents/skills/verify-explorer/scripts/drive.mjs --run "$RUN_DIR" --script <path> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--no-gif] [--wallet]
-```
-
-- `--script` is the path of the script you wrote, absolute or relative to the current folder. The evidence folder takes its base name: `--script "$RUN_DIR/evidence/scripts/<name>.mjs"` writes `<time>-<name>-<viewport>/`. The two tools in `scripts/` (`snapshot.mjs`, and `doctor-smoke.mjs`, which only the doctor runs) are the only scripts inside the skill folder that it accepts.
-- `--path /tld/eth` reaches the script as `path` in its argument (`null` without it). `snapshot.mjs` needs it.
-- `--wallet` (stack runs only; refused with exit 2 on dev and preview): injects `@ensdomains/headless-web3-provider`, the wallet of the browser tests (`e2e/fixtures/playwright.portal.fixture.ts`), into each viewport's page before its first navigation. It holds accounts 0 to 3 of Anvil's public test mnemonic and signs on the run's own Anvil only. The app lists it as `Headless Web3 Provider` in its connect dialog. Nothing is approved on its own: your script connects it and approves each request.
+| `video.gif` | GIF of the video when ffmpeg can encode it and `--no-gif` is absent (see GIF below) |
+| `wallet.jsonl` | with `--wallet`, each approval's time, request kind and outcome |
 | `NN-<step>.png`, `NN-<step>.aria.yml` | screenshot and ARIA snapshot after each step |
 | `NN-<step>-failure.png`, `NN-<step>-failure.aria.yml` | the same at the moment a step threw |
 | `console.jsonl` | console messages and uncaught page errors (`"type":"pageerror"`) |
@@ -288,6 +294,7 @@ What it receives:
 What each helper does:
 
 - `step(label, fn)` awaits `fn`, then saves `NN-<label>.png` and `NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `NN-<label>-failure.png` and `-failure.aria.yml` and throws on, which ends the script as failed.
+- Each screenshot captures only the current viewport. `toBeVisible()` can pass for a control below the fold, especially on mobile. Before the step ends, call `await target.scrollIntoViewIfNeeded()` and then `await expect(target).toBeInViewport()` on the control you want in the screenshot.
 - `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
 - `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
 
@@ -321,7 +328,7 @@ How to write it:
 - Use a preview run. In a dev run every path returns the app HTML.
 - Requests `http://localhost:P<path>`. `--accept html` sends a browser `Accept` header; `any` (the default) sends `*/*`.
 - Writes `evidence/probes/<UTC time>-<label>/`: `request.txt`, `status.txt`, `response-headers.txt`, `body.<ext>` (`png`, `html`, `json`, `txt`, ... from the content type) and `summary.txt`. The label defaults to the path.
-- Prints the summary: status, type, bytes, time, `cache-control`, PNG dimensions (`file`), and for HTML the title, `og:image`, `og:image:alt` and `og:description`.
+- The summary reports status, type, bytes, time and `cache-control`. For PNGs it adds dimensions (`file`). For HTML it adds `<title>`, `og:title`, `og:image`, `og:image:alt` and `og:description`.
 - Exit 0: every expectation held. Exit 1: an expectation failed. Exit 2: bad usage, the run is not alive, or its port is outside `VERIFY_EXPLORER_PORTS` or not held by the run.
 - `--expect-type image/png` matches a prefix of the content type.
 
@@ -376,7 +383,7 @@ When anything is left, the run is marked `cleanup-failed`, keeps its copy and it
 | `scripts/doctor-smoke.mjs` | run by `doctor.sh` only | the doctor's browser check of the home page |
 | `scripts/probe.sh` | `probe.sh RUN_DIR /path [--label text] [--accept html\|any] [--expect-status N] [--expect-type type]` | HTTP evidence of Worker routes |
 | `scripts/stack.sh` | `stack.sh RUN_DIR status\|cast ...\|api /path` | the run's chain and bigname: reads, writes and evidence |
-| `scripts/build-bigname-image.sh` | `build-bigname-image.sh` | build the bigname image of stack mode (on request only) |
+| `scripts/build-bigname-image.sh` | `build-bigname-image.sh` | build the missing bigname image only at the engine owner's explicit request after explaining the costs |
 | `scripts/cleanup.sh` | `cleanup.sh RUN_DIR` or `cleanup.sh --all` | stop runs and their stacks, keep evidence |
 | `scripts/lib.sh` | sourced by the shell scripts; never run | shared functions |
 | `scripts/stack-lib.sh` | sourced by the stack mode scripts; never run | the copy, its two changes, the override, compose on the run's project, the address filter; the bigname commit |

@@ -170,6 +170,7 @@ stop_pid() {
 }
 
 cleanup_run() {
+  [[ -n ${1:-} && $1 != / && -f $1/run.json ]] || ve_die "invalid run directory"
   local run_dir=$1 run_json=$1/run.json ok=0
   local mode port pid workerd slot claim holders left
   mode=$(ve_json_get "$run_json" mode)
@@ -267,6 +268,7 @@ if [[ $target == --all ]]; then
   done
   list_orphans
 else
-  cleanup_run "$(ve_run_dir "$target")" || status=1
+  run_dir=$(ve_run_dir "$target") || exit $?
+  cleanup_run "$run_dir" || status=1
 fi
 exit "$status"

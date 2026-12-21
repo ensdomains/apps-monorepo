@@ -33,13 +33,14 @@ Preconditions:
 - **Unregistered label (`search-available`).** On `/`, fill `zz-verify-nonexistent-8f3a2c91`. An option containing `Available to register` holds `getByRole('link', { name: 'Register' })` with `href` `/register?name=zz-verify-nonexistent-8f3a2c91.eth`.
 - **Short label (`search-short`).** Fill `ab`. The text `Names are at least 3 characters` is visible.
 - **Keyboard dialog (`search-dialog`, desktop).** On `/gregskril.eth`, press `ControlOrMeta+k`. `getByRole('dialog', { name: 'Search' })` is visible; fill its `combobox` with `nick.eth` and click the option containing `View ENS name details`. The URL is `/nick.eth`, the dialog is hidden, the `h1` contains `nick.eth`.
-- **Sidebar search (`search-sidebar`).** On `/gregskril.eth` (mobile: first click the visible button named `/Toggle Sidebar$/`), fill the visible `getByRole('combobox', { name: 'Search...' })` with `nick.eth` and click the matching option. The URL is `/nick.eth`; at mobile `getByRole('dialog', { name: 'Sidebar' })` is hidden; the `h1` contains `nick.eth`.
+- **Sidebar search (`search-sidebar`).** Open `/gregskril.eth`. On mobile, click `getByRole('button', { name: 'Open navigation' })` to open the `Sidebar` sheet. At either width, fill the visible `getByRole('combobox', { name: 'Search...' })` with `nick.eth` and click the matching option. The URL is `/nick.eth` and the `h1` contains `nick.eth`. On mobile, check that `getByRole('dialog', { name: 'Sidebar' })` is hidden.
 - **Proof.** Each drive folder holds `video.webm`, `video.gif`, one screenshot and ARIA snapshot per step, and `result.json`: the result list under the input, the page reached, and its URL and `h1`.
 
 ## Gotchas
 
 - At mobile width, picking a result in the sidebar search navigates to the name but leaves the sidebar sheet open over the page, so a check that the sheet closes after picking a result fails at mobile width. Seen on 2026-12-09 at base `2a9a816ee`; the sidebar's own links close the sheet. Report it as an app defect, not a harness failure. Such a failing assertion waits its full 30 s before it reports.
-- At mobile width the hero results open in a dialog and long labels are shortened with an ellipsis (`zz-verify-nonexist…2c91.eth`). Match options by their description text or link target, not by the full label.
+- On desktop and mobile, typing in the home page search keeps focus in the field and shows a list below it. The nonmodal popover has the `dialog` role and contains a `listbox`. Use `getByRole('option')` to select a result. `Mod+K` opens a separate dialog named `Search`.
+- On mobile, long labels are shortened with an ellipsis (`zz-verify-nonexist…2c91.eth`). Match options by their description text or link target.
 - A label also gets `.xyz`, `.box`, `.com` and `.lol` suggestions; take the `.eth` row by its description.
 - Results appear after a debounce and the description shows a skeleton first. Wait for the description text.
 - The `Register` link is a plain anchor and does a full page load; the option itself navigates inside the app.

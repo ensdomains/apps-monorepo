@@ -1,6 +1,6 @@
 # Name overview
 
-The overview at `/<name>` shows a name as a heading with a copy button, its metadata rows (`Expires`, `Registered`, `Owner`, `Parent`, `Resolver`, `Protocol`, and `Subregistry` for ENSv2), counter cards that link to the name's tabs, and a `Recent History` timeline. A name that does not exist shows `Name not found`; an unregistered `.eth` name shows that it is available with a `Register` link.
+The overview at `/<name>` shows a name as a heading with a copy button, its metadata rows (`Expires`, `Registered`, `Owner`, `Parent`, `Resolver`, `Protocol`, `Name Wrapper` for ENSv1 names with a holder, and `Subregistry` for ENSv2), counter cards that link to the name's tabs, and a `Recent History` timeline. A name that does not exist shows `Name not found`. An unregistered `.eth` name shows that it is available with a `Register` link.
 
 ## Sub-features
 
@@ -26,7 +26,7 @@ Preconditions:
 - `gregskril.eth` (ENSv1) and `jooooe.eth` (ENSv2) render (baseline).
 
 - **Open the name (`overview-v1`).** Go to `/gregskril.eth`. `getByRole('heading', { level: 1 })` has text `gregskril.eth`, the title is `gregskril.eth — ENS Explorer App`, and the first `getByRole('button', { name: 'Copy gregskril.eth' })` is visible.
-- **Metadata rows (`overview-v1`).** Inside `getByRole('main')`, check for the visible texts `Expires`, `Registered`, `Owner`, `Parent`, `Resolver`, `Protocol` and `ENSv1`. In the `Owner` row, wait for the `Wallet Address` link to have `href` `/addr/0x179A862703a4adfb29896552DF9e307980D19285`.
+- **Metadata rows (`overview-v1`).** Inside `getByRole('main')`, check for the visible texts `Expires`, `Registered`, `Owner`, `Parent`, `Resolver`, `Protocol` and `ENSv1`. In the `Owner` row, wait for the `Wallet Address` link to have `href` `/addr/0x179A862703a4adfb29896552DF9e307980D19285`. For an ENSv1 name with a holder, wait for the `Name Wrapper` row to show `Wrapped` or `Unwrapped`. Lapsed names and ENSv2 names omit this row.
 - **Counter cards (`overview-counters`).** `getByRole('link', { name: /Records set \d+/ })` has `href` `/gregskril.eth/records`; `getByRole('link', { name: /Subnames \d+/ })` has `href` `/gregskril.eth/subnames`. Note the counts (`Records set 8`, `Subnames 1` on 2026-12-09). A prior check of `gregskril.eth` showed `Fuses burned 1`. If the card appears, check that it links to `/gregskril.eth/fuses` and record the displayed count.
 - **Recent history (`overview-history`).** `getByRole('heading', { name: 'Recent History', level: 2 })` is visible, `getByRole('link', { name: 'Full history', exact: true })` has `href` `/gregskril.eth/history`, and a visible `registered` entry shows.
 - **ENSv2 name (`overview-v2`).** Go to `/jooooe.eth`. The `h1` is `jooooe.eth`, visible text `ENSv2` and `Subregistry` show, and `getByRole('link', { name: /Role holders \d+/ })` has `href` `/jooooe.eth/roles`.

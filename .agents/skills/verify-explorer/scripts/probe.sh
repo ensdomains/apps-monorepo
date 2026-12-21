@@ -87,11 +87,13 @@ if [[ $ext == html ]]; then
     { grep -o "<meta property=\"$1\" content=\"[^\"]*\"" "$body" || true; } | head -1 | sed 's/.*content="//; s/"$//'
   }
   title=$(sed -n 's:.*<title>\(.*\)</title>.*:\1:p' "$body" | head -1 || true)
+  og_title=$(meta_value og:title)
   og_image=$(meta_value og:image)
   og_alt=$(meta_value og:image:alt)
   og_description=$(meta_value og:description)
   summary+=(
     "title: ${title:-none}"
+    "og:title: ${og_title:-none}"
     "og:image: ${og_image:-none}"
     "og:image:alt: ${og_alt:-none}"
     "og:description: ${og_description:-none}"

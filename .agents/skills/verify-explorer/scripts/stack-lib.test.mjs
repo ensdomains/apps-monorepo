@@ -1,5 +1,6 @@
+import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { describe, it } from 'node:test'
 
 const inspect = (labels) =>
   spawnSync(
@@ -24,18 +25,20 @@ describe('Explorer bigname image cache', () => {
   const label = `verify-explorer.bigname-commit ${commit}`
 
   it('allows a build when the image is absent', () => {
-    expect(inspect()).toBe(1)
+    assert.equal(inspect(), 1)
   })
 
   it('accepts the tested source alongside base image labels', () => {
-    expect(inspect(`org.opencontainers.image.version 24.04\n${label}`)).toBe(0)
+    assert.equal(inspect(`org.opencontainers.image.version 24.04\n${label}`), 0)
   })
 
-  it.each([
+  for (const [reason, labels] of [
     ['missing source label', ''],
     ['different commit with the same tag prefix', `${label.slice(0, -1)}0`],
     ['extra build input', `${label}\nverify-explorer.bigname-extra abc`],
-  ])('refuses an image with %s', (_, labels) => {
-    expect(inspect(labels)).toBe(2)
-  })
+  ]) {
+    it(`refuses an image with ${reason}`, () => {
+      assert.equal(inspect(labels), 2)
+    })
+  }
 })
