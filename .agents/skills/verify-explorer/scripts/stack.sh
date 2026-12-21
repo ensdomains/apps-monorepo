@@ -32,6 +32,7 @@ evidence() {
   echo "$file"
 }
 
+result=0
 case $command in
 status)
   head=$(ve_head || echo 0)
@@ -45,6 +46,7 @@ status)
   echo "bigname 127.0.0.1:$VE_API_PORT: indexed_block $indexed, status $bigname_status"
   echo "bigname-runner: $state; terminal errors in its log: $stopped"
   ((stopped == 0)) || echo "the runner has stopped (a rewind deeper than 32 blocks?): docker restart $runner"
+  exit 0
   ;;
 cast)
   (($# > 0)) || usage
@@ -52,10 +54,7 @@ cast)
   {
     echo "\$ cast $*"
     ve_cast "$@" 2>&1
-    echo "exit $?"
-  } | ve_redact | tee "$file"
-  echo "STACK_EVIDENCE=$file"
-  [[ $(tail -n 1 "$file") == "exit 0" ]]
+  } | ve_redact | tee "$file" || result=$?
   ;;
 api)
   target=${1:-}
@@ -64,9 +63,22 @@ api)
   {
     echo "GET http://127.0.0.1:$VE_API_PORT$target"
     curl -sS -m 30 -w '\nHTTP %{http_code}\n' "http://127.0.0.1:$VE_API_PORT$target" 2>&1
-  } | ve_redact | tee "$file"
-  echo "STACK_EVIDENCE=$file"
-  [[ $(tail -n 1 "$file") == "HTTP 200" ]]
+  } | ve_redact | tee "$file" || result=$?
   ;;
 *) usage ;;
 esac
+
+# Record the pipeline outcome even if cast exited early or curl returned only a partial response.
+if [[ $command == api && $result == 0 ]]; then
+  [[ $(tail -n 1 "$file") == "HTTP 200" ]] || result=1
+else
+  {
+    [[ -z $(tail -c 1 "$file") ]] || echo
+    if [[ $command == api ]] && ! grep -Eq '^HTTP [0-9]{3}$' "$file"; then
+      echo "HTTP 000"
+    fi
+    echo "exit $result"
+  } | tee -a "$file"
+fi
+echo "STACK_EVIDENCE=$file"
+exit "$result"

@@ -126,6 +126,10 @@ const readRun = (runDir) => {
   const run = JSON.parse(fs.readFileSync(file, 'utf8'))
   if (run.status !== 'running' && run.status !== 'starting')
     harnessError(`run ${run.id} is ${run.status}`)
+  if (run.noApp)
+    harnessError(
+      `run ${run.id} has no app server. Relaunch the stack without --no-app to drive pages.`,
+    )
   if (!pidAlive(run.pid))
     harnessError(`run ${run.id}: server pid ${run.pid} is not alive; relaunch`)
   if (!portOwners(run.port).includes(run.pid)) {

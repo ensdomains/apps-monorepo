@@ -16,7 +16,6 @@ if [[ $mode != dev && $mode != preview && $mode != stack ]] || { [[ -n ${2:-} ]]
 fi
 
 t0=$(ve_ms)
-mkdir -p "$VE_HOME/runs" "$VE_HOME/slots"
 # The browser of the doctor and the drives, before anything starts.
 browser_problem=$(ve_browser_problem)
 [[ -z $browser_problem ]] || ve_die "$browser_problem"
@@ -24,7 +23,7 @@ progress() { echo "verify-explorer: $*" >&2; }
 
 if [[ $mode == stack ]]; then
   source "$VE_SCRIPTS/stack-lib.sh"
-  # Before anything starts: the engine, compose, and the bigname image.
+  # Check the images of the services we start before reserving ports or copying the stack.
   command -v docker >/dev/null || ve_die "docker is not installed"
   engine_label=$(ve_engine_label)
   progress "Docker engine: $engine_label"
@@ -34,16 +33,39 @@ if [[ $mode == stack ]]; then
   awk -v v="$compose_version" 'BEGIN { split(v, a, "."); exit !((a[1] > 2) || (a[1] == 2 && (a[2] > 24 || (a[2] == 24 && a[3] >= 4)))) }' ||
     ve_die "docker compose ${compose_version:-missing} is older than 2.24.4 (needed for !override and !reset)"
   bigname_image=$(ve_bigname_image)
+  infra="$VE_CHECKOUT/e2e/infra"
+  images=$(env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
+    BIGNAME_IMAGE="$bigname_image" docker compose --env-file /dev/null -p verify-explorer-images \
+    --project-directory "$infra" -f "$infra/docker-compose.yml" --profile bigname \
+    config --images $VE_STACK_SERVICES 2>/dev/null | sort -u) || ve_die "Compose could not list the stack images"
+  grep -Fxq "$bigname_image" <<<"$images" || ve_die "Compose did not list the pinned bigname image"
+  instructions=''
+  while IFS= read -r image; do
+    [[ $image != "$bigname_image" ]] || continue
+    [[ $image =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/@-]*$ ]] || ve_die "Compose returned an invalid image name"
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      instructions+=$'\n'"  docker pull $image"
+    fi
+  done <<<"$images"
+  if [[ -n $instructions ]]; then
+    instructions="
+Only the engine owner should run these pulls.$instructions"
+  fi
   if ! ve_bigname_cached "$bigname_image"; then
-    ve_die "the bigname image $bigname_image is not on the engine ($engine_label). Nothing was started. Build it with:
+    instructions+="
+The first build of $bigname_image downloads the Rust and Ubuntu base images and compiles bigname.
+One cold build took about 8 minutes. Allow extra time on slower machines.
+Run the builder only at the engine owner's explicit request.
   .agents/skills/verify-explorer/scripts/build-bigname-image.sh"
   fi
+  [[ -z $instructions ]] || ve_die "Missing stack images on $engine_label. Nothing was started.$instructions"
 fi
 
 # Claim ports: no listener and no live run holding the port. A stack run takes three:
 # the app, Anvil and the bigname API.
 need=1
 [[ $mode == stack ]] && need=3
+mkdir -p "$VE_HOME/runs" "$VE_HOME/slots"
 ve_lock claim
 ports=()
 for ((p = VE_PORT_LO; p <= VE_PORT_HI; p++)); do
