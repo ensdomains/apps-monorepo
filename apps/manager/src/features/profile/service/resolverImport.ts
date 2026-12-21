@@ -55,6 +55,10 @@ import { decodeCoinResult } from './decodeCoinRecord'
 import type { ProfileRecordsResult } from './profileRecords'
 import type { ServiceRecordSnapshot } from './profileRecordTransactions'
 import {
+  getUneditableRecordWarnings,
+  selectResolverInventory,
+} from './resolverImportDecisions'
+import {
   getResolverSetterKind,
   type SupplementalResolverRecords,
 } from './resolverRecordCalls'
@@ -505,12 +509,10 @@ export const importResolverRecords = async (
     resolver: source.resolver,
   })
   // An unindexed name, one without an inventory and a failed read all block the import.
-  const inventory =
-    recordKeys.isOk() &&
-    recordKeys.value?.resolver &&
-    isAddressEqual(recordKeys.value.resolver, source.resolver)
-      ? recordKeys.value.inventory
-      : null
+  const inventory = selectResolverInventory(
+    recordKeys.isOk() ? recordKeys.value : null,
+    source.resolver,
+  )
   const indexedKeys = inventory
     ? [...inventory.knownKeys, ...inventory.unsetKeys]
     : undefined
@@ -633,16 +635,7 @@ export const importResolverRecords = async (
     warnings.push(
       `Some records could not be read: ${failures.join(', ')}. Retry before replacing the resolver.`,
     )
-  const uneditable = [
-    ...(records.data ?? []).map(({ key }) => `data:${key}`),
-    ...(records.interfaces ?? []).map(
-      ({ interfaceId }) => `interface:${interfaceId}`,
-    ),
-  ]
-  if (uneditable.length)
-    warnings.push(
-      `These records cannot be edited here and will not be copied to the replacement resolver: ${uneditable.join(', ')}.`,
-    )
+  warnings.push(...getUneditableRecordWarnings(records))
   if (records.pubkey) {
     blockedKeys.push('pubkey')
     warnings.push(
