@@ -1,11 +1,16 @@
-import type { LookupRequest } from '@ens-apps/indexer/bigname'
+import {
+  type IndexerClient,
+  IndexerReadError,
+  type NameDetail,
+  type NameSummary,
+} from '@ens-apps/indexer/reads'
 import { qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { errAsync, okAsync } from 'neverthrow'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { bigname } from '@/lib/bigname'
+import { indexer } from '@/lib/indexer'
 import { render } from '@/utils/test-utils'
 import { invalidateDashboardNames } from '../service/queries/getDashboardNames'
 import { NamesTable } from './NamesTable'
@@ -18,9 +23,9 @@ const io = vi.hoisted(() => ({
   isRealHook: { current: false },
   isGraceDown: { current: false },
   hasGraceName: { current: true },
-  // The owner's current names, empty until bigname indexes them.
+  // The owner's current names, empty until the indexer has them.
   ownerHasNames: { current: false },
-  // The protocol bigname serves `held.eth` under.
+  // The protocol the indexer serves `held.eth` under.
   heldAuthority: { current: 'ens_v2' },
   account: '0x0000000000000000000000000000000000000abc',
   smartAccount: '0x0000000000000000000000000000000000000def',
@@ -104,106 +109,107 @@ vi.mock('../service/queries/getFavorites', () => ({
       ],
   },
 }))
-vi.mock('@/lib/bigname', () => ({
-  bigname: {
-    // The owner's only name is in grace; the smart account owns `held.eth`.
-    addressNames: (
-      address: string,
-      query: {
-        readonly relation?: unknown
-        readonly authority?: readonly string[]
-      },
-    ) => {
-      if (query.relation === 'former_owner' && io.isGraceDown.current)
-        return errAsync(new Error('bigname unavailable'))
-      const now = Math.floor(Date.now() / 1000)
-      const isSmartAccount =
-        address.toLowerCase() === io.smartAccount.toLowerCase()
-      const held = {
-        name: 'held.eth',
-        display_name: 'held.eth',
-        namespace: 'ens',
-        namehash: '0x0a',
-        status: 'active',
-        authority: io.heldAuthority.current,
-        expires_at: String(now + 300 * 86_400),
-        relations: ['owner'],
-        is_primary: false,
-      }
-      const data =
-        query.relation === 'former_owner'
-          ? io.hasGraceName.current && !isSmartAccount
-            ? [
-                {
-                  name: 'lapsed.eth',
-                  display_name: 'lapsed.eth',
-                  namespace: 'ens',
-                  namehash: '0x09',
-                  status: 'expired',
-                  authority: 'ens_v2',
-                  expires_at: String(now - 3 * 86_400),
-                  grace_ends_at: String(now + 25 * 86_400),
-                  relations: ['former_owner'],
-                  is_primary: false,
-                  lapsed_registration: {
-                    owner: io.account,
-                    release_kind: 'expired',
-                  },
-                },
-              ]
-            : []
-          : (isSmartAccount || io.ownerHasNames.current) &&
-              (query.authority?.includes(held.authority) ?? true)
-            ? [held]
-            : []
-      return okAsync({
-        data,
-        page: {
-          cursor: null,
-          next_cursor: null,
-          page_size: 50,
-          total_count: data.length,
-          has_more: false,
+vi.mock('@/lib/indexer', () => {
+  const summary = (
+    name: string,
+    overrides: Partial<NameSummary> = {},
+  ): NameSummary => ({
+    name,
+    displayName: name,
+    namehash: '0x0a',
+    protocol: 'v2',
+    relations: ['owner'],
+    isPrimary: false,
+    isMigrated: false,
+    isWrapped: false,
+    registrationStatus: 'active',
+    expiresAt: null,
+    servedExpiry: null,
+    graceEndsAt: null,
+    registeredAt: null,
+    createdAt: null,
+    ...overrides,
+  })
+  const DAY = 86_400
+  const isSmartAccount = (address: string) =>
+    address.toLowerCase() === io.smartAccount.toLowerCase()
+  return {
+    indexer: {
+      // The owner holds nothing now; the smart account owns `held.eth`.
+      getNamesForAddress: vi.fn<IndexerClient['getNamesForAddress']>(
+        ({ address, protocol }) => {
+          const now = Math.floor(Date.now() / 1000)
+          const held = summary('held.eth', {
+            protocol: io.heldAuthority.current === 'ens_v1' ? 'v1' : 'v2',
+            expiresAt: new Date((now + 300 * DAY) * 1000),
+            servedExpiry: BigInt(now + 300 * DAY),
+          })
+          const items =
+            (isSmartAccount(address) || io.ownerHasNames.current) &&
+            (protocol === undefined || protocol === held.protocol)
+              ? [held]
+              : []
+          return okAsync({ items, nextCursor: null, totalCount: items.length })
         },
-        meta: { as_of: {} },
-      })
-    },
-    lookup: vi.fn(({ inputs, profile }: LookupRequest) => {
-      if (
-        inputs.some(
-          (input) => 'name' in input && input.name === 'z-missing.eth',
+      ),
+      // The owner's only other name is an ENSv2 name in grace.
+      getGraceNames: vi.fn<IndexerClient['getGraceNames']>(({ address }) => {
+        if (io.isGraceDown.current)
+          return errAsync(
+            new IndexerReadError({ kind: 'unavailable', cause: null }),
+          )
+        const now = Math.floor(Date.now() / 1000)
+        return okAsync(
+          io.hasGraceName.current && !isSmartAccount(address)
+            ? [
+                summary('lapsed.eth', {
+                  namehash: '0x09',
+                  relations: [],
+                  registrationStatus: 'expired',
+                  expiresAt: new Date((now - 3 * DAY) * 1000),
+                  servedExpiry: BigInt(now - 3 * DAY),
+                  graceEndsAt: new Date((now + 25 * DAY) * 1000),
+                }),
+              ]
+            : [],
         )
-      )
-        return errAsync(new Error('Lookup unavailable'))
-      return okAsync({
-        data: inputs.flatMap((input) => {
-          if (!('name' in input)) return []
-          const { name } = input
-          if (name === 'old-5.eth')
-            return [{ input, kind: 'name', status: 'not_found' }]
-          const authority =
-            name === 'v2.eth' || name.startsWith('a-v2-') ? 'ens_v2' : 'ens_v1'
-          const recordAuthority = profile === 'detail' ? authority : undefined
-          return [
-            {
-              input,
-              kind: 'name',
-              status: 'ok',
-              record: {
-                name,
-                display_name: name,
-                namespace: 'ens',
-                namehash: '0x01',
-                read_status: 'ok',
-                authority: recordAuthority,
-              },
-            },
-          ]
-        }),
-      })
-    }),
-  },
-}))
+      }),
+      getNames: vi.fn<IndexerClient['getNames']>(({ names }) => {
+        if (names.includes('z-missing.eth'))
+          return errAsync(
+            new IndexerReadError({ kind: 'unavailable', cause: null }),
+          )
+        return okAsync(
+          names.map((name): NameDetail | null =>
+            name === 'old-5.eth'
+              ? null
+              : {
+                  name,
+                  displayName: name,
+                  namehash: '0x01',
+                  protocol:
+                    name === 'v2.eth' || name.startsWith('a-v2-') ? 'v2' : 'v1',
+                  isSupported: true,
+                  owner: null,
+                  manager: null,
+                  registrant: null,
+                  resolver: null,
+                  registrationStatus: null,
+                  expiresAt: null,
+                  graceEndsAt: null,
+                  registeredAt: null,
+                  registrationId: null,
+                  createdAt: null,
+                  migratedAt: null,
+                  unresolvableReason: null,
+                  addressCoinTypes: null,
+                },
+          ),
+        )
+      }),
+    },
+  }
+})
 vi.mock('@/features/profile/service/profileOwner', () => ({
   profileOwnerQuery: (name: string) => ({
     queryKey: [{ service: 'test-owner', name }],
@@ -244,10 +250,10 @@ describe('NamesTable version controls', () => {
       { name: 'v2.eth', created_at: '2026-01-01' },
     ])
     render(<NamesTable />)
-    expect(bigname.lookup).not.toHaveBeenCalled()
+    expect(indexer.getNames).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /^Favorites/ }))
     await screen.findByText('Showing 1-25 of 32')
-    expect(bigname.lookup).not.toHaveBeenCalled()
+    expect(indexer.getNames).not.toHaveBeenCalled()
     expect(io.owner).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
     expect(screen.getByText('Showing 26-32 of 32')).toBeInTheDocument()
@@ -283,7 +289,7 @@ describe('NamesTable version controls', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /^Favorites/ }))
     expect(await screen.findByText('v2.eth')).toBeInTheDocument()
-    expect(bigname.lookup).toHaveBeenCalledTimes(1)
+    expect(indexer.getNames).toHaveBeenCalledTimes(1)
     expect(io.owner).toHaveBeenCalledTimes(1)
   })
 
