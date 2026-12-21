@@ -66,7 +66,7 @@ function stack() {
     anvil: { ...service, image: 'foundry', command: ['--slots-in-an-epoch', '1024'] },
     'bigname-postgres': { ...service, volumes: [{ type: 'volume', source: 'bigname-data' }] },
     'bigname-init': indexer, 'bigname-roles': service, 'bigname-rpc': service,
-    'bigname-runner': indexer, 'bigname-api': indexer, unrelated: service,
+    'bigname-runner': { ...indexer }, 'bigname-api': indexer, unrelated: service,
   } }
 }
 
@@ -83,6 +83,34 @@ test('only the private RPC and API publish ports, and the source model stays int
   for (const group of [project.services, project.networks, project.volumes]) {
     for (const resource of Object.values(group)) assert.equal(resource.labels['verify-chain.run'], id)
   }
+})
+
+test('the indexer starts below the December deployment and runs with the epoch length of the private Anvil', () => {
+  const source = stack()
+  source.services['bigname-runner'].environment = { BIGNAME_START: 'fork', ANVIL_SLOTS_IN_AN_EPOCH: '1024' }
+  const { anvil, 'bigname-runner': runner } = projectConfig(source, run, '/infra').services
+  assert.equal(runner.environment.ANVIL_SLOTS_IN_AN_EPOCH, anvil.command[1])
+
+  const infra = resolve(import.meta.dirname, '../../../../e2e/infra')
+  const fork = Number(readFileSync(join(infra, 'fork-block'), 'utf8'))
+  const root = mkdtempSync(join(tmpdir(), 'chain-start-'))
+  try {
+    // The launcher mines two epochs before the indexer starts, so the finalized block is the fork block.
+    writeFileSync(join(root, 'curl'), `#!/bin/sh
+case "$*" in
+  *anvil_nodeInfo*) echo '{"result":{"forkConfig":{"forkBlockNumber":${fork}}}}' ;;
+  *finalized*) echo '{"result":{"number":"0x${fork.toString(16)}"}}' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o700 })
+    writeFileSync(join(root, 'phase-runner'), '#!/bin/sh\necho "$BIGNAME_PHASE_RUNNER_SOURCES"\n', { mode: 0o700 })
+    const result = spawnSync('/bin/sh', [join(infra, 'bigname/runner.sh')], {
+      env: { ...runner.environment, PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8',
+    })
+    assert.equal(result.status, 0, result.stderr)
+    // The December root registry is at 12,287,094. The runner documents its start just below it.
+    assert.match(result.stdout, /:ethereum_head:12287080=SOURCE_RPC_URL$/m)
+  } finally { rmSync(root, { recursive: true }) }
 })
 
 test('a changed epoch or an unreviewed bind mount stops launch', () => {

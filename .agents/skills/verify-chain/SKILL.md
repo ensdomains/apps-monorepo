@@ -29,4 +29,4 @@ The fork runs the Foundry image pinned in the checkout's `e2e/infra/docker-compo
 2. Check `verify-chain status INSTANCE_DIR` before a wallet test. The command checks the run's containers and whether bigname has indexed the chain head.
 3. Run `verify-chain down INSTANCE_DIR` before you release the slot, including after an interrupted start. If cleanup fails, keep the slot and retry with the same Docker engine.
 
-Use the first two Anvil accounts only on the private chain. The first account receives test USDC and DAI. Create names in this run because the indexer skips earlier history. Limit a rewind to 32 blocks.
+Use the first two Anvil accounts only on the private chain. The first account receives test USDC and DAI. Create names in this run: the indexer starts just below the December deployment (`BIGNAME_START=ensv2`) and skips earlier history. Limit a rewind to 32 blocks.

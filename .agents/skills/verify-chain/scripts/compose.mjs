@@ -8,6 +8,7 @@ const services = [
 const bindings = ['upstream-cache.mjs', 'fork-rpc.mjs', 'runner.sh', 'roles.sql']
 const runLabel = 'verify-chain.run'
 const endpoints = { anvil: ['anvilPort', 8545], 'bigname-api': ['apiPort', 3000] }
+const slotsInAnEpoch = '32'
 const environment = { PATH: process.env.PATH, HOME: process.env.HOME }
 let checkedSocket
 
@@ -54,7 +55,9 @@ function localService(service, name, run, infra) {
   const ports = port ? [`127.0.0.1:${run[port[0]]}:${port[1]}`] : []
   const local = { ...service, profiles: undefined, labels: { [runLabel]: run.id }, ports, pull_policy: 'never' }
   if (name === 'bigname-runner') {
-    return { ...local, environment: { ...service.environment, BIGNAME_DEV_ALLOW_SEPOLIA_START: '1', BIGNAME_START: 'fork' } }
+    // Not 'fork': with 32 slots it starts 80 blocks below the fork, above the December registries.
+    const start = { BIGNAME_START: 'ensv2', ANVIL_SLOTS_IN_AN_EPOCH: slotsInAnEpoch }
+    return { ...local, environment: { ...service.environment, BIGNAME_DEV_ALLOW_SEPOLIA_START: '1', ...start } }
   }
   if (name !== 'anvil') return local
   const command = service.command
@@ -62,7 +65,7 @@ function localService(service, name, run, infra) {
   if (index < 0 || index !== command.lastIndexOf('--slots-in-an-epoch') || command[index + 1] !== '1024') {
     throw new Error('Check the Anvil epoch setting in the test stack.')
   }
-  return { ...local, command: command.with(index + 1, '32') }
+  return { ...local, command: command.with(index + 1, slotsInAnEpoch) }
 }
 
 export function projectConfig(config, run, infra) {
