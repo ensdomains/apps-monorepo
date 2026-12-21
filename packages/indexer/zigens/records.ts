@@ -5,6 +5,8 @@ import { toAccount } from '../shared/values'
 export type ResolverRecords = Readonly<{
   address: string
   texts: readonly string[] | null
+  dataKeys: readonly string[] | null
+  interfaces: readonly Readonly<{ interfaceId: string }>[] | null
   coinTypes: readonly string[] | null
   contentHash: string | null
   abis?: readonly number[] | null
@@ -16,6 +18,10 @@ export const toRecordKeys = (resolver: ResolverRecords | null): RecordKeys => ({
   inventory: {
     knownKeys: [
       ...(resolver?.texts ?? []).map((key) => `text:${key}`),
+      ...(resolver?.dataKeys ?? []).map((key) => `data:${key}`),
+      ...(resolver?.interfaces ?? []).map(
+        ({ interfaceId }) => `interface:${interfaceId}`,
+      ),
       ...(resolver?.coinTypes ?? []).map((coinType) => `addr:${coinType}`),
       ...(resolver?.contentHash ? ['contenthash'] : []),
     ],

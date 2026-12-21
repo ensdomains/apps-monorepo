@@ -26,6 +26,8 @@ const DOMAIN_FIELDS = /* GraphQL */ `
 const RESOLVER_RECORD_FIELDS = /* GraphQL */ `
   address
   texts
+  dataKeys
+  interfaces { interfaceId }
   coinTypes
   contentHash
   abis
@@ -197,6 +199,19 @@ export const HISTORY_CHILDREN = /* GraphQL */ `
     }
   }
 `
+
+/** Look up distinct EAC emitters together, including those with no remaining role holders. */
+export const roleEmitters = (addresses: readonly string[]) => {
+  const keys = addresses.map((_, index) => `r${index}`)
+  return {
+    query: `query RoleEmitters(${keys.map((key) => `$${key}: String!`).join(', ')}) {
+      ${keys.map((key) => `${key}: registry(address: $${key}) { address }`).join('\n')}
+    }`,
+    variables: Object.fromEntries(
+      keys.map((key, index) => [key, addresses[index]]),
+    ),
+  }
+}
 
 const EVENT_FIELDS = /* GraphQL */ `
   id
