@@ -28,6 +28,7 @@ export type RegistryPower =
   | 'admin_set_subregistry'
   | 'set_resolver'
   | 'admin_set_resolver'
+  | 'can_transfer'
   | 'can_transfer_admin'
   | 'was_reserved'
   | 'set_uri'

@@ -21,6 +21,7 @@ import {
   getDashboardGraceNames,
   getDashboardNamesInfiniteQueryOptions,
   getDashboardOwnedNames,
+  getDashboardSubnameCountsQueryOptions,
   getRenewableDashboardNames,
   readDashboardChunks,
 } from './getDashboardNames'
@@ -502,6 +503,24 @@ describe('getRenewableDashboardNames', () => {
 })
 
 describe('getDashboardOwnedNames', () => {
+  it('loads the subname count source through the configured indexer', async () => {
+    respond(
+      graceResponse([
+        {
+          ...graceRow,
+          name: 'team.alice.eth',
+          status: 'active',
+          relations: ['owner'],
+        },
+      ]),
+    )
+    const client = new QueryClient()
+    const names = await client.fetchQuery(
+      getDashboardSubnameCountsQueryOptions([EOA]),
+    )
+    expect(names).toEqual(['team.alice.eth'])
+  })
+
   it("reads every page of each address's owned names, at any depth and in either version, without the ones the dashboard hides", async () => {
     const readNames = vi.fn<ReadNamesForAddress>(({ address, cursor }) =>
       okAsync(

@@ -500,11 +500,17 @@ export const importResolverRecords = async (
     'Source records are shown for reference. Only records you edit will be saved to the replacement resolver.',
   ]
   const blockedKeys: string[] = []
-  const recordKeys = await indexer.getRecordKeys({ name })
+  const recordKeys = await indexer.getRecordKeys({
+    name,
+    resolver: source.resolver,
+  })
   // An unindexed name, one without an inventory and a failed read all block the import.
-  const inventory = recordKeys.isOk()
-    ? (recordKeys.value?.inventory ?? null)
-    : null
+  const inventory =
+    recordKeys.isOk() &&
+    recordKeys.value?.resolver &&
+    isAddressEqual(recordKeys.value.resolver, source.resolver)
+      ? recordKeys.value.inventory
+      : null
   const indexedKeys = inventory
     ? [...inventory.knownKeys, ...inventory.unsetKeys]
     : undefined
@@ -626,6 +632,16 @@ export const importResolverRecords = async (
   if (failures.length)
     warnings.push(
       `Some records could not be read: ${failures.join(', ')}. Retry before replacing the resolver.`,
+    )
+  const uneditable = [
+    ...(records.data ?? []).map(({ key }) => `data:${key}`),
+    ...(records.interfaces ?? []).map(
+      ({ interfaceId }) => `interface:${interfaceId}`,
+    ),
+  ]
+  if (uneditable.length)
+    warnings.push(
+      `These records cannot be edited here and will not be copied to the replacement resolver: ${uneditable.join(', ')}.`,
     )
   if (records.pubkey) {
     blockedKeys.push('pubkey')
