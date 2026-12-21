@@ -1,28 +1,28 @@
-import type {
-  HistoryEvent,
-  HistoryEventData,
-  HistoryEventType,
-  IndexerReadError,
-} from '@ens-apps/indexer/reads'
+import {
+  type BignameError,
+  type EventDataByType,
+  type EventRow,
+  type EventType,
+  toUnixSeconds,
+} from '@ens-apps/indexer/bigname'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultInfiniteQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
-import { okAsync, type ResultAsync } from 'neverthrow'
 import type { Address, Hash } from 'viem'
 import { dropUnassignedRecords } from '@/features/history/assignedResolvers'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { mergeRegistrationTwins } from '@/utils/history/registrationTwins'
 
 /** The row's friendly type with its typed `include=data` payload. */
 type RecentActivityPayload = {
-  readonly [TType in HistoryEventType]: {
+  readonly [TType in EventType]: {
     readonly type: TType
-    /** Raw storage kind, e.g. `RecordVersionChanged`. */
+    /** Raw storage kind (`include=raw`), e.g. `RecordVersionChanged`. */
     readonly kind?: string
-    /** Absent when the indexer leaves the payload out. */
-    readonly data?: HistoryEventData[TType]
+    /** Absent when bigname leaves the payload out. */
+    readonly data?: EventDataByType[TType]
   }
-}[HistoryEventType]
+}[EventType]
 
 export type RecentActivityEvent = RecentActivityPayload & {
   readonly name: string | null
@@ -40,7 +40,7 @@ export type RecentActivityPage = {
 }
 
 class GetRecentActivityError extends TaggedError('GetRecentActivityError')<{
-  cause: IndexerReadError
+  cause: BignameError
 }> {}
 
 const RECENT_ACTIVITY_PAGE_SIZE = 15
@@ -49,7 +49,7 @@ const RECENT_ACTIVITY_PAGE_SIZE = 15
  * An authority epoch with no new owner (bigname writes them beside
  * registrations and wraps) says nothing a reader can act on.
  */
-const isOwnerlessAuthority = (row: HistoryEvent): boolean =>
+const isOwnerlessAuthority = (row: EventRow): boolean =>
   row.type === 'authority' &&
   !row.data?.owner &&
   row.data?.action !== 'name_wrapped' &&
@@ -61,46 +61,45 @@ const isOwnerlessAuthority = (row: HistoryEvent): boolean =>
  * reverse resolver, or on a forward name) stays.
  */
 const isEchoedNameRecord = (
-  row: HistoryEvent,
+  row: EventRow,
   primaryNameTxs: ReadonlySet<string>,
 ): boolean =>
   row.type === 'record' &&
   row.data?.key === 'name' &&
-  !!row.transactionHash &&
-  primaryNameTxs.has(row.transactionHash)
+  !!row.transaction_hash &&
+  primaryNameTxs.has(row.transaction_hash)
 
 const toActivityEvent = (
-  row: HistoryEvent,
+  row: EventRow,
   primaryNameTxs: ReadonlySet<string>,
 ): RecentActivityEvent[] => {
-  const timestamp = row.timestamp && Math.floor(row.timestamp.getTime() / 1000)
+  const timestamp = toUnixSeconds(row.timestamp)
   // A state-derived row has no transaction to link, nor a place in the feed.
-  if (!row.transactionHash || row.blockNumber === null || !timestamp) return []
+  if (!row.transaction_hash || row.block_number === null || !timestamp)
+    return []
   if (isOwnerlessAuthority(row) || isEchoedNameRecord(row, primaryNameTxs))
     return []
-  // A record write the indexer could not attribute to a name carries none.
+  // A record write bigname could not attribute to a name carries none.
   const name = row.name || null
   // A row is its payload plus fields read here, so it stands in for one.
-  const payload: RecentActivityPayload = { ...row, kind: row.kind ?? undefined }
+  const payload: RecentActivityPayload = row
   return [
     {
       ...payload,
       name,
-      transactionHash: row.transactionHash,
+      transactionHash: row.transaction_hash,
       timestamp,
-      blockNumber: row.blockNumber,
-      contractAddress: row.contractAddress,
+      blockNumber: row.block_number,
+      contractAddress: row.contract_address ?? null,
     },
   ]
 }
 
-const toActivityEvents = (
-  rows: readonly HistoryEvent[],
-): RecentActivityEvent[] => {
+const toActivityEvents = (rows: readonly EventRow[]): RecentActivityEvent[] => {
   const primaryNameTxs = new Set(
     rows.flatMap((row) =>
-      row.type === 'primary_name' && row.transactionHash
-        ? [row.transactionHash]
+      row.type === 'primary_name' && row.transaction_hash
+        ? [row.transaction_hash]
         : [],
     ),
   )
@@ -114,39 +113,26 @@ const toActivityEvents = (
  * filter: the old feed only excluded `CommitmentMade`, which bigname does not
  * serve as a history row, so every friendly type belongs here.
  */
-const readActivityPage = (cursor: string | undefined) =>
-  indexer
-    .getEvents({
+const getRecentActivityPage = (cursor: string | undefined) =>
+  bigname
+    .events({
       order: 'desc',
-      pageSize: RECENT_ACTIVITY_PAGE_SIZE,
+      page_size: RECENT_ACTIVITY_PAGE_SIZE,
+      include: ['data', 'raw'],
       ...(cursor && { cursor }),
     })
-    .andThen(({ items, nextCursor }) =>
-      dropUnassignedRecords(items).map((rows) => ({ items: rows, nextCursor })),
+    .andThen(({ data, page }) =>
+      dropUnassignedRecords(data).map((rows) => ({ data: rows, page })),
     )
     .map(
-      ({ items, nextCursor }): RecentActivityPage => ({
+      ({ data, page }): RecentActivityPage => ({
         // A twin whose partner is on the next page stays, as in the timeline.
-        events: toActivityEvents(items),
-        endCursor: nextCursor,
-        hasNextPage: nextCursor !== null,
+        events: toActivityEvents(data),
+        endCursor: page?.next_cursor ?? null,
+        hasNextPage: page?.has_more ?? false,
       }),
     )
     .mapErr((cause) => new GetRecentActivityError({ cause }))
-
-// How many pages of only hidden rows a read skips; lapsing names on mainnet fill whole pages with them.
-const MAX_HIDDEN_PAGES = 5
-
-/** The next page with a row to show, reading past pages of only hidden rows. */
-const getRecentActivityPage = (
-  cursor: string | undefined,
-  hiddenPagesLeft = MAX_HIDDEN_PAGES,
-): ResultAsync<RecentActivityPage, GetRecentActivityError> =>
-  readActivityPage(cursor).andThen((page) =>
-    page.events.length === 0 && page.hasNextPage && hiddenPagesLeft > 0
-      ? getRecentActivityPage(page.endCursor ?? undefined, hiddenPagesLeft - 1)
-      : okAsync(page),
-  )
 
 const getRecentActivityQueryKey = createQueryKey<
   'get-recent-activity',

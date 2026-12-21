@@ -7,7 +7,6 @@ import {
   toDate,
   toExactSeconds,
   toExpiresAt,
-  toNextCursor,
   toProtocol,
   toReadError,
   toRelations,
@@ -29,7 +28,7 @@ const SORT_FIELDS = {
 } as const
 
 // The live NameWrapper states; `lapsed`, `unwrapped` and `unknown` are not wrapped.
-export const WRAPPED_STATES: readonly EnsV1Facts['wrapper_state'][] = [
+const WRAPPED_STATES: readonly EnsV1Facts['wrapper_state'][] = [
   'wrapped',
   'emancipated',
   'locked',
@@ -60,7 +59,6 @@ const toQuery = (query: NamesForAddressQuery): AddressNamesQuery => ({
     : query.relations?.length
       ? query.relations
       : 'any',
-  coin_type: query.resolvesTo ? query.coinType : undefined,
   authority: query.protocol && AUTHORITIES[query.protocol],
   is_migrated: query.migratedOnly ? 'true' : undefined,
   parent: query.parent,
@@ -68,7 +66,6 @@ const toQuery = (query: NamesForAddressQuery): AddressNamesQuery => ({
   match: query.contains === undefined ? undefined : 'contains',
   sort: query.sort && SORT_FIELDS[query.sort],
   order: query.order,
-  dedupe: query.distinctBy,
   include: toInclude(query),
   page_size: query.pageSize,
   cursor: query.cursor,
@@ -114,11 +111,6 @@ const toNameSummary = (row: AddressName, address: string): NameSummary => ({
   ...(row.role_summary !== undefined && {
     heldPowers: toHeldPowers(row, address),
   }),
-  ...((row.resolutions ?? row.resolution) !== undefined && {
-    resolvedCoinTypes: (
-      row.resolutions ?? (row.resolution ? [row.resolution] : [])
-    ).map(({ coin_type }) => coin_type),
-  }),
 })
 
 export const readNamesForAddress =
@@ -128,7 +120,7 @@ export const readNamesForAddress =
       .addressNames(query.address, toQuery(query), options)
       .map(({ data, page }) => ({
         items: data.map((row) => toNameSummary(row, query.address)),
-        nextCursor: toNextCursor(page),
+        nextCursor: page?.next_cursor ?? null,
         totalCount: page?.total_count ?? null,
       }))
       .mapErr(toReadError)

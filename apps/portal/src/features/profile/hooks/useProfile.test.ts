@@ -1,16 +1,18 @@
-import { IndexerReadError, type RecordKeys } from '@ens-apps/indexer/reads'
+import { BignameError } from '@ens-apps/indexer/bigname'
 import { getRecordKeys } from '@ensdomains/ensjs/public/v2'
-import { errAsync, okAsync, type ResultAsync } from 'neverthrow'
+import { errAsync, okAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
 import { getProfile, isUnindexedResolver, parseRecordKeys } from './useProfile'
 import { getRecords } from './useRecords'
 
 const { mockReadContract } = vi.hoisted(() => ({ mockReadContract: vi.fn() }))
 
-vi.mock('@/lib/indexer', () => ({ indexer: { getRecordKeys: vi.fn() } }))
+vi.mock('@/lib/bigname', () => ({
+  bigname: { nameRecords: vi.fn(), resolverRecords: vi.fn() },
+}))
 vi.mock('./useRecords', () => ({ getRecords: vi.fn() }))
 vi.mock('@ensdomains/ensjs/public/v2', () => ({ getRecordKeys: vi.fn() }))
 vi.mock('@/utils/ens/resolveEnsOwner', () => ({
@@ -28,52 +30,53 @@ const LEGACY_RESOLVER: Address = '0x2222222222222222222222222222222222222222'
 const V2_OWNER: Address = '0x1111111111111111111111111111111111111111'
 const ETH_REGISTRY: Address = '0x00000000000000000000000000000000000e2000'
 
-type KeysAnswer = ResultAsync<RecordKeys | null, IndexerReadError>
-
-// The name's own keys and a resolver's keys are one read, told apart by `resolver`.
-const byName = vi.fn((): KeysAnswer => okAsync(null))
-const byResolver = vi.fn((): KeysAnswer => okAsync(null))
-vi.mocked(indexer.getRecordKeys).mockImplementation(({ resolver }) =>
-  resolver ? byResolver() : byName(),
-)
-
-const keysOf = (
-  knownKeys: readonly string[],
-  unsupportedKeys: readonly string[] = [],
-  resolver: Address | null = null,
-): RecordKeys => ({
-  resolver,
-  inventory: {
-    knownKeys,
-    unsetKeys: [],
-    unsupportedKeys,
-    abiContentTypes: [],
-  },
-})
-
 const inventory = (
   knownKeys: readonly string[],
   unsupportedKeys: readonly string[] = [],
   resolver: Address | null = null,
-) => {
-  byName.mockReturnValue(okAsync(keysOf(knownKeys, unsupportedKeys, resolver)))
-}
-
-const resolverInventory = (knownKeys: readonly string[]) => {
-  byResolver.mockReturnValue(
-    okAsync(keysOf(knownKeys, [], PARENT_RESOLVER.toLowerCase() as Address)),
+) =>
+  vi.mocked(bigname.nameRecords).mockReturnValue(
+    okAsync({
+      data: {
+        namespace: 'ens',
+        resolver: resolver ? { chain_id: 1, address: resolver } : null,
+        records: {},
+        inventory: {
+          known_keys: knownKeys,
+          unset_keys: [],
+          unsupported_keys: unsupportedKeys,
+          abi_content_types: [],
+        },
+      },
+      meta: { as_of: {} },
+    }),
   )
-}
 
-const resolverReads = () =>
-  vi
-    .mocked(indexer.getRecordKeys)
-    .mock.calls.filter(([query]) => query.resolver !== undefined)
+const resolverInventory = (knownKeys: readonly string[]) =>
+  vi.mocked(bigname.resolverRecords).mockReturnValue(
+    okAsync({
+      data: {
+        namespace: 'ens',
+        resolver: {
+          chain_id: 1,
+          address: PARENT_RESOLVER.toLowerCase() as Address,
+        },
+        records: {},
+        inventory: {
+          known_keys: knownKeys,
+          unset_keys: [],
+          unsupported_keys: [],
+          abi_content_types: [],
+        },
+      },
+      meta: { as_of: {} },
+    }),
+  )
 
 const requested = () => vi.mocked(getRecords).mock.calls[0]?.[0]
 
 describe('parseRecordKeys', () => {
-  it('reads text keys and coin types from the indexer record keys', () => {
+  it('reads text keys and coin types from bigname record keys', () => {
     expect(
       parseRecordKeys([
         'text:com.github',
@@ -96,12 +99,15 @@ describe('getProfile', () => {
     vi.mocked(getRecords).mockReturnValue(okAsync({}) as never)
   })
 
-  it('reads on-chain every key the indexer lists, with the defaults', async () => {
+  it('reads on-chain every key bigname lists, with the defaults', async () => {
     inventory(['text:com.github', 'addr:2147483658'])
 
     await getProfile({ name: 'alice.eth' })
 
-    expect(indexer.getRecordKeys).toHaveBeenCalledWith({ name: 'alice.eth' })
+    expect(bigname.nameRecords).toHaveBeenCalledWith('alice.eth', {
+      namespace: 'ens',
+      include: ['inventory'],
+    })
     expect(requested()?.texts).toEqual(
       expect.arrayContaining(['com.github', 'description', 'avatar']),
     )
@@ -110,7 +116,7 @@ describe('getProfile', () => {
     )
   })
 
-  it('still reads a key the indexer cannot serve', async () => {
+  it('still reads a key bigname cannot serve', async () => {
     inventory([], ['text:org.custom'])
 
     await getProfile({ name: 'alice.eth' })
@@ -118,19 +124,15 @@ describe('getProfile', () => {
     expect(requested()?.texts).toContain('org.custom')
   })
 
-  it('reads the defaults for a name the indexer has not indexed, and fails on other errors', async () => {
-    byName.mockReturnValue(okAsync(null))
+  it('reads the defaults for a name bigname has not indexed, and fails on other errors', async () => {
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'not_found', message: 'gone' })),
+    )
     expect((await getProfile({ name: 'nope.eth' })).isOk()).toBe(true)
     expect(requested()?.texts).toContain('description')
 
-    byName.mockReturnValue(
-      errAsync(
-        new IndexerReadError({
-          kind: 'unavailable',
-          message: 'busy',
-          cause: null,
-        }),
-      ),
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'overloaded', message: 'busy' })),
     )
     expect(
       (await getProfile({ name: 'busy.eth' }))._unsafeUnwrapErr()._tag,
@@ -155,25 +157,25 @@ describe('getProfile', () => {
 describe('isUnindexedResolver', () => {
   it.each([
     {
-      case: 'the indexer has no resolver for the name',
+      case: 'bigname has no resolver for the name',
       indexed: null,
       answering: PARENT_RESOLVER,
       expected: true,
     },
     {
-      case: 'the indexer names another resolver',
+      case: 'bigname names another resolver',
       indexed: OWN_RESOLVER,
       answering: PARENT_RESOLVER,
       expected: true,
     },
     {
-      case: 'the indexer names the answering resolver',
+      case: 'bigname names the answering resolver',
       indexed: PARENT_RESOLVER.toLowerCase() as Address,
       answering: PARENT_RESOLVER,
       expected: false,
     },
     {
-      case: 'the indexer has not indexed the name',
+      case: 'bigname has not indexed the name',
       indexed: undefined,
       answering: PARENT_RESOLVER,
       expected: false,
@@ -194,7 +196,7 @@ describe('isUnindexedResolver', () => {
   })
 })
 
-describe('getProfile with a resolver the indexer does not attribute', () => {
+describe('getProfile with a resolver bigname does not attribute', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -211,10 +213,11 @@ describe('getProfile with a resolver the indexer does not attribute', () => {
 
     const profile = await getProfile({ name: '1.dragonsy.eth' })
 
-    expect(indexer.getRecordKeys).toHaveBeenCalledWith({
-      name: '1.dragonsy.eth',
-      resolver: PARENT_RESOLVER,
-    })
+    expect(bigname.resolverRecords).toHaveBeenCalledWith(
+      expect.any(Number),
+      PARENT_RESOLVER.toLowerCase(),
+      { name: '1.dragonsy.eth', values: false, include: ['inventory'] },
+    )
     const reread = vi.mocked(getRecords).mock.calls[1]?.[0]
     expect(reread?.texts).toEqual(
       expect.arrayContaining(['test', 'description']),
@@ -223,7 +226,7 @@ describe('getProfile with a resolver the indexer does not attribute', () => {
     expect(profile._unsafeUnwrap()).toEqual({ records: linkedRecords })
   })
 
-  it('reads once when the indexer attributes the answering resolver', async () => {
+  it('reads once when bigname attributes the answering resolver', async () => {
     inventory([], [], PARENT_RESOLVER)
     vi.mocked(getRecords).mockReturnValue(
       okAsync({ resolverAddress: PARENT_RESOLVER }) as never,
@@ -231,7 +234,7 @@ describe('getProfile with a resolver the indexer does not attribute', () => {
 
     await getProfile({ name: 'alice.eth' })
 
-    expect(resolverReads()).toEqual([])
+    expect(bigname.resolverRecords).not.toHaveBeenCalled()
     expect(getRecords).toHaveBeenCalledOnce()
   })
 
@@ -248,14 +251,16 @@ describe('getProfile with a resolver the indexer does not attribute', () => {
     expect(profile._unsafeUnwrap()).toEqual({ records })
   })
 
-  it('reads the keys on-chain when the indexer has none for the resolver', async () => {
+  it('reads the keys on-chain when bigname has none for the resolver', async () => {
     inventory([])
     vi.mocked(getRecords)
       .mockReturnValueOnce(
         okAsync({ resolverAddress: PARENT_RESOLVER }) as never,
       )
       .mockReturnValueOnce(okAsync({}) as never)
-    byResolver.mockReturnValue(okAsync(null))
+    vi.mocked(bigname.resolverRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'not_found', message: 'gone' })),
+    )
     vi.mocked(getRecordKeys).mockResolvedValue({
       texts: ['test'],
       coinTypes: [60n],
@@ -270,11 +275,13 @@ describe('getProfile with a resolver the indexer does not attribute', () => {
     expect(vi.mocked(getRecords).mock.calls[1]?.[0]?.texts).toContain('test')
   })
 
-  it('keeps the records it has when neither the indexer nor the logs have keys', async () => {
+  it('keeps the records it has when neither bigname nor the logs have keys', async () => {
     inventory([])
     const records = { resolverAddress: PARENT_RESOLVER }
     vi.mocked(getRecords).mockReturnValue(okAsync(records) as never)
-    byResolver.mockReturnValue(okAsync(null))
+    vi.mocked(bigname.resolverRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'not_found', message: 'gone' })),
+    )
     vi.mocked(getRecordKeys).mockRejectedValue(new Error('range too large'))
 
     const profile = await getProfile({ name: '1.dragonsy.eth' })

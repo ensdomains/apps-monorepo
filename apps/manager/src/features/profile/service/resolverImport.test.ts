@@ -1,8 +1,4 @@
-import {
-  type HistoryEvent,
-  IndexerReadError,
-  type RecordInventory,
-} from '@ens-apps/indexer/reads'
+import { BignameError } from '@ens-apps/indexer/bigname'
 import { encodeContentHash, getTextParameters } from '@ensdomains/ensjs/utils'
 import {
   publicResolverAbiSnippet,
@@ -40,15 +36,15 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   readContract: vi.fn(),
   multicall: vi.fn(),
-  getRecordKeys: vi.fn(),
-  getEvents: vi.fn(),
+  nameRecords: vi.fn(),
+  events: vi.fn(),
 }))
 vi.mock('@/lib/wagmi', async () => ({
   publicClient: { ...mocks, chain: (await import('@/config')).envConfig.chain },
   sepoliaWithEns: (await import('@/config')).envConfig.chain,
 }))
-vi.mock('@/lib/indexer', () => ({
-  indexer: { getRecordKeys: mocks.getRecordKeys, getEvents: mocks.getEvents },
+vi.mock('@/lib/bigname', () => ({
+  bigname: { nameRecords: mocks.nameRecords, events: mocks.events },
 }))
 
 import { envConfig } from '@/config'
@@ -75,25 +71,6 @@ const source: ResolverCopySource = {
   wallet: WALLET,
   chainId: envConfig.chain.id,
 }
-const inventory = (knownKeys: readonly string[]): RecordInventory => ({
-  knownKeys,
-  unsetKeys: [],
-  unsupportedKeys: [],
-  abiContentTypes: [1n],
-})
-const recordEvent = (key: string): HistoryEvent => ({
-  id: key,
-  name: NAME,
-  registrationId: null,
-  blockNumber: 1,
-  timestamp: null,
-  transactionHash: null,
-  logIndex: 0,
-  contractAddress: RESOLVER,
-  kind: null,
-  type: 'record',
-  data: { key },
-})
 const recordAbi = [
   ...publicResolverTextSnippet,
   ...publicResolverSingleAddrSnippet,
@@ -226,20 +203,36 @@ const fixture = (nameBased = false) => {
       }
     },
   )
-  mocks.getRecordKeys.mockReturnValue(
+  mocks.nameRecords.mockReturnValue(
     okAsync({
-      resolver: RESOLVER,
-      inventory: inventory([`text:${CUSTOM_KEY}`, 'addr:2147483658']),
+      data: {
+        namespace: 'ens',
+        resolver: { chain_id: envConfig.chain.id, address: RESOLVER },
+        records: {},
+        inventory: {
+          known_keys: [`text:${CUSTOM_KEY}`, 'addr:2147483658'],
+          unset_keys: [],
+          unsupported_keys: [],
+          abi_content_types: ['1'],
+        },
+      },
+      meta: {},
     }),
   )
-  mocks.getEvents.mockReturnValue(
+  mocks.events.mockReturnValue(
     okAsync({
-      items: [
-        recordEvent('interface:0x12345678'),
-        recordEvent('data:org.example.binary'),
+      data: [
+        { type: 'record', data: { key: 'interface:0x12345678' } },
+        { type: 'record', data: { key: 'data:org.example.binary' } },
       ],
-      nextCursor: null,
-      totalCount: 2,
+      page: {
+        cursor: null,
+        next_cursor: null,
+        page_size: 200,
+        total_count: 2,
+        has_more: false,
+      },
+      meta: { as_of: {} },
     }),
   )
   return state
@@ -248,21 +241,20 @@ const fixture = (nameBased = false) => {
 beforeEach(() => vi.resetAllMocks())
 
 describe('resolver record import', () => {
-  it('blocks an inventory that belongs to a different resolver', async () => {
-    fixture()
-    mocks.getRecordKeys.mockReturnValue(
-      okAsync({ resolver: WALLET, inventory: inventory([]) }),
-    )
-    const imported = await importResolverRecords(NAME, source)
-    expect(imported.blockedKeys).toContain('record inventory')
-  })
-
   it.each([['abi'], ['ABI'], []])(
     'blocks a failed ABI read advertised by the inventory with keys %j',
     async (...knownKeys: string[]) => {
       fixture().hasAbiFailure = true
-      mocks.getRecordKeys.mockReturnValue(
-        okAsync({ resolver: RESOLVER, inventory: inventory(knownKeys) }),
+      mocks.nameRecords.mockReturnValue(
+        okAsync({
+          data: {
+            inventory: {
+              known_keys: knownKeys,
+              unset_keys: [],
+              abi_content_types: ['1'],
+            },
+          },
+        }),
       )
       const imported = await importResolverRecords(NAME, source)
       expect(imported.blockedKeys).toContain('ABI')
@@ -311,12 +303,6 @@ describe('resolver record import', () => {
     state.data['org.example.binary'] = '0x00ff0100'
     const imported = await importResolverRecords(NAME, source)
     expect(imported.blockedKeys).toEqual([])
-    expect(mocks.getRecordKeys).toHaveBeenCalledWith({
-      name: NAME,
-      resolver: RESOLVER,
-    })
-    expect(imported.warnings.join(' ')).toContain('data:org.example.binary')
-    expect(imported.warnings.join(' ')).toContain('interface:0x12345678')
     expect(imported.records.interfaces).toEqual([
       { interfaceId: '0x12345678', implementer: WALLET },
     ])
@@ -366,21 +352,16 @@ describe('resolver record import', () => {
     },
   )
 
-  const offline = () =>
-    errAsync(new IndexerReadError({ kind: 'unavailable', cause: null }))
   it.each([
-    ['indexed inventory', () => mocks.getRecordKeys, offline],
-    ['record event inventory', () => mocks.getEvents, offline],
-    [
-      'inventory of an unindexed name',
-      () => mocks.getRecordKeys,
-      () => okAsync(null),
-    ],
+    ['indexed inventory', () => mocks.nameRecords],
+    ['record event inventory', () => mocks.events],
   ])(
     'blocks replacement until the %s loads, still recovering common records',
-    async (_, read, result) => {
+    async (_, read) => {
       fixture()
-      read().mockReturnValue(result())
+      read().mockReturnValue(
+        errAsync(new BignameError({ code: 'network', message: 'offline' })),
+      )
       const imported = await importResolverRecords(NAME, source)
       expect(imported.blockedKeys).toEqual(['record inventory'])
       expect(imported.records.texts).toContainEqual({

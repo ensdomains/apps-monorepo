@@ -1,4 +1,4 @@
-import { type EventDataByType, toHistoryEvent } from '@ens-apps/indexer/bigname'
+import type { EventDataByType } from '@ens-apps/indexer/bigname'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
@@ -334,9 +334,7 @@ describe('summarizeEvents', () => {
       log_index: 43,
       data: { ...registered.data, action_role: 'linked' },
     } as const
-    const [action] = summarizeEvents(
-      toTimelineEvents([linked, registered].map(toHistoryEvent)),
-    )
+    const [action] = summarizeEvents(toTimelineEvents([linked, registered]))
 
     expect(action.label).toBe('registered')
     expect(action.events.map(({ id }) => id)).toEqual([registered.id])
@@ -345,7 +343,7 @@ describe('summarizeEvents', () => {
 
   it('renders a root role change in a registry feed, which has no name to lead with', () => {
     const [action] = summarizeEvents(
-      toTimelineEvents([mockEventRootPermissionChanged].map(toHistoryEvent)),
+      toTimelineEvents([mockEventRootPermissionChanged]),
       { includeSubjectName: true },
     )
     expect(action.label).toBe('revoked root roles')
@@ -359,12 +357,10 @@ describe('summarizeEvents', () => {
   })
 
   it('leaves rows without a charge as served', () => {
-    const rows = toTimelineEvents(
-      [
-        mockHistoryRegistration,
-        { ...mockHistoryRegistration, id: 'f'.repeat(64) },
-      ].map(toHistoryEvent),
-    )
+    const rows = toTimelineEvents([
+      mockHistoryRegistration,
+      { ...mockHistoryRegistration, id: 'f'.repeat(64) },
+    ])
     const [action] = summarizeEvents(rows)
     expect(action.events).toEqual(rows)
     expect(action.events[0]).toBe(rows[0])

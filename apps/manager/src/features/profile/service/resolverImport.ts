@@ -1,4 +1,4 @@
-import { readAllItems } from '@ens-apps/indexer/reads'
+import { readAllCollectionPages } from '@ens-apps/indexer/bigname'
 import { isKnownPublicResolver } from '@ens-apps/migration'
 import { qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { getSupportedInterfaces } from '@ensdomains/ensjs/public'
@@ -36,7 +36,7 @@ import {
 } from 'viem'
 import { envConfig } from '@/config'
 import { V2_CONTRACTS } from '@/features/migration/contracts/addresses'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { publicClient } from '@/lib/wagmi'
 import {
   addressRecords,
@@ -500,37 +500,36 @@ export const importResolverRecords = async (
     'Source records are shown for reference. Only records you edit will be saved to the replacement resolver.',
   ]
   const blockedKeys: string[] = []
-  const recordKeys = await indexer.getRecordKeys({
-    name,
-    resolver: source.resolver,
+  const inventory = await bigname.nameRecords(name, {
+    namespace: 'ens',
+    include: ['inventory'],
   })
-  // An unindexed name, one without an inventory and a failed read all block the import.
-  const inventory =
-    recordKeys.isOk() &&
-    recordKeys.value?.resolver &&
-    isAddressEqual(recordKeys.value.resolver, source.resolver)
-      ? recordKeys.value.inventory
-      : null
-  const indexedKeys = inventory
-    ? [...inventory.knownKeys, ...inventory.unsetKeys]
+  const indexedKeys = inventory.isOk()
+    ? inventory.value.data.inventory
+      ? [
+          ...inventory.value.data.inventory.known_keys,
+          ...inventory.value.data.inventory.unset_keys,
+        ]
+      : undefined
     : undefined
   // Interface and data keys are recorded in resolver events, not every inventory.
   // Use the same paginated event source as migration replay, including cleared keys.
-  const events = await readAllItems((cursor, signal) =>
-    indexer.getEvents(
+  const events = await readAllCollectionPages((cursor, signal) =>
+    bigname.events(
       {
         name,
-        resolver: source.resolver,
-        types: ['record'],
-        pageSize: 200,
+        resolver: `${envConfig.chain.id}:${source.resolver.toLowerCase()}`,
+        type: ['record'],
+        include: ['data'],
+        page_size: 200,
         ...(cursor !== undefined && { cursor }),
       },
       { signal },
     ),
   )
   const eventKeys = events.isOk()
-    ? events.value.flatMap((event) =>
-        event.type === 'record' && event.data.key ? [event.data.key] : [],
+    ? events.value.flatMap((row) =>
+        row.type === 'record' && row.data?.key ? [row.data.key] : [],
       )
     : []
   if (!indexedKeys || events.isErr()) {
@@ -622,7 +621,10 @@ export const importResolverRecords = async (
   })
   const requiredKeys = new Set([
     ...keys.map((key) => (key.toLowerCase() === 'abi' ? 'ABI' : key)),
-    ...(inventory?.abiContentTypes?.length ? ['ABI'] : []),
+    ...(inventory.isOk() &&
+    inventory.value.data.inventory?.abi_content_types?.length
+      ? ['ABI']
+      : []),
     ...(shouldReadPubkey ? ['pubkey'] : []),
   ])
   const failures = failedKeys.filter(
@@ -632,16 +634,6 @@ export const importResolverRecords = async (
   if (failures.length)
     warnings.push(
       `Some records could not be read: ${failures.join(', ')}. Retry before replacing the resolver.`,
-    )
-  const uneditable = [
-    ...(records.data ?? []).map(({ key }) => `data:${key}`),
-    ...(records.interfaces ?? []).map(
-      ({ interfaceId }) => `interface:${interfaceId}`,
-    ),
-  ]
-  if (uneditable.length)
-    warnings.push(
-      `These records cannot be edited here and will not be copied to the replacement resolver: ${uneditable.join(', ')}.`,
     )
   if (records.pubkey) {
     blockedKeys.push('pubkey')

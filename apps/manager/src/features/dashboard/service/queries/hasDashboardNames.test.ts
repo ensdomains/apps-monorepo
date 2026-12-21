@@ -8,7 +8,7 @@ import { errAsync, okAsync } from 'neverthrow'
 import { describe, expect, it, vi } from 'vitest'
 import { hasDashboardNames } from './hasDashboardNames'
 
-vi.mock('@/lib/indexer', () => ({ indexer: {} }))
+vi.mock('@/lib/bigname', () => ({ bigname: {} }))
 
 const ADDRESS = '0x0000000000000000000000000000000000000abc'
 

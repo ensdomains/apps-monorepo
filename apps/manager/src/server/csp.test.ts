@@ -71,7 +71,7 @@ describe('csp', () => {
       // Build-time VITE_API_URL may still append an exact origin via
       // OVERRIDE_CONNECT_ORIGINS (e.g. sepolia.app-api.ens.domains from .env) — that's fine.
       expect(connectSrc).toContain('https://*.ens.dev')
-      expect(connectSrc).not.toContain('https://sepolia-graphql.ens.dev')
+      expect(connectSrc).not.toContain('https://graphql.ens.dev')
 
       expect(connectSrc).toContain('https://*.ens.domains')
       expect(connectSrc).not.toContain('https://edge.ens.domains')

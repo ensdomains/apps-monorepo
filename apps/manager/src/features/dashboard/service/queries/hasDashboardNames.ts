@@ -1,3 +1,4 @@
+import { readNamesForAddress } from '@ens-apps/indexer/bigname'
 import type {
   NameSummary,
   Page,
@@ -10,7 +11,7 @@ import { qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { skipToken } from '@tanstack/react-query'
 import { ok } from 'neverthrow'
 import type { Address } from 'viem'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { isListedName } from '../../dashboardNames'
 
 // Reverse records are the names the dashboard hides that usually come first,
@@ -52,6 +53,6 @@ export const getHasDashboardNamesQueryOptions = (
       address: address?.toLowerCase() ?? null,
     }),
     queryFn: address
-      ? () => hasDashboardNames(indexer.getNamesForAddress, address)
+      ? () => hasDashboardNames(readNamesForAddress(bigname), address)
       : skipToken,
   })

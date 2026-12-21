@@ -1,4 +1,4 @@
-import type { NameSummary } from '@ens-apps/indexer/reads'
+import type { AddressName } from '@ens-apps/indexer/bigname'
 import { qk } from '@ens-apps/utils/tanstack-query/queryKey'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { okAsync } from 'neverthrow'
@@ -7,29 +7,22 @@ import {
   DASHBOARD_NAME_ACTIONS,
   getDashboardNamesInfiniteQueryOptions,
 } from '@/features/dashboard/service/queries/getDashboardNames'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { invalidateMigrationQueries } from './MigrationPage.helpers'
 
-vi.mock('@/lib/indexer', () => ({
-  indexer: { getNamesForAddress: vi.fn() },
-}))
+vi.mock('@/lib/bigname', () => ({ bigname: { addressNames: vi.fn() } }))
 
 const owner = '0x0000000000000000000000000000000000000001'
-const agent = (protocol: NameSummary['protocol']): NameSummary => ({
+const agent = (authority: AddressName['authority']): AddressName => ({
   name: 'agent.eth',
-  displayName: 'agent.eth',
+  display_name: 'agent.eth',
+  namespace: 'ens',
   namehash: '0x01',
-  protocol,
+  status: 'active',
+  authority,
+  expires_at: '2000000000',
   relations: ['owner'],
-  isPrimary: false,
-  isMigrated: false,
-  isWrapped: false,
-  registrationStatus: 'active',
-  expiresAt: new Date(2_000_000_000_000),
-  servedExpiry: 2_000_000_000n,
-  graceEndsAt: null,
-  registeredAt: null,
-  createdAt: null,
+  is_primary: false,
 })
 
 let queryClient: QueryClient
@@ -40,12 +33,11 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   })
   isMigrated = false
-  vi.mocked(indexer.getNamesForAddress).mockImplementation(() =>
+  vi.mocked(bigname.addressNames).mockImplementation(() =>
     okAsync({
-      items: [agent(isMigrated ? 'v2' : 'v1')],
-      nextCursor: null,
-      totalCount: null,
-    }),
+      data: [agent(isMigrated ? 'ens_v2' : 'ens_v1')],
+      page: { next_cursor: null },
+    } as never),
   )
 })
 

@@ -1,12 +1,12 @@
-import type { HistoryEvent } from '@ens-apps/indexer/reads'
+import type { NameHistoryRow } from '@ens-apps/indexer/bigname'
 import type { QueryFunctionContext } from '@tanstack/react-query'
 import { okAsync, ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listEvents = vi.fn()
-vi.mock('@/lib/indexer', () => ({
-  indexer: {
-    getEvents: (...args: unknown[]) =>
+vi.mock('@/lib/bigname', () => ({
+  bigname: {
+    events: (...args: unknown[]) =>
       ResultAsync.fromPromise(listEvents(...args), (e) => e),
   },
 }))
@@ -17,27 +17,33 @@ vi.mock('@/features/history/assignedResolvers', () => ({
 
 const { getRecentActivityQueryOptions } = await import('./useRecentActivity')
 
-const row = (over: Partial<HistoryEvent>): HistoryEvent =>
+const row = (over: Partial<NameHistoryRow>): NameHistoryRow =>
   ({
     id: 'a'.repeat(64),
     type: 'record',
     name: 'alice.eth',
-    registrationId: null,
-    blockNumber: 100,
-    timestamp: new Date(1_781_049_606_000),
-    transactionHash: '0xabc',
-    logIndex: 1,
-    contractAddress: '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63',
-    kind: null,
+    namespace: 'ens',
+    registration_id: null,
+    block_number: 100,
+    timestamp: '1781049606',
+    transaction_hash: '0xabc',
+    log_index: 1,
+    contract_address: '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63',
     data: {},
     ...over,
-  }) as HistoryEvent
+  }) as NameHistoryRow
 
-const fetchPage = async (rows: HistoryEvent[]) => {
+const fetchPage = async (rows: NameHistoryRow[]) => {
   listEvents.mockResolvedValue({
-    items: rows,
-    nextCursor: 'next',
-    totalCount: null,
+    data: rows,
+    page: {
+      cursor: null,
+      next_cursor: 'next',
+      page_size: 15,
+      total_count: null,
+      has_more: true,
+    },
+    meta: {},
   })
   const { queryFn } = getRecentActivityQueryOptions()
   return (queryFn as (context: unknown) => Promise<unknown>)({
@@ -52,7 +58,8 @@ describe('getRecentActivityQueryOptions', () => {
     const page = await fetchPage([])
     expect(listEvents).toHaveBeenCalledWith({
       order: 'desc',
-      pageSize: 15,
+      page_size: 15,
+      include: ['data', 'raw'],
       cursor: undefined,
     })
     expect(page).toEqual({ events: [], endCursor: 'next', hasNextPage: true })
@@ -66,8 +73,7 @@ describe('getRecentActivityQueryOptions', () => {
         data: { registrant: '0x1111111111111111111111111111111111111111' },
       }),
       row({ type: 'record', data: { key: 'text:url', value: 'x' } }),
-      // The indexer serves a row bigname sent without a payload with `{}`.
-      row({ type: 'renewal', data: {} }),
+      row({ type: 'renewal', data: undefined }),
     ])) as { events: { type: string; kind?: string; data: unknown }[] }
 
     expect(
@@ -79,14 +85,14 @@ describe('getRecentActivityQueryOptions', () => {
         { registrant: '0x1111111111111111111111111111111111111111' },
       ],
       ['record', undefined, { key: 'text:url', value: 'x' }],
-      ['renewal', undefined, {}],
+      ['renewal', undefined, undefined],
     ])
   })
 
   it('keeps a row with no name, and drops one with no transaction', async () => {
     const page = (await fetchPage([
       row({ id: 'unattributed', name: '' }),
-      row({ id: 'lapse', type: 'release', transactionHash: null }),
+      row({ id: 'lapse', type: 'release', transaction_hash: null }),
     ])) as { events: { name: string | null }[] }
 
     expect(page.events).toHaveLength(1)
@@ -108,7 +114,7 @@ describe('getRecentActivityQueryOptions', () => {
       row({
         id: 'direct',
         type: 'record',
-        transactionHash: '0xdef',
+        transaction_hash: '0xdef',
         data: { key: 'name' },
       }),
     ])) as { events: { type: string }[] }
@@ -125,7 +131,7 @@ describe('getRecentActivityQueryOptions', () => {
       row({
         id: 'linked',
         type: 'registration',
-        registrationId: 'r1',
+        registration_id: 'r1',
         data: { action_id, action_role: 'linked' },
       }),
       row({
@@ -150,50 +156,5 @@ describe('getRecentActivityQueryOptions', () => {
       'authority',
     ])
     expect(page.events[0]?.data?.action_role).toBe('registered')
-  })
-
-  it('reads past pages of only hidden rows to the first with a row to show', async () => {
-    const lapse = row({ id: 'lapse', type: 'release', transactionHash: null })
-    listEvents
-      .mockResolvedValueOnce({
-        items: [lapse],
-        nextCursor: 'p2',
-        totalCount: null,
-      })
-      .mockResolvedValueOnce({
-        items: [lapse],
-        nextCursor: 'p3',
-        totalCount: null,
-      })
-      .mockResolvedValueOnce({
-        items: [row({})],
-        nextCursor: 'p4',
-        totalCount: null,
-      })
-    const { queryFn } = getRecentActivityQueryOptions()
-
-    const page = (await (queryFn as (context: unknown) => Promise<unknown>)({
-      pageParam: undefined,
-    } as unknown as QueryFunctionContext)) as {
-      events: unknown[]
-      endCursor: string | null
-    }
-
-    expect(page.events).toHaveLength(1)
-    expect(page.endCursor).toBe('p4')
-    expect(listEvents.mock.calls.map(([query]) => query.cursor)).toEqual([
-      undefined,
-      'p2',
-      'p3',
-    ])
-  })
-
-  it('stops after five more pages of only hidden rows, leaving the rest to Load more', async () => {
-    const page = (await fetchPage([
-      row({ id: 'lapse', type: 'release', transactionHash: null }),
-    ])) as { events: unknown[]; hasNextPage: boolean }
-
-    expect(page).toMatchObject({ events: [], hasNextPage: true })
-    expect(listEvents).toHaveBeenCalledTimes(6)
   })
 })

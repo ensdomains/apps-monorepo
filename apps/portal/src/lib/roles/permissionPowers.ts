@@ -1,7 +1,8 @@
-import type { Power } from '@ens-apps/indexer/bigname'
-import type { HistoryEventData } from '@ens-apps/indexer/reads'
+import type { EventRow, Power } from '@ens-apps/indexer/bigname'
 
-type PermissionData = HistoryEventData['permission']
+type PermissionData = NonNullable<
+  Extract<EventRow, { type: 'permission' }>['data']
+>
 
 /**
  * The previous power set of a change: `powers` (the set after it) without

@@ -1,19 +1,22 @@
-import { type Power, registryPowersToRoles } from '@ens-apps/indexer/bigname'
 import {
-  type HistoryEvent,
-  type IndexerReadError,
-  readAllItems,
-} from '@ens-apps/indexer/reads'
+  type BignameError,
+  type EventRow,
+  MAX_PAGE_SIZE,
+  type Power,
+  readAllCollectionPages,
+  registryPowersToRoles,
+  toExactSeconds,
+} from '@ens-apps/indexer/bigname'
 import { logger } from '@ens-apps/utils/logger'
 import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { encodeRoleBitmap } from '@ensdomains/ensjs/utils/v2'
 import { eacRolesChangedEventSnippet } from '@ensdomains/ensjs-abi/v2/enhancedAccessControl'
-import { err, fromPromise, ok } from 'neverthrow'
+import { err, errAsync, fromPromise, ok, okAsync } from 'neverthrow'
 import { type Address, getAddress, type Hex, isAddressEqual } from 'viem'
 import { type GetLogsErrorType, getLogs } from 'viem/actions'
 import { getAction } from 'viem/utils'
 import { getBlockTimestamps } from '@/features/profile/hooks/useBlockTimestamps'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { decodeRoleBitmap } from '@/lib/roles/decodeRoleBitmap'
 import { previousPowers } from '@/lib/roles/permissionPowers'
 import { isRegistryRole } from '@/lib/roles/permissions'
@@ -54,8 +57,6 @@ type RoleChangeLog = {
 /** Rows the indexed read takes before handing over to the node. */
 export const INDEXED_ROLE_EVENTS_MAX_ROWS = 2000
 
-const INDEXED_ROLE_EVENTS_PAGE_SIZE = 200
-
 /**
  * How long the indexed read may take, across every page, before the node
  * answers instead. A stalled connection that never rejects would otherwise
@@ -68,27 +69,27 @@ class IndexedRoleChangeLogsError extends TaggedError(
 )<{
   /** Why the node has to answer instead. */
   reason: 'failed' | 'timeout' | 'truncated' | 'unindexed'
-  cause: IndexerReadError | Error | undefined
+  cause: BignameError | Error | undefined
 }> {}
 
-type PermissionRow = Extract<HistoryEvent, { type: 'permission' }>
+type PermissionRow = Extract<EventRow, { type: 'permission' }>
 
 const isRegistryRoleChange =
   (registryAddress: Address) =>
-  (row: HistoryEvent): row is PermissionRow =>
+  (row: EventRow): row is PermissionRow =>
     row.type === 'permission' &&
-    !!row.data.address &&
+    !!row.data?.address &&
     row.data.grant_scope?.kind === 'registry' &&
-    !!row.contractAddress &&
-    isAddressEqual(row.contractAddress, registryAddress)
+    !!row.contract_address &&
+    isAddressEqual(row.contract_address, registryAddress)
 
 /**
- * The rows as `EACRolesChanged` logs, oldest first. The indexer states each
+ * The rows as `EACRolesChanged` logs, oldest first. bigname states each
  * change as named powers; they are encoded back into role bitmaps, and the
  * set before a change is its stated diff, or else the account's previous row.
  */
 const toRoleChangeLogs = (
-  rows: readonly HistoryEvent[],
+  rows: readonly EventRow[],
   registryAddress: Address,
   resource: bigint,
 ): RoleChangeLog[] => {
@@ -97,20 +98,18 @@ const toRoleChangeLogs = (
     encodeRoleBitmap(registryPowersToRoles(powers).filter(isRegistryRole))
   const lastSeen = new Map<Address, readonly Power[]>()
   return rows.filter(isRegistryRoleChange(registryAddress)).flatMap((row) => {
-    const { data } = row
+    const data = row.data ?? {}
     const account = getAddress(data.address ?? '')
     const powers = data.powers ?? []
     const before = previousPowers(data, lastSeen.get(account))
     lastSeen.set(account, powers)
-    const timestamp = row.timestamp
-      ? BigInt(Math.floor(row.timestamp.getTime() / 1000))
-      : null
-    if (!row.transactionHash || row.blockNumber === null || !timestamp)
+    const timestamp = toExactSeconds(row.timestamp)
+    if (!row.transaction_hash || row.block_number === null || !timestamp)
       return []
     return [
       {
-        blockNumber: BigInt(row.blockNumber),
-        transactionHash: row.transactionHash,
+        blockNumber: BigInt(row.block_number),
+        transactionHash: row.transaction_hash,
         timestamp,
         args: {
           resource,
@@ -127,24 +126,29 @@ const readRegistrationRoleRows = ResultFn(async function* (
   name: string,
   signal: AbortSignal,
 ) {
-  const toError = (cause: IndexerReadError) =>
+  const toError = (cause: BignameError) =>
     new IndexedRoleChangeLogsError({ reason: 'failed', cause })
-  const registration = yield* indexer
-    .getNameDetail({ name: normalizeOrLower(name) }, { signal })
-    .map((detail) => detail?.registrationId)
-    .mapErr(toError)
+  const registration = yield* bigname
+    .name(normalizeOrLower(name), { namespace: 'ens' }, { signal })
+    .map(({ data }) => data.registration_id)
+    .orElse((error) =>
+      error.code === 'not_found'
+        ? okAsync(undefined)
+        : errAsync(toError(error)),
+    )
   if (!registration)
     return err(
       new IndexedRoleChangeLogsError({ reason: 'unindexed', cause: undefined }),
     )
-  const rows = yield* readAllItems(
+  const rows = yield* readAllCollectionPages<EventRow>(
     (cursor, pageSignal) =>
-      indexer.getEvents(
+      bigname.events(
         {
-          registrationId: registration,
-          types: ['permission'],
+          registration_id: registration,
+          type: ['permission'],
+          include: ['data', 'raw'],
           order: 'asc',
-          pageSize: INDEXED_ROLE_EVENTS_PAGE_SIZE,
+          page_size: MAX_PAGE_SIZE,
           ...(cursor && { cursor }),
         },
         { signal: pageSignal },
@@ -160,7 +164,7 @@ const readRegistrationRoleRows = ResultFn(async function* (
 })
 
 /**
- * The indexed history for one name's current registration, from the indexer.
+ * The indexed history for one name's current registration, from bigname.
  * Anchored on the registration, as the node read is on the versioned
  * resource: a previous owner's grants belong to an earlier registration.
  * Errs, with the reason, when the node has to answer instead.
@@ -244,7 +248,7 @@ export const getNodeRoleChangeLogs = ResultFn(async function* ({
 /**
  * `EACRolesChanged` logs for one resource on one registry.
  *
- * Read from the indexer first: the node path is a single `getLogs` over every
+ * Read from bigname first: the node path is a single `getLogs` over every
  * block since `ROLES_FROM_BLOCK`, which drpc answers in 7 to 20 seconds, and
  * because the transport batches JSON-RPC, every other read in the same batch
  * waits on it (WEB-1540). The node remains the fallback for an indexer outage

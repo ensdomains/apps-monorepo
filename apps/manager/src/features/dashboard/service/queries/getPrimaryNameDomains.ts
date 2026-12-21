@@ -1,3 +1,4 @@
+import { readNamesForAddress } from '@ens-apps/indexer/bigname'
 import type { NameSummary, ReadNamesForAddress } from '@ens-apps/indexer/reads'
 import { readAllNames } from '@ens-apps/indexer/reads'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
@@ -8,7 +9,7 @@ import {
   hasEncodedLabelhash,
   isNormalizedName,
 } from '@/features/register-v2/utils/name-parser'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 
 /** An owned name the primary-name dialog can offer. */
 export type PrimaryNameDomain = {
@@ -82,7 +83,7 @@ export const ownedPrimaryNamesQuery = (address: Address | undefined) =>
     }),
     queryFn: address
       ? ({ signal }) =>
-          getOwnedPrimaryNames(indexer.getNamesForAddress, address, signal)
+          getOwnedPrimaryNames(readNamesForAddress(bigname), address, signal)
       : skipToken,
   })
 
@@ -94,7 +95,7 @@ export const resolvingPrimaryNamesQuery = (ownerAddress: Address | undefined) =>
     queryFn: ownerAddress
       ? ({ signal }) =>
           getResolvingPrimaryNames(
-            indexer.getNamesForAddress,
+            readNamesForAddress(bigname),
             ownerAddress,
             signal,
           )

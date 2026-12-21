@@ -1,5 +1,4 @@
-import { IndexerReadError, type IndexerReadErrorKind } from '@ens-apps/indexer'
-import { type EventRow, toHistoryEvent } from '@ens-apps/indexer/bigname'
+import { BignameError, type EventRow } from '@ens-apps/indexer/bigname'
 import { registryRoles } from '@ensdomains/ensjs/utils/v2'
 import { eacRolesChangedEventSnippet } from '@ensdomains/ensjs-abi/v2/enhancedAccessControl'
 import { errAsync, ok, okAsync } from 'neverthrow'
@@ -27,10 +26,10 @@ vi.mock('@/features/profile/hooks/useBlockTimestamps', () => ({
     mockGetBlockTimestamps(params),
 }))
 
-vi.mock('@/lib/indexer', () => ({
-  indexer: {
-    getNameDetail: (...args: unknown[]) => mockName(...args),
-    getEvents: (...args: unknown[]) => mockEvents(...args),
+vi.mock('@/lib/bigname', () => ({
+  bigname: {
+    name: (...args: unknown[]) => mockName(...args),
+    events: (...args: unknown[]) => mockEvents(...args),
   },
 }))
 
@@ -81,18 +80,26 @@ const row = ({
   }) as EventRow
 
 const indexed = (rows: readonly EventRow[]) => {
-  mockName.mockReturnValue(okAsync({ registrationId: REGISTRATION }))
+  mockName.mockReturnValue(
+    okAsync({
+      data: { registration_id: REGISTRATION },
+      meta: { as_of: {} },
+    }),
+  )
   mockEvents.mockReturnValue(
     okAsync({
-      items: rows.map(toHistoryEvent),
-      nextCursor: null,
-      totalCount: null,
+      data: rows,
+      page: {
+        cursor: null,
+        next_cursor: null,
+        page_size: rows.length,
+        total_count: null,
+        has_more: false,
+      },
+      meta: { as_of: {} },
     }),
   )
 }
-
-const readError = (kind: IndexerReadErrorKind) =>
-  errAsync(new IndexerReadError({ kind, message: kind, cause: undefined }))
 
 const read = (
   overrides: Partial<Parameters<typeof getRoleChangeLogs>[0]> = {},
@@ -104,7 +111,7 @@ const read = (
     ...overrides,
   })
 
-describe('getRoleChangeLogs via the indexer', () => {
+describe('getRoleChangeLogs via bigname', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetLogs.mockResolvedValue([])
@@ -115,15 +122,16 @@ describe('getRoleChangeLogs via the indexer', () => {
     await read()
 
     expect(mockName).toHaveBeenCalledWith(
-      { name: NAME },
+      NAME,
+      { namespace: 'ens' },
       {
         signal: expect.any(AbortSignal),
       },
     )
     expect(mockEvents).toHaveBeenCalledWith(
       expect.objectContaining({
-        registrationId: REGISTRATION,
-        types: ['permission'],
+        registration_id: REGISTRATION,
+        type: ['permission'],
         order: 'asc',
       }),
       { signal: expect.any(AbortSignal) },
@@ -195,28 +203,66 @@ describe('getRoleChangeLogs via the indexer', () => {
 
   it.each([
     [
-      'the indexer fails',
-      () => mockName.mockReturnValue(readError('unavailable')),
+      'bigname fails',
+      () =>
+        mockName.mockReturnValue(
+          errAsync(new BignameError({ code: 'overloaded', message: 'busy' })),
+        ),
     ],
     [
-      'the indexer rejects the read (400)',
-      () => mockName.mockReturnValue(readError('rejected')),
+      'bigname rejects the read (400)',
+      () =>
+        mockName.mockReturnValue(
+          errAsync(
+            new BignameError({
+              status: 400,
+              code: 'invalid_input',
+              message: 'bad filter',
+            }),
+          ),
+        ),
     ],
     [
-      'the indexer answers stale (409)',
-      () => mockName.mockReturnValue(readError('stale')),
+      'bigname answers stale (409)',
+      () =>
+        mockName.mockReturnValue(
+          errAsync(
+            new BignameError({ status: 409, code: 'stale', message: 'stale' }),
+          ),
+        ),
     ],
     [
-      'the indexer is rate limited (429)',
-      () => mockName.mockReturnValue(readError('unavailable')),
+      'bigname is rate limited (429)',
+      () =>
+        mockName.mockReturnValue(
+          errAsync(
+            new BignameError({
+              status: 429,
+              code: 'rate_limited',
+              message: 'slow down',
+            }),
+          ),
+        ),
     ],
     [
-      'the indexer fails internally (500)',
-      () => mockName.mockReturnValue(readError('unavailable')),
+      'bigname fails internally (500)',
+      () =>
+        mockName.mockReturnValue(
+          errAsync(
+            new BignameError({
+              status: 500,
+              code: 'internal_error',
+              message: 'boom',
+            }),
+          ),
+        ),
     ],
     [
-      'the indexer has not indexed the name',
-      () => mockName.mockReturnValue(okAsync(null)),
+      'bigname has not indexed the name',
+      () =>
+        mockName.mockReturnValue(
+          errAsync(new BignameError({ code: 'not_found', message: 'gone' })),
+        ),
     ],
     [
       'the history outruns the row budget',
@@ -237,11 +283,11 @@ describe('getRoleChangeLogs via the indexer', () => {
     )
   })
 
-  it('falls back to the node when the indexer stalls', async () => {
+  it('falls back to the node when bigname stalls', async () => {
     vi.useFakeTimers()
     try {
       mockName.mockReturnValue(
-        okAsync({ registrationId: null }).andThen(
+        okAsync({ data: {}, meta: {} }).andThen(
           () => new Promise(() => {}) as never,
         ),
       )
@@ -252,7 +298,7 @@ describe('getRoleChangeLogs via the indexer', () => {
       await vi.advanceTimersByTimeAsync(INDEXED_ROLE_EVENTS_TIMEOUT_MS)
 
       expect((await pending)._unsafeUnwrap()).toEqual(logs)
-      expect(mockName.mock.lastCall?.[1]?.signal.aborted).toBe(true)
+      expect(mockName.mock.lastCall?.[2]?.signal.aborted).toBe(true)
     } finally {
       vi.useRealTimers()
     }
@@ -294,7 +340,9 @@ describe('getRoleChangeLogs', () => {
     mockGetLogs.mockReset()
     mockGetLogs.mockResolvedValue([])
     // The node path is the fallback: these cases pin what it asks for.
-    mockName.mockReturnValue(readError('unavailable'))
+    mockName.mockReturnValue(
+      errAsync(new BignameError({ code: 'overloaded', message: 'down' })),
+    )
   })
 
   it('pins the resource topic and the single event', async () => {

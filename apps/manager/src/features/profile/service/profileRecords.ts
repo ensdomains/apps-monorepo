@@ -26,7 +26,7 @@ import {
   parseAbi,
   zeroAddress,
 } from 'viem'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { publicClient } from '@/lib/wagmi'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { isMaybeDebugName, loadDebugProfiles } from '@/utils/debug-features'
@@ -87,12 +87,10 @@ const isNameRejection = (returnData: Hex): boolean =>
 // Viewing/editing commonly used fields remains possible while the index
 // is unavailable. Resolver replacement performs a separate warned import.
 const getRecordKeys = (name: string, heldTextKeys: readonly string[]) =>
-  indexer
-    .getRecordKeys({ name })
-    .map((keys) =>
-      selectProfileRecordKeys(keys?.inventory ?? null, heldTextKeys),
-    )
-    .orElse(() => okAsync(selectProfileRecordKeys(null, heldTextKeys)))
+  bigname
+    .nameRecords(name, { namespace: 'ens', include: ['inventory'] })
+    .map(({ data }) => selectProfileRecordKeys(data.inventory, heldTextKeys))
+    .orElse(() => okAsync(selectProfileRecordKeys(undefined, heldTextKeys)))
 
 export const getProfileRecords = ResultFn(async function* (
   name: string,

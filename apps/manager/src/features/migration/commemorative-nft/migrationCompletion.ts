@@ -3,7 +3,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { getPublicClient, type Config as WagmiConfig } from '@wagmi/core'
 import { type Address, isAddress, type PublicClient, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import { startAnalyticsOperation } from '@/lib/posthog/events'
 import { abortablePublicClient } from '../service/abortablePublicClient'
 import { classifyNames } from '../service/classifyNames'
@@ -113,7 +113,7 @@ const checkMigrationCompletion = async (
   const reconciled = await reconcileMigrationRecovery({
     scope,
     publicClient: publicClient as PublicClient,
-    historyClient: indexer,
+    historyClient: bigname,
     signal: params.signal,
     journal: loadMigrationBatchJournal(scope),
   })

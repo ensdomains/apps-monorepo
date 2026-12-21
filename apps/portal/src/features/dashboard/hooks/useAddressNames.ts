@@ -1,3 +1,5 @@
+import type { BignameError } from '@ens-apps/indexer/bigname'
+import { readNamesForAddress, toDate } from '@ens-apps/indexer/bigname'
 import type { IndexerReadError } from '@ens-apps/indexer/reads'
 import { readAllNames } from '@ens-apps/indexer/reads'
 import { TaggedError } from '@ens-apps/utils/neverthrow'
@@ -5,7 +7,7 @@ import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { okAsync, ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
-import { indexer } from '@/lib/indexer'
+import { bigname } from '@/lib/bigname'
 import {
   type AddressNameItem,
   byShownExpiry,
@@ -19,14 +21,19 @@ import { readLapsedNames } from '@/utils/names/lapsedNames'
 import { toValidDate } from '@/utils/temporal'
 
 class GetAddressNamesError extends TaggedError('GetAddressNamesError')<{
-  cause: IndexerReadError
+  cause: BignameError | IndexerReadError
 }> {}
 
 type GetAddressNamesParameters = { readonly address: Address }
 
-const toError = (cause: IndexerReadError) => new GetAddressNamesError({ cause })
+const NS_PER_SECOND = 1_000_000_000n
 
-/** The indexer's `getNames` batch limit. */
+const toError = (cause: BignameError | IndexerReadError) =>
+  new GetAddressNamesError({ cause })
+
+const readNames = readNamesForAddress(bigname)
+
+/** bigname's `POST /v1/lookup` batch limit. */
 const LOOKUP_BATCH_SIZE = 1000
 
 const toBatches = <T>(items: readonly T[]): readonly (readonly T[])[] =>
@@ -41,12 +48,21 @@ const readParentExpiries = (
   names: readonly string[],
   signal?: AbortSignal,
 ): ResultAsync<readonly ParentExpiry[], never> =>
-  indexer
-    .getNames({ names }, { signal })
-    .map((details) =>
+  bigname
+    .lookup(
+      {
+        namespace: 'ens',
+        profile: 'feed',
+        inputs: names.map((name) => ({ name })),
+      },
+      { signal },
+    )
+    .map(({ data }) =>
       names.flatMap((name, index): ParentExpiry[] => {
-        const detail = details[index]
-        return detail ? [[name, toValidDate(detail.expiresAt)]] : []
+        const result = data[index]
+        if (result?.status !== 'ok' || !result.record) return []
+        const { ens_v1, expires_at } = result.record
+        return [[name, toValidDate(toDate(ens_v1?.expires_at ?? expires_at))]]
       }),
     )
     .orElse(() => okAsync([]))
@@ -95,18 +111,21 @@ export const getAddressNames = (
 ) =>
   ResultAsync.combine([
     readAllNames(
-      indexer.getNamesForAddress,
+      readNames,
       { address, includeCounts: true },
       { signal },
     ).mapErr(toError),
-    readLapsedNames(address, new Date(now.epochMilliseconds), signal).mapErr(
-      toError,
-    ),
+    readLapsedNames(
+      bigname,
+      address,
+      now.epochNanoseconds / NS_PER_SECOND,
+      signal,
+    ).mapErr(toError),
   ])
-    .map(([summaries, lapsed]) =>
+    .map(([summaries, lapsedRows]) =>
       mergeAddressNames(
         summaries.flatMap((summary) => toAddressNameItem(summary) ?? []),
-        lapsed.map(toLapsedItem),
+        lapsedRows.map(toLapsedItem),
       ),
     )
     .andThen((items) => withParentExpiry(items, signal))

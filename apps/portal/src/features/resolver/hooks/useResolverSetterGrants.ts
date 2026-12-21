@@ -47,7 +47,7 @@ const getResolverSetterGrantsQueryKey = createQueryKey<
   GetResolverSetterGrantsParameters
 >('get-resolver-setter-grants')
 
-/** The setter scopes `account` is granted on `resolverAddress`, per the indexer. */
+/** The setter scopes `account` is granted on `resolverAddress`, per bigname. */
 export const getResolverSetterGrantsQueryOptions = (
   params: GetResolverSetterGrantsParameters,
 ) =>

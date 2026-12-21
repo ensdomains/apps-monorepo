@@ -1,13 +1,13 @@
-import { IndexerReadError } from '@ens-apps/indexer'
+import { BignameError } from '@ens-apps/indexer/bigname'
 import { QueryClient } from '@tanstack/react-query'
 import { ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listRegistryLabels = vi.fn()
-vi.mock('@/lib/indexer', () => ({
-  indexer: {
-    getRegistryLabels: (...args: unknown[]) =>
+vi.mock('@/lib/bigname', () => ({
+  bigname: {
+    registryLabels: (...args: unknown[]) =>
       ResultAsync.fromPromise(listRegistryLabels(...args), (e) => e),
   },
 }))
@@ -21,16 +21,19 @@ const ACCOUNT: Address = '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 const OTHER: Address = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 
 const counted = (
-  totalCount: number | null,
+  total_count: number | null,
   owners: readonly (Address | undefined)[] = [],
-  hasMore = false,
+  has_more = false,
 ) => ({
-  items: owners.map((owner, index) => ({
-    name: `${index}.test.eth`,
-    owner: owner ?? null,
-  })),
-  nextCursor: hasMore ? 'next-page' : null,
-  totalCount,
+  data: owners.map((owner, index) => ({ name: `${index}.test.eth`, owner })),
+  page: {
+    cursor: null,
+    next_cursor: has_more ? 'next-page' : null,
+    page_size: 200,
+    total_count,
+    has_more,
+  },
+  meta: {},
 })
 
 const options = () =>
@@ -53,7 +56,9 @@ describe('getRegistryOccupants', () => {
       thirdPartyCount: 2,
     })
     expect(listRegistryLabels).toHaveBeenCalledExactlyOnceWith(
-      { address: REGISTRY, pageSize: 200 },
+      expect.any(Number),
+      REGISTRY.toLowerCase(),
+      { page_size: 200 },
       expect.anything(),
     )
   })
@@ -91,7 +96,9 @@ describe('getRegistryOccupants', () => {
     })
     expect(listRegistryLabels).toHaveBeenCalledTimes(2)
     expect(listRegistryLabels).toHaveBeenLastCalledWith(
-      { address: REGISTRY, excludeOwner: ACCOUNT.toLowerCase(), pageSize: 1 },
+      expect.any(Number),
+      REGISTRY.toLowerCase(),
+      { exclude_owner: ACCOUNT.toLowerCase(), page_size: 1 },
       expect.anything(),
     )
   })
@@ -107,13 +114,13 @@ describe('getRegistryOccupants', () => {
     expect(listRegistryLabels).toHaveBeenCalledTimes(2)
   })
 
-  it('is unknown when the indexer declines to count the registry', async () => {
+  it('is unknown when bigname declines to count the registry', async () => {
     listRegistryLabels.mockResolvedValue(counted(null, [ACCOUNT], true))
     await expect(fetchOccupants()).resolves.toBeNull()
     expect(listRegistryLabels).toHaveBeenCalledTimes(1)
   })
 
-  it('is unknown when the indexer declines to count the third parties', async () => {
+  it('is unknown when bigname declines to count the third parties', async () => {
     listRegistryLabels
       .mockResolvedValueOnce(counted(703, [ACCOUNT], true))
       .mockResolvedValueOnce(counted(null, [OTHER], true))
@@ -136,8 +143,14 @@ describe('getRegistryOccupants', () => {
     expect(listRegistryLabels).toHaveBeenCalledTimes(1)
   })
 
-  it('cannot size a registry the indexer has not indexed', async () => {
-    listRegistryLabels.mockResolvedValue(null)
+  it('cannot size a registry bigname has not indexed', async () => {
+    listRegistryLabels.mockRejectedValue(
+      new BignameError({
+        status: 404,
+        code: 'not_found',
+        message: 'registry not found',
+      }),
+    )
     await expect(fetchOccupants()).resolves.toBeNull()
     expect(listRegistryLabels).toHaveBeenCalledTimes(1)
   })
@@ -145,10 +158,10 @@ describe('getRegistryOccupants', () => {
   it.each([1, 2])(
     'propagates a failure in request %i rather than reporting no third parties',
     async (request) => {
-      const error = new IndexerReadError({
-        kind: 'unavailable',
+      const error = new BignameError({
+        status: 503,
+        code: 'overloaded',
         message: 'unavailable',
-        cause: undefined,
       })
       if (request === 2)
         listRegistryLabels.mockResolvedValueOnce(counted(703, [ACCOUNT], true))
