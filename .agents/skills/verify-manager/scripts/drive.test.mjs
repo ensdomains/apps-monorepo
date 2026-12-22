@@ -111,13 +111,24 @@ it('never passes a run without a video', async () => {
   assert.match(report.harnessError, /video.webm was not produced/)
 })
 
+it('reports a script that ends the process', async () => {
+  const { exitCode, report } = await drive('process-exit', `await step('open', () => page.goto('/')); process.exit()`, '60', { hasVideo: false })
+  assert.equal(exitCode, 2)
+  assert.equal(report.verdict, 'error')
+  assert.match(report.error, /process\.exit/)
+})
+
 it('cuts query strings and key-like path segments from the network log', async () => {
   const keys = ['a1b2c3d4e5f6a1b2c3d4e5f6a1b2', 'a1b2c3d4e5f6a1b2c3d4e'] // 28 and 21 characters
   const name = 'verifymgr1797903807914.eth'
   const { out } = await drive('redaction', `await step('open', async () => {
-    for (const path of ${JSON.stringify([...keys, name])}) await page.goto('/v2/' + path + '?key=' + path)
+    for (const path of ${JSON.stringify([...keys, name])}) {
+      await page.goto('/v2/' + path + '?key=' + path)
+      await page.evaluate((url) => console.log('cannot load ' + url + '. Refused'), page.url().split('?')[0])
+    }
   })`)
-  const log = readFileSync(join(out, 'network.jsonl'), 'utf8')
+  const log = ['network.jsonl', 'console.log'].map((file) => readFileSync(join(out, file), 'utf8')).join('')
+  assert.match(log, /cannot load .*<token>\. Refused/)
   assert.match(log, new RegExp(`/v2/${name}`))
   for (const key of keys) assert.doesNotMatch(log, new RegExp(key))
 })

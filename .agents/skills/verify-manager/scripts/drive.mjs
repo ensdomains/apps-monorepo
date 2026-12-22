@@ -87,7 +87,7 @@ const slug = (text) =>
 // Cut query strings and long token-like path segments (RPC API keys) from every URL written.
 const redact = (text) =>
   String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
-    url.replace(/\?.*$/, '?<query>').replace(/\/(?:[\w-]{24,}|[\w-]{20,}(?![\w.-]))/g, '/<token>'),
+    url.replace(/\?.*$/, '?<query>').replace(/\/(?:[\w-]{24,}|[\w-]{20,}(?![\w-]|\.\w))/g, '/<token>'),
   )
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
 
@@ -278,6 +278,18 @@ const writeReports = (videoName) => {
 
 const within = (promise, ms) =>
   Promise.race([Promise.resolve(promise).catch(() => {}), new Promise((done) => setTimeout(done, ms))])
+
+// A script that ends the process itself, for example with process.exit(), gets a report too.
+let isReported = false
+process.on('exit', () => {
+  if (isReported) return
+  report.steps = report.steps.map((record) => (record.status === 'running' ? { ...record, status: 'fail', error: 'did not finish' } : record))
+  report.verdict = 'error'
+  report.error = report.harnessError = 'the process ended before the run did, for example through process.exit()'
+  writeReports(null)
+  process.stdout.write(`verdict=error evidence=${outDir}\n`)
+  process.exitCode = 2
+})
 
 let isOver = false
 let resolveInterruption
@@ -572,6 +584,7 @@ if (gifMode === 'off') {
   report.gif = makeGif(join(outDir, videoName))
 }
 writeReports(videoName)
+isReported = true
 process.stdout.write(`verdict=${report.verdict} evidence=${outDir}\n`)
 if (report.gif) {
   process.stdout.write(
