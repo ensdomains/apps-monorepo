@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-table'
 import { CalendarClock, Check, Plus, Search, Trash2, X } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
+import { match, P } from 'ts-pattern'
 import type { Address, Hex } from 'viem'
 import { AddressHighlightProvider } from '@/components/AddressHighlight'
 import { EntityBadge } from '@/components/EntityBadge'
@@ -173,6 +174,7 @@ interface SubnamesTableProps {
   readonly subnames: readonly SubnameRow[]
   /** Every subname the name has; unknown when undefined and more can load. */
   readonly totalCount?: number
+  readonly isPartial?: boolean
   /** Loads the next page; absent once every subname is loaded. */
   readonly onLoadMore?: () => void
   readonly isLoadingMore?: boolean
@@ -361,6 +363,7 @@ const CreateSubnameAction = ({
 export const SubnamesTable = ({
   subnames,
   totalCount: servedTotal,
+  isPartial,
   onLoadMore,
   isLoadingMore,
   isLoadMoreError = false,
@@ -374,8 +377,10 @@ export const SubnamesTable = ({
   onChangeExpiration,
   parentExpiry,
 }: SubnamesTableProps) => {
-  // With nothing left to load, the rows given are the whole list.
-  const totalCount = servedTotal ?? (onLoadMore ? undefined : subnames.length)
+  const totalCount = match({ servedTotal, isPartial, onLoadMore })
+    .with({ servedTotal: P.number }, ({ servedTotal }) => servedTotal)
+    .with({ isPartial: true }, { onLoadMore: P.nonNullable }, () => undefined)
+    .otherwise(() => subnames.length)
   const pendingSet = pendingNames ?? EMPTY_PENDING_SET
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
@@ -503,7 +508,12 @@ export const SubnamesTable = ({
         )}
       </header>
 
-      {subnames.length === 0 && (
+      {isPartial && (
+        <p role="status">
+          Only ENSv2 subnames are shown while the index catches up.
+        </p>
+      )}
+      {!isPartial && subnames.length === 0 && (
         <NoResultsMessage
           title="No subnames yet"
           description="Create a subname to divide this name into its own namespace."

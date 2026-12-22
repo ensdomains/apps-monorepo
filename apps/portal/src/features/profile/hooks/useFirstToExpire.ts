@@ -11,7 +11,7 @@ export const useFirstToExpire = (names: readonly string[]) => {
   const expiryOf = new Map(
     names.flatMap((name, index) => {
       const query = queries[index]
-      if (!query?.isSuccess) return []
+      if (!query?.data) return []
       const { expiry } = query.data
       return [[name, expiry === null ? null : new Date(expiry * 1000)] as const]
     }),

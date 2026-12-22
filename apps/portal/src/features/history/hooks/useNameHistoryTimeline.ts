@@ -4,6 +4,7 @@ import {
   resultQueryOptions,
 } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
+import { partialPagesStaleTime } from '@/utils/queryClient'
 import type { EventType } from '../timelineEvent'
 import { fetchNameHistoryPage, timelinePageParams } from '../timelineEventPage'
 
@@ -49,6 +50,7 @@ export const getNameHistoryPagesQueryKey = createQueryKey<
 export const getNameHistoryPagesQueryOptions = (scope: NameHistoryScope) =>
   resultInfiniteQueryOptions({
     queryKey: getNameHistoryPagesQueryKey(scope),
+    staleTime: partialPagesStaleTime,
     queryFn: ({ queryKey: [, scope], pageParam, signal }) =>
       fetchNameHistoryPage({
         name: scope.name,

@@ -1,11 +1,18 @@
 import { BignameError } from '@ens-apps/indexer/bigname'
 import { getRecordKeys } from '@ensdomains/ensjs/public/v2'
-import { errAsync, okAsync } from 'neverthrow'
+import { QueryClient } from '@tanstack/react-query'
+import { errAsync, ok, okAsync } from 'neverthrow'
 import type { Address } from 'viem'
+import { getBlockNumber } from 'viem/actions'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
 import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
-import { getProfile, isUnindexedResolver, parseRecordKeys } from './useProfile'
+import {
+  getProfile,
+  getProfileQueryOptions,
+  isUnindexedResolver,
+  parseRecordKeys,
+} from './useProfile'
 import { getRecords } from './useRecords'
 
 const { mockReadContract } = vi.hoisted(() => ({ mockReadContract: vi.fn() }))
@@ -14,6 +21,10 @@ vi.mock('@/lib/bigname', () => ({
   bigname: { nameRecords: vi.fn(), resolverRecords: vi.fn() },
 }))
 vi.mock('./useRecords', () => ({ getRecords: vi.fn() }))
+vi.mock('viem/actions', async (original) => ({
+  ...(await original<typeof import('viem/actions')>()),
+  getBlockNumber: vi.fn(),
+}))
 vi.mock('@ensdomains/ensjs/public/v2', () => ({ getRecordKeys: vi.fn() }))
 vi.mock('@/utils/ens/resolveEnsOwner', () => ({
   resolveV2EthOwner: vi.fn(),
@@ -197,8 +208,120 @@ describe('isUnindexedResolver', () => {
 })
 
 describe('getProfile with a resolver bigname does not attribute', () => {
+  const answer = () =>
+    vi.mocked(getRecords).mockReturnValue(
+      okAsync({
+        resolverAddress: PARENT_RESOLVER,
+        texts: [],
+        coins: [],
+        contentHash: null,
+        abi: null,
+      }),
+    )
+
+  it('uses the resolver inventory for records predating the V2 registry', async () => {
+    answer()
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    resolverInventory(['text:legacy', 'addr:2'])
+    await getProfile({ name: 'alice.eth' })
+    const reread = vi.mocked(getRecords).mock.calls[1]?.[0]
+    expect(reread?.texts).toContain('legacy')
+    expect(reread?.coins).toContain(2)
+    expect(getRecordKeys).not.toHaveBeenCalled()
+  })
+
+  it('forwards cancellation and skips a reread after late inventory success', async () => {
+    answer()
+    inventory([])
+    resolverInventory(['text:extra'])
+    const controller = new AbortController()
+    const response = vi.mocked(bigname.resolverRecords).getMockImplementation()
+    if (response === undefined) throw new Error('missing inventory')
+    vi.mocked(bigname.resolverRecords).mockImplementationOnce((...args) => {
+      controller.abort()
+      return response(...args)
+    })
+    await getProfile({ name: 'alice.eth' }, controller.signal)
+    expect(vi.mocked(bigname.resolverRecords).mock.calls[0]?.[3]?.signal).toBe(
+      controller.signal,
+    )
+    expect(getRecords).toHaveBeenCalledOnce()
+  })
+
+  it('splits rejected ranges to recover older keys', async () => {
+    answer()
+    inventory([])
+    vi.mocked(bigname.resolverRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    vi.mocked(getBlockNumber).mockResolvedValue(12_344_228n)
+    vi.mocked(getRecordKeys).mockImplementation(
+      async (_client, { fromBlock, toBlock }) => {
+        if (
+          typeof fromBlock !== 'bigint' ||
+          typeof toBlock !== 'bigint' ||
+          toBlock - fromBlock >= 2000n
+        )
+          throw new Error('range')
+        return {
+          texts:
+            fromBlock <= 12320000n && toBlock >= 12320000n ? ['older'] : [],
+          coinTypes: [],
+        }
+      },
+    )
+    await getProfile({ name: 'alice.eth' })
+    expect(vi.mocked(getRecords).mock.calls[1]?.[0]?.texts).toContain('older')
+  })
+  it.each(['name', 'resolver'])(
+    'discovers non-default keys when the %s snapshot is stale',
+    async (source) => {
+      const stale = errAsync<never, BignameError>(
+        new BignameError({ code: 'stale', message: 'snapshot unavailable' }),
+      )
+      inventory([])
+      if (source === 'name')
+        vi.mocked(bigname.nameRecords).mockReturnValue(stale)
+      vi.mocked(bigname.resolverRecords).mockReturnValue(stale)
+      vi.mocked(getBlockNumber).mockResolvedValue(12_344_228n)
+      answer()
+      vi.mocked(getRecordKeys)
+        .mockResolvedValueOnce({ texts: ['test'], coinTypes: [60n] })
+        .mockRejectedValue(new Error('pruned'))
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { staleTime: Infinity } },
+      })
+      const options = getProfileQueryOptions({ name: 'coinbasey.eth' })
+      expect(await client.fetchQuery(options)).toHaveProperty('isPartial', true)
+
+      const read =
+        source === 'name' ? bigname.nameRecords : bigname.resolverRecords
+      expect(vi.mocked(read).mock.calls.length).toBeGreaterThan(1)
+      expect(getRecordKeys).toHaveBeenNthCalledWith(
+        1,
+        expect.anything(),
+        expect.objectContaining({
+          fromBlock: 12_342_229n,
+          toBlock: 12_344_228n,
+        }),
+      )
+      expect(requested()?.coins).toContain(60)
+      expect(vi.mocked(getRecords).mock.calls[1]?.[0]?.texts).toContain('test')
+      if (source === 'name') expect(bigname.resolverRecords).toHaveBeenCalled()
+      inventory(['text:recovered'], [], PARENT_RESOLVER)
+      await client.fetchQuery(options)
+      expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain(
+        'recovered',
+      )
+    },
+  )
+
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getRecordKeys).mockReset()
   })
 
   it('reads the keys the answering resolver holds for the name', async () => {
@@ -217,6 +340,7 @@ describe('getProfile with a resolver bigname does not attribute', () => {
       expect.any(Number),
       PARENT_RESOLVER.toLowerCase(),
       { name: '1.dragonsy.eth', values: false, include: ['inventory'] },
+      { signal: undefined },
     )
     const reread = vi.mocked(getRecords).mock.calls[1]?.[0]
     expect(reread?.texts).toEqual(
@@ -248,7 +372,7 @@ describe('getProfile with a resolver bigname does not attribute', () => {
 
     const profile = await getProfile({ name: '1.dragonsy.eth' })
 
-    expect(profile._unsafeUnwrap()).toEqual({ records })
+    expect(profile).toEqual(ok({ records, isPartial: true }))
   })
 
   it('reads the keys on-chain when bigname has none for the resolver', async () => {
@@ -286,7 +410,7 @@ describe('getProfile with a resolver bigname does not attribute', () => {
 
     const profile = await getProfile({ name: '1.dragonsy.eth' })
 
-    expect(profile._unsafeUnwrap()).toEqual({ records })
+    expect(profile).toEqual(ok({ records, isPartial: true }))
     expect(getRecords).toHaveBeenCalledOnce()
   })
 })
