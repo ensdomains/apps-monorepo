@@ -9,7 +9,7 @@ Use [verify-manager](../verify-manager/SKILL.md) with `launch --stack`. The laun
 
 Use a local Docker context with Compose and the test images already present. A fresh fork needs the test stack's Sepolia RPC. Startup never pulls or builds an image.
 
-If the launcher reports a missing bigname image, get approval for the download before you run the build.
+If the launcher reports a missing image, get approval for the download first. Then run the `docker pull` command from the message or, for the bigname image, the build.
 
 ```sh
 .agents/skills/verify-chain/scripts/build-bigname-image.mjs

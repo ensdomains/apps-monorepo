@@ -56,8 +56,7 @@ function localService(service, name, run, infra) {
   const local = { ...service, profiles: undefined, labels: { [runLabel]: run.id }, ports, pull_policy: 'never' }
   if (name === 'bigname-runner') {
     // Not 'fork': with 32 slots it starts 80 blocks below the fork, above the December registries.
-    const start = { BIGNAME_START: 'ensv2', ANVIL_SLOTS_IN_AN_EPOCH: slotsInAnEpoch }
-    return { ...local, environment: { ...service.environment, BIGNAME_DEV_ALLOW_SEPOLIA_START: '1', ...start } }
+    return { ...local, environment: { ...service.environment, BIGNAME_DEV_ALLOW_SEPOLIA_START: '1', BIGNAME_START: 'ensv2' } }
   }
   if (name !== 'anvil') return local
   const command = service.command
@@ -92,7 +91,7 @@ export function prepare(run, infra) {
     }
   }
   for (const image of new Set(Object.values(project.services).map(service => service.image))) {
-    docker(['image', 'inspect', '--format', '{{.Id}}', image], 'A test stack image is missing. No images were pulled.')
+    docker(['image', 'inspect', '--format', '{{.Id}}', image], `The test stack image ${image} is missing. No images were pulled. To get it, run: docker pull ${image}`)
   }
   // Compose interpolates dollar signs again when it reads the private copy.
   const input = JSON.stringify(project).replaceAll('$', () => '$$')

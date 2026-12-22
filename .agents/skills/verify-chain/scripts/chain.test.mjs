@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -85,11 +85,10 @@ test('only the private RPC and API publish ports, and the source model stays int
   }
 })
 
-test('the indexer starts below the December deployment and runs with the epoch length of the private Anvil', () => {
+test('the indexer starts below the December deployment', () => {
   const source = stack()
   source.services['bigname-runner'].environment = { BIGNAME_START: 'fork', ANVIL_SLOTS_IN_AN_EPOCH: '1024' }
-  const { anvil, 'bigname-runner': runner } = projectConfig(source, run, '/infra').services
-  assert.equal(runner.environment.ANVIL_SLOTS_IN_AN_EPOCH, anvil.command[1])
+  const { 'bigname-runner': runner } = projectConfig(source, run, '/infra').services
 
   const infra = resolve(import.meta.dirname, '../../../../e2e/infra')
   const fork = Number(readFileSync(join(infra, 'fork-block'), 'utf8'))
@@ -138,10 +137,13 @@ function fixture({ isolated = false } = {}) {
 echo "$*" >> "$HOME/commands"
 if [ "$1" != context ] && { [ "$DOCKER_HOST" != unix:///example.sock ] || [ -n "$DOCKER_CONTEXT" ]; }; then exit 77; fi
 case "$1 $2" in
+  'compose --env-file') [ -f "$HOME/compose.json" ] || exit 1
+    while read -r line; do echo "$line"; done < "$HOME/compose.json" ;;
   'context inspect') if [ "$DOCKER_CONTEXT" = remote ]; then echo tcp://invalid; else echo unix:///example.sock; fi ;;
   'info --format') echo test-engine ;;
   'info ') exit 0 ;;
-  'image inspect') [ -f "$HOME/image" ] || exit 1
+  'image inspect') case "$*" in *foundry*) exit 1 ;; esac
+    [ -f "$HOME/image" ] || exit 1
     while read -r line; do echo "$line"; done < "$HOME/image" ;;
   'build --builder') echo local-image > "$5" ;;
   'run --rm')
@@ -215,6 +217,10 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
     install('apps/manager', current)
     assert.match(launch().stderr, /Cannot render the test stack/)
     assert.match(state.calls(), /^compose .* config /m)
+    writeFileSync(join(state.root, 'compose.json'), `${JSON.stringify(stack())}\n`)
+    writeFileSync(join(state.root, 'clean'), '')
+    assert.match(launch().stderr, /image foundry is missing.*docker pull foundry/)
+    assert.equal(existsSync(state.manifest), false)
   } finally {
     state.dispose()
   }
@@ -276,6 +282,8 @@ test('the builder reuses only the unpatched image for the full pinned revision',
       'verify-explorer.bigname-commit',
     ]
     const image = join(state.root, 'image')
+    const linked = join(state.root, 'linked')
+    symlinkSync(import.meta.dirname, linked)
     const build = (source, keys) => {
       writeFileSync(image, [JSON.stringify(source), ...keys, ''].join('\n'))
       return state.build()
@@ -286,6 +294,11 @@ test('the builder reuses only the unpatched image for the full pinned revision',
       cached.stdout.trim(),
       `IMAGE=bigname:verify-explorer-${revision.slice(0, 12)}`,
     )
+    // Agents also reach the skill through links such as .claude/skills/verify-chain.
+    const throughLink = spawnSync(process.execPath, [join(linked, 'build-bigname-image.mjs')], {
+      env: { PATH: state.root, HOME: state.root }, encoding: 'utf8',
+    })
+    assert.equal(throughLink.stdout, cached.stdout)
     for (const [source, keys] of [
       ['', []],
       [`${revision.slice(0, 12)}${'0'.repeat(28)}`, labels],
