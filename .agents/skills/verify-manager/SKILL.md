@@ -32,14 +32,14 @@ Terms:
 
 - `launch` claims a port slot, starts `vite dev` in its own process group, waits until `GET /` returns 200 with the SSR marker, then, as an internal part of launch, loads `/` once in headless Chromium and waits for the landing input to be visible, enabled and hydrated. Ready means this warm-up passed. Its video and report are in `.verify/manager/logs/<instance-id>-warmup/`. It proves only that the app came up, never your change.
 - Output: instance id, slot, URL (`http://127.0.0.1:<port>`), process group id, evidence folder, and the exact doctor, drive and stop commands. Keep the instance id; `drive` and `stop` require `--instance <id>`.
-- Allow up to 240 seconds for HTTP readiness, 180 seconds for warm-up, and 60 seconds to finish. A private fork starts before these checks.
+- Allow up to 240 seconds for HTTP readiness, 180 seconds for warm-up, and 60 seconds to finish. A private fork starts before these checks. With `--stack`, a start took about 5 minutes in one measured run and can take up to about 36 minutes before it fails. Run it in the background. If the launch was killed, run `list`, then `stop --instance <id>`.
 - If launch fails, it checks server ownership as `stop` does before sending a signal. It stops the server and removes the fork before releasing the slot. If cleanup fails, retry the printed `stop` command with the same instance.
 - Only `--mode development` is supported. The first launch of a slot runs longer; later launches reuse the slot's cache.
 - Before starting, launch compares the `cloudflare(...)` call in `apps/manager/vite.config.ts` with the options the wrapper config reproduces and stops with a message when they differ.
 
 ### Private fork
 
-Use `--stack` for a plain test wallet (EOA). The instance gets its own Anvil fork and bigname indexer. Anvil reads upstream Sepolia state. Manager uses the local RPC and indexer. The browser can reach only those services and the local app. The stack omits backend sign-in, smart accounts, cross-chain payments, the bundler, the paymaster, and the orchestrator.
+Use `--stack` for a plain test wallet (EOA). The instance gets its own Anvil fork and bigname indexer. Anvil reads upstream Sepolia state. Manager uses the local RPC and indexer. The browser can reach only those services and the local app. It loads no web fonts, so icons show as words such as "dashboard" in screenshots and recordings; this is not a defect of the app. The stack omits backend sign-in, smart accounts, cross-chain payments, the bundler, the paymaster, and the orchestrator.
 
 If the pinned bigname image is missing, launch stops. Ask before running the [image builder](../verify-chain/scripts/build-bigname-image.mjs). It can download source and build dependencies. Retry launch after the build finishes.
 

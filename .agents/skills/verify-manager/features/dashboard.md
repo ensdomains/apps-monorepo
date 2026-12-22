@@ -14,7 +14,8 @@ The dashboard lists the names a connected wallet owns, with search, sort and per
 
 - Open `/dashboard`.
 - Connect a wallet that owns names on `/`; the landing page then redirects to `/dashboard` (`/?landing=true` keeps the landing page).
-- Open the account menu in the header and choose the primary name entry.
+- On `/dashboard`, choose "Set primary name" while no primary name is set, or the "Primary Name" button on the primary name card afterwards.
+- Open the account menu in the header and choose "Primary Name Profile" while no primary name is set. After that, the entry leads to the profile.
 
 ## Driving it with Playwright
 
@@ -27,7 +28,7 @@ Preconditions:
 - **Visitor.** `await page.goto('/dashboard')`. The page shows the loading state (`getByTestId('dashboard-loading-spinner')`) and then lands on `/`; `await expect(page).toHaveURL(baseURL + '/')` and the landing input `.eth` is visible.
 - List. Call `await page.goto('/dashboard')`. Wait for the spinner to disappear. Check the "Search my names" textbox and the registered name’s link in the results. The primary name card can show the same name when the list is empty.
 - Search. Call `await hydrated(page.getByPlaceholder('Search my names'))`, then `fill('<part of a name>')`. Check that only matching rows remain.
-- Primary name. Open "Choose Primary Name". Select "Select <label> as primary name" and press "Set as Primary". Confirm if prompted. Report a required message signature as blocked.
+- Primary name. On `/dashboard`, press "Set primary name" while none is set, or the "Primary Name" button on the primary name card afterwards. "Choose Primary Name" opens. Select "Select <label> as primary name" and press "Set as Primary". Confirm if prompted. Report a required message signature as blocked.
 - Landing redirect. With a connected owner, check that `/` redirects to `/dashboard` and `/?landing=true` stays on the landing page.
 - Proof. Record the final URL and the owner's name link. For a primary name change, read the result back on the profile.
 

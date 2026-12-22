@@ -43,4 +43,5 @@ Preconditions:
 - A label with fewer than 3 characters never reaches the pricing page.
 - The text "Registering for 1 year" is split across elements; match it with `\s*` between the words and the number.
 - The register route redirects during load; wait for the final URL before asserting.
+- The first payment on a new fork can say "You do not have enough funds to complete this transaction." although the wallet is funded: the app's first balance reads are aborted while the fork is cold. Run the same script once more before you report a defect.
 - If the fork or an expected transaction is unavailable, report which step you reached. The pricing page alone proves no registration.

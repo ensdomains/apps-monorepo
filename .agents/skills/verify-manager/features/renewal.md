@@ -28,12 +28,12 @@ Preconditions:
 - **Redirect.** `await page.goto('/renew/vitalik.eth')`; `await expect(page).toHaveURL(/\/renew-v1\/vitalik\.eth$/)`.
 - **Unregistered.** `await page.goto('/renew/verifymgr9999999999.eth')`; the URL becomes `/register/verifymgr9999999999.eth` and "Connect to register" is visible.
 - **Refusal.** `await page.goto('/renew/foo.com')`. The heading matching `/can.t be renewed here/`, the text "Only .eth names are supported" and the link "Back to profile" (`href="/foo.com"`) are visible. Other refusal texts: "This name is not available for renewal.", "This name has no expiry, so there is nothing to renew.", "This name is outside its renewal window."
-- Wallet flow. Use a [name registered on this fork](./registration.md). Record its expiry. Press "Connect to renew", connect [the test wallet](../SKILL.md#test-wallet), and pay in ETH. Approve the expected transaction. Check that the profile shows a later expiry.
+- Wallet flow. Use a [name registered on this fork](./registration.md). Record its expiry. Press "Connect to renew", connect [the test wallet](../SKILL.md#test-wallet), and pay in USDC. Approve each expected transaction separately until the status shows "Renewal Complete". Check that the profile shows a later expiry.
 - **Proof.** Label each drive with its sub-feature id and read the final URL and `final.aria.yml`.
 
 ## Gotchas
 
-- `vitalik.eth` is an ENSv1 name on Sepolia. The ENSv2 renewal page needs a name registered in the new registry; report `renew-v2` as unreached and never as verified through the ENSv1 page.
+- `vitalik.eth` is an ENSv1 name on Sepolia. The ENSv2 page needs a name registered on the fork (`renew-wallet`). In a visitor run, report it as unreached, never as verified through the ENSv1 page.
 - A name past its grace period redirects to registration; a name outside the renewal window shows the refusal card.
 - The apostrophe in the heading is a typographic one (U+2019); match it with a regular expression such as `/can.t be renewed here/`.
 - Expiry dates and prices come from the chain; assert structure, not values.
