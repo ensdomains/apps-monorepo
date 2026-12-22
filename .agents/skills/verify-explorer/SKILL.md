@@ -261,7 +261,7 @@ Per viewport it writes `evidence/drives/<UTC time>-<script>-<viewport>/`:
 | `NN-<step>.png`, `NN-<step>.aria.yml` | screenshot and ARIA snapshot after each step |
 | `NN-<step>-failure.png`, `NN-<step>-failure.aria.yml` | the same at the moment a step threw |
 | `console.jsonl` | console messages and uncaught page errors (`"type":"pageerror"`) |
-| `network.jsonl` | method, URL, status, resource type, failure text, blocked requests |
+| `network.jsonl` | method, URL, status, resource type, failure text, blocked requests. Here and in `console.jsonl`, key-like values in URLs, and a user and key before the host (`user:key@`), are cut to `<key>`; addresses, hashes and names stay |
 | `result.json` | script, feature, viewport, pass or fail, error, steps with artifact paths, notes, final URL, run mode, HEAD, video, GIF outcome |
 | `script.mjs` | copy of the script that ran |
 | `trace.zip` | with `--trace` only |
@@ -287,21 +287,23 @@ What it receives:
 - `baseURL`: `http://localhost:<P>` of the run. Build every URL from it.
 - `viewport`: `desktop` or `mobile`. The same script runs once per viewport; branch on it where the two render differently.
 - `path`: the `--path` value, or `null`.
-- On a stack run: `stack` (`{ rpcUrl, bignameUrl, chainId, project }`; `null` otherwise). With `--wallet`: `wallet` (the provider backend), `accounts` (the four addresses, account 0 first), `Web3RequestKind`, `connectWallet()` (the app's `Connect` button, `Headless Web3 Provider`, then the permission and account requests approved), `switchAccount(index)` (makes account `index` the wallet's first; call it after the first page load, before `connectWallet()`) and `approve(kind, timeoutMs)` (approves the next wallet request of that kind and waits until the wallet has sent it; default a transaction within 60 s; throws when none is sent in time). Without `--wallet` these are `null`, `[]`, and functions that throw.
+- On a stack run: `stack` (`{ rpcUrl, bignameUrl, chainId, project }`; `null` otherwise). With `--wallet`: `wallet` (the provider backend), `accounts` (the four addresses, account 0 first), `Web3RequestKind`, `connectWallet()` (the app's `Connect` button, `Headless Web3 Provider`, then the permission and account requests approved), `switchAccount(index)` (makes account `index` the wallet's first; call it after the first page load, before `connectWallet()`) and `approve(kind, timeoutMs)` (approves the next wallet request of that kind and waits until the wallet has sent it; default a transaction within 60 s; throws when none is sent in time, or with the reason when the transaction fails). Without `--wallet` these are `null`, `[]`, and functions that throw.
 
 `features/registration.md` and `features/edit-records.md` (stack runs, `--wallet`) are recipes like the other feature files: for each run you write your own script from the recipe, outside the skill folder.
 
 What each helper does:
 
-- `step(label, fn)` awaits `fn`, then saves `NN-<label>.png` and `NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `NN-<label>-failure.png` and `-failure.aria.yml` and throws on, which ends the script as failed.
+- `step(label, fn)` awaits `fn`, then saves `NN-<label>.png` and `NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `NN-<label>-failure.png` and `-failure.aria.yml` and throws on. The run is then a fail, even when your script catches the error.
 - Each screenshot captures only the current viewport. `toBeVisible()` can pass for a control below the fold, especially on mobile. Before the step ends, call `await target.scrollIntoViewIfNeeded()` and then `await expect(target).toBeInViewport()` on the control you want in the screenshot.
 - `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
 - `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
 
-What makes a run pass: the default export resolves without throwing at that viewport, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. The video and the GIF never change the verdict.
+What makes a run pass: the default export resolves without throwing at that viewport, it ran at least one step, no step failed, no promise it left without `await` was rejected, no check, step, request or timer of it was still running when it returned, no listener or timer of it threw, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. A run without a video is a fail. The GIF never changes the verdict.
 
 How to write it:
 
+- Put `await` before every `expect`, `step`, page call and helper. The runner fails a check left running and an `expect` on a promise. A page call without `await`, such as a last click, is caught only if it fails. The runner cannot see a promise used as a condition, such as `if (locator.isVisible())`.
+- Never close the page or its context: the last screenshots and the trace need them.
 - One `step` per user action, each ending in an `expect` on the resulting state (URL, heading, row, message), not only on a page having loaded.
 - Reach the change the way a user does (see Evidence).
 - Locate by role and accessible name first, then visible English text. The app has no `data-testid` attributes.
