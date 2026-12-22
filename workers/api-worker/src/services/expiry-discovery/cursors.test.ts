@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { assert, describe, expect, it } from 'vitest'
 import { KV_KEY } from '#core/kv/index.js'
 import {
   loadNotificationCursors,
@@ -40,7 +40,11 @@ describe('notification cursors', () => {
       { KV: new MockKV() } as unknown as CloudflareBindings,
       now,
     )
-    expect(result._unsafeUnwrap()).toEqual(defaultsAt(now))
+    assert(result.isOk())
+    expect(result.value).toEqual({
+      cursors: defaultsAt(now),
+      savedStageIds: [],
+    })
   })
 
   it('fills missing lifecycle keys without reading legacy keys', async () => {
@@ -53,9 +57,13 @@ describe('notification cursors', () => {
       { KV: kv } as unknown as CloudflareBindings,
       100,
     )
-    expect(result._unsafeUnwrap()).toEqual({
-      ...defaultsAt(100),
-      'expiry-30d': { expiry_timestamp: 10 },
+    assert(result.isOk())
+    expect(result.value).toEqual({
+      cursors: {
+        ...defaultsAt(100),
+        'expiry-30d': { expiry_timestamp: 10 },
+      },
+      savedStageIds: ['expiry-30d'],
     })
   })
 
