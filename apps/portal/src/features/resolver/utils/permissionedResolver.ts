@@ -1,6 +1,9 @@
+import type { PermissionRow } from '@ens-apps/indexer/bigname'
+import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { getChainContractAddress } from '@ensdomains/ensjs/chain'
 import { permissionedResolverInitializeSnippet } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
 import { verifiableFactoryVerifyContractSnippet } from '@ensdomains/ensjs-abi/v2/verifiableFactory'
+import { err, ok, type Result } from 'neverthrow'
 import {
   type Address,
   bytesToHex,
@@ -14,6 +17,10 @@ import {
   type Transport,
 } from 'viem'
 import { getStorageAt, readContract } from 'viem/actions'
+import {
+  powersToResolverRoleBitmap,
+  ROOT_RESOURCE,
+} from '@/lib/roles/resolverRoles'
 import { isContractRevert } from '@/utils/errors/isContractRevert'
 
 const permissionedResolverRoleBitmap = BigInt(
@@ -61,36 +68,71 @@ export const decodeImplementationAddress = (
   }
 }
 
-export interface ProxyDeployedLog {
-  readonly args: {
-    readonly implementation: Address
-    readonly proxyAddress: Address
-  }
+/** One account's `EACRolesChanged` on a contract's root resource. */
+export interface RootRolesChangedLog {
+  readonly address: Address
+  readonly args: { readonly newRoleBitmap: bigint }
 }
 
-export const filterPermissionedResolverAddresses = (
-  logs: readonly ProxyDeployedLog[],
-  expectedImplementation: Address,
-): Address[] => {
-  const addresses: Address[] = []
-  const seen = new Set<string>()
+// bigname serves the resource as a canonical decimal string.
+const ROOT_EAC_RESOURCE = ROOT_RESOURCE.toString()
 
-  for (const log of [...logs].reverse()) {
-    if (
-      log.args.implementation.toLowerCase() !==
-      expectedImplementation.toLowerCase()
-    ) {
-      continue
-    }
+/** A resolver row whose EAC resource bigname did not state, so root cannot be told from a scoped grant. */
+export class UnknownGrantResourceError extends TaggedError(
+  'UnknownGrantResourceError',
+)<{
+  readonly resolver: Address
+}> {}
 
-    const normalized = log.args.proxyAddress.toLowerCase()
-    if (seen.has(normalized)) continue
+/** Resolvers on `chainId` whose root grant holds all of `requiredBitmap`, by address; rows are current state, not history. */
+export const selectIndexedRootResolvers = (
+  rows: readonly PermissionRow[],
+  chainId: number,
+  requiredBitmap: bigint,
+): Result<Address[], UnknownGrantResourceError> => {
+  const grants = rows.flatMap((row) => {
+    if (row.grant_scope.kind !== 'resolver') return []
+    const { resolver } = row.grant_scope.detail
+    const roleBitmap = powersToResolverRoleBitmap(row.powers)
+    // A row with none of this resolver's roles (an ENSv1 control power) decides nothing.
+    return resolver.chain_id === chainId && roleBitmap !== 0n
+      ? [{ resolver: resolver.address, roleBitmap, resource: row.eac_resource }]
+      : []
+  })
 
-    seen.add(normalized)
-    addresses.push(log.args.proxyAddress)
+  const unknown = grants.find(({ resource }) => resource === undefined)
+  if (unknown) {
+    return err(new UnknownGrantResourceError({ resolver: unknown.resolver }))
   }
 
-  return addresses
+  const holding = grants
+    .filter(
+      ({ resource, roleBitmap }) =>
+        resource === ROOT_EAC_RESOURCE &&
+        (roleBitmap & requiredBitmap) === requiredBitmap,
+    )
+    .map(({ resolver }) => getAddress(resolver))
+
+  return ok([...new Set(holding)].toSorted((a, b) => a.localeCompare(b)))
+}
+
+/** Contracts whose latest bitmap holds all of `requiredBitmap`, newest first; `logs` must be in chain order. */
+export const selectContractsHoldingRoles = (
+  logs: readonly RootRolesChangedLog[],
+  requiredBitmap: bigint,
+): Address[] => {
+  // Later logs overwrite earlier ones, leaving each contract's last index.
+  const lastIndex = new Map(
+    logs.map((log, index) => [log.address.toLowerCase(), index]),
+  )
+
+  return logs
+    .filter((log, index) => lastIndex.get(log.address.toLowerCase()) === index)
+    .reverse()
+    .filter(
+      (log) => (log.args.newRoleBitmap & requiredBitmap) === requiredBitmap,
+    )
+    .map((log) => getAddress(log.address))
 }
 
 export const EIP1967_IMPLEMENTATION_SLOT: Hex =
