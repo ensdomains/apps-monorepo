@@ -28,6 +28,9 @@ jobs:
       - name: Test release tracking scripts
         run: node --test scripts/*.test.mjs
 
+      - name: Test Explorer verification scripts
+        run: node --test .agents/skills/verify-explorer/scripts/*.test.mjs
+
       # On push, origin/main already is HEAD, so diffing against it selects
       # nothing; diff against the commit main pointed to before the push.
       - name: Determine base ref
