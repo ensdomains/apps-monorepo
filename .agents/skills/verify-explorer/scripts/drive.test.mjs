@@ -70,6 +70,12 @@ it('fails with a report when a promise the script did not await is rejected', (c
   assert.match(result().error, /did not await.*the context closed/)
 })
 
+it('fails a script that ran no step', (context) => {
+  const { status, result } = drive(context, '')
+  assert.equal(status, 1)
+  assert.match(result().error, /ran no step/)
+})
+
 it('explains how to drive a stack launched without the app server', (context) => {
   const runDirectory = mkdtempSync(join(tmpdir(), 'explorer-drive-'))
   context.after(() => rmSync(runDirectory, { recursive: true }))

@@ -606,6 +606,8 @@ const runViewport = async ({
         `${result.pageErrors} uncaught page error(s), see console.jsonl`,
       )
     }
+    if (result.steps.length === 0)
+      throw new Error('the script ran no step, so it checked nothing')
     result.status = 'pass'
   } catch (error) {
     result.error = String(error?.stack ?? error)
