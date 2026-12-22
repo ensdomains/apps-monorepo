@@ -363,7 +363,7 @@ const appendJsonl = (file, entry) =>
 // Names, file names, addresses and hashes stay, since they are evidence.
 const cutKeys = (text) =>
   String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
-    url.replace(/([/=])(?!0x[\da-fA-F]+(?![\w.-]))[\w-]{20,}(?![\w.-])/g, '$1<key>'),
+    url.replace(/([/=])(?!0x[\da-fA-F]+(?![\w-]|\.\w))[\w-]{20,}(?![\w-]|\.\w)/g, '$1<key>'),
   )
 const trim = (address) => {
   const url = cutKeys(address)

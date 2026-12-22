@@ -141,10 +141,11 @@ it('cuts keys from the URLs in the logs and keeps names and addresses', (context
   const { evidence } = drive(context, `await step('open', async () => {
     page.say('https://rpc.example.invalid/v2/${key}?key=${key}&q=${address}')
     page.say('https://app.example.invalid/${address}/verifymgr1797903807914.eth')
+    page.say('cannot load https://rpc.example.invalid/v2/${key}. Refused by https://app.example.invalid/${address}. End')
   })`)
   const log = readFileSync(join(evidence, 'console.jsonl'), 'utf8')
   assert.ok(!log.includes(key), log)
-  assert.equal(log.split(address).length, 5)
+  assert.equal(log.split(address).length, 7)
   assert.ok(log.includes('verifymgr1797903807914.eth'))
 })
 
