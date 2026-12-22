@@ -33,7 +33,7 @@ export const getResolverHasCode = ResultFn(async function* ({
   return ok(code !== undefined && code !== '0x')
 })
 
-const getResolverHasCodeQueryKey = createQueryKey<
+export const getResolverHasCodeQueryKey = createQueryKey<
   'resolver-has-code',
   GetResolverHasCodeParams
 >('resolver-has-code')

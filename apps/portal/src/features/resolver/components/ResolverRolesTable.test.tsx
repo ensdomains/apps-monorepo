@@ -1,15 +1,28 @@
 import { computeResolverResource } from '@ensdomains/ensjs/utils/v2'
-import { render, screen, within } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Address } from 'viem'
+import { ok } from 'neverthrow'
+import type { ReactNode } from 'react'
+import {
+  type Address,
+  createClient,
+  custom,
+  encodeAbiParameters,
+  zeroAddress,
+} from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResolverRole } from '@/features/resolver/hooks/useResolverOverview'
+import { getHcaOwnerQueryOptions } from '@/features/roles/hooks/useHcaOwner'
 import type { Transaction } from '@/features/transaction-manager/types'
 import {
   ROOT_RESOURCE,
   resolverAdminRoleOf,
   resolverPermissions,
 } from '@/lib/roles/resolverRoles'
+import { ensChain } from '@/lib/wagmi'
+import { safeGetClient } from '@/lib/wagmi/helpers'
+import { createTestQueryClient } from '@/test-utils'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import { ResolverRolesTable } from './ResolverRolesTable'
 
@@ -90,6 +103,26 @@ vi.mock('@/features/resolver/hooks/useResolverRolesMutations', () => ({
   }),
 }))
 
+vi.mock('@/lib/wagmi/helpers', () => ({ safeGetClient: vi.fn() }))
+
+/** Test fixture, not app code: a client whose HCA factory read answers `owner`, or fails. */
+const factoryAnswering = (owner: Address | 'fails' | 'never') =>
+  ok(
+    createClient({
+      chain: ensChain,
+      transport: custom(
+        {
+          request: async () => {
+            if (owner === 'never') return new Promise<never>(() => {})
+            if (owner === 'fails') throw new Error('rpc down')
+            return encodeAbiParameters([{ type: 'address' }], [owner])
+          },
+        },
+        { retryCount: 0 },
+      ),
+    }),
+  )
+
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQueries: ({
@@ -120,13 +153,23 @@ const role = (
   name: null,
 })
 
-const renderTable = (roles: readonly ResolverRole[]) =>
+const withQueryClient = (client = createTestQueryClient()) => {
+  return ({ children }: { readonly children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+}
+
+const renderTable = (
+  roles: readonly ResolverRole[],
+  client?: ReturnType<typeof createTestQueryClient>,
+) =>
   render(
     <ResolverRolesTable
       roles={roles}
       resolverAddress={resolverAddress}
       canManageRoles
     />,
+    { wrapper: withQueryClient(client) },
   )
 
 const editRow = (index: number) =>
@@ -143,6 +186,7 @@ const userCheckbox = (roleKey: string) => {
 }
 
 beforeEach(() => {
+  vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('fails'))
   steps = []
   openModal.mockClear()
   closeModal.mockClear()
@@ -263,6 +307,103 @@ describe('ResolverRolesTable row identity', () => {
 // Immunefi #92605 / #92820: "Remove user" sent one scoped revoke under a
 // dialog that promised removal from every role.
 describe('ResolverRolesTable Remove user', () => {
+  it.each([
+    [
+      'an ENS App smart account',
+      bob,
+      'This is an ENS App smart account. Once its roles are removed, the ENS App will no longer be able to manage the names on this resolver.',
+    ],
+    [
+      'an account the factory read failed for',
+      'fails',
+      /couldn't check whether this is an ENS App smart account/,
+    ],
+  ] as const)(
+    'warns before removing %s that the ENS App loses its names',
+    async (_, owner, warning) => {
+      vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(owner))
+      renderTable([role(alice, SET_ADDRESS)])
+
+      await editRow(0)
+      await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
+
+      const dialog = screen.getByRole('dialog', { name: 'Remove user' })
+      expect(await within(dialog).findByText(warning)).toBeInTheDocument()
+      expect(removeMutate).not.toHaveBeenCalled()
+    },
+  )
+
+  it('says only the revoked roles stop working when a smart account keeps others', async () => {
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(bob))
+    renderTable([role(alice, SET_ADDRESS | SET_TEXT)])
+
+    await editRow(0)
+    await userEvent.click(userCheckbox('ROLE_SET_TEXT'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Change global roles' })
+    expect(
+      await within(dialog).findByText(
+        'This is an ENS App smart account. Once these roles are removed, the ENS App will no longer be able to do what these roles allow on the names on this resolver.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(/no longer be able to manage the names/),
+    ).toBeNull()
+  })
+
+  it('holds the removal while the smart-account read is still in flight', async () => {
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('never'))
+    renderTable([role(alice, SET_ADDRESS)])
+
+    await editRow(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove user' })
+    expect(
+      within(dialog).getByText(
+        /Checking whether this is an ENS App smart account/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Remove' }),
+    ).toBeDisabled()
+  })
+
+  it('holds a role revoke while the smart-account read is still in flight', async () => {
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering('never'))
+    renderTable([role(alice, SET_ADDRESS | SET_TEXT)])
+
+    await editRow(0)
+    await userEvent.click(userCheckbox('ROLE_SET_TEXT'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Change global roles' })
+    expect(
+      within(dialog).getByRole('button', { name: 'Confirm' }),
+    ).toBeDisabled()
+  })
+
+  it('does not warn about the ENS App for an account that is not a smart account', async () => {
+    vi.mocked(safeGetClient).mockReturnValue(factoryAnswering(zeroAddress))
+    const client = createTestQueryClient()
+    renderTable([role(alice, SET_ADDRESS)], client)
+
+    await editRow(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove user' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Remove user' })
+    // Settled as "no owner", so the missing warning is an answer and not the loading state.
+    await waitFor(() =>
+      expect(
+        client.getQueryData(
+          getHcaOwnerQueryOptions({ account: alice }).queryKey,
+        ),
+      ).toBeNull(),
+    )
+    expect(within(dialog).queryByText(/ENS App/)).toBeNull()
+  })
+
   it('lists and revokes every scope the account holds', async () => {
     renderTable([
       role(alice, SET_ADDRESS),
@@ -281,9 +422,10 @@ describe('ResolverRolesTable Remove user', () => {
     expect(within(dialog).getByText('All names')).toBeInTheDocument()
     expect(within(dialog).getByText('text "avatar"')).toBeInTheDocument()
 
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Remove' }),
-    )
+    // Remove waits for the smart-account read to settle (here: it fails).
+    const remove = within(dialog).getByRole('button', { name: 'Remove' })
+    await waitFor(() => expect(remove).toBeEnabled())
+    await userEvent.click(remove)
 
     expect(openModal).toHaveBeenCalledOnce()
     expect(steps).toHaveLength(2)
@@ -370,6 +512,7 @@ describe('ResolverRolesTable unknown scopes', () => {
         canManageRoles
         isComplete={false}
       />,
+      { wrapper: withQueryClient() },
     )
     await editRow(0)
     expect(screen.getByRole('button', { name: 'Remove user' })).toBeDisabled()

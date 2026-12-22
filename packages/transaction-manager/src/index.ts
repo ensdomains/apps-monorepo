@@ -126,6 +126,7 @@ export {
   serializeRegistrationRecord,
   subscribeRegistrationPersistence,
 } from './machines/registration/registration.persistence'
+export type { ResolverChoice } from './machines/registration/registration.resolverChoice'
 export type {
   RegistrationMachineActor,
   RegistrationMachineEvent,
