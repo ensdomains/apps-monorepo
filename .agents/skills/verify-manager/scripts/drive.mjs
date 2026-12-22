@@ -23,6 +23,7 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
+  rmSync,
   rmdirSync,
   statSync,
   unlinkSync,
@@ -86,7 +87,7 @@ const slug = (text) =>
 // Cut query strings and long token-like path segments (RPC API keys) from every URL written.
 const redact = (text) =>
   String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
-    url.replace(/\?.*$/, '?<query>').replace(/\/[A-Za-z0-9_-]{24,}/g, '/<token>'),
+    url.replace(/\?.*$/, '?<query>').replace(/\/(?:[\w-]{24,}|[\w-]{20,}(?![\w.-]))/g, '/<token>'),
   )
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
 
@@ -198,6 +199,7 @@ const removeOwnGif = (gifFile) => {
 
 const makeGif = (videoFile) => {
   const gifFile = join(outDir, 'video.gif')
+  const paletteFile = join(outDir, 'palette.png')
   const ffmpeg = findOnPath('ffmpeg')
   if (!ffmpeg) {
     return { file: null, note: 'no ffmpeg on PATH, so no GIF was made (the ffmpeg that comes with Playwright cannot write one)' }
@@ -213,15 +215,21 @@ const makeGif = (videoFile) => {
       removeOwnGif(gifFile)
       return { file: null, ffmpeg, note: `the GIF conversion reached its time limit of ${GIF_TIME_LIMIT_MS / 1000} s, so no GIF was made` }
     }
-    const filter = `fps=${attempt.fps},scale='min(${attempt.maxWidth},iw)':-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`
-    const result = runFfmpeg(
-      ffmpeg,
-      ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', videoFile, '-vf', filter, '-loop', '0', gifFile],
-      left,
-    )
-    if (result.error?.code === 'ETIMEDOUT' || result.signal) {
+    const scale = `fps=${attempt.fps},scale='min(${attempt.maxWidth},iw)':-1:flags=lanczos`
+    const convert = (input, output) => runFfmpeg(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', videoFile, ...input, output], deadline - Date.now())
+    // Two calls: one call for the palette and the GIF keeps every picture in memory.
+    const palette = convert(['-vf', `${scale},palettegen=stats_mode=diff`], paletteFile)
+    const result = palette.status === 0
+      ? convert(['-i', paletteFile, '-lavfi', `${scale}[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0'], gifFile)
+      : palette
+    rmSync(paletteFile, { force: true })
+    if (result.error?.code === 'ETIMEDOUT') {
       removeOwnGif(gifFile)
       return { file: null, ffmpeg, note: `the GIF conversion passed its time limit of ${GIF_TIME_LIMIT_MS / 1000} s and its ffmpeg was ended, so no GIF was made` }
+    }
+    if (result.signal) {
+      removeOwnGif(gifFile)
+      return { file: null, ffmpeg, note: `ffmpeg ended with ${result.signal}, so no GIF was made` }
     }
     if (result.status !== 0 || !existsSync(gifFile)) {
       removeOwnGif(gifFile)
