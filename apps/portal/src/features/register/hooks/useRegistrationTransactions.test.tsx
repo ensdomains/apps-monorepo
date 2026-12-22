@@ -1,6 +1,8 @@
 import {
   buildRegistrationRecord,
+  type DedicatedResolverPlan,
   type EOASigner,
+  encodeDeployDedicatedResolverCall,
   REGISTRATION_TX_IDS,
   type Signer,
   type TransactionRequest,
@@ -12,8 +14,11 @@ import {
   testIntent,
   testPublicClient,
 } from '@ens-apps/transaction-manager/test-utils/transactionActor'
+import { ensL1Contracts, extendChainWithEns } from '@ensdomains/ensjs/chain'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
-import { ResultAsync } from 'neverthrow'
+import { okAsync, ResultAsync } from 'neverthrow'
+import type { ReactNode } from 'react'
 import {
   type Address,
   createWalletClient,
@@ -26,12 +31,27 @@ import {
 } from 'viem'
 import { sepolia } from 'viem/chains'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useBytecode } from 'wagmi'
 import { waitFor } from 'xstate'
+import { createTestQueryClient } from '@/test-utils/providers'
 import { PAYMENT_TOKENS } from '../constants/paymentTokens'
 import { useRegistrationTransactions } from './useRegistrationTransactions'
+import { getWalletResolverPlanQueryOptions } from './useWalletResolverPlan'
 
 const OWNER = '0x1111111111111111111111111111111111111111' as Address
+const RESOLVER = '0x2222222222222222222222222222222222222222' as Address
+/** What the wallet's resolver read answers; `undefined` never answers. */
+const resolverPlan = (
+  deployed: boolean | undefined,
+  nonce = 0n,
+): DedicatedResolverPlan | undefined =>
+  deployed === undefined
+    ? undefined
+    : { resolverAddress: RESOLVER, nonce, deployed }
+// No resolver deployed for the wallet unless a test says otherwise.
+const resolverRead = vi.hoisted(() => ({
+  plan: undefined as DedicatedResolverPlan | undefined,
+}))
+const CONTRACTS = ensL1Contracts[sepolia.id]
 const wallet = vi.hoisted(() => ({ canBatchAtomically: false }))
 const analytics = vi.hoisted(() => ({ capture: vi.fn() }))
 vi.mock('@/lib/posthog/events', () => ({
@@ -41,6 +61,10 @@ vi.mock('@/lib/posthog/events', () => ({
 vi.mock('@ens-apps/transaction-manager', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ens-apps/transaction-manager')>()),
   useAtomicBatchSupport: () => wallet.canBatchAtomically,
+  readDedicatedResolverPlan: () =>
+    resolverRead.plan
+      ? okAsync(resolverRead.plan)
+      : new ResultAsync(new Promise<never>(() => {})),
 }))
 
 // Chain reads never answer, so a resumed run stays in its on-chain check.
@@ -54,9 +78,25 @@ vi.mock('wagmi', async (importOriginal) => ({
   useConnection: () => ({ address: OWNER }),
   usePublicClient: () => publicClient,
   useReadContract: () => ({ data: undefined }),
-  // No code at the wallet's resolver address unless a test says otherwise.
-  useBytecode: vi.fn(() => ({ data: null, isSuccess: true })),
 }))
+resolverRead.plan = resolverPlan(false)
+
+/** A query client that already holds the resolver read's answer, as on a warm page. */
+const withResolverRead = () => {
+  const queryClient = createTestQueryClient()
+  if (resolverRead.plan)
+    queryClient.setQueryData(
+      getWalletResolverPlanQueryOptions({
+        publicClient: undefined,
+        chainId: sepolia.id,
+        wallet: OWNER,
+      }).queryKey,
+      resolverRead.plan,
+    )
+  return ({ children }: { readonly children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+}
 vi.mock('@/features/transaction-manager/hooks/useTransactionModal', () => ({
   useTransactionModal: () => ({
     closeModal: vi.fn(),
@@ -72,8 +112,10 @@ const resumeAtCommitPrompt = (
   approvalNeeded = true,
   stage = 'waitingForCommitment',
 ) => {
-  const { result } = renderHook(() =>
-    useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
+  const { result } = renderHook(
+    () =>
+      useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
+    { wrapper: withResolverRead() },
   )
   // Stored while the commit prompt was open: the commitment exists, but
   // nothing says it was sent.
@@ -239,8 +281,10 @@ describe('useRegistrationTransactions retry after a failed step', () => {
     await waitFor(approveTx, (s) => s.matches('error'))
     expect(commitTx.getSnapshot().context.retryCount).toBe(1)
 
-    const { result } = renderHook(() =>
-      useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
+    const { result } = renderHook(
+      () =>
+        useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
+      { wrapper: withResolverRead() },
     )
     // Put the registration run in its failed state, as the reverted approve
     // would, and keep the retry itself from driving the machine.
@@ -272,12 +316,14 @@ describe('useRegistrationTransactions retry after a failed step', () => {
 
 describe('useRegistrationTransactions before a run', () => {
   const render = () =>
-    renderHook(() =>
-      useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
+    renderHook(
+      () =>
+        useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
+      { wrapper: withResolverRead() },
     ).result
 
   afterEach(() => {
-    vi.mocked(useBytecode).mockReset()
+    resolverRead.plan = resolverPlan(false)
   })
 
   it("lists the deploy step for the wallet's first registration", () => {
@@ -293,21 +339,15 @@ describe('useRegistrationTransactions before a run', () => {
   })
 
   it.each([
-    [
-      'estimates the ETH address against a deployed resolver',
-      '0x6080',
-      true,
-      true,
-    ],
-    ["doesn't estimate it against a resolver with no code", null, true, false],
+    ['estimates the ETH address against a deployed resolver', true, true],
+    ["doesn't estimate it against a resolver with no code", false, false],
     [
       "doesn't estimate it while the resolver read has no answer",
       undefined,
       false,
-      false,
     ],
-  ])('%s', (_, code, isSuccess, isEstimated) => {
-    vi.mocked(useBytecode).mockReturnValue({ data: code, isSuccess } as never)
+  ])('%s', (_, deployed, isEstimated) => {
+    resolverRead.plan = resolverPlan(deployed)
     const result = render()
 
     const isEstimatedById = Object.fromEntries(
@@ -343,11 +383,31 @@ describe('useRegistrationTransactions before a run', () => {
     }
   })
 
-  it('drops the deploy step once the wallet has a resolver', () => {
-    vi.mocked(useBytecode).mockReturnValue({
-      data: '0x6080',
-      isSuccess: true,
+  // WEB-1649: a wallet whose resolver lost its roles moves to the next nonce;
+  // the estimate must price the deploy the machine will send.
+  it('estimates the deploy at the nonce the resolver read picked', () => {
+    resolverRead.plan = resolverPlan(false, 1n)
+    const result = render()
+
+    const deploy = result.current.transactions.find(
+      ({ id }) => id === REGISTRATION_TX_IDS.deployResolver,
+    )
+    const intent = deploy?.intent?.prepare?.({
+      walletClient: { account: { address: OWNER } },
     } as never)
+
+    expect(intent?.request).toMatchObject({
+      to: CONTRACTS.ensVerifiableFactory.address,
+      data: encodeDeployDedicatedResolverCall({
+        owner: OWNER,
+        chain: extendChainWithEns(sepolia),
+        nonce: 1n,
+      }).data,
+    })
+  })
+
+  it('drops the deploy step once the wallet has a resolver', () => {
+    resolverRead.plan = resolverPlan(true)
     const result = render()
 
     expect(result.current.transactions.map(({ id }) => id)).toEqual([
@@ -361,10 +421,7 @@ describe('useRegistrationTransactions before a run', () => {
   it('leaves the deploy step out while the resolver read has no answer', () => {
     // Pending or failed: the wallet may have a resolver already, and an
     // estimate against it would fail.
-    vi.mocked(useBytecode).mockReturnValue({
-      data: undefined,
-      isSuccess: false,
-    } as never)
+    resolverRead.plan = resolverPlan(undefined)
     const result = render()
 
     expect(result.current.transactions.map(({ id }) => id)).toEqual([
@@ -437,12 +494,14 @@ describe('registration queued outcome after actual hook cleanup', () => {
       if (queueTiming === 'resume_missing') {
         transactionManager.cancelTransaction(REGISTRATION_TX_IDS.register)
       }
-      const { result, unmount } = renderHook(() =>
-        useRegistrationTransactions({
-          name: 'leon.eth',
-          duration: 31_536_000,
-          analyticsFlowId: 'visible-flow',
-        }),
+      const { result, unmount } = renderHook(
+        () =>
+          useRegistrationTransactions({
+            name: 'leon.eth',
+            duration: 31_536_000,
+            analyticsFlowId: 'visible-flow',
+          }),
+        { wrapper: withResolverRead() },
       )
       const record = buildRegistrationRecord(
         'waitingForRegistration',

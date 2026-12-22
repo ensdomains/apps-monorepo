@@ -79,11 +79,13 @@ export {
 } from './hooks/useAtomicBatchSupport'
 export {
   computeDedicatedResolverAddress,
+  type DedicatedResolverPlan,
   encodeCommitCall,
   encodeDeployDedicatedResolverCall,
   encodeRegisterCall,
   encodeSetEthAddressCall,
   hasDeployedCode,
+  readDedicatedResolverPlan,
   type TOKEN_SYMBOL,
   VERIFY_GRACE_WINDOW_MS,
   VERIFY_POLL_INTERVAL_MS,

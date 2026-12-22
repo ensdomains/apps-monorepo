@@ -5,6 +5,7 @@ import {
 import { ensL1Contracts, extendChainWithEns } from '@ensdomains/ensjs/chain'
 import { publicResolverMultiAddrSnippet } from '@ensdomains/ensjs-abi/v1/publicResolver'
 import {
+  permissionedResolverHasRootRolesSnippet,
   permissionedResolverResolveSnippet,
   permissionedResolverSetAddressSnippet,
 } from '@ensdomains/ensjs-abi/v2/permissionedResolver'
@@ -72,6 +73,38 @@ const publicClientWithCode = (code: string | undefined) => {
   }
 }
 
+/** A client where `deployed` resolvers have code and `hasRootRoles` answers `hasRoles`, recording each code read. */
+const walletResolvers = ({
+  deployed,
+  hasRoles,
+}: {
+  readonly deployed: readonly Address[]
+  readonly hasRoles: boolean
+}) => {
+  const codeReads: Address[] = []
+  const publicClient = createPublicClient({
+    chain: extendChainWithEns(sepolia),
+    transport: custom({
+      request: async ({ method, params }) => {
+        if (method === 'eth_getCode') {
+          const [address] = params as readonly [Address]
+          codeReads.push(address)
+          return deployed.includes(address) ? '0x6080' : '0x'
+        }
+        if (method === 'eth_call') {
+          return encodeFunctionResult({
+            abi: permissionedResolverHasRootRolesSnippet,
+            functionName: 'hasRootRoles',
+            result: hasRoles,
+          })
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+    }),
+  })
+  return { codeReads, publicClient }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -112,7 +145,11 @@ describe('checkResolverDeploymentActor', () => {
   })
 
   it('reports the resolver as deployed when it has code', async () => {
-    const { getCode, publicClient } = publicClientWithCode('0x6080')
+    // The wallet still holds its roles there.
+    const { codeReads, publicClient } = walletResolvers({
+      deployed: [expected],
+      hasRoles: true,
+    })
 
     const result = await checkResolverDeploymentActor({
       owner: WALLET,
@@ -123,8 +160,9 @@ describe('checkResolverDeploymentActor', () => {
     expect(result._unsafeUnwrap()).toEqual({
       resolverAddress: expected,
       deployed: true,
+      nonce: 0n,
     })
-    expect(getCode).toHaveBeenCalledWith({ address: expected })
+    expect(codeReads[0]).toBe(expected)
   })
 
   it('reports the resolver as missing when it has no code', async () => {
@@ -139,6 +177,36 @@ describe('checkResolverDeploymentActor', () => {
     expect(result._unsafeUnwrap()).toEqual({
       resolverAddress: expected,
       deployed: false,
+      nonce: 0n,
+    })
+  })
+
+  // WEB-1649: a wallet can remove its own roles on its resolver, and every
+  // later registration used to land there anyway, on a resolver it can't write.
+  it('moves a wallet whose resolver lost its roles to a fresh one', async () => {
+    const atNonce = (nonce: bigint) =>
+      computeDedicatedResolverAddress({
+        chainId: sepolia.id,
+        deployer: WALLET,
+        owner: WALLET,
+        nonce,
+      })
+    // The wallet stripped its own roles on its nonce-0 resolver.
+    const { publicClient } = walletResolvers({
+      deployed: [atNonce(0n)],
+      hasRoles: false,
+    })
+
+    const result = await checkResolverDeploymentActor({
+      owner: WALLET,
+      signer,
+      publicClient,
+    })
+
+    expect(result._unsafeUnwrap()).toEqual({
+      resolverAddress: atNonce(1n),
+      deployed: false,
+      nonce: 1n,
     })
   })
 
