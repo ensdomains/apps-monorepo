@@ -345,7 +345,16 @@ const slug = (text) =>
 const rel = (dir, file) => path.relative(dir, file)
 const appendJsonl = (file, entry) =>
   fs.appendFileSync(file, `${JSON.stringify(entry)}\n`)
-const trim = (url) => (url.length > 300 ? `${url.slice(0, 300)}...` : url)
+// Cuts key-like values (20 or more letters and digits, such as an RPC key) from every URL.
+// Names, file names, addresses and hashes stay, since they are evidence.
+const cutKeys = (text) =>
+  String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
+    url.replace(/([/=])(?!0x[\da-fA-F]+(?![\w.-]))[\w-]{20,}(?![\w.-])/g, '$1<key>'),
+  )
+const trim = (address) => {
+  const url = cutKeys(address)
+  return url.length > 300 ? `${url.slice(0, 300)}...` : url
+}
 
 const uniqueDir = (base) => {
   let dir = base
@@ -615,7 +624,7 @@ const runViewport = async ({
     appendJsonl(consoleFile, {
       time: new Date().toISOString(),
       type: message.type(),
-      text: message.text(),
+      text: cutKeys(message.text()),
       location: message.location()?.url ? trim(message.location().url) : null,
     })
   })
@@ -624,8 +633,8 @@ const runViewport = async ({
     appendJsonl(consoleFile, {
       time: new Date().toISOString(),
       type: 'pageerror',
-      text: error.message,
-      stack: error.stack ?? null,
+      text: cutKeys(error.message),
+      stack: error.stack ? cutKeys(error.stack) : null,
     })
   })
 
@@ -656,7 +665,7 @@ const runViewport = async ({
       Object.assign(entry, await capture(base))
       return value
     } catch (error) {
-      entry.error = String(error?.message ?? error).split('\n')[0]
+      entry.error = cutKeys(error?.message ?? error).split('\n')[0]
       Object.assign(entry, await capture(`${base}-failure`))
       throw error
     }
@@ -721,6 +730,7 @@ const runViewport = async ({
     result.status = 'fail'
     result.error ??= lateError
   }
+  if (result.error) result.error = cutKeys(result.error)
   result.finishedAt = new Date().toISOString()
   // The GIF never changes the verdict.
   if (!fs.existsSync(path.join(dir, 'video.webm'))) {

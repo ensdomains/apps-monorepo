@@ -261,7 +261,7 @@ Per viewport it writes `evidence/drives/<UTC time>-<script>-<viewport>/`:
 | `NN-<step>.png`, `NN-<step>.aria.yml` | screenshot and ARIA snapshot after each step |
 | `NN-<step>-failure.png`, `NN-<step>-failure.aria.yml` | the same at the moment a step threw |
 | `console.jsonl` | console messages and uncaught page errors (`"type":"pageerror"`) |
-| `network.jsonl` | method, URL, status, resource type, failure text, blocked requests |
+| `network.jsonl` | method, URL, status, resource type, failure text, blocked requests. Here and in `console.jsonl`, key-like values in URLs are cut to `<key>`; addresses, hashes and names stay |
 | `result.json` | script, feature, viewport, pass or fail, error, steps with artifact paths, notes, final URL, run mode, HEAD, video, GIF outcome |
 | `script.mjs` | copy of the script that ran |
 | `trace.zip` | with `--trace` only |

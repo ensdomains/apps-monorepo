@@ -19,6 +19,7 @@ exports.chromium = { launch: async () => ({
     const video = recordVideo.dir + '/recording.webm'
     writeFileSync(video, 'video')
     let rejectPending = () => {}
+    let say
     return {
       route: async () => {},
       on: () => {},
@@ -26,7 +27,8 @@ exports.chromium = { launch: async () => ({
       newPage: async () => ({
         setDefaultTimeout: () => {},
         setDefaultNavigationTimeout: () => {},
-        on: () => {},
+        on: (name, listener) => { if (name === 'console') say = listener },
+        say: (text) => say({ type: () => 'log', text: () => text, location: () => ({ url: text }) }),
         url: () => 'about:blank',
         screenshot: async () => {},
         locator: () => ({ ariaSnapshot: async () => '' }),
@@ -60,7 +62,7 @@ const drive = (context, body) => {
   )
   const drives = join(root, 'evidence/drives')
   const evidence = join(drives, readdirSync(drives)[0])
-  return { status, files: readdirSync(evidence), result: () => JSON.parse(readFileSync(join(evidence, 'result.json'), 'utf8')) }
+  return { status, evidence, files: readdirSync(evidence), result: () => JSON.parse(readFileSync(join(evidence, 'result.json'), 'utf8')) }
 }
 
 it('passes a script whose step passed', (context) => {
@@ -103,6 +105,19 @@ it('fails with a report when a listener or a timer throws', (context) => {
   assert.equal(status, 1)
   assert.match(result().error, /outside its own flow.*broken/)
   assert.equal(result().steps[0].error, 'did not finish')
+})
+
+it('cuts keys from the URLs in the logs and keeps names and addresses', (context) => {
+  const key = 'a1b2c3d4e5f6a1b2c3d4e'
+  const address = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
+  const { evidence } = drive(context, `await step('open', async () => {
+    page.say('https://rpc.example.invalid/v2/${key}?key=${key}&q=${address}')
+    page.say('https://app.example.invalid/${address}/verifymgr1797903807914.eth')
+  })`)
+  const log = readFileSync(join(evidence, 'console.jsonl'), 'utf8')
+  assert.ok(!log.includes(key), log)
+  assert.equal(log.split(address).length, 5)
+  assert.ok(log.includes('verifymgr1797903807914.eth'))
 })
 
 it('fails with a report when no video was written', (context) => {
