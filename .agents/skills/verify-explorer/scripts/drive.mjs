@@ -227,12 +227,11 @@ const fullFfmpeg = () => {
 }
 
 // One conversion, ended through its own child handle when its time limit passes.
-const convertToGif = (ffmpeg, input, output, { fps, width }, limitMs) =>
+const runFfmpeg = (ffmpeg, args, limitMs) =>
   new Promise((resolve) => {
-    const filter = `fps=${fps},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5`
     const child = spawn(
       ffmpeg,
-      ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-vf', filter, '-loop', '0', output],
+      ['-hide_banner', '-loglevel', 'error', '-y', ...args],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     )
     let stderr = ''
@@ -264,6 +263,19 @@ const convertToGif = (ffmpeg, input, output, { fps, width }, limitMs) =>
         })
     })
   })
+
+// Two calls, first the palette: one call for both keeps every picture in memory.
+const convertToGif = async (ffmpeg, input, output, { fps, width }, limitMs) => {
+  const deadline = Date.now() + limitMs
+  const palette = `${output}.palette.png`
+  const scale = `fps=${fps},scale=${width}:-2:flags=lanczos`
+  const first = await runFfmpeg(ffmpeg, ['-i', input, '-vf', `${scale},palettegen=stats_mode=diff`, palette], limitMs)
+  const outcome = first.ok
+    ? await runFfmpeg(ffmpeg, ['-i', input, '-i', palette, '-lavfi', `${scale}[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=5`, '-loop', '0', output], deadline - Date.now())
+    : first
+  fs.rmSync(palette, { force: true })
+  return outcome
+}
 
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 

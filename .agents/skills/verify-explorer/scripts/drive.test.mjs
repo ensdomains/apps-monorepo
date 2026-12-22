@@ -43,7 +43,7 @@ exports.chromium = { launch: async () => ({
   },
 }) }`
 
-const drive = (context, body) => {
+const drive = (context, body, ffmpeg) => {
   const root = mkdtempSync(join(tmpdir(), 'explorer-drive-'))
   context.after(() => rmSync(root, { recursive: true }))
   const scripts = join(root, '.agents/skills/verify-explorer/scripts')
@@ -55,9 +55,10 @@ const drive = (context, body) => {
   writeFileSync(join(root, 'lsof'), `#!/bin/sh\necho ${process.pid}\n`, { mode: 0o700 })
   writeFileSync(join(root, 'run.json'), JSON.stringify({ id: 'test', mode: 'dev', status: 'running', pid: process.pid, port: 1 }))
   writeFileSync(join(root, 'script.mjs'), `export default async ({ page, step, expect }) => {${body}}`)
+  if (ffmpeg) writeFileSync(join(root, 'ffmpeg'), ffmpeg, { mode: 0o700 })
   const { status } = spawnSync(
     process.execPath,
-    [join(scripts, 'drive.mjs'), '--run', root, '--script', join(root, 'script.mjs'), '--viewport', 'desktop', '--no-gif'],
+    [join(scripts, 'drive.mjs'), '--run', root, '--script', join(root, 'script.mjs'), '--viewport', 'desktop', ...(ffmpeg ? [] : ['--no-gif'])],
     { env: { PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' },
   )
   const drives = join(root, 'evidence/drives')
@@ -118,6 +119,20 @@ it('cuts keys from the URLs in the logs and keeps names and addresses', (context
   assert.ok(!log.includes(key), log)
   assert.equal(log.split(address).length, 5)
   assert.ok(log.includes('verifymgr1797903807914.eth'))
+})
+
+it('makes the palette and the GIF in two ffmpeg calls', (context) => {
+  const ffmpeg = `#!/bin/sh
+case "$*" in
+  *-encoders) echo ' V..... gif GIF'; exit 0 ;;
+  *palettegen*paletteuse*) exit 1 ;;
+esac
+for output; do :; done
+echo picture > "$output"
+`
+  const { files, result } = drive(context, "await step('open', async () => {})", ffmpeg)
+  assert.equal(result().gif.status, 'made')
+  assert.deepEqual(files.filter((file) => file.startsWith('video.')), ['video.gif', 'video.webm'])
 })
 
 it('fails with a report when no video was written', (context) => {
