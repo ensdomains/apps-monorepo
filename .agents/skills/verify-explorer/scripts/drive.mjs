@@ -416,6 +416,13 @@ const runViewport = async ({
       : null,
   }
 
+  // A promise the script did not await can reject after its step, or when the context closes.
+  let lateError = null
+  const keepLateError = (error) => {
+    lateError ??= String(error?.stack ?? error)
+  }
+  process.on('unhandledRejection', keepLateError)
+
   // VERIFY_EXPLORER_CHROMIUM: a Chromium executable to use instead of the build the pinned Playwright expects.
   const browser = await chromium.launch({
     headless: true,
@@ -612,6 +619,11 @@ const runViewport = async ({
   await context.close()
   await browser.close()
   if (video) fs.renameSync(await video.path(), path.join(dir, 'video.webm'))
+  process.off('unhandledRejection', keepLateError)
+  if (lateError) {
+    result.status = 'fail'
+    result.error ??= `a promise the script did not await was rejected: ${lateError}`
+  }
   result.finishedAt = new Date().toISOString()
   // The GIF never changes the verdict.
   if (!fs.existsSync(path.join(dir, 'video.webm'))) {

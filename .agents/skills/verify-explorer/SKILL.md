@@ -298,7 +298,7 @@ What each helper does:
 - `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
 - `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
 
-What makes a run pass: the default export resolves without throwing at that viewport, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. The video and the GIF never change the verdict.
+What makes a run pass: the default export resolves without throwing at that viewport, no promise it left without `await` was rejected, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. The video and the GIF never change the verdict.
 
 How to write it:
 
