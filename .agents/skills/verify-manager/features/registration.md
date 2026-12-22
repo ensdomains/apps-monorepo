@@ -34,7 +34,7 @@ Preconditions:
 - **Upper case.** `await page.goto('/register/VerifyMgr9999999998.eth')`. The URL becomes `/register/verifymgr9999999998.eth`.
 - **Subname.** `await page.goto('/register/a.verifymgr9999999998.eth')`. The text "Error loading name: Subnames are not supported" and a "Try again" button appear.
 - Wallet flow. Press "Connect to register". Connect [the test wallet](../SKILL.md#test-wallet) and choose "Continue to payment". Follow the [Manager registration test](../../../../e2e/projects/manager/tests/registration.spec.ts). Pay in USDC with the first account and choose "Set up later". Approve each expected transaction separately until the status shows "Registration Complete".
-- Proof. Capture the registration steps and open `/<name>` to verify ownership. Check that the owner matches the selected account.
+- Proof. Capture the registration steps and open `/<name>` to verify ownership. Under "Owner" the profile shows the account's primary name, which is the new name after a first registration, or a shortened address if none is set. Check that this link's `href` is `/<address>` of the selected account, ignoring case.
 
 ## Gotchas
 
