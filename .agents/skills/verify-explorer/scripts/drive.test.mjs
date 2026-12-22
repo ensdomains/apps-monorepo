@@ -98,6 +98,13 @@ it('passes a script that lost a race on purpose', (context) => {
   assert.equal(status, 0)
 })
 
+it('fails with a report when a listener or a timer throws', (context) => {
+  const { status, result } = drive(context, "await step('open', async () => { setTimeout(() => { throw new Error('broken') }, 10); await new Promise((done) => setTimeout(done, 5000)) })")
+  assert.equal(status, 1)
+  assert.match(result().error, /outside its own flow.*broken/)
+  assert.equal(result().steps[0].error, 'did not finish')
+})
+
 it('fails with a report when no video was written', (context) => {
   const { status, result } = drive(context, "await step('open', async () => {}); page.dropVideo()")
   assert.equal(status, 1)

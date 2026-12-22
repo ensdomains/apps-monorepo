@@ -489,9 +489,20 @@ const runViewport = async ({
   // A promise the script did not await can reject after its step, or when the context closes.
   let lateError = null
   const keepLateError = (error) => {
-    lateError ??= String(error?.stack ?? error)
+    lateError ??= `a promise the script did not await was rejected: ${String(error?.stack ?? error)}`
   }
   process.on('unhandledRejection', keepLateError)
+  // A throw in an event listener or a timer of the script ends the script as a failure.
+  let interrupt
+  const interrupted = new Promise((_done, reject) => {
+    interrupt = reject
+  })
+  interrupted.catch(() => {})
+  const keepThrow = (error) => {
+    lateError ??= `the script threw outside its own flow: ${String(error?.stack ?? error)}`
+    interrupt(lateError)
+  }
+  process.on('uncaughtException', keepThrow)
 
   // VERIFY_EXPLORER_CHROMIUM: a Chromium executable to use instead of the build the pinned Playwright expects.
   const browser = await chromium.launch({
@@ -658,7 +669,7 @@ const runViewport = async ({
 
   const watch = watchScript(scriptFile)
   try {
-    await mod.default({
+    await Promise.race([interrupted, mod.default({
       page,
       expect: watch.checkedExpect(expect),
       step: watch.awaited('step', step),
@@ -673,7 +684,7 @@ const runViewport = async ({
       connectWallet: watch.awaited('connectWallet', connectWallet),
       switchAccount: watch.awaited('switchAccount', switchAccount),
       Web3RequestKind: kinds,
-    })
+    })])
     const hasTimer = await watch.finish()
     if (lateError === null && hasTimer)
       throw new Error('a timer of the script was still running when it returned: await it or clear it')
@@ -705,9 +716,10 @@ const runViewport = async ({
   const recording = await video?.path().catch(() => null)
   if (recording && fs.existsSync(recording)) fs.renameSync(recording, path.join(dir, 'video.webm'))
   process.off('unhandledRejection', keepLateError)
+  process.off('uncaughtException', keepThrow)
   if (lateError) {
     result.status = 'fail'
-    result.error ??= `a promise the script did not await was rejected: ${lateError}`
+    result.error ??= lateError
   }
   result.finishedAt = new Date().toISOString()
   // The GIF never changes the verdict.
