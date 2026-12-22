@@ -6,12 +6,14 @@ import {
 } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { DashboardName } from './dashboardNames'
 import { useDashboardNames } from './useDashboardNames'
 
 const ACCOUNT = '0x0000000000000000000000000000000000000001'
 const reads = vi.hoisted(() => vi.fn())
+// The grace read; a test can hold it open or fail it.
+const readGrace = vi.hoisted(() => vi.fn())
 vi.mock('wagmi', () => ({
   useConnection: () => ({
     address: '0x0000000000000000000000000000000000000001',
@@ -23,7 +25,7 @@ vi.mock('@/lib/smart-account/SmartAccountContext', () => ({
 vi.mock('./service/queries/getDashboardNames', () => ({
   DASHBOARD_PAGE_SIZE: 25,
   getDashboardGraceNamesQueryOptions: () =>
-    queryOptions({ queryKey: ['grace'], queryFn: () => [] }),
+    queryOptions({ queryKey: ['grace'], queryFn: () => readGrace() }),
   getDashboardNamesInfiniteQueryOptions: () =>
     infiniteQueryOptions({
       queryKey: ['names'],
@@ -63,7 +65,12 @@ vi.mock('./service/queries/getDashboardNames', () => ({
     }),
 }))
 
-const setup = (page: number) => {
+beforeEach(() => {
+  readGrace.mockReset()
+  readGrace.mockResolvedValue([])
+})
+
+const setup = (page: number, isSubnamesOnly = false) => {
   reads.mockClear()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -71,7 +78,7 @@ const setup = (page: number) => {
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  return renderHook(({ page }) => useDashboardNames({ page }), {
+  return renderHook(({ page }) => useDashboardNames({ page, isSubnamesOnly }), {
     wrapper,
     initialProps: { page },
   })
@@ -89,4 +96,37 @@ it('loads a linked page across multiple indexer chunks, then reuses them to go b
   rerender({ page: 1 })
   expect(result.current.pageNames[0]?.name).toBe('name000.eth')
   expect(reads).toHaveBeenCalledTimes(3)
+})
+
+it('is not complete when the grace read fails', async () => {
+  readGrace.mockRejectedValue(new Error('bigname unavailable'))
+  const { result } = setup(6)
+
+  await waitFor(() => expect(result.current.isGraceError).toBe(true))
+  await waitFor(() => expect(result.current.isPagePending).toBe(false))
+  expect(result.current.isComplete).toBe(false)
+})
+
+it('is not complete while the grace read is still pending', async () => {
+  const resolveGrace = vi.fn<(names: readonly DashboardName[]) => void>()
+  readGrace.mockReturnValue(
+    new Promise<readonly DashboardName[]>((resolve) =>
+      resolveGrace.mockImplementation(resolve),
+    ),
+  )
+  const { result } = setup(6)
+
+  await waitFor(() => expect(result.current.isPagePending).toBe(false))
+  expect(result.current.isComplete).toBe(false)
+
+  resolveGrace([])
+  await waitFor(() => expect(result.current.isComplete).toBe(true))
+})
+
+it('ignores a failed grace read under the subnames filter, which grace names never match', async () => {
+  readGrace.mockRejectedValue(new Error('bigname unavailable'))
+  const { result } = setup(6, true)
+
+  await waitFor(() => expect(result.current.isComplete).toBe(true))
+  expect(result.current.isGraceError).toBe(false)
 })
