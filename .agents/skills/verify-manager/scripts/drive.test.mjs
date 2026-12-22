@@ -22,14 +22,14 @@ after(() => {
   rmSync(root, { recursive: true })
 })
 
-const drive = async (name, body, timeout = '60', { gif = 'off', PATH = process.env.PATH } = {}) => {
+const drive = async (name, body, timeout = '60', { gif = 'off', PATH = process.env.PATH, hasVideo = true } = {}) => {
   const script = join(root, `${name}.mjs`)
   const out = join(root, name)
   writeFileSync(script, `export default async ({ page, step, expect }) => {${body}}`)
   const args = [join(import.meta.dirname, 'drive.mjs'), script, '--base-url', baseURL, '--worktree', worktree,
     '--evidence', root, '--out', out, '--gif', gif, '--timeout', timeout]
   const exitCode = await new Promise((done) => execFile(process.execPath, args, { env: { ...process.env, PATH } }, (error) => done(error?.code ?? 0)))
-  assert.ok(existsSync(join(out, 'video.webm')))
+  assert.equal(existsSync(join(out, 'video.webm')), hasVideo)
   return { exitCode, report: JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')), out }
 }
 
@@ -91,6 +91,17 @@ for (const [name, exitCode, verdict, error, body, timeout] of [
     if (name === 'step-without-await') assert.deepEqual(result.report.steps.map(({ status, error }) => [status, error]), [['fail', 'did not finish']])
   })
 }
+
+it('never passes a run without a video', async () => {
+  const script = `await step('open', () => page.goto('/'))
+    const video = page.video()
+    await page.close()
+    await video.delete()`
+  const { exitCode, report } = await drive('no-video', script, '60', { hasVideo: false })
+  assert.equal(exitCode, 2)
+  assert.equal(report.verdict, 'error')
+  assert.match(report.harnessError, /video.webm was not produced/)
+})
 
 it('cuts query strings and key-like path segments from the network log', async () => {
   const keys = ['a1b2c3d4e5f6a1b2c3d4e5f6a1b2', 'a1b2c3d4e5f6a1b2c3d4e'] // 28 and 21 characters

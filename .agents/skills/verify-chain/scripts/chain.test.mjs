@@ -80,6 +80,7 @@ test('only the private RPC and API publish ports, and the source model stays int
   assert.equal(project.services.anvil.image, 'foundry')
   assert.equal(project.services['bigname-runner'].environment.BIGNAME_DEV_ALLOW_SEPOLIA_START, '1')
   assert.equal(project.volumes['bigname-data'].name, `${run.project}_bigname-data`)
+  for (const service of Object.values(project.services)) assert.equal(service.pull_policy, 'never')
   for (const group of [project.services, project.networks, project.volumes]) {
     for (const resource of Object.values(group)) assert.equal(resource.labels['verify-chain.run'], id)
   }
@@ -142,7 +143,7 @@ case "$1 $2" in
   'context inspect') if [ "$DOCKER_CONTEXT" = remote ]; then echo tcp://invalid; else echo unix:///example.sock; fi ;;
   'info --format') echo test-engine ;;
   'info ') exit 0 ;;
-  'image inspect') case "$*" in *foundry*) exit 1 ;; esac
+  'image inspect') case "$*" in *foundry*) [ -f "$HOME/foundry" ] || exit 1 ;; esac
     [ -f "$HOME/image" ] || exit 1
     while read -r line; do echo "$line"; done < "$HOME/image" ;;
   'build --builder') echo local-image > "$5" ;;
@@ -221,6 +222,11 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
     writeFileSync(join(state.root, 'clean'), '')
     assert.match(launch().stderr, /image foundry is missing.*docker pull foundry/)
     assert.equal(existsSync(state.manifest), false)
+    // With every image present, Compose starts the stack without a pull or a build.
+    for (const flag of ['foundry', 'done']) writeFileSync(join(state.root, flag), '')
+    assert.match(launch().stderr, /Expected one private anvil container/)
+    assert.match(state.calls(), /^compose .* up -d --no-build --pull never .*anvil$/m)
+    assert.doesNotMatch(state.calls(), /^(pull|build) /m)
   } finally {
     state.dispose()
   }
