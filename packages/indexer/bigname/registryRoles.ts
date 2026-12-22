@@ -1,8 +1,9 @@
 import { type Role, registryRoles } from '@ensdomains/ensjs/utils/v2'
-import type { Power, RegistryPower } from './types'
+import type { RegistryPower } from './types'
 
-/** Registry roles ensjs does not list yet: `can_name` and its admin bit. */
+/** Additional registry roles not listed by ensjs. */
 const EXTRA_REGISTRY_ROLES = {
+  ROLE_CAN_TRANSFER: 1n << 28n,
   ROLE_CAN_NAME: 1n << 120n,
   ROLE_CAN_NAME_ADMIN: 1n << 248n,
 } as const
@@ -55,6 +56,7 @@ const REGISTRY_POWER_ROLES: Readonly<Record<RegistryPower, RegistryRole>> = {
   admin_set_subregistry: 'ROLE_SET_SUBREGISTRY_ADMIN',
   set_resolver: 'ROLE_SET_RESOLVER',
   admin_set_resolver: 'ROLE_SET_RESOLVER_ADMIN',
+  can_transfer: 'ROLE_CAN_TRANSFER',
   can_transfer_admin: 'ROLE_CAN_TRANSFER_ADMIN',
   was_reserved: 'ROLE_WAS_RESERVED',
   set_uri: 'ROLE_SET_URI',
@@ -65,12 +67,12 @@ const REGISTRY_POWER_ROLES: Readonly<Record<RegistryPower, RegistryRole>> = {
   admin_can_name: 'ROLE_CAN_NAME_ADMIN',
 }
 
-const isRegistryPower = (power: Power): power is RegistryPower =>
+const isRegistryPower = (power: string): power is RegistryPower =>
   Object.hasOwn(REGISTRY_POWER_ROLES, power)
 
 /** Registry powers as registry roles; powers with no registry role are dropped. */
 export const registryPowersToRoles = (
-  powers: readonly Power[],
+  powers: readonly string[],
 ): RegistryRole[] =>
   powers.flatMap((power) =>
     isRegistryPower(power) ? [REGISTRY_POWER_ROLES[power]] : [],

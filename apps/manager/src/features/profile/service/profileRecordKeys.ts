@@ -1,4 +1,4 @@
-import type { RecordInventory } from '@ens-apps/indexer/bigname'
+import type { RecordInventory } from '@ens-apps/indexer/reads'
 import { getCoderFromCoin } from '@ensdomains/ensjs/utils'
 import { fromThrowable } from 'neverthrow'
 import { mainProfileRecords } from '../data/records'
@@ -27,13 +27,13 @@ const safeGetCoderFromCoin = fromThrowable(getCoderFromCoin, () => undefined)
 const isSupportedCoinType = (coinType: number): boolean =>
   safeGetCoderFromCoin(coinType).isOk()
 
-/** The main profile keys, the keys bigname vouches for, and text keys already held. */
+/** The main profile keys, the keys the indexer vouches for, and text keys already held. */
 export const selectProfileRecordKeys = (
-  inventory: RecordInventory | undefined,
+  inventory: RecordInventory | null,
   heldTextKeys: readonly string[] = [],
 ): ProfileRecordKeys => {
-  // bigname leaves known_keys empty when it can't vouch for the resolver's keys.
-  const knownKeys = parseKnownKeys(inventory?.known_keys ?? [])
+  // The indexer leaves knownKeys empty when it can't vouch for the resolver's keys.
+  const knownKeys = parseKnownKeys(inventory?.knownKeys ?? [])
   return {
     // Held keys cover a just-saved custom key the index hasn't caught up with yet.
     texts: unique([
