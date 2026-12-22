@@ -92,6 +92,7 @@ You write the drive script for your own change, every time. The skill has no scr
 
 - Where the script lives: in the evidence folder, for example `.verify/manager/scripts/<feature-id>-<what it checks>.mjs`, or in a temporary folder. Never in the skill folder; `drive` refuses a path inside it. `drive` copies the script into the run folder as `script.mjs`.
 - `--instance` (or `VERIFY_MANAGER_INSTANCE`) is required and must name an instance of this worktree.
+- Run one drive at a time on an instance. When two registration or renewal pages load at once, the dev server can answer one with a 500. For two drives at once, launch a second instance.
 - Viewports: `desktop` 1440x900; `mobile` 390x844 with touch and mobile emulation. Time zone UTC, locale en-US.
 - The cookie `ens_analytics_consent=0` is set for the app origin and hides the analytics banner. `--consent pending` leaves it unset and shows the banner (role `region` named "Analytics consent", buttons "Yes, happy to help" and "No thanks").
 - The browser is headless Chromium from `@playwright/test` 1.58.2, resolved from `e2e/package.json`, with video recording always on.
@@ -220,4 +221,5 @@ Constraints that bite:
 - Vite's dev server can rewrite `apps/manager/src/routeTree.gen.ts`. Check `git --no-optional-locks status` after a run.
 - Dev pages log a React hydration mismatch error and TanStack Router warnings to `console.log`; they are not failures. The ARIA snapshot includes the dev-only "Open TanStack Router Devtools" button.
 - Use a connected test wallet for `/dashboard` and transactions. Never connect a personal wallet.
+- A running instance does not pick up a change to `apps/manager/vite.config.ts`, and `doctor` does not notice it. Stop it and launch again.
 - If `apps/manager/vite.config.ts` changes its `cloudflare(...)` call, update `scripts/vite.verify.config.mjs` and `EXPECTED_CLOUDFLARE_OPTIONS` in `scripts/util.mjs`.
