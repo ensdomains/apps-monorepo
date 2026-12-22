@@ -359,11 +359,11 @@ const slug = (text) =>
 const rel = (dir, file) => path.relative(dir, file)
 const appendJsonl = (file, entry) =>
   fs.appendFileSync(file, `${JSON.stringify(entry)}\n`)
-// Cuts key-like values (20 or more letters and digits, such as an RPC key) from every URL.
+// Cuts key-like values (20 or more letters and digits, such as an RPC key) and user:key@ from every URL.
 // Names, file names, addresses and hashes stay, since they are evidence.
 const cutKeys = (text) =>
   String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
-    url.replace(/([/=])(?!0x[\da-fA-F]+(?![\w-]|\.\w))[\w-]{20,}(?![\w-]|\.\w)/g, '$1<key>'),
+    url.replace(/^(\w+:\/\/)[^/?#]*@/, '$1<key>@').replace(/([/=])(?!0x[\da-fA-F]+(?![\w-]|\.\w))[\w-]{20,}(?![\w-]|\.\w)/g, '$1<key>'),
   )
 const trim = (address) => {
   const url = cutKeys(address)
@@ -766,7 +766,7 @@ const runViewport = async ({
   for (const entry of result.steps) {
     if (!entry.ok) entry.error ??= 'did not finish'
   }
-  result.finalUrl = page.url()
+  result.finalUrl = cutKeys(page.url())
   if (args.trace)
     await context.tracing
       .stop({ path: path.join(dir, 'trace.zip') })

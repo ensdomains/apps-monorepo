@@ -166,6 +166,17 @@ it('cuts keys from the URLs in the logs and keeps names and addresses', (context
   assert.ok(log.includes('verifymgr1797903807914.eth'))
 })
 
+it('cuts a user and key before the host of a URL in the logs', (context) => {
+  const { evidence, result } = drive(context, `await step('open', async () => {
+    page.say('cannot load https://user:short-key@rpc.example.invalid:8545/v2 from http://localhost:3000/@name.eth')
+    page.url = () => 'https://user:short-key@app.example.invalid/'
+  })`)
+  const log = readFileSync(join(evidence, 'console.jsonl'), 'utf8')
+  assert.ok(!log.includes('short-key'), log)
+  assert.equal(result().finalUrl, 'https://<key>@app.example.invalid/')
+  assert.ok(log.includes('https://<key>@rpc.example.invalid:8545/v2 from http://localhost:3000/@name.eth'), log)
+})
+
 it('makes the palette and the GIF in two ffmpeg calls', (context) => {
   const { files, result } = drive(context, "await step('open', async () => {})", { ffmpeg: fakeFfmpeg(0) })
   assert.equal(result().gif.status, 'made')
