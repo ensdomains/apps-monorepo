@@ -617,18 +617,32 @@ const runViewport = async ({
   ) => {
     if (!wallet) throw new Error('approve() needs --wallet on a stack run')
     let timer
+    // The wallet library only prints a transaction that fails, and its authorize then never returns.
+    const print = console.error
+    const failure = new Promise((resolve) => {
+      console.error = (...details) => {
+        print(...details)
+        if (details[0] === 'Error submitting transaction')
+          resolve(`failed: ${details[1]?.shortMessage ?? details[1]}`)
+      }
+    })
     const outcome = await Promise.race([
       wallet.authorize(kind).then(() => 'approved'),
+      failure,
       new Promise((resolve) => {
         timer = setTimeout(() => resolve('timeout'), timeoutMs)
       }),
-    ])
+    ]).finally(() => {
+      console.error = print
+    })
     clearTimeout(timer)
     appendJsonl(walletFile, {
       time: new Date().toISOString(),
       kind,
-      outcome,
+      outcome: cutKeys(outcome),
     })
+    if (outcome.startsWith('failed'))
+      throw new Error(`the approved ${kind} ${outcome}`)
     if (outcome !== 'approved')
       throw new Error(`no ${kind} request reached the wallet and was sent within ${timeoutMs / 1000} s`)
     result.wallet.approvals++
