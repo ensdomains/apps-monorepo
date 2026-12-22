@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { after, before, it } from 'node:test'
 // The real runner and a real Chromium, against a page served by this test.
 const worktree = resolve(import.meta.dirname, '../../../..')
 const root = mkdtempSync(join(tmpdir(), 'manager-drive-'))
-const server = createServer((_request, response) => response.end('<h1>Test page</h1>'))
+const server = createServer((request, response) => setTimeout(() => response.end('<h1>Test page</h1>'), request.url === '/slow' ? 9000 : 0))
 let baseURL
 
 before(async () => {
@@ -18,6 +18,7 @@ before(async () => {
 })
 after(() => {
   server.close()
+  server.closeAllConnections()
   rmSync(root, { recursive: true })
 })
 
@@ -46,6 +47,36 @@ for (const [name, exitCode, verdict, error, body, timeout] of [
     await page.goto('/')
     expect(page.getByText('absent')).toBeVisible()
   })`],
+  ['poll-without-await', 1, 'fail', /toBe was still running/, `await step('open', async () => {
+    await page.goto('/')
+    expect.poll(() => 1).toBe(0)
+  })`],
+  ['poll-of-the-page-without-await', 1, 'fail', /toBe was still running/, `await step('open', async () => {
+    await page.goto('/')
+    expect.configure({ timeout: 30_000 }).poll(() => page.getByText('Test page').count()).not.toBe(1)
+  })`],
+  ['toPass-after-the-last-step', 1, 'fail', /toPass was still running/, `await step('open', () => page.goto('/'))
+    expect(() => { expect(1).toBe(0) }).toPass()`],
+  ['expect-on-a-promise', 1, 'fail', /got a promise/, `await step('open', async () => {
+    await page.goto('/')
+    expect(page.getByText('absent').isVisible()).toBeTruthy()
+  })`],
+  ['own-check-without-await', 1, 'fail', /timer of the script/, `await step('open', () => page.goto('/'))
+    const check = async () => { while (true) await new Promise((done) => setTimeout(done, 50)) }
+    check()`],
+  ['request-without-await', 1, 'fail', /fetch was still running/, `await step('open', () => page.goto('/'))
+    const check = async () => { await fetch(page.url() + 'slow'); throw new Error('broken') }
+    check()`],
+  ['step-without-await', 1, 'fail', /step was still running/, `await page.goto('/')
+    step('open', () => new Promise((done) => setTimeout(done, 60)))`],
+  ['throw-in-a-listener', 1, 'fail', /outside its own flow.*toBe/, `page.on('response', (response) => expect(response.status()).toBe(404))
+    await step('open', () => page.goto('/'))
+    await step('wait', () => page.getByText('absent').waitFor())`],
+  ['lost-race', 0, 'pass', /^null$/, `await step('open', async () => {
+    await page.goto('/')
+    await Promise.race([expect.poll(() => 1).toBe(1), expect.poll(() => 1).toBe(0)])
+    await new Promise((done) => setTimeout(done, 30))
+  })`],
   ['late-response-at-timeout', 1, 'timeout', /--timeout/, `await step('open', async () => {
     page.waitForResponse(/absent/, { timeout: 0 })
     await page.goto('/')
@@ -57,6 +88,7 @@ for (const [name, exitCode, verdict, error, body, timeout] of [
     assert.equal(result.exitCode, exitCode)
     assert.equal(result.report.verdict, verdict)
     assert.match(String(result.report.error), error)
+    if (name === 'step-without-await') assert.deepEqual(result.report.steps.map(({ status, error }) => [status, error]), [['fail', 'did not finish']])
   })
 }
 
@@ -66,4 +98,11 @@ it('cuts query strings and key-like path segments from the network log', async (
   const log = readFileSync(join(out, 'network.jsonl'), 'utf8')
   assert.match(log, /\/v2\//)
   assert.doesNotMatch(log, new RegExp(key))
+})
+
+it('refuses a timeout in milliseconds', () => {
+  const { status, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'drive.mjs'), import.meta.filename,
+    '--base-url', baseURL, '--worktree', worktree, '--evidence', root, '--timeout', '3000000'], { encoding: 'utf8' })
+  assert.equal(status, 2)
+  assert.match(stderr, /in seconds/)
 })

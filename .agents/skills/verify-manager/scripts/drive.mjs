@@ -11,6 +11,7 @@
 // Verdicts: pass, fail, timeout, interrupted, error. The GIF never changes a verdict.
 // Exit codes: 0 pass, 1 script failed or timed out, 2 harness error or signal.
 import { spawnSync } from 'node:child_process'
+import { createHook } from 'node:async_hooks'
 import { createRequire } from 'node:module'
 import {
   accessSync,
@@ -20,6 +21,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   statSync,
@@ -58,6 +60,7 @@ const consent = options.consent ?? 'denied'
 if (!['denied', 'pending'].includes(consent)) harnessError('--consent must be denied or pending')
 const timeoutSeconds = Number(options.timeout ?? 300)
 if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) harnessError('--timeout must be a positive number of seconds')
+if (timeoutSeconds > 86_400) harnessError('--timeout is in seconds, at most 86400 (one day)')
 const gifMode = options.gif ?? 'auto'
 if (!['auto', 'off'].includes(gifMode)) harnessError('--gif must be auto or off')
 if (!existsSync(options.journey)) harnessError(`script ${options.journey} not found`)
@@ -268,12 +271,74 @@ const writeReports = (videoName) => {
 const within = (promise, ms) =>
   Promise.race([Promise.resolve(promise).catch(() => {}), new Promise((done) => setTimeout(done, ms))])
 
+let isOver = false
+let resolveInterruption
+const interrupted = new Promise((done) => {
+  resolveInterruption = done
+})
+
 // A promise the script did not await can reject after its step, or when the context closes.
 let lateError = null
 process.on('unhandledRejection', (error) => {
-  lateError ??= redact(String(error?.stack ?? error))
+  lateError ??= `a promise the script did not await was rejected: ${redact(String(error?.stack ?? error))}`
   log(`unhandled rejection: ${String(error?.message ?? error).split('\n')[0]}`)
 })
+// A throw in an event listener or a timer of the script ends the run as a failure.
+process.on('uncaughtException', (error) => {
+  lateError ??= `the script threw outside its own flow: ${redact(String(error?.stack ?? error))}`
+  log(`uncaught exception: ${String(error?.message ?? error).split('\n')[0]}`)
+  resolveInterruption({ kind: 'fail', error: lateError })
+})
+
+// What the script starts must be over when it returns. A call that is still running then rejects,
+// and Node reports that rejection only if nothing in the script waits for the call.
+let endScript
+const scriptEnd = new Promise((done) => {
+  endScript = done
+})
+const untilEnd = (name, result) =>
+  typeof result?.then === 'function'
+    ? Promise.race([result, scriptEnd.then(() => { throw new Error(`${name} was still running when the script returned`) })])
+    : result
+const awaited = (name, call) => (...args) => untilEnd(name, call(...args))
+
+const checkedMatchers = (matchers, isPromise) => new Proxy({}, {
+  get: (_target, name) => {
+    const matcher = matchers[name]
+    if (typeof matcher === 'object') return checkedMatchers(matcher, isPromise && name === 'not')
+    if (typeof matcher !== 'function') return matcher
+    return (...args) => {
+      if (isPromise) throw new Error(`expect got a promise before ${name}: await the value first`)
+      return untilEnd(`expect ${name}`, matcher(...args))
+    }
+  },
+})
+const checkedExpect = (original) => new Proxy(original, {
+  apply: (_target, _self, args) => checkedMatchers(original(...args), typeof args[0]?.then === 'function'),
+  get: (_target, name) => {
+    if (name === 'poll') return (...args) => checkedMatchers(original.poll(...args), false)
+    if (name === 'soft') return (...args) => checkedMatchers(original.soft(...args), typeof args[0]?.then === 'function')
+    if (name === 'configure' || name === 'extend') return (...args) => checkedExpect(original[name](...args))
+    return original[name]
+  },
+})
+
+// Timers and requests that the script starts by itself, not through the runner.
+const scriptURL = pathToFileURL(realpathSync(journeyPath)).href
+const calledByScript = () => {
+  const callers = String(new Error().stack).split('\n').slice(1)
+  return callers.find((line) => line.includes(import.meta.url) === false && /node:|\(<anonymous>\)/.test(line) === false)?.includes(scriptURL) === true
+}
+const scriptTimers = new Set()
+createHook({
+  init: (id, type) => {
+    if (type === 'Timeout' && calledByScript()) scriptTimers.add(id)
+  },
+  before: (id) => scriptTimers.delete(id),
+  destroy: (id) => scriptTimers.delete(id),
+}).enable()
+const { fetch } = globalThis
+globalThis.fetch = (...args) => (calledByScript() ? untilEnd('fetch', fetch(...args)) : fetch(...args))
 
 let browser
 let context
@@ -337,6 +402,7 @@ const work = (async () => {
 
     let stepNumber = 0
     const step = async (name, fn, stepOptions = {}) => {
+      if (isOver) throw new Error('the run has ended')
       stepNumber += 1
       const n = String(stepNumber).padStart(2, '0')
       const record = { n, name, status: 'running', soft: stepOptions.soft === true, ms: 0 }
@@ -344,11 +410,13 @@ const work = (async () => {
       const started = Date.now()
       try {
         const result = await fn()
-        record.status = 'pass'
+        if (record.status === 'running') record.status = 'pass'
         return result
       } catch (error) {
-        record.status = 'fail'
-        record.error = redact(String(error?.message ?? error).split('\n')[0])
+        if (record.status === 'running') {
+          record.status = 'fail'
+          record.error = redact(String(error?.message ?? error).split('\n')[0])
+        }
         if (record.soft) return undefined
         throw error
       } finally {
@@ -368,7 +436,13 @@ const work = (async () => {
     }
 
     try {
-      await journeyModule.default({ page, context, baseURL, step, expect, log, hydrated, ...helpers })
+      const calls = Object.entries({ step, hydrated, ...helpers }).map(([name, value]) => [name, typeof value === 'function' ? awaited(name, value) : value])
+      await journeyModule.default({ page, context, baseURL, expect: checkedExpect(expect), log, ...Object.fromEntries(calls) })
+      // One turn, so that a timer the script has just cleared is gone.
+      await new Promise(setImmediate)
+      endScript()
+      await new Promise(setImmediate)
+      if (lateError === null && scriptTimers.size > 0) return { kind: 'fail', error: 'a timer of the script was still running when it returned: await it or clear it' }
       return { kind: 'pass' }
     } catch (error) {
       return { kind: 'fail', error: String(error?.stack ?? error) }
@@ -378,13 +452,9 @@ const work = (async () => {
   }
 })()
 
-let resolveSignal
-const signalled = new Promise((done) => {
-  resolveSignal = done
-})
 for (const name of ['SIGINT', 'SIGTERM']) {
   process.on(name, () => {
-    resolveSignal({ kind: 'signal', name })
+    resolveInterruption({ kind: 'signal', name })
   })
 }
 let timer
@@ -392,8 +462,9 @@ const timedOut = new Promise((done) => {
   timer = setTimeout(() => done({ kind: 'timeout' }), timeoutSeconds * 1000)
 })
 
-const outcome = await Promise.race([work, signalled, timedOut])
+const outcome = await Promise.race([work, interrupted, timedOut])
 clearTimeout(timer)
+isOver = true
 
 // Finalise: runs for every outcome, including timeout and signals.
 for (const record of report.steps) {
@@ -467,7 +538,7 @@ if (videoProblems.length > 0 && videoName === null) {
 
 if (browser) await within(browser.close(), 15_000)
 if (lateError) {
-  report.error ??= `a promise the script did not await was rejected: ${lateError}`
+  report.error ??= lateError
   if (report.verdict === 'pass') {
     report.verdict = 'fail'
     exitCode = 1
