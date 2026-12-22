@@ -25,7 +25,7 @@ Preconditions:
 - No wallet is connected for the visitor recipes.
 
 - **ENSv1 page.** `await page.goto('/renew-v1/vitalik.eth')`. The text "ENSv1 only", the heading `vitalik.eth`, the text "Renewing for 1 year" and `page.getByRole('button', { name: 'Connect to renew' })` are visible. The duration buttons have the accessible names "Starter Try it out 1 year ...", "Committed Make it yours 3 years ... Most popular" and "Long-term identity Best yearly price 6 years ...", followed by price text; match them with `/Starter/`, `/Committed/` and `/Long-term identity/`.
-- **Redirect.** `await page.goto('/renew/vitalik.eth')`; `expect(page).toHaveURL(/\/renew-v1\/vitalik\.eth$/)`.
+- **Redirect.** `await page.goto('/renew/vitalik.eth')`; `await expect(page).toHaveURL(/\/renew-v1\/vitalik\.eth$/)`.
 - **Unregistered.** `await page.goto('/renew/verifymgr9999999999.eth')`; the URL becomes `/register/verifymgr9999999999.eth` and "Connect to register" is visible.
 - **Refusal.** `await page.goto('/renew/foo.com')`. The heading matching `/can.t be renewed here/`, the text "Only .eth names are supported" and the link "Back to profile" (`href="/foo.com"`) are visible. Other refusal texts: "This name is not available for renewal.", "This name has no expiry, so there is nothing to renew.", "This name is outside its renewal window."
 - Wallet flow. Use a [name registered on this fork](./registration.md). Record its expiry. Press "Connect to renew", connect [the test wallet](../SKILL.md#test-wallet), and pay in ETH. Approve the expected transaction. Check that the profile shows a later expiry.

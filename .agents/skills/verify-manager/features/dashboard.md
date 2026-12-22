@@ -24,7 +24,7 @@ Preconditions:
 - Visitor recipe: no wallet connected.
 - For owner checks, [register a name](./registration.md) on this instance. Use [the test wallet](../SKILL.md#test-wallet) with the same account.
 
-- **Visitor.** `await page.goto('/dashboard')`. The page shows the loading state (`getByTestId('dashboard-loading-spinner')`) and then lands on `/`; `expect(page).toHaveURL(baseURL + '/')` and the landing input `.eth` is visible.
+- **Visitor.** `await page.goto('/dashboard')`. The page shows the loading state (`getByTestId('dashboard-loading-spinner')`) and then lands on `/`; `await expect(page).toHaveURL(baseURL + '/')` and the landing input `.eth` is visible.
 - List. Call `await page.goto('/dashboard')`. Wait for the spinner to disappear. Check the "Search my names" textbox and the registered name’s link in the results. The primary name card can show the same name when the list is empty.
 - Search. Call `await hydrated(page.getByPlaceholder('Search my names'))`, then `fill('<part of a name>')`. Check that only matching rows remain.
 - Primary name. Open "Choose Primary Name". Select "Select <label> as primary name" and press "Set as Primary". Confirm if prompted. Report a required message signature as blocked.

@@ -24,7 +24,7 @@ Preconditions:
 - Outbound HTTPS works; search reads Sepolia.
 - No wallet is connected.
 
-- **Open landing.** `await page.goto('/')`; `expect(page.getByRole('heading', { name: 'Find your name' })).toBeVisible()`; `expect(page.getByPlaceholder('.eth')).toBeEnabled()`; `await hydrated(page.getByPlaceholder('.eth'))`.
+- **Open landing.** `await page.goto('/')`; `await expect(page.getByRole('heading', { name: 'Find your name' })).toBeVisible()`; `await expect(page.getByPlaceholder('.eth')).toBeEnabled()`; `await hydrated(page.getByPlaceholder('.eth'))`.
 - **Available name.** Before the steps, set `const label = 'verifymgr' + Date.now()` and `const result = page.locator('a[href="/register/' + label + '.eth"]')`. In the search step, call `await page.getByPlaceholder('.eth').fill(label)`, then `await expect(result).toBeVisible({ timeout: 30_000 })`. Check the link for `<label>.eth`, "starting at", a price, "/year" and "available".
 - **Open registration.** In the next step, call `await result.click()`. Assert the URL ends in `/register/<label>.eth` and the button "Connect to register" is visible.
 - **Registered name.** Call `await page.getByPlaceholder('.eth').fill('vitalik')`, then `await expect(page.locator('a[href="/vitalik.eth"]')).toBeVisible({ timeout: 30_000 })`. Check for "Registered" on the link. Click it and assert the URL ends in `/vitalik.eth`.

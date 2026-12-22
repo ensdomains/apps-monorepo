@@ -268,6 +268,13 @@ const writeReports = (videoName) => {
 const within = (promise, ms) =>
   Promise.race([Promise.resolve(promise).catch(() => {}), new Promise((done) => setTimeout(done, ms))])
 
+// A promise the script did not await can reject after its step, or when the context closes.
+let lateError = null
+process.on('unhandledRejection', (error) => {
+  lateError ??= redact(String(error?.stack ?? error))
+  log(`unhandled rejection: ${String(error?.message ?? error).split('\n')[0]}`)
+})
+
 let browser
 let context
 let page
@@ -397,7 +404,8 @@ for (const record of report.steps) {
 }
 let exitCode
 if (outcome.kind === 'pass') {
-  const failed = report.steps.some((record) => record.status === 'fail')
+  const failed = report.steps.length === 0 || report.steps.some((record) => record.status === 'fail')
+  if (report.steps.length === 0) report.error = 'the script ran no step, so it checked nothing'
   report.verdict = failed ? 'fail' : 'pass'
   exitCode = failed ? 1 : 0
 } else if (outcome.kind === 'fail') {
@@ -458,6 +466,13 @@ if (videoProblems.length > 0 && videoName === null) {
 }
 
 if (browser) await within(browser.close(), 15_000)
+if (lateError) {
+  report.error ??= `a promise the script did not await was rejected: ${lateError}`
+  if (report.verdict === 'pass') {
+    report.verdict = 'fail'
+    exitCode = 1
+  }
+}
 try {
   if (existsSync(videoTmp) && readdirSync(videoTmp).length === 0) rmdirSync(videoTmp)
 } catch {

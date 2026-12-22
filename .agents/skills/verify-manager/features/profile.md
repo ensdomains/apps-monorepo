@@ -28,8 +28,8 @@ Preconditions:
 
 - **Fixture profile.** `await page.goto('/debug.example')`. The heading `debug.example` (level 1) is visible, with the section headings "About", "Contact", "Addresses" and "Social". No chain read is needed.
 - **Registered profile.** Call `await page.goto('/vitalik.eth')` or follow its search result. Wait for `await expect(page.getByRole('button', { name: 'Share profile', exact: true })).toBeVisible({ timeout: 30_000 })`. Confirm the name heading and the visible owner link by its `href="/<owner-address>"`. For this name, also await "Registered", "Expires" and the "Addresses" heading before the step ends.
-- **Visitor actions.** `expect(page.getByRole('button', { name: 'Add favorite' })).toBeVisible()`, then the same for the button `Share profile`, `page.getByRole('link', { name: 'Explore' })` (an external link to the Sepolia Explorer) and, on a renewable name, `page.getByRole('button', { name: 'Renew' })`.
-- **Redirect.** `await page.goto('/p/debug.example')`; `expect(page).toHaveURL(/\/debug\.example$/)`.
+- **Visitor actions.** `await expect(page.getByRole('button', { name: 'Add favorite' })).toBeVisible()`, then the same for the button `Share profile`, `page.getByRole('link', { name: 'Explore' })` (an external link to the Sepolia Explorer) and, on a renewable name, `page.getByRole('button', { name: 'Renew' })`.
+- **Redirect.** `await page.goto('/p/debug.example')`; `await expect(page).toHaveURL(/\/debug\.example$/)`.
 - **Address page.** `await page.goto('/0x0000000000000000000000000000000000000001')`. The heading "Names" and the textbox "Search names" are visible; each held name is a link `href="/<name>"`. Call `hydrated` on the textbox before typing into it.
 - **Mobile.** Repeat the fixture profile with `--viewport mobile`; compare `document.documentElement.scrollWidth` with `clientWidth` in `page.evaluate` and read `final.png`.
 - **Proof.** Run `$VM drive <path to your script.mjs> --instance <id> --label profile-fixture-from-direct` and check the ARIA snapshot for the heading and actions.

@@ -27,7 +27,7 @@ Preconditions:
 - The label under test is unregistered: use `verifymgr<epoch ms>`.
 
 - **Visitor pricing page.** `await page.goto('/register/' + label + '.eth')`. The heading `<label>.eth` (level 1), the three duration buttons and `page.getByRole('button', { name: /connect to register/i })` are visible. The duration buttons have the accessible names "Starter Try it out 1 year ...", "Committed Make it yours 3 years ... Most popular" and "Long-term identity Best yearly price 6 years ...", followed by price text. The landing search reaches this page too (see the landing feature).
-- **Duration.** `await page.getByRole('button', { name: /Starter/ }).click()`. That button has `aria-pressed="true"` and `expect(page.locator('main')).toContainText(/Registering for\s*1 year/)` passes.
+- **Duration.** `await page.getByRole('button', { name: /Starter/ }).click()`. That button has `aria-pressed="true"` and `await expect(page.locator('main')).toContainText(/Registering for\s*1 year/)` passes.
 - **Too short.** `await page.goto('/register/ab.eth')`. The URL becomes `/ab.eth`; `getByText(/is too short to register/)` and `getByRole('link', { name: /Return to Dashboard/ })` are visible. The name and the sentence are separate elements; match the sentence alone.
 - **Unsupported TLD.** `await page.goto('/register/foo.com')`. `getByText(/uses an unsupported TLD/)` and `getByRole('link', { name: 'Supported TLD documentation' })` are visible; the URL stays.
 - **Already registered.** `await page.goto('/register/vitalik.eth')`. The URL becomes `/vitalik.eth`.

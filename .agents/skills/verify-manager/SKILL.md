@@ -96,7 +96,7 @@ You write the drive script for your own change, every time. The skill has no scr
 - The cookie `ens_analytics_consent=0` is set for the app origin and hides the analytics banner. `--consent pending` leaves it unset and shows the banner (role `region` named "Analytics consent", buttons "Yes, happy to help" and "No thanks").
 - The browser is headless Chromium from `@playwright/test` 1.58.2, resolved from `e2e/package.json`, with video recording always on.
 - `--timeout` bounds the whole run (default 300 s). On timeout, SIGINT or SIGTERM the runner still stops the trace into `trace.zip`, closes the context, moves the video to `video.webm` and writes the reports.
-- Verdicts in `report.json`: `pass`, `fail` (a step or the script failed), `timeout`, `interrupted`, `error` (harness error, or no video). A run without a non-empty `video.webm` is never a pass.
+- Verdicts in `report.json`: `pass`, `fail` (a step or the script failed, the script ran no step, or a promise it did not await was rejected), `timeout`, `interrupted`, `error` (harness error, or no video). A run without a non-empty `video.webm` is never a pass.
 - Exit codes: 0 pass; 1 script failed or timed out; 2 harness or usage error (unknown option, script missing or inside the skill folder, instance not running, video missing) and interruption by a signal.
 
 ### The script contract
@@ -134,11 +134,11 @@ Use `--wallet` only with an instance you started with `launch --stack`. Without 
 - Use accessible roles and names first, then placeholders, then `href` paths as handles; never CSS structure or DOM position.
 - Wait for an element or a URL, never a fixed sleep.
 
-What makes a run pass: the script returns without throwing, no step failed (soft steps included), the run finished within `--timeout`, and `video.webm` was written and is not empty. Anything else is `fail`, `timeout`, `interrupted` or `error`.
+What makes a run pass: the script returns without throwing, it ran at least one step, no step failed (soft steps included), no promise it left without `await` was rejected, the run finished within `--timeout`, and `video.webm` was written and is not empty. Anything else is `fail`, `timeout`, `interrupted` or `error`.
 
 ### Network checks
 
-Start `page.waitForResponse` before the action. Match the method, path and query, then assert the status, response data and visible result in the same step. For [dashboard search](../../../e2e/projects/manager/tests/dashboard-names.spec.ts), connect the first test account, open My Names and use the name it registered on the fork as a fresh search term (`name`).
+Start `page.waitForResponse` before the action, and await both in one `Promise.all`. Match the method, path and query, then assert the status, response data and visible result in the same step. For [dashboard search](../../../e2e/projects/manager/tests/dashboard-names.spec.ts), connect the first test account, open My Names and use the name it registered on the fork as a fresh search term (`name`).
 
 ```js
 await step('Search my names', async () => {
@@ -212,7 +212,7 @@ Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/veri
 Constraints that bite:
 
 - Never add a drive script to the skill folder; it holds the map and the harness only.
-- After changing a script of this skill or of verify-chain, run `node --test .agents/skills/verify-manager/scripts/*.test.mjs .agents/skills/verify-chain/scripts/*.test.mjs` from the repository root. One case starts headless Chromium.
+- After changing a script of this skill or of verify-chain, run `node --test .agents/skills/verify-manager/scripts/*.test.mjs .agents/skills/verify-chain/scripts/*.test.mjs` from the repository root. Several cases start headless Chromium.
 - Call tools by path; do not run `pnpm`, `npx` or `playwright install` for this skill. Vite loads env files itself; do not source an `.env` file into a shell.
 - Never use port 3000, 9229 or any fixed port. Never start a second dev server on a slot's app port.
 - Vite's dev server can rewrite `apps/manager/src/routeTree.gen.ts`. Check `git --no-optional-locks status` after a run.
