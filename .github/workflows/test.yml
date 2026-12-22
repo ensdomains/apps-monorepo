@@ -93,6 +93,29 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
+      # The Manager tests open headless Chromium. Same cache as the jobs in e2e.yml.
+      - name: Get Playwright version
+        id: pw-version
+        run: echo "version=$(pnpm --filter @ens-apps/e2e exec playwright --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')" >> $GITHUB_OUTPUT
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
+
+      - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @ens-apps/e2e exec playwright install --with-deps chromium
+
+      - name: Install Playwright system deps (cache hit)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @ens-apps/e2e exec playwright install-deps chromium
+
+      - name: Test Manager verification scripts
+        run: node --test .agents/skills/verify-manager/scripts/*.test.mjs .agents/skills/verify-chain/scripts/*.test.mjs
+
       # TODO: Uncomment when Knip is configured for all packages
       # - name: Run Knip on changed packages
       #   run: |
