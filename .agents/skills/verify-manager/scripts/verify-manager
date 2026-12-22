@@ -53,7 +53,8 @@ WORKTREE_KEY=$("$NODE" "$UTIL" hash "$WORKTREE") || die "node failed to run $UTI
 # ---------------------------------------------------------------- helpers
 
 need_value() { [ "$#" -ge 2 ] || die "option $1 needs a value"; }
-proc_cmd() { ps -ww -o command= -p "$1" 2>/dev/null; }
+# With a UTF-8 locale, because without one ps rewrites a path such as Büro.
+proc_cmd() { LC_ALL=C.UTF-8 ps -ww -o command= -p "$1" 2>/dev/null; }
 pid_alive() { kill -0 "$1" 2>/dev/null; }
 meta_get() { "$NODE" "$UTIL" json-get "$STATE_ROOT/instances/$1/meta.json" "$2"; }
 slot_port() { echo $((PORT_BASE + SLOT_STRIDE * $1)); }
@@ -751,8 +752,6 @@ cmd_drive() {
   if [ "$(meta_get "$id" stack)" = true ]; then
     chain_dir="$STATE_ROOT/instances/$id"
     case "$slot" in [0-9]) ;; *) die "drive: invalid slot" ;; esac
-    [ "$(slot_owner_field "$slot" instance)" = "$id" ] || die "drive: instance lost its slot"
-    is_our_vite "$(proc_cmd "$pgid_check")" "$(slot_port "$slot")" || die "drive: Manager is not running on the slot"
   elif [ -e "$STATE_ROOT/instances/$id/chain.json" ]; then
     die "drive: unexpected chain manifest for a visitor instance"
   elif [ -n "$wallet" ]; then
@@ -762,6 +761,8 @@ cmd_drive() {
   [ -n "$MEMBERS" ] || die "drive: instance $id is not running"
   ensure_evidence
   head=$(git_head) || die "drive: cannot read Git HEAD"
+  [ "$(slot_owner_field "$slot" instance)" = "$id" ] || die "drive: instance lost its slot"
+  is_our_vite "$(proc_cmd "$pgid_check")" "$(slot_port "$slot")" || die "drive: Manager is not running on the slot"
   exec "$NODE" ${wallet:+--experimental-transform-types} "$DRIVE" "$file" --base-url "$(meta_get "$id" url)" --worktree "$WORKTREE" --evidence "$EVIDENCE" \
     --instance "$id" --slot "$slot" --head "$head" ${chain_dir:+--chain "$chain_dir"} ${wallet:+--wallet true} \
     --viewport "$viewport" --consent "$consent" ${label:+--label "$label"} ${timeout:+--timeout "$timeout"}

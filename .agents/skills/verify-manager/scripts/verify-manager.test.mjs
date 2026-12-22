@@ -270,6 +270,34 @@ for (const args of [
   })
 }
 
+for (const [owner, command, message] of [
+  ['another', 'vite', 'lost its slot'],
+  ['m3-test', 'workerd', 'not running on the slot'],
+]) {
+  it(`refuses a drive with "${message}"`, (context) => {
+    const { record, run, slot, vite } = fixture(context)
+    record()
+    mkdirSync(slot, { recursive: true })
+    writeFileSync(join(slot, 'owner'), `pid=99999997\ninstance=${owner}\n`)
+    const result = run(['drive', 'journey.mjs', '--instance', 'm3-test'], { COMMAND: command === 'vite' ? vite : command })
+    assert.equal(result.status, 2)
+    assert.ok(result.stderr.includes(message), result.stderr)
+  })
+}
+
+it('refuses to stop or drive an instance of another worktree', (context) => {
+  const { record, root, run, signals } = fixture(context)
+  record()
+  const meta = join(root, 'state/instances/m3-test/meta.json')
+  writeFileSync(meta, readFileSync(meta, 'utf8').replace(JSON.stringify(root), '"/another-worktree"'))
+  for (const args of [['stop'], ['drive', 'journey.mjs']]) {
+    const result = run([...args, '--instance', 'm3-test'])
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /belongs to \/another-worktree/)
+  }
+  assert.equal(existsSync(signals), false)
+})
+
 it("accepts Node's process name on Linux and reports the network that Vite uses", (context) => {
   const { command, record, root, run } = fixture(context)
   record()
