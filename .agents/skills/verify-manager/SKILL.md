@@ -80,7 +80,7 @@ Slot k (0 to 9) owns ports `26550 + 5k` to `26554 + 5k`. Every port the skill pi
 - `GET /` returns 200 with the SSR marker.
 - For `--stack`, the instance still owns its slot, the fork and indexer are running, and bigname has indexed the chain head.
 - `doctor` compares Git HEAD at launch with the current HEAD and counts changed or untracked files. A failed Git read produces a `FAIL`. `launch` and `drive` also require a readable HEAD.
-- `doctor` reports the mode and network. For a visitor instance it reads only `VITE_ENS_NETWORK` in `apps/manager/.env` and prints only a plain network name.
+- `doctor` reports the mode and network. For a visitor instance it reads only `VITE_ENS_NETWORK` in `.env`, `.env.local`, `.env.development` and `.env.development.local` of `apps/manager`, where the last value wins, and prints only a plain network name.
 
 ## Drive
 

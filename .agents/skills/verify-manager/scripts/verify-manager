@@ -343,7 +343,7 @@ launch_teardown() {
 launch_signal() { launch_teardown "interrupted"; }
 
 cmd_launch() {
-  local slot_arg="" mode="development" k candidates port id cache pid head url deadline instance_dir
+  local slot_arg="" mode="development" k candidates port id cache pid head url deadline instance_dir m
   local chain_dir=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -451,6 +451,11 @@ cmd_launch() {
     fi
     [ "$SECONDS" -lt "$deadline" ] || launch_teardown "GET / did not return 200 with $SSR_MARKER within ${READY_TIMEOUT}s"
     sleep 1
+  done
+  port_listeners "$port"
+  refresh_members "$pid"
+  for m in $PORT_PIDS; do
+    case " $(echo $MEMBERS) " in *" $m "*) ;; *) launch_teardown "port $port is served by pid $m, not by this instance" ;; esac
   done
 
   echo "SSR answered; warming up with one headless page load ..."
@@ -652,7 +657,7 @@ cmd_doctor() {
           fail "listener $addr (pid $pid $cmdname) is not on 127.0.0.1"
         elif [ "$aport" -ge "$EPH_FIRST" ] && [ "$aport" -le "$EPH_LAST" ]; then
           case "$cmdname" in
-            workerd | node)
+            workerd | node | MainThread | node-MainThread)
               echo "  $addr pid $pid $cmdname  os-picked"
               pass "listener $addr is OS-picked loopback owned by $cmdname"
               ;;
@@ -699,9 +704,11 @@ EOF
       fail "private fork or bigname unavailable"
     fi
   else
-    net=$(grep -E '^VITE_ENS_NETWORK=' "$APP_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d "\"' \t\r")
+    # Vite reads these files in this order, and the last value wins.
+    net=$(grep -hE '^VITE_ENS_NETWORK=' "$APP_DIR/.env" "$APP_DIR/.env.local" "$APP_DIR/.env.$mode" "$APP_DIR/.env.$mode.local" 2>/dev/null |
+      tail -1 | cut -d= -f2- | tr -d "\"' \t\r")
   fi
-  case "$net" in '' | *[!A-Za-z0-9_-]*) net="unknown (no plain VITE_ENS_NETWORK value in apps/manager/.env)" ;; esac
+  case "$net" in '' | *[!A-Za-z0-9_-]*) net="unknown (no plain VITE_ENS_NETWORK value in .env, .env.local, .env.$mode or .env.$mode.local of apps/manager)" ;; esac
   info "mode $mode, network $net, started $(meta_get "$id" started)"
   if [ "$DOCTOR_FAILS" -eq 0 ]; then
     echo "DOCTOR PASS ($id)"

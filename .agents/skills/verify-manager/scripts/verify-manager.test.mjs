@@ -270,6 +270,21 @@ for (const args of [
   })
 }
 
+it("accepts Node's process name on Linux and reports the network that Vite uses", (context) => {
+  const { command, record, root, run } = fixture(context)
+  record()
+  writeFileSync(join(root, 'apps/manager/.env'), 'VITE_ENS_NETWORK=sepolia\n')
+  writeFileSync(join(root, 'apps/manager/.env.local'), 'VITE_ENS_NETWORK=mainnet\n')
+  // 50000 lies in the ephemeral range of macOS and of Linux.
+  command(
+    'lsof',
+    'if [ "$2" = -a ]; then printf "p99999997\\ncMainThread\\nn127.0.0.1:50000\\n"; else exit 1; fi',
+  )
+  const { stdout } = run(['doctor'])
+  assert.match(stdout, /PASS listener 127\.0\.0\.1:50000/)
+  assert.match(stdout, /network mainnet/)
+})
+
 for (const subcommand of ['rev-parse', 'status']) {
   it(`reports a failed git ${subcommand} during doctor`, (context) => {
     const { run, command, record, vite } = fixture(context)
