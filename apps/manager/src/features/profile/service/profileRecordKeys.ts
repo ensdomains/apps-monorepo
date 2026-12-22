@@ -27,23 +27,26 @@ const safeGetCoderFromCoin = fromThrowable(getCoderFromCoin, () => undefined)
 const isSupportedCoinType = (coinType: number): boolean =>
   safeGetCoderFromCoin(coinType).isOk()
 
-/** The main profile keys, the keys bigname vouches for, and text keys already held. */
+/** The main profile keys, the keys bigname vouches for, and the keys already held. */
 export const selectProfileRecordKeys = (
   inventory: RecordInventory | undefined,
   heldTextKeys: readonly string[] = [],
+  heldCoins: readonly number[] = [],
 ): ProfileRecordKeys => {
   // bigname leaves known_keys empty when it can't vouch for the resolver's keys.
   const knownKeys = parseKnownKeys(inventory?.known_keys ?? [])
   return {
-    // Held keys cover a just-saved custom key the index hasn't caught up with yet.
+    // Held keys cover a just-saved key the index hasn't caught up with yet.
     texts: unique([
       ...mainProfileRecords.texts,
       ...knownKeys.texts,
       ...heldTextKeys,
     ]),
-    coins: unique([...mainProfileRecords.coins, ...knownKeys.coins]).filter(
-      isSupportedCoinType,
-    ),
+    coins: unique([
+      ...mainProfileRecords.coins,
+      ...knownKeys.coins,
+      ...heldCoins,
+    ]).filter(isSupportedCoinType),
   }
 }
 

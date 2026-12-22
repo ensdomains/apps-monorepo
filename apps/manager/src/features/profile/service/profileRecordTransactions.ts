@@ -159,9 +159,16 @@ interface UnsupportedSigner {
 
 // --- Internal helpers ---
 
+export type RecordValues = {
+  readonly texts: readonly ServiceTextRecord[]
+  readonly coins: readonly ServiceCoinRecord[]
+  readonly contentHash?: string
+  readonly abi?: string
+}
+
 const computeRecordChanges = (
-  before: ServiceRecordSnapshot,
-  after: ServiceRecordSnapshot,
+  before: RecordValues,
+  after: RecordValues,
 ): RecordChanges => {
   const textChanges: TextChange[] = []
   const coinChanges: CoinChange[] = []
@@ -227,6 +234,17 @@ const computeRecordChanges = (
   }
 
   return changes
+}
+
+/** The text, address, content hash and ABI records a write of `after` over `before` sets, or clears with `null`. */
+export const getRecordWrites = (before: RecordValues, after: RecordValues) => {
+  const { texts, coins, contentHash, abi } = computeRecordChanges(before, after)
+  return {
+    texts,
+    coins: coins.map(({ coin, value }) => ({ coinType: coin, value })),
+    ...(contentHash ? { contentHash: contentHash.after ?? null } : {}),
+    ...(abi ? { abi: abi.after ?? null } : {}),
+  }
 }
 
 const bioUrlSchema = createSafeUrlSchema('Invalid Bio URL')
