@@ -124,7 +124,7 @@ Use `--wallet` only with an instance you started with `launch --stack`. Without 
 
 1. Navigate to the entry page. The [Manager fixture](../../../e2e/fixtures/playwright.manager.fixture.ts) supplies the two test addresses in `accounts`. The first account is the default. To test the second account, call `await switchAccount(1)` before connecting.
 2. Call `await connectWallet()` at the header or after opening the connect dialog. The [Manager connection helpers](../../../e2e/helpers/manager-auth.ts) select Headless Web3 Provider and dismiss the backend sign-in prompt.
-3. Trigger a transaction through the UI. Call `await approve()` once per expected transaction. It waits up to 60 seconds for a request and checks that the fork still belongs to the run. Use `pendingTransaction()` to check whether a transaction awaits approval. Never approve an unexpected request.
+3. Trigger a transaction through the UI. Call `await approve()` once per expected transaction. It waits up to 60 seconds for a request and checks that the fork still belongs to the run. It fails with the reason if the transaction fails. Use `pendingTransaction()` to check whether a transaction awaits approval. Never approve an unexpected request.
 4. Assert the result in the UI and read it back. Approval alone proves no state change. Report flows that need a message signature or a missing service as blocked.
 
 ### Script rules

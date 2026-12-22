@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { it } from 'node:test'
 import { checkStack, localEndpoints, restrictBrowser } from './stack.mjs'
-import { canApprove, walletRequestAllowed } from './wallet-guards.mjs'
+import { authorizeOrFail, canApprove, walletRequestAllowed } from './wallet-guards.mjs'
 
 const options = { instance: 'manager', slot: '3', 'base-url': 'http://127.0.0.1:26565' }
 const manifest = { id: 'manager', status: 'ready', chainId: 11155111, anvilPort: 26566, apiPort: 26567 }
@@ -36,6 +36,17 @@ for (const [connected, origin, count, allowed] of [
     assert.equal(canApprove(connected, origin, app, count), allowed)
   })
 }
+
+it('fails an approval with the reason when the transaction fails', { timeout: 5000 }, async (context) => {
+  const print = context.mock.method(console, 'error', () => {})
+  const wallet = { authorize: () => new Promise(() => {
+    setTimeout(() => console.error('Error submitting transaction', { shortMessage: 'Execution reverted' }), 10)
+  }) }
+  await assert.rejects(authorizeOrFail(wallet, 'send'), /transaction failed: Execution reverted/)
+  await authorizeOrFail({ authorize: async () => {} }, 'send')
+  assert.equal(print.mock.callCount(), 1)
+  assert.equal(console.error, print)
+})
 
 const scratch = (context) => {
   const root = mkdtempSync(join(tmpdir(), 'manager-test-'))

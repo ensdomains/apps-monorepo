@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
-import { canApprove, walletRequestAllowed } from './wallet-guards.mjs'
+import { authorizeOrFail, canApprove, walletRequestAllowed } from './wallet-guards.mjs'
 
 const controller = join(import.meta.dirname, '../../verify-chain/scripts/verify-chain')
 
@@ -116,7 +116,7 @@ export async function injectWallet({ page, expect, options, endpoints, requireFr
       if (canApprove(wallet.isConnected(), new URL(page.url()).origin, endpoints.app, wallet.getPendingRequestCount(kind)) === false) {
         throw new Error('Approval requires the connected Manager page and exactly one pending transaction')
       }
-      await wallet.authorize(kind)
+      await authorizeOrFail(wallet, kind)
       log('Approved a transaction on the private chain')
     },
   }
