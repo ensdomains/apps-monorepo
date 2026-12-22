@@ -298,11 +298,11 @@ What each helper does:
 - `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
 - `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
 
-What makes a run pass: the default export resolves without throwing at that viewport, it ran at least one step, no promise it left without `await` was rejected, nothing it started was still running when it returned, no listener or timer of it threw, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. A run without a video is a fail. The GIF never changes the verdict.
+What makes a run pass: the default export resolves without throwing at that viewport, it ran at least one step, no promise it left without `await` was rejected, no check, step, request or timer of it was still running when it returned, no listener or timer of it threw, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. A run without a video is a fail. The GIF never changes the verdict.
 
 How to write it:
 
-- Put `await` before every `expect`, `step`, page call and helper. The runner fails a check left running and an `expect` on a promise. It cannot see a promise used as a condition, such as `if (locator.isVisible())`.
+- Put `await` before every `expect`, `step`, page call and helper. The runner fails a check left running and an `expect` on a promise. A page call without `await`, such as a last click, is caught only if it fails. The runner cannot see a promise used as a condition, such as `if (locator.isVisible())`.
 - Never close the page or its context: the last screenshots and the trace need them.
 - One `step` per user action, each ending in an `expect` on the resulting state (URL, heading, row, message), not only on a page having loaded.
 - Reach the change the way a user does (see Evidence).

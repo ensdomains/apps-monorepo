@@ -379,7 +379,7 @@ const uniqueDir = (base) => {
 
 // What the script starts must be over when it returns. A call that is still running then rejects,
 // and Node reports that rejection only if nothing in the script waits for the call.
-const watchScript = (scriptFile) => {
+const watchScript = () => {
   let endScript
   const scriptEnd = new Promise((done) => {
     endScript = done
@@ -411,18 +411,20 @@ const watchScript = (scriptFile) => {
     },
   })
 
-  // Timers and requests that the script starts by itself, not through the runner.
-  const scriptUrl = pathToFileURL(scriptFile).href
+  // Timers and requests that the script or a module of its own starts, not the runner or a package.
   const calledByScript = () => {
     const callers = String(new Error().stack).split('\n').slice(1)
-    return callers.find((line) => line.includes(import.meta.url) === false && /node:|\(<anonymous>\)/.test(line) === false)?.includes(scriptUrl) === true
+    return callers.find((line) => line.includes(import.meta.url) === false && /node:|\(<anonymous>\)/.test(line) === false)?.includes('/node_modules/') === false
   }
-  const timers = new Set()
+  const timers = new Map()
   const hook = createHook({
-    init: (id, type) => {
-      if (type === 'Timeout' && calledByScript()) timers.add(id)
+    init: (id, type, _trigger, timer) => {
+      if (type === 'Timeout' && calledByScript()) timers.set(id, timer)
     },
-    before: (id) => timers.delete(id),
+    // A timer is over once it fires, an interval only when it is cleared.
+    before: (id) => {
+      if (!timers.get(id)?._repeat) timers.delete(id)
+    },
     destroy: (id) => timers.delete(id),
   }).enable()
   const { fetch } = globalThis
@@ -437,7 +439,8 @@ const watchScript = (scriptFile) => {
       await new Promise(setImmediate)
       endScript()
       await new Promise(setImmediate)
-      return timers.size > 0
+      // AbortSignal.timeout has a timer that nobody can clear, and Node does not wait for it either.
+      return [...timers.values()].some((timer) => timer.hasRef())
     },
     stop: () => {
       hook.disable()
@@ -704,7 +707,7 @@ const runViewport = async ({
     console.log(`  note ${entry.text}`)
   }
 
-  const watch = watchScript(scriptFile)
+  const watch = watchScript()
   try {
     await Promise.race([interrupted, mod.default({
       page,

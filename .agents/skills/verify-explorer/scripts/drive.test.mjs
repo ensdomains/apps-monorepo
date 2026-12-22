@@ -64,6 +64,7 @@ const drive = (context, body, ffmpeg) => {
   writeFileSync(join(root, 'git'), '#!/bin/sh\necho test-head\n', { mode: 0o700 })
   writeFileSync(join(root, 'lsof'), `#!/bin/sh\necho ${process.pid}\n`, { mode: 0o700 })
   writeFileSync(join(root, 'run.json'), JSON.stringify({ id: 'test', mode: 'dev', status: 'running', pid: process.pid, port: 1 }))
+  writeFileSync(join(root, 'helper.mjs'), 'export const check = async () => { await new Promise((done) => setTimeout(done, 9000)); throw new Error() }')
   writeFileSync(join(root, 'script.mjs'), `export default async ({ page, step, expect }) => {${body}}`)
   if (ffmpeg) writeFileSync(join(root, 'ffmpeg'), ffmpeg, { mode: 0o700 })
   const { status } = spawnSync(
@@ -96,6 +97,8 @@ for (const [name, body, error, stepError] of [
   ['toPass after the last step', "await step('open', async () => {}); expect(() => {}).toPass()", /toPass was still running/],
   ['a value given to expect', "await step('open', async () => { expect(Promise.resolve(false)).toBe(true) })", /got a promise/, /got a promise/],
   ['a check of its own', "await step('open', async () => {}); (async () => { while (true) await new Promise((done) => setTimeout(done, 50)) })()", /timer of the script/],
+  ['the end of an interval', "await step('open', async () => {}); setInterval(() => {}, 10); await new Promise((done) => setTimeout(done, 50))", /timer of the script/],
+  ['a check in a module of its own', "await step('open', async () => {}); (await import('./helper.mjs')).check()", /timer of the script/],
   ['a step', "step('open', () => new Promise(() => {}))", /step was still running/, /did not finish/],
 ]) {
   it(`fails a script that forgot await before ${name}`, (context) => {
@@ -148,6 +151,11 @@ it('reports a script that ends the process', (context) => {
   const { status, result } = drive(context, "await step('open', async () => {}); process.exit()")
   assert.equal(status, 1)
   assert.match(result().error, /process\.exit/)
+})
+
+it('passes a script whose request had a time limit', (context) => {
+  const { status } = drive(context, "await step('open', async () => { await (await fetch('data:,page', { signal: AbortSignal.timeout(30000) })).text() })")
+  assert.equal(status, 0)
 })
 
 it('fails with a report when no video was written', (context) => {
