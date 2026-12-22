@@ -18,8 +18,13 @@ type Story = StoryObj<typeof meta>
 
 export const Idle: Story = {}
 
-/** The ENABLE signature is in the wallet or waiting for confirmation. */
-export const Signing: Story = { args: { isEnabling: true } }
+/** The session is being prepared; the wallet has not been asked yet. */
+export const Preparing: Story = { args: { isEnabling: true } }
+
+/** The wallet holds the ENABLE signature. */
+export const Signing: Story = {
+  args: { isEnabling: true, isAwaitingSignature: true },
+}
 
 /** The last attempt failed; the page stays usable without a session. */
 export const Failed: Story = { args: { hasError: true } }

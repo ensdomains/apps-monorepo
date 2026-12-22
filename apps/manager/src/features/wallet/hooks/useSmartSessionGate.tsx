@@ -98,6 +98,7 @@ export function useSmartSessionGate(): SmartSessionGate {
   const sessionModal = (
     <EnableSessionModal
       hasError={hasFailed}
+      isAwaitingSignature={account.isAwaitingSessionSignature}
       isEnabling={account.isEnablingSession}
       onDismiss={dismiss}
       onEnableSession={onEnableSession}

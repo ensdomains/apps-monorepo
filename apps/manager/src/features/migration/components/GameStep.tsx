@@ -75,21 +75,27 @@ const useStepDescriptionText = (
   progressDescription: string | undefined,
   descriptor: MigrationWalletRequestDescriptor | undefined,
   isAwaitingConfirmation: boolean,
+  isAwaitingWallet: boolean,
 ): string => {
   const { t } = useLingui()
   const stepDescription = describeNextStep({
     progressDescription,
     descriptor,
     isAwaitingConfirmation,
+    isAwaitingWallet,
   })
 
   return match(stepDescription)
+    .with(
+      { kind: 'awaiting-wallet' },
+      () => t`Switch over to your wallet to confirm`,
+    )
     .with({ kind: 'progress' }, ({ text }) => text)
     .with({ kind: 'preparing' }, () => t`Getting ready...`)
     .with({ kind: 'renewal-approval' }, ({ isAwaitingConfirmation }) =>
       isAwaitingConfirmation
         ? t`Confirming renewal payment approval...`
-        : t`Approve renewal payment in your wallet`,
+        : t`Switch over to your wallet to confirm`,
     )
     .with({ kind: 'renew-grace' }, ({ count }) =>
       plural(count, {
@@ -272,6 +278,7 @@ export const GameStepView = ({
     progress?.description,
     nextDescriptor,
     progress?.isAwaitingConfirmation === true,
+    progress?.isAwaitingWallet === true,
   )
 
   const stepIds = Array.from({ length: totalSteps }, (_, i) => `step-${i}`)

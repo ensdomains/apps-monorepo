@@ -71,6 +71,7 @@ export const LeftoverFundsNotice = () => {
           and a held or failed read must not close an open dialog. */}
       <WithdrawLeftoverFundsModal
         errorMessage={leftoverFunds.withdrawError}
+        isAwaitingWallet={leftoverFunds.isAwaitingWallet}
         isError={leftoverFunds.isError}
         isLoading={leftoverFunds.isLoading}
         isWithdrawing={leftoverFunds.isWithdrawing}

@@ -7,6 +7,7 @@ import { WalletSection } from './WalletSection'
 const session = vi.hoisted(() => ({
   hasActiveSession: false,
   isEnablingSession: false,
+  isAwaitingSessionSignature: false,
   isRevokingSession: false,
   revokeError: null as string | null,
   revokeErrorReason: null as string | null,
@@ -102,6 +103,7 @@ describe('WalletSection smart session safety controls', () => {
     vi.clearAllMocks()
     session.hasActiveSession = false
     session.isEnablingSession = false
+    session.isAwaitingSessionSignature = false
     session.isRevokingSession = false
     session.revokeError = null
     session.revokeErrorReason = null
@@ -253,14 +255,27 @@ describe('WalletSection smart session safety controls', () => {
 
   it('disables enable while its signature is pending', () => {
     session.isEnablingSession = true
+    session.isAwaitingSessionSignature = true
     render(<WalletSection onAction={vi.fn()} />)
 
     const button = screen.getByRole('button', {
-      name: 'Enabling smart sessions…',
+      name: 'Switch over to your wallet to confirm',
     })
     expect(button).toBeDisabled()
     fireEvent.click(button)
     expect(session.enableSession).not.toHaveBeenCalled()
+  })
+
+  it('keeps the enabling copy while the session is still being prepared', () => {
+    session.isEnablingSession = true
+    render(<WalletSection onAction={vi.fn()} />)
+
+    expect(
+      screen.getByRole('button', { name: 'Enabling smart sessions…' }),
+    ).toBeDisabled()
+    expect(
+      screen.queryByText('Switch over to your wallet to confirm'),
+    ).not.toBeInTheDocument()
   })
 
   it.each(['declined', 'failed'] as const)(

@@ -10,6 +10,7 @@ import * as AlertDialog from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { signInBackendMutation } from '@/features/notifications/data/queries/auth'
 import { useSmartAccountContextSafe } from '@/lib/smart-account/SmartAccountContext'
+import { cn } from '@/lib/utils'
 import { useWalletDisconnect } from '@/lib/wallet'
 import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
 import { backendAuthStore } from '@/utils/backend-client'
@@ -22,6 +23,7 @@ export const BackendAuthModal = () => {
   const signIn = useMutation(signInBackendMutation)
   const config = useConfig()
   const [isConfirmingSkip, setIsConfirmingSkip] = useState(false)
+  const [isWalletOpen, setIsWalletOpen] = useState(false)
 
   const { isConnected: isWalletConnected } = useConnection()
   const { disconnect, isDisconnecting } = useWalletDisconnect()
@@ -49,6 +51,7 @@ export const BackendAuthModal = () => {
     try {
       await signIn.mutateAsync({
         walletClient,
+        onWalletRequestChange: setIsWalletOpen,
         ensureChain: (chainId) => ensureWalletChain(config, chainId),
       })
     } catch (error) {
@@ -164,15 +167,26 @@ export const BackendAuthModal = () => {
                 )}
               </Button>
               <Button
-                className="min-w-fit flex-1 bg-ens-blue uppercase tracking-wider hover:bg-ens-blue-hover"
+                className={cn(
+                  'min-w-fit flex-1 bg-ens-blue uppercase tracking-wider hover:bg-ens-blue-hover',
+                  // The wallet prompt is longer than the button, so it wraps
+                  isWalletOpen && 'whitespace-normal',
+                )}
                 disabled={signIn.isPending || isDisconnecting || !walletClient}
                 onClick={handleSignIn}
                 size="lg"
                 type="button"
               >
-                {match(signIn)
-                  .with({ isPending: true }, () => <Trans>Signing in...</Trans>)
-                  .with({ isError: true }, () => <Trans>Try again</Trans>)
+                {match({ isWalletOpen, signIn })
+                  .with({ isWalletOpen: true }, () => (
+                    <Trans>Switch over to your wallet to confirm</Trans>
+                  ))
+                  .with({ signIn: { isPending: true } }, () => (
+                    <Trans>Signing in...</Trans>
+                  ))
+                  .with({ signIn: { isError: true } }, () => (
+                    <Trans>Try again</Trans>
+                  ))
                   .otherwise(() => (
                     <Trans>Sign in</Trans>
                   ))}

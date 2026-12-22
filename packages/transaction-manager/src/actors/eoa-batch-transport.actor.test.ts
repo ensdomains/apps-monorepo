@@ -274,6 +274,97 @@ describe('eoa-batch through the transaction machine', () => {
       throw new Error(`unexpected RPC call: ${method}`)
     })
 
+  it('marks the wallet as holding the bundle only once wallet_sendCalls is asked', async () => {
+    let releaseCapabilities: () => void = () => undefined
+    const capabilitiesHeld = new Promise<void>((resolve) => {
+      releaseCapabilities = resolve
+    })
+    let releaseSend: () => void = () => undefined
+    const sendHeld = new Promise<void>((resolve) => {
+      releaseSend = resolve
+    })
+    const sendAsked = vi.fn()
+    const txId = transactionManager.startTransaction(
+      batchRequest(),
+      signerWith(async (method) => {
+        if (method === 'wallet_getCapabilities') {
+          await capabilitiesHeld
+          return capabilities()
+        }
+        if (method === 'wallet_sendCalls') {
+          sendAsked()
+          await sendHeld
+          return { id: CALLS_ID }
+        }
+        if (method === 'wallet_getCallsStatus') return callsStatus(200)
+        throw new Error(`unexpected RPC call: ${method}`)
+      }),
+      { id: 'tx-batch-wallet', publicClient },
+    )
+    const context = () =>
+      transactionManager.getTransaction(txId)?.getSnapshot().context
+
+    await vi.waitFor(() =>
+      expect(transactionManager.getTransaction(txId)?.getSnapshot().value).toBe(
+        'submitting',
+      ),
+    )
+    expect(context()?.isAwaitingWallet).toBe(false)
+
+    releaseCapabilities()
+    await vi.waitFor(() => expect(sendAsked).toHaveBeenCalled())
+    expect(context()?.isAwaitingWallet).toBe(true)
+
+    releaseSend()
+    await waitForTransaction(txId)
+    expect(context()?.isAwaitingWallet).toBe(false)
+  })
+
+  // e2e specs read these lines as transitions (console-monitor, portal registration).
+  it('logs no state line when only the wallet request flag changes', async () => {
+    const log = vi.spyOn(console, 'log')
+    onTestFinished(() => log.mockRestore())
+    let answerWallet: (hash: Hash) => void = () => undefined
+    const txId = transactionManager.startTransaction(
+      {
+        type: 'custom',
+        request: {
+          type: 'eoa',
+          from: ACCOUNT,
+          to: TO,
+          chainId: sepolia.id,
+          value: 0n,
+        },
+      },
+      signerWith((method) => {
+        if (method === 'eth_sendTransaction') {
+          return new Promise<Hash>((resolve) => {
+            answerWallet = resolve
+          })
+        }
+        throw new Error(`unexpected RPC call: ${method}`)
+      }),
+      { id: 'tx-eoa-log', publicClient },
+    )
+    const stateLines = () =>
+      log.mock.calls
+        .filter(([line]) => String(line).includes(`Transaction ${txId} state:`))
+        .map(([, state]) => state)
+    const linesBeforeWallet = stateLines()
+
+    await vi.waitFor(() =>
+      expect(
+        transactionManager.getTransaction(txId)?.getSnapshot().context
+          .isAwaitingWallet,
+      ).toBe(true),
+    )
+    expect(stateLines()).toEqual(linesBeforeWallet)
+
+    answerWallet(TX_HASH)
+    await waitForTransaction(txId)
+    expect(stateLines()).toEqual([...linesBeforeWallet, 'pending', 'success'])
+  })
+
   it('resolves the bundle to the transaction that carried it', async () => {
     const txId = transactionManager.startTransaction(
       batchRequest(),

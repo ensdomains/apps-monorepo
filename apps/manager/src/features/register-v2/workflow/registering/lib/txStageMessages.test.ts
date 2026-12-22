@@ -13,7 +13,7 @@ describe('getRegistrationStageMessages', () => {
 
       expect(message.stageLabel.message).toBe('Confirm updated network fees')
       expect(message.stageDescription?.message).toBe(
-        'Network fees changed since you authorized this registration. Sign once more in your wallet to continue.',
+        'Network fees changed since you authorized this registration. Switch over to your wallet to confirm.',
       )
     },
   )
@@ -56,8 +56,54 @@ describe('getRegistrationStageMessages', () => {
 
     expect(message.stageLabel.message).toBe('Approve payment')
     expect(message.stageDescription?.message).toBe(
-      'Sign the gasless payment approval in your wallet',
+      'Switch over to your wallet to confirm',
     )
+  })
+
+  it.each([
+    'waitingForResolverDeployment',
+    'waitingForCommitment',
+    'waitingForEthRecordSync',
+    'settingPrimaryName',
+  ] as const)(
+    'asks the user to switch to their wallet while it holds the %s transaction',
+    (stage) => {
+      const message = getRegistrationStageMessages(
+        { value: stage },
+        'submitting',
+        undefined,
+        true,
+      )
+
+      expect(message.stageLabel.message).toBe(
+        'Switch over to your wallet to confirm',
+      )
+      expect(message.stageDescription?.message).toBe(
+        'Switch over to your wallet to confirm',
+      )
+    },
+  )
+
+  it('keeps the step copy while a submitting transaction has not reached the wallet', () => {
+    const message = getRegistrationStageMessages(
+      { value: 'waitingForCommitment' },
+      'submitting',
+      undefined,
+      false,
+    )
+
+    expect(message.stageLabel.message).toBe('Waiting for commitment submission')
+  })
+
+  it('keeps the receipt copy once the wallet has answered', () => {
+    const message = getRegistrationStageMessages(
+      { value: 'waitingForCommitment' },
+      'pending',
+      undefined,
+      true,
+    )
+
+    expect(message.stageLabel.message).toBe('Waiting for commitment receipt')
   })
 
   it('maps Rhinestone bundle stages', () => {

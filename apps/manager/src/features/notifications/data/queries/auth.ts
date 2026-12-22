@@ -3,6 +3,10 @@ import type { WalletClient } from 'viem'
 import { signMessage } from 'viem/actions'
 import { createSiweMessage } from 'viem/siwe'
 import {
+  type WalletRequestListener,
+  whileWalletAsks,
+} from '@/lib/wallet/walletSignaturePrompt'
+import {
   backendAuthStore,
   backendClient,
   getSiweDomain,
@@ -23,10 +27,12 @@ export const signInBackendMutation = mutationOptions({
   mutationFn: async ({
     walletClient,
     ensureChain,
+    onWalletRequestChange,
   }: {
     walletClient: WalletClient
     /** Moves the wallet to a chain, as `ensureWalletChain` does. */
     ensureChain: (chainId: number) => Promise<void>
+    readonly onWalletRequestChange?: WalletRequestListener
   }) => {
     const account = walletClient.account
 
@@ -52,10 +58,12 @@ export const signInBackendMutation = mutationOptions({
       version: '1',
     })
 
-    const signedMessage = await signMessage(walletClient, {
-      message: siweMessage,
-      account,
-    })
+    const signedMessage = await whileWalletAsks(onWalletRequestChange, () =>
+      signMessage(walletClient, {
+        message: siweMessage,
+        account,
+      }),
+    )
 
     const response = await backendClient.auth.login.$post({
       json: {

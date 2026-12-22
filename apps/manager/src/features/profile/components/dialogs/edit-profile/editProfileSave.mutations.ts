@@ -19,6 +19,7 @@ interface SaveRecordsMutationVariables extends SaveRecordsParams {
 interface SetupResolverMutationVariables {
   readonly pendingSave: Extract<PendingSave, { kind: 'setup' }>
   readonly analyticsAttempt?: ProfileSaveAttempt
+  readonly onTxId?: (txId: string) => void
 }
 
 export const getSaveRecordsMutationOptions = () =>
@@ -55,6 +56,7 @@ export const getSetupResolverMutationOptions = (
     mutationFn: async ({
       pendingSave,
       analyticsAttempt,
+      onTxId,
     }: SetupResolverMutationVariables) => {
       const analytics = analyticsAttempt ?? startAnalyticsOperation()
       const nameProperties = getAnalyticsNameProperties(pendingSave.name)
@@ -78,6 +80,7 @@ export const getSetupResolverMutationOptions = (
           assertCurrentIdentity: pendingSave.assertCurrentIdentity,
           resolverImport,
           recordReview: pendingSave.recordReview,
+          onTxId,
         })
 
         analytics.capture('profile:records_update', {

@@ -1,17 +1,34 @@
+import { transactionManager } from '@ens-apps/transaction-manager'
 import { useLingui } from '@lingui/react/macro'
 import { useBlocker } from '@tanstack/react-router'
 import { useSelector } from '@xstate/react'
 import { match } from 'ts-pattern'
 import { RegistrationProgressBar } from '@/features/register-v2/workflow/registering/components/RegistrationProgressBar'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import { useRenewalUiContext } from '../../state/renewalUi.context'
-import { useRenewalStep } from '../../state/renewalUi.selectors'
+import {
+  useRenewalStep,
+  useRenewalWalletTxId,
+} from '../../state/renewalUi.selectors'
 import { RenewalDetails } from './components/RenewalDetails'
+
+// The wallet still holds the step's transaction; the bar keeps its place.
+const withWalletPrompt = (
+  isAwaitingWallet: boolean,
+  prompt: string,
+  stage: { readonly label: string; readonly progress: number },
+) => (isAwaitingWallet ? { ...stage, label: prompt } : stage)
 
 export const RenewingStep = () => {
   const { t } = useLingui()
   const { uiActor } = useRenewalUiContext()
   const step = useRenewalStep(uiActor)
   const isRenewing = useSelector(uiActor, (state) => state.hasTag('renewing'))
+  const walletTxId = useRenewalWalletTxId(uiActor)
+  const isAwaitingWallet = useSelector(
+    walletTxId ? transactionManager.getTransaction(walletTxId) : undefined,
+    isAwaitingWalletSignature,
+  )
 
   useBlocker({
     shouldBlockFn: () => {
@@ -31,42 +48,46 @@ export const RenewingStep = () => {
     <div className="h-full space-y-6 pb-4 max-md:bg-white md:space-y-4 md:pt-5">
       <div className="mx-auto max-w-6xl pt-3 md:w-full-[32px]">
         <RegistrationProgressBar
-          {...match(step)
-            // One owner-signed intent does the whole job: allowance, price and
-            // fee. It is submitted and awaited in a single step, so there is
-            // nothing to show in between.
-            .with('submittingHcaRenewal', () => ({
-              label: t`Submitting renewal`,
-              progress: 50,
-            }))
-            .with('checkingRenewed', () => ({
-              label: t`Checking the last attempt`,
-              progress: 10,
-            }))
-            .with('checkingAllowance', () => ({
-              label: t`Checking allowance`,
-              progress: 20,
-            }))
-            .with('submittingTokenApproval', () => ({
-              label: t`Submitting token approval`,
-              progress: 30,
-            }))
-            .with('waitingForTokenApproval', () => ({
-              label: t`Waiting for token approval`,
-              progress: 50,
-            }))
-            .with('submittingRenewal', 'submittingPlainRenewal', () => ({
-              label: t`Submitting renewal`,
-              progress: 70,
-            }))
-            .with('waitingForRenewal', () => ({
-              label: t`Waiting for renewal`,
-              progress: 90,
-            }))
-            .otherwise(() => ({
-              label: t`Loading...`,
-              progress: 0,
-            }))}
+          {...withWalletPrompt(
+            isAwaitingWallet,
+            t`Switch over to your wallet to confirm`,
+            match(step)
+              // One owner-signed intent does the whole job: allowance, price and
+              // fee. It is submitted and awaited in a single step, so there is
+              // nothing to show in between.
+              .with('submittingHcaRenewal', () => ({
+                label: t`Submitting renewal`,
+                progress: 50,
+              }))
+              .with('checkingRenewed', () => ({
+                label: t`Checking the last attempt`,
+                progress: 10,
+              }))
+              .with('checkingAllowance', () => ({
+                label: t`Checking allowance`,
+                progress: 20,
+              }))
+              .with('submittingTokenApproval', () => ({
+                label: t`Submitting token approval`,
+                progress: 30,
+              }))
+              .with('waitingForTokenApproval', () => ({
+                label: t`Waiting for token approval`,
+                progress: 50,
+              }))
+              .with('submittingRenewal', 'submittingPlainRenewal', () => ({
+                label: t`Submitting renewal`,
+                progress: 70,
+              }))
+              .with('waitingForRenewal', () => ({
+                label: t`Waiting for renewal`,
+                progress: 90,
+              }))
+              .otherwise(() => ({
+                label: t`Loading...`,
+                progress: 0,
+              })),
+          )}
         />
       </div>
       <div className="mx-auto w-full-[32px] max-w-6xl space-y-6.5">

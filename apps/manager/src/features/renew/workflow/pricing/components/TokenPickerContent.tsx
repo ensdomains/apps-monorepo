@@ -31,7 +31,9 @@ import { getRenewalStartFunding } from '@/features/renew/utils/renewalStartFundi
 import { ENS_LABS_REFERRER } from '@/lib/referrer'
 import { useSmartAccountContext } from '@/lib/smart-account/SmartAccountContext'
 import { type RENEWAL_TOKEN, TOKENS } from '@/lib/tokens'
+import { useIsWalletPromptOpen } from '@/lib/wallet/walletPrompt'
 import { decimalBigintToNumber } from '@/utils/formatting/decimalBigintToNumber'
+import { getRenewalPaymentAction } from '../renewalPaymentAction'
 import { useRenewalEthPayment } from '../useRenewalEthPayment'
 import { useRenewalIntentFunding } from '../useRenewalIntentFunding'
 import { useRenewalL2Payment } from '../useRenewalL2Payment'
@@ -75,6 +77,7 @@ export const TokenPickerContent = () => {
   })
   const credit = getPaymentBalances(balances, isCirclePayment)
   const isAwaitingApproval = useIsAwaitingRenewalApproval(uiActor)
+  const isWalletPromptOpen = useIsWalletPromptOpen()
   const paymentUpdate = useRenewalPaymentUpdate(uiActor)
   const isReviewingPayment = paymentUpdate?.status === 'reviewing'
   // The wallet is only waiting on a signature once the user has accepted.
@@ -178,25 +181,28 @@ export const TokenPickerContent = () => {
   }
 
   // As registration's: the review keeps its own wording, the wallet route renews directly.
-  const nextMessage = match({
-    isReviewingPayment,
-    isApprovalRequired,
-    isAwaitingApproval,
-    isIntentRoute,
-    isQuoting,
-    isPaidWithEth,
-  })
-    .with({ isReviewingPayment: true, isApprovalRequired: true }, () => (
-      <Trans>Sign payment approval</Trans>
+  const nextMessage = match(
+    getRenewalPaymentAction({
+      isReviewingPayment,
+      isApprovalRequired,
+      isAwaitingApproval,
+      isWalletPromptOpen,
+      isIntentRoute,
+      isQuoting,
+      isPaidWithEth,
+    }),
+  )
+    .with('sign-payment-approval', () => <Trans>Sign payment approval</Trans>)
+    .with('sign-renewal', () => <Trans>Sign renewal</Trans>)
+    .with('wallet-prompt', () => (
+      <Trans>Switch over to your wallet to confirm</Trans>
     ))
-    .with({ isReviewingPayment: true }, () => <Trans>Sign renewal</Trans>)
-    .with({ isAwaitingApproval: true }, () => <Trans>Renewing...</Trans>)
-    .with({ isQuoting: true }, () => <Trans>Loading...</Trans>)
-    .with({ isIntentRoute: true, isPaidWithEth: true }, () => (
-      <Trans>Swap and Renew</Trans>
-    ))
-    .with({ isIntentRoute: true }, () => <Trans>Sign approval</Trans>)
-    .otherwise(() => <Trans>Renew name</Trans>)
+    .with('renewing', () => <Trans>Renewing...</Trans>)
+    .with('loading', () => <Trans>Loading...</Trans>)
+    .with('swap-and-renew', () => <Trans>Swap and Renew</Trans>)
+    .with('sign-approval', () => <Trans>Sign approval</Trans>)
+    .with('renew', () => <Trans>Renew name</Trans>)
+    .exhaustive()
 
   const checkoutTotalRaw = getRenewalReceiptTotalRaw({
     prompt: paymentUpdate?.prompt,
