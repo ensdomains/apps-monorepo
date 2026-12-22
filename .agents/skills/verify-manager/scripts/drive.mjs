@@ -337,12 +337,15 @@ const calledByScript = () => {
   const callers = String(new Error().stack).split('\n').slice(1)
   return callers.find((line) => line.includes(import.meta.url) === false && /node:|\(<anonymous>\)/.test(line) === false)?.includes(scriptURL) === true
 }
-const scriptTimers = new Set()
+const scriptTimers = new Map()
 createHook({
-  init: (id, type) => {
-    if (type === 'Timeout' && calledByScript()) scriptTimers.add(id)
+  init: (id, type, _trigger, timer) => {
+    if (type === 'Timeout' && calledByScript()) scriptTimers.set(id, timer)
   },
-  before: (id) => scriptTimers.delete(id),
+  // A timer is over once it fires, an interval only when it is cleared.
+  before: (id) => {
+    if (!scriptTimers.get(id)?._repeat) scriptTimers.delete(id)
+  },
   destroy: (id) => scriptTimers.delete(id),
 }).enable()
 const { fetch } = globalThis
@@ -450,7 +453,9 @@ const work = (async () => {
       await new Promise(setImmediate)
       endScript()
       await new Promise(setImmediate)
-      if (lateError === null && scriptTimers.size > 0) return { kind: 'fail', error: 'a timer of the script was still running when it returned: await it or clear it' }
+      // AbortSignal.timeout has a timer that nobody can clear, and Node does not wait for it either.
+      const hasTimer = [...scriptTimers.values()].some((timer) => timer.hasRef())
+      if (lateError === null && hasTimer) return { kind: 'fail', error: 'a timer of the script was still running when it returned: await it or clear it' }
       return { kind: 'pass' }
     } catch (error) {
       return { kind: 'fail', error: String(error?.stack ?? error) }

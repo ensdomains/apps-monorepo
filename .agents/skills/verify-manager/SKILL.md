@@ -97,7 +97,7 @@ You write the drive script for your own change, every time. The skill has no scr
 - The cookie `ens_analytics_consent=0` is set for the app origin and hides the analytics banner. `--consent pending` leaves it unset and shows the banner (role `region` named "Analytics consent", buttons "Yes, happy to help" and "No thanks").
 - The browser is headless Chromium from `@playwright/test` 1.58.2, resolved from `e2e/package.json`, with video recording always on.
 - `--timeout` bounds the whole run (default 300 s). On timeout, SIGINT or SIGTERM the runner still stops the trace into `trace.zip`, closes the context, moves the video to `video.webm` and writes the reports.
-- Verdicts in `report.json`: `pass`, `fail` (a step or the script failed, the script ran no step, a promise it did not await was rejected, something it started was still running when it returned, or a listener or timer threw), `timeout`, `interrupted`, `error` (harness error, or no video). A run without a non-empty `video.webm` is never a pass.
+- Verdicts in `report.json`: `pass`, `fail` (a step or the script failed, the script ran no step, a promise it did not await was rejected, a check, step, request or timer of it was still running when it returned, or a listener or timer threw), `timeout`, `interrupted`, `error` (harness error, or no video). A run without a non-empty `video.webm` is never a pass.
 - Exit codes: 0 pass; 1 script failed or timed out; 2 harness or usage error (unknown option, script missing or inside the skill folder, instance not running, video missing) and interruption by a signal.
 
 ### The script contract
@@ -134,10 +134,10 @@ Use `--wallet` only with an instance you started with `launch --stack`. Without 
 - Assert the outcome your change promises with `expect`, and after any input assert the value it took.
 - Use accessible roles and names first, then placeholders, then `href` paths as handles; never CSS structure or DOM position.
 - Wait for an element or a URL, never a fixed sleep.
-- Put `await` before every `expect`, `step`, page call and helper. The runner fails a check left running and an `expect` on a promise. It cannot see a promise used as a condition, such as `if (locator.isVisible())`.
+- Put `await` before every `expect`, `step`, page call and helper. The runner fails a check left running and an `expect` on a promise. A page call without `await`, such as a last click, is caught only if it fails. The runner cannot see a promise used as a condition, such as `if (locator.isVisible())`.
 - Never close `page` or `context`: the final screenshot and the trace need them.
 
-What makes a run pass: the script returns without throwing, it ran at least one step, no step failed (soft steps included), no promise it left without `await` was rejected, nothing it started was still running when it returned, no listener or timer threw, the run finished within `--timeout`, and `video.webm` was written and is not empty. Anything else is `fail`, `timeout`, `interrupted` or `error`.
+What makes a run pass: the script returns without throwing, it ran at least one step, no step failed (soft steps included), no promise it left without `await` was rejected, no check, step, request or timer of it was still running when it returned, no listener or timer threw, the run finished within `--timeout`, and `video.webm` was written and is not empty. Anything else is `fail`, `timeout`, `interrupted` or `error`.
 
 ### Network checks
 

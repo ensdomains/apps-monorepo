@@ -64,6 +64,14 @@ for (const [name, exitCode, verdict, error, body, timeout] of [
   ['own-check-without-await', 1, 'fail', /timer of the script/, `await step('open', () => page.goto('/'))
     const check = async () => { while (true) await new Promise((done) => setTimeout(done, 50)) }
     check()`],
+  ['interval-without-end', 1, 'fail', /timer of the script/, `await step('open', () => page.goto('/'))
+    setInterval(() => {}, 20)
+    await page.waitForTimeout(100)`],
+  ['request-with-a-time-limit', 0, 'pass', /^null$/, `await step('open', async () => {
+    await page.goto('/')
+    const reply = await fetch(page.url(), { signal: AbortSignal.timeout(30_000) })
+    expect(await reply.text()).toContain('Test page')
+  })`],
   ['request-without-await', 1, 'fail', /fetch was still running/, `await step('open', () => page.goto('/'))
     const check = async () => { await fetch(page.url() + 'slow'); throw new Error('broken') }
     check()`],
