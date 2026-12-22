@@ -1,0 +1,4851 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-03-03 15:00+0100\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: zh\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. placeholder {0}: filteredGracePeriodNames.length
+#: src/features/migration/components/SelectNamesStepNameList.tsx
+msgid "{0, plural, one {# name in grace period} other {# names in grace period}}"
+msgstr "{0, plural, one {# 个域名处于宽限期} other {# 个域名处于宽限期}}"
+
+#. placeholder {0}: wrapperSyncNames.length
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "{0, plural, one {# name needs syncing before it can be upgraded.} other {# names need syncing before they can be upgraded.}}"
+msgstr "{0, plural, one {# 个域名需要先同步才能升级。} other {# 个域名需要先同步才能升级。}}"
+
+#. placeholder {0}: heldRoles.count
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "{0, plural, one {# Role} other {# Roles}}"
+msgstr "{0, plural, one {# 个角色} other {# 个角色}}"
+
+#. placeholder {0}: steps.length
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{0, plural, one {# step in one request} other {# steps in one request}}"
+msgstr "{0, plural, one {1 个请求包含 # 个步骤} other {1 个请求包含 # 个步骤}}"
+
+#. placeholder {0}: steps.length
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{0, plural, one {# step} other {# steps}}"
+msgstr "{0, plural, one {# 个步骤} other {# 个步骤}}"
+
+#. placeholder {0}: names.length
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "{0, plural, one {# subname won't be upgraded} other {# subnames won't be upgraded}}"
+msgstr "{0, plural, one {# 个子域名将不会升级} other {# 个子域名将不会升级}}"
+
+#. placeholder {0}: data.years
+#: src/features/register-v2/workflow/pricing/components/DurationPresetRow.tsx
+msgid "{0, plural, one {# year} other {# years}}"
+msgstr "{0, plural, one {# 年} other {# 年}}"
+
+#. placeholder {0}: roleGrants.length
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{0, plural, one {Lets the upgrade give # manager the access you picked, listed with the upgrade below.} other {Lets the upgrade give # managers the access you picked, listed with the upgrade below.}}"
+msgstr "{0, plural, one {允许在升级时向 # 位管理员授予你选择的权限，详见下方的升级步骤。} other {允许在升级时向 # 位管理员授予你选择的权限，详见下方的升级步骤。}}"
+
+#. placeholder {0}: selectedNames.length
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "{0, plural, one {Your name is safe.} other {Your names are safe.}}"
+msgstr "{0, plural, one {你的域名是安全的。} other {你的域名是安全的。}}"
+
+#. placeholder {0}: description.length
+#: src/features/profile/components/dialogs/edit-profile/tabs/general/GeneralTab.tsx
+msgid "{0} / {DESCRIPTION_MAX_LENGTH} characters"
+msgstr "{0} / {DESCRIPTION_MAX_LENGTH} 个字符"
+
+#. placeholder {0}: formatUsd(revalidatedShortfall)
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "{0} more needed in your wallet."
+msgstr "你的钱包里还差 {0}。"
+
+#. placeholder {0}: formatUsd(m.shortfall)
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "{0} more needed on {chainName}."
+msgstr "在 {chainName} 上还差 {0}。"
+
+#. placeholder {0}: preset.years
+#: src/features/bulk-renew/components/DurationPresets.tsx
+msgid "{0} years"
+msgstr "{0} 年"
+
+#. placeholder {0}: summary?.discountPercentage ?? 0
+#: src/features/bulk-renew/components/DurationPresets.tsx
+msgid "{0}% discount"
+msgstr "优惠 {0}%"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "{affectedCount, plural, one {# affected subname} other {# affected subnames}}"
+msgstr "{affectedCount, plural, one {# 个子域名受影响} other {# 个子域名受影响}}"
+
+#: src/features/bulk-renew/components/BulkNamesHeading.tsx
+msgid "{count, plural, one {# name} other {# names}}"
+msgstr "{count, plural, one {# 个域名} other {# 个域名}}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{count, plural, one {# request} other {# requests}}"
+msgstr "{count, plural, one {# 个请求} other {# 个请求}}"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "{count, plural, one {# subname} other {# subnames}}"
+msgstr "{count, plural, one {# 个子域名} other {# 个子域名}}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{count, plural, one {Copy records for # name} other {Copy records for # names}}"
+msgstr "{count, plural, one {复制 # 个域名的记录} other {复制 # 个域名的记录}}"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "{count, plural, one {Copying records for # name in your wallet...} other {Copying records for # names in your wallet...}}"
+msgstr "{count, plural, one {正在钱包中复制 # 个域名的记录…} other {正在钱包中复制 # 个域名的记录…}}"
+
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+msgid "{count, plural, one {Renew # name for} other {Renew # names for}}"
+msgstr "{count, plural, one {为 # 个域名续费} other {为 # 个域名续费}}"
+
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+msgid "{count, plural, one {Renew # name until} other {Renew # names until}}"
+msgstr "{count, plural, one {将 # 个域名续费至} other {将 # 个域名续费至}}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{count, plural, one {Renew # name} other {Renew # names}}"
+msgstr "{count, plural, one {为 # 个域名续费} other {为 # 个域名续费}}"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "{count, plural, one {Renewing # name...} other {Renewing # names...}}"
+msgstr "{count, plural, one {正在为 # 个域名续费…} other {正在为 # 个域名续费…}}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{count, plural, one {Upgrade # name} other {Upgrade # names}}"
+msgstr "{count, plural, one {升级 # 个域名} other {升级 # 个域名}}"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "{count, plural, one {Upgrading # name...} other {Upgrading # names...}}"
+msgstr "{count, plural, one {正在升级 # 个域名…} other {正在升级 # 个域名…}}"
+
+#. placeholder {0}: index + 1
+#. placeholder {1}: index + 1
+#: src/features/migration/components/GameStep.tsx
+msgid "{count, plural, one {Upgrading batch {0} of {total} (# name)...} other {Upgrading batch {1} of {total} (# names)...}}"
+msgstr "{count, plural, one {正在升级第 {0} 批，共 {total} 批（本批 # 个域名）…} other {正在升级第 {1} 批，共 {total} 批（本批 # 个域名）…}}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "{count, plural, one {Your wallet will show one request.} other {Your wallet will show # requests in this order.}}"
+msgstr "{count, plural, one {你的钱包将显示 1 个请求。} other {你的钱包将按以下顺序显示 # 个请求。}}"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "{details}"
+msgstr "{details}"
+
+#: src/features/migration/components/MigrationModal.tsx
+msgid "{eligibleNameCount, plural, one {Upgrade your name in just a couple steps to unlock your new ENS profile and claim your personalized NFT.} other {Upgrade your names in just a couple steps to unlock your new ENS profile and claim your personalized NFT.}}"
+msgstr "{eligibleNameCount, plural, one {只需几步即可升级域名，启用全新的 ENS 个人资料并领取专属 NFT。} other {只需几步即可升级域名，启用全新的 ENS 个人资料并领取专属 NFT。}}"
+
+#: src/features/migration/components/MigrationModal.tsx
+msgid "{eligibleNameCount, plural, one {Upgrade your name in just a couple steps to unlock your new ENS profile.} other {Upgrade your names in just a couple steps to unlock your new ENS profile.}}"
+msgstr "{eligibleNameCount, plural, one {只需几步即可升级域名，启用全新的 ENS 个人资料。} other {只需几步即可升级域名，启用全新的 ENS 个人资料。}}"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "{ensName} has a legacy content record that this upgrade cannot preserve. Update it to a contenthash record before upgrading, or deselect this name."
+msgstr "本次升级无法保留 {ensName} 的旧版 content 记录。请先将其更新为 contenthash 记录，或取消选择该域名。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "{ensName} has primary-name records or DNS history that this upgrade cannot preserve. Deselect this name to keep its records."
+msgstr "本次升级无法保留 {ensName} 的主域名记录或 DNS 历史记录。如需保留记录，请取消选择该域名。"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "{gracePeriodNameCount, plural, one {# name needs renewal before it can be upgraded.} other {# names need renewal before they can be upgraded.}}"
+msgstr "{gracePeriodNameCount, plural, one {# 个域名需要先续费才能升级。} other {# 个域名需要先续费才能升级。}}"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "{gracePeriodNameCount, plural, one {Renew your grace-period name before upgrading to your new ENS profile.} other {Renew your # grace-period names before upgrading to your new ENS profile.}}"
+msgstr "{gracePeriodNameCount, plural, one {请先为处于宽限期的域名续费，再升级到新版 ENS 个人资料。} other {请先为处于宽限期的 # 个域名续费，再升级到新版 ENS 个人资料。}}"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+#: src/features/dashboard/components/NameRow.tsx
+msgid "{label} avatar"
+msgstr "{label} 的头像"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "{label}.eth was registered by someone else just before your registration went through."
+msgstr "你的注册完成前，{label}.eth 已被其他人抢先注册。"
+
+#: src/features/migration/components/MigrationProgressBanner.tsx
+msgid "{migrated} out of {total} names upgraded"
+msgstr "已升级 {migrated} 个域名，共 {total} 个"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "{migratedNameCount, plural, one {Your name has been upgraded!} other {Your names have been upgraded!}}"
+msgstr "{migratedNameCount, plural, one {你的域名已升级！} other {你的域名已升级！}}"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "{name} needs a resolver this wallet can write before it can be a primary name, and setting one up here only works for ENSv2 names. Upgrade it first, or set its resolver in the ENSv1 app."
+msgstr "要将 {name} 设为主域名，需要使用当前钱包可写入的解析器。这里只能为 ENSv2 域名设置解析器。请先升级域名，或在 ENSv1 应用中设置解析器。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "{name} no longer resolves, usually because its parent name expired or was upgraded to ENSv2 without it, so it can’t be a primary name."
+msgstr "{name} 已无法解析，不能设为主域名。这通常是因为父域名已过期，或父域名升级到 ENSv2 时未一并升级此子域名。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "{name} uses an offchain resolver, so its ETH address is set with that resolver’s provider. Point it at this wallet there, then try again."
+msgstr "{name} 使用链下解析器，其 ETH 地址由解析器服务商管理。请前往服务商处，将 ETH 地址设为当前钱包地址后重试。"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "{nameCount, plural, one {Upgrade your name to unlock your new ENS profile and claim your personalized NFT.} other {Upgrade your names to unlock your new ENS profile and claim your personalized NFT.}}"
+msgstr "{nameCount, plural, one {升级域名，启用全新的 ENS 个人资料并领取专属 NFT。} other {升级域名，启用全新的 ENS 个人资料并领取专属 NFT。}}"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "{nameCount, plural, one {Upgrade your name to unlock your new ENS profile.} other {Upgrade your names to unlock your new ENS profile.}}"
+msgstr "{nameCount, plural, one {升级域名，启用全新的 ENS 个人资料。} other {升级域名，启用全新的 ENS 个人资料。}}"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "{permits, plural, one {Your wallet will be asked to approve this exact amount — nothing more.} other {Your wallet will be asked to approve these exact amounts — nothing more.}}"
+msgstr "{permits, plural, one {钱包只会请求你授权所示的确切金额，不会超额。} other {钱包只会请求你按所示的确切金额授权，不会超额。}}"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "{selectedCount} selected"
+msgstr "已选 {selectedCount} 个"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "{selectedNameCount, plural, one {Upgrading your name...} other {Upgrading your names...}}"
+msgstr "{selectedNameCount, plural, one {正在升级你的域名…} other {正在升级你的域名…}}"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "{totalSelected, plural, one {Upgrade # name} other {Upgrade # names}}"
+msgstr "{totalSelected, plural, one {升级 # 个域名} other {升级 # 个域名}}"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "{unlimitedSymbol} can't be approved for an exact amount, so your wallet will be asked to give your smart account an unlimited {unlimitedSymbol} allowance. It stays in place until you revoke it; only the amounts below move now."
+msgstr "{unlimitedSymbol} 不支持按指定金额授权，因此钱包会请求你为智能账户授予不限额度的 {unlimitedSymbol} 使用权。此授权在你撤销前将一直有效。本次只会转出下列金额。"
+
+#: src/features/register-v2/workflow/pricing/components/DurationLabel.tsx
+msgid "{value, plural, one {# day} other {# days}}"
+msgstr "{value, plural, one {# 天} other {# 天}}"
+
+#: src/features/register-v2/workflow/pricing/components/DurationLabel.tsx
+msgid "{value, plural, one {# month} other {# months}}"
+msgstr "{value, plural, one {# 个月} other {# 个月}}"
+
+#: src/features/register-v2/workflow/pricing/components/DurationLabel.tsx
+msgid "{value, plural, one {# week} other {# weeks}}"
+msgstr "{value, plural, one {# 周} other {# 周}}"
+
+#: src/features/register-v2/workflow/pricing/components/DurationLabel.tsx
+msgid "{value, plural, one {# year} other {# years}}"
+msgstr "{value, plural, one {# 年} other {# 年}}"
+
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+msgid "{years} years"
+msgstr "{years} 年"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "+ network fees"
+msgstr "+ 网络费"
+
+#. placeholder {0}: truncateAddress(account)
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "<0>{0}</0> will be able to change the resolver for <1>{name}</1>"
+msgstr "<0>{0}</0> 将有权更改 <1>{name}</1> 的解析器"
+
+#: src/features/migration/components/SelectNamesStepSelectionOptions.tsx
+msgid "<0>{totalSelected}</0><1> out of </1><2>{visibleCount}</2><3> eligible names selected</3>"
+msgstr "<0>{totalSelected}</0><1> / </1><2>{visibleCount}</2><3> 个符合条件的域名已选中</3>"
+
+#: src/features/migration/components/SelectNamesStepSelectionOptions.tsx
+msgid "<0>All </0><1>{visibleCount}</1><2> eligible names selected</2>"
+msgstr "<0>已选中全部 </0><1>{visibleCount}</1><2> 个符合条件的域名</2>"
+
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+#: src/features/bulk-renew/components/DurationPresets.tsx
+msgid "1 year"
+msgstr "1 年"
+
+#: src/features/register-v2/workflow/pricing/lib/premiumLabel.ts
+msgid "3 character premium name"
+msgstr "3 字符精品域名"
+
+#: src/features/register-v2/workflow/pricing/lib/premiumLabel.ts
+msgid "4 character premium name"
+msgstr "4 字符精品域名"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "6-digit code"
+msgstr "6 位数字验证码"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "A locked name's resolver cannot be safely replaced. Upgrading could make its records permanently uneditable. Deselect the name to continue."
+msgstr "无法安全地替换已锁定域名的解析器。升级可能导致域名记录永久无法编辑。请取消选择该域名后继续。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "A mint is already being prepared in another tab. Continue there or try again after it finishes."
+msgstr "另一个标签页正在准备铸造。请前往该标签页继续操作，或等待铸造完成后重试。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "A name has a legacy content record that this upgrade cannot preserve. Update it to a contenthash record before upgrading, or deselect the name."
+msgstr "本次升级无法保留某个域名的旧版 content 记录。请先将其更新为 contenthash 记录，或取消选择该域名。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "A name has primary-name records or DNS history that this upgrade cannot preserve. Deselect the name to keep its records."
+msgstr "本次升级无法保留某个域名的主域名记录或 DNS 历史记录。如需保留记录，请取消选择该域名。"
+
+#: src/routes/index.tsx
+msgid "A name you own that goes wherever you do"
+msgstr "一个属于你的域名，走到哪里都能用"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "A permission is missing. Try again."
+msgstr "缺少必要权限，请重试。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "A renewed name's ENSv2 reservation is out of date. Wait for it to sync before upgrading. If this continues, contact support."
+msgstr "某个已续费域名在 ENSv2 上的预留信息尚未更新。请等待同步完成后再升级。若问题持续，请联系支持团队。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "A required upgrade contract is unavailable. Please try again later."
+msgstr "升级所需的合约暂时不可用，请稍后重试。"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "A simpler way to get paid."
+msgstr "收款更简单。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "A subname's complete name could not be verified. Keep this parent on ENSv1 until it can be recovered."
+msgstr "无法验证某个子域名的完整名称。在找回完整名称之前，请将其父域名保留在 ENSv1 上。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "A subname's owner or resolver could not be verified. Refresh and try again before upgrading."
+msgstr "无法验证某个子域名的所有者或解析器。请刷新页面并重试，验证通过后再升级。"
+
+#: src/features/profile/components/view/ProfileAbout.tsx
+msgid "About"
+msgstr "简介"
+
+#. placeholder {0}: formatUsd(m.shortfall)
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "About {0} more needed on {chainName}."
+msgstr "在 {chainName} 上还差约 {0}。"
+
+#: src/features/migration/components/SmartTransactionsNotice.tsx
+msgid "About Smart Transactions"
+msgstr "关于智能交易"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Accepted"
+msgstr "支持的支付币种"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Account address:"
+msgstr "账户地址："
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Active access"
+msgstr "现有权限"
+
+#: src/features/profile/utils/urlInputValidation.ts
+msgid "Add a domain extension, like .com"
+msgstr "请添加域名后缀，如 .com"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "Add an external contact method if you also want reminders by email or Telegram or in your browser."
+msgstr "如需同时通过电子邮件、Telegram 或浏览器接收提醒，请添加外部联系方式。"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.tsx
+msgid "Add custom record"
+msgstr "添加自定义记录"
+
+#: src/features/dashboard/components/NameRow.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
+msgid "Add favorite"
+msgstr "添加收藏"
+
+#: src/features/notifications/settings/contact-methods/index.tsx
+msgid "Add more contact methods"
+msgstr "添加更多联系方式"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+#: src/features/grace/components/GracePeriodFavoriteButton.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
+msgid "Add to favorites"
+msgstr "加入收藏"
+
+#: src/features/dashboard/service/mutations/favoriteToast.tsx
+msgid "Added to your favorites!"
+msgstr "已加入收藏！"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownFeePills.tsx
+msgid "Additional fee"
+msgstr "附加费"
+
+#: src/features/profile/components/view/ProfileAddressesSection.tsx
+msgid "Addresses"
+msgstr "地址"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Admin"
+msgstr "权限管理员"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Admin, User"
+msgstr "权限管理员、用户"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "Advanced"
+msgstr "高级"
+
+#: src/features/profile/components/view/AgentRecordCard.tsx
+msgid "Agent ID"
+msgstr "智能体 ID"
+
+#: src/features/profile/components/view/ProfileAgentSection.tsx
+msgid "Agents"
+msgstr "智能体"
+
+#: src/routes/notifications/_authenticated/index.tsx
+msgid "All Notifications"
+msgstr "全部通知"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Allow registry setup"
+msgstr "允许配置注册表"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Allow the migration contract to move all unwrapped .eth names in this wallet, including names you haven't selected."
+msgstr "允许迁移合约转移此钱包中的所有未封装 .eth 域名，包括你未选中的域名。"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Allow the renewal contract to use USDC for your renewals."
+msgstr "允许续费合约使用 USDC 为你的域名续费。"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Allow this temporary account to move this name."
+msgstr "允许此临时账户转移该域名。"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Allow your smart account to configure your upgraded names and their subnames. No managers are being added in this upgrade."
+msgstr "允许智能账户配置升级后的域名及其子域名。本次升级不会添加管理员。"
+
+#: src/components/AnalyticsConsentBanner.tsx
+msgid "Analytics consent"
+msgstr "数据分析授权"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Another address registered this name first, so it can no longer be registered here. Look for a different name."
+msgstr "此域名已被另一个地址抢先注册，无法再次注册。请换一个域名。"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Another Registration Is Running"
+msgstr "另一项注册正在进行中"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "Approve"
+msgstr "授权"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Approve {name}"
+msgstr "授权转移 {name}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Approve all unwrapped names"
+msgstr "授权转移所有未封装域名"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Approve and register"
+msgstr "授权并注册"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerDialog.tsx
+msgid "Approve and register name"
+msgstr "授权并注册域名"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerDialog.tsx
+msgid "Approve and renew name"
+msgstr "授权并为域名续费"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Approve payment"
+msgstr "授权付款"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Approve renewal payment"
+msgstr "授权支付续费款项"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Approve renewal payment in your wallet"
+msgstr "请在钱包中授权支付续费款项"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Approve restoring your managers in your wallet"
+msgstr "请在钱包中授权恢复管理员权限"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Approve the network fee?"
+msgstr "是否批准支付网络费？"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Approve the payment in your wallet to let ENS use your selected token for registration. Registration starts after approval completes."
+msgstr "请在钱包中授权付款，允许 ENS 使用你选择的代币支付注册费用。授权完成后将开始注册。"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "Approve the signature in your wallet, then wait for on-chain confirmation."
+msgstr "请在钱包中确认签名，然后等待链上确认。"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Approve the temporary account in your wallet"
+msgstr "请在钱包中为临时账户授权"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Approve this name"
+msgstr "授权转移此域名"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Approve this name in your wallet"
+msgstr "请在钱包中授权转移此域名"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Approve USDC"
+msgstr "授权使用 USDC"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Approve USDC for your registration?"
+msgstr "是否授权使用 USDC 注册域名？"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Approve USDC for your renewal?"
+msgstr "是否授权使用 USDC 为域名续费？"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Approve USDC on {l2ChainName} if your wallet asks, then sign the payment"
+msgstr "如果钱包提示，请先在 {l2ChainName} 上授权使用 USDC，再签名付款"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Approve your wrapped names"
+msgstr "授权转移你的已封装域名"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Approving"
+msgstr "正在授权"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Approving payment token"
+msgstr "正在授权使用支付代币"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Approving the payment token"
+msgstr "正在授权使用支付代币"
+
+#: src/features/migration/components/success/useNftAssetDownload.ts
+msgid "Artwork could not be downloaded. Please try again."
+msgstr "无法下载作品，请重试。"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+#: src/features/migration/components/success/CommemorativeNftRendererSurface.tsx
+msgid "Artwork could not be loaded."
+msgstr "无法加载作品。"
+
+#. placeholder {0}: formatUsd(m.shortfall)
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "At least {0} more needed on {chainName}."
+msgstr "在 {chainName} 上至少还差 {0}。"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Auth address:"
+msgstr "认证地址："
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Authenticate to continue"
+msgstr "请验证身份以继续"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Authorizing payment and registering your name"
+msgstr "正在授权付款并注册你的域名"
+
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenListItem.tsx
+msgid "available"
+msgstr "可用"
+
+#: src/features/navigation/Header/search/SuggestionItem.tsx
+msgid "Available"
+msgstr "可注册"
+
+#: src/components/GlobalBackButton.tsx
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+#: src/features/bulk-renew/components/FailureStep.tsx
+#: src/features/migration/components/SelectNamesStep.tsx
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Back"
+msgstr "返回"
+
+#: src/features/renew/workflow/components/RenewalRouteError.tsx
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Back to profile"
+msgstr "返回个人资料"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+#: src/features/renew/workflow/result/FailureStep.tsx
+msgid "Back to Quote"
+msgstr "返回报价页"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Back to selection"
+msgstr "返回选择页"
+
+#: src/features/register-v2/workflow/pricing/components/DurationPresetRow.tsx
+msgid "base price"
+msgstr "基础价格"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownFeePills.tsx
+msgid "Base price"
+msgstr "基础价格"
+
+#: src/features/register-v2/workflow/pricing/components/durationPresets.ts
+msgid "Best yearly price"
+msgstr "年均价最低"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Blog"
+msgstr "博客"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Bot access needed"
+msgstr "需要授予机器人权限"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Brave disables push messaging by default. Open brave://settings/privacy, turn on “Use Google services for push messaging”, then reload this page and try again."
+msgstr "Brave 默认关闭推送消息。请打开 brave://settings/privacy，启用“使用 Google 服务推送消息”，然后重新加载此页面并重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Brave's push service is turned off"
+msgstr "Brave 推送服务已关闭"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Browser Notifications"
+msgstr "浏览器通知"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Browser notifications disabled"
+msgstr "浏览器通知已关闭"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Browser notifications enabled"
+msgstr "浏览器通知已开启"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Bug bounty"
+msgstr "漏洞赏金计划"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Can I change my primary name later?"
+msgstr "以后可以更改主域名吗？"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Can I send crypto to a .eth name (instead of an address)?"
+msgstr "可以直接向 .eth 域名转账，省去输入地址的步骤吗？"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Can Name"
+msgstr "可命名"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Can Transfer"
+msgstr "可转移"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Can you share your order number?"
+msgstr "能提供一下你的订单号吗？"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+#: src/components/HcaFundingConfirmDialog.tsx
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+#: src/features/notifications/settings/contact-methods/email.tsx
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+#: src/features/register-v2/workflow/pricing/components/PaymentAction.tsx
+#: src/features/renew/components/ThirdPartyRenewalDialog.tsx
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Cancel"
+msgstr "取消"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Cancel connection"
+msgstr "取消连接"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Cancel Email Verification?"
+msgstr "要取消邮箱验证吗？"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Cancel Verification"
+msgstr "取消验证"
+
+#: src/features/migration/components/success/NftVideoDownloadAction.tsx
+msgid "Cancel video export"
+msgstr "取消导出视频"
+
+#. placeholder {0}: state.progress
+#: src/features/migration/components/success/NftVideoDownloadAction.tsx
+msgid "Cancel video export ({0}%)"
+msgstr "取消导出视频（{0}%）"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "Cannot save profile"
+msgstr "无法保存个人资料"
+
+#: src/features/migration/components/NameRow.tsx
+msgid "Carried over from your earlier attempt."
+msgstr "沿用上次尝试时的设置。"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Carving your name into the blockchain"
+msgstr "正在将你的域名写入区块链"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogBody.tsx
+msgid "Check again"
+msgstr "重新检查"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Check mint status"
+msgstr "查看铸造状态"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Check status"
+msgstr "查看状态"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Check your wallet activity first. Only discard if the previous renewal was never sent or was cancelled. If it is still pending and you renew again, you could pay twice. Discarding does not cancel a wallet transaction."
+msgstr "请先查看钱包的交易记录。只有在上次续费交易未发送或已取消时，才可丢弃续费记录。如果交易仍在处理中，再次续费可能导致重复付款。丢弃记录不会取消钱包中的交易。"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Checking"
+msgstr "正在检查"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Checking allowance"
+msgstr "正在检查授权额度"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Checking everything is ready..."
+msgstr "正在检查各项准备工作是否就绪…"
+
+#: src/features/register-v2/workflow/pricing/components/ResumeCheckPlaceholder.tsx
+msgid "Checking for an unfinished registration"
+msgstr "正在检查是否有未完成的注册"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Checking renewal costs..."
+msgstr "正在计算续费金额…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Checking resolver"
+msgstr "正在检查解析器"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Checking status…"
+msgstr "正在检查状态…"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Checking subname impact..."
+msgstr "正在检查对子域名的影响…"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Checking the last attempt"
+msgstr "正在检查上次尝试的结果"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Checking the latest name state before you continue."
+msgstr "正在检查域名的最新状态，完成后即可继续。"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Checking the network fee..."
+msgstr "正在核对网络费…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Checking token allowance"
+msgstr "正在检查代币授权额度"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Checking upgrade access..."
+msgstr "正在检查升级权限…"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Checking wallet connection..."
+msgstr "正在检查钱包连接…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Checking whether a payment approval is needed"
+msgstr "正在检查是否需要付款授权"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Checking whether your resolver is already deployed"
+msgstr "正在检查你的解析器是否已部署"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Checking which names can be upgraded"
+msgstr "正在检查哪些域名可以升级"
+
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "Checking your account…"
+msgstr "正在检查你的账户…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Checking your earlier payment"
+msgstr "正在核对你之前的付款"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Checking your name details..."
+msgstr "正在检查你的域名详情…"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Checking your names..."
+msgstr "正在检查你的域名…"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Checking your smart account balance…"
+msgstr "正在查询你的智能账户余额…"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Checking your subnames"
+msgstr "正在检查你的子域名"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/links/validation.ts
+msgid "Choose a different name (reserved key)"
+msgstr "请换一个名称（此键名已保留）"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Choose Primary Name"
+msgstr "选择主域名"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Clear and retry"
+msgstr "清除并重试"
+
+#: src/components/molecules/SearchField/SearchField.tsx
+#: src/features/navigation/Header/search/SearchInput.tsx
+msgid "Clear search"
+msgstr "清空搜索"
+
+#: src/components/ui/dialog.tsx
+#: src/features/migration/components/MigrationModal.tsx
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+#: src/features/renew/components/ThirdPartyRenewalDialog.tsx
+msgid "Close"
+msgstr "关闭"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Code expires in {countdown}"
+msgstr "验证码将在 {countdown} 后过期"
+
+#: src/features/register-v2/workflow/pricing/components/durationPresets.ts
+msgid "Committed"
+msgstr "进阶方案"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Companies and projects use ENS because it's secured by ethereum, so you can be sure it's the real deal. Avoid impersonation scams and stay safe out there <3."
+msgstr "许多企业和项目选择由以太坊保障安全的 ENS，方便你核实对方身份。留意冒名诈骗，保护好自己 <3。"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
+msgid "Complete required field in <0>{tabList}</0> before previewing and publishing"
+msgstr "请先填写 <0>{tabList}</0> 中的必填项，再预览和发布"
+
+#: src/features/migration/components/MigrationProgressBanner.tsx
+msgid "Complete Upgrade"
+msgstr "完成升级"
+
+#: src/features/migration/components/MigrationProgressBanner.tsx
+msgid "Complete upgrade and receive a collectible marking your place in ENS history."
+msgstr "完成升级，领取纪念收藏品，见证你在 ENS 历史中留下的印记。"
+
+#: src/features/migration/components/MigrationProgressBanner.tsx
+msgid "Complete upgrade to unlock your new ENS profile."
+msgstr "完成升级即可启用全新的 ENS 个人资料。"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+msgid "Complete your profile"
+msgstr "完善你的个人资料"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Confirm"
+msgstr "确认"
+
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+msgid "Confirm renewal"
+msgstr "确认续费"
+
+#: src/features/renew/workflow/pricing/components/PaymentUpdateNotice.tsx
+msgid "Confirm the payment approval and renewal in your wallet."
+msgstr "请在钱包中确认付款授权和续费。"
+
+#: src/features/renew/workflow/pricing/components/PaymentUpdateNotice.tsx
+msgid "Confirm the renewal in your wallet."
+msgstr "请在钱包中确认续费。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Confirm the swap in your wallet, then wait for it to complete"
+msgstr "请在钱包中确认兑换，然后等待兑换完成"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Confirm the USDC approval transaction in your wallet. Registration will continue after it confirms."
+msgstr "请在钱包中确认 USDC 授权交易。链上确认后将继续注册。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Confirm the USDC approval transaction in your wallet. The renewal will continue after it confirms."
+msgstr "请在钱包中确认 USDC 授权交易。链上确认后将继续办理续费。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Confirm updated network fees"
+msgstr "确认更新后的网络费"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Confirming renewal payment approval..."
+msgstr "正在确认续费付款授权…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Confirming the name is now owned by your account"
+msgstr "正在确认此域名是否已归你的账户所有"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Congratulations, you're among the first on <0><1/>.</0> This personalized NFT marks the moment."
+msgstr "恭喜你成为 <0><1/></0> 的首批用户之一！用这枚专属 NFT 纪念这一刻。"
+
+#: src/features/navigation/Header/desktop/DisconnectedRightBlock.tsx
+#: src/features/navigation/Header/mobile/MobileConnectButton.tsx
+msgid "Connect"
+msgstr "连接"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Connect a wallet to continue to notification settings and activity."
+msgstr "请连接钱包，查看通知设置和动态。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Connect a wallet to see your balances."
+msgstr "请连接钱包以查看余额。"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Connect Telegram"
+msgstr "连接 Telegram"
+
+#: src/features/profile/components/common/favoriteAction.helpers.ts
+msgid "Connect to favorite name"
+msgstr "连接钱包以收藏域名"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Connect to register"
+msgstr "连接钱包以注册"
+
+#: src/features/renew/workflow/pricing/components/PaymentCard.tsx
+msgid "Connect to renew"
+msgstr "连接钱包以续费"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Connect Wallet"
+msgstr "连接钱包"
+
+#. placeholder {0}: truncateAddress(resume.expectedOwner)
+#: src/features/register-v2/workflow/pricing/components/ResumeConnectWalletBanner.tsx
+msgid "Connect wallet {0} to resume registering {label}.eth. Starting over from another wallet would abandon the payment already made."
+msgstr "请连接钱包 {0}，继续注册 {label}.eth。若换用其他钱包重新注册，将无法沿用之前的付款。"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Connect your wallet"
+msgstr "连接你的钱包"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Connect your wallet to revoke sessions."
+msgstr "请连接钱包以撤销会话。"
+
+#: src/features/wallet/hooks/useLeftoverFunds.ts
+msgid "Connect your wallet to withdraw."
+msgstr "请连接钱包以提取资金。"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Connected"
+msgstr "已连接"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Connecting…"
+msgstr "正在连接…"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+#: src/features/profile/components/view/ProfileContactSection.tsx
+msgid "Contact"
+msgstr "联系方式"
+
+#: src/features/notifications/settings/contact-methods/index.tsx
+msgid "Contact methods"
+msgstr "联系方式"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.tsx
+#: src/features/profile/components/view/ProfileContentHashSection.tsx
+msgid "Content hash"
+msgstr "内容哈希"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Continue"
+msgstr "继续"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Continue migration"
+msgstr "继续迁移"
+
+#: src/features/dashboard/components/LeftoverFundsNotice.tsx
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Continue registration"
+msgstr "继续注册"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Continue to payment"
+msgstr "前往付款"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Continue to Telegram"
+msgstr "前往 Telegram"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Continue to Telegram if sign-in did not open automatically. You can keep using ENS Manager, or copy the sign-in link to another browser and return here afterward."
+msgstr "如果登录页面未自动打开，请前往 Telegram。你可以继续使用 ENS Manager，也可以将登录链接复制到其他浏览器，完成登录后再回到这里。"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Continue without signing in"
+msgstr "暂不登录，继续使用"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Continue without signing in?"
+msgstr "要在未登录的情况下继续吗？"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.tsx
+msgid "Contract ABI (JSON)"
+msgstr "合约 ABI（JSON）"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentCardLineItems.tsx
+msgid "Cooldown fee"
+msgstr "递减期溢价"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+#: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+msgid "Copied"
+msgstr "已复制"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Copied!"
+msgstr "已复制！"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+#: src/features/profile/components/view/AgentRecordCard.tsx
+msgid "Copy"
+msgstr "复制"
+
+#. placeholder {0}: address.label
+#. placeholder {1}: address.value
+#: src/features/profile/components/view/ProfileAddressesSection.tsx
+msgid "Copy {0} address {1}"
+msgstr "复制 {0} 地址 {1}"
+
+#. placeholder {0}: address.value
+#: src/features/profile/components/view/ProfileAddressesSection.tsx
+msgid "Copy address {0}"
+msgstr "复制地址 {0}"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Copy link"
+msgstr "复制链接"
+
+#: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+msgid "Copy Link"
+msgstr "复制链接"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "Copy name"
+msgstr "复制域名"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Copy sign-in link"
+msgstr "复制登录链接"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Copy the sign-in link, open your browser and paste it into the address bar. Complete Telegram sign-in, then return here. Keep ENS Manager open in MetaMask."
+msgstr "请复制登录链接，打开浏览器并将链接粘贴到地址栏。完成 Telegram 登录后再回到这里。期间请保持 MetaMask 中的 ENS Manager 页面打开。"
+
+#: src/components/atoms/NameCopyButton/NameCopyButton.tsx
+#: src/features/profile/components/view/AddressProfileHeader.tsx
+msgid "Copy to clipboard"
+msgstr "复制到剪贴板"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Copy wallet address"
+msgstr "复制钱包地址"
+
+#. placeholder {0}: error.message
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Could not check copy readiness: {0}. Try again."
+msgstr "无法检查是否可以复制记录，原因是 {0}。请重试。"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Could not connect Telegram. Please try again and allow the bot to send messages."
+msgstr "无法连接 Telegram。请重试并允许机器人发送消息。"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Could not copy the sign-in link. Please try again."
+msgstr "无法复制登录链接，请重试。"
+
+#: src/features/landing/check-availability/CheckAvailability.tsx
+msgid "Couldn't check this name"
+msgstr "无法检查此域名"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Couldn’t check this name’s resolver. Please try again in a moment."
+msgstr "无法检查此域名的解析器，请稍后重试。"
+
+#: src/features/profile/components/view/ProfileView.tsx
+msgid "Couldn’t check when this name expires, so editing is paused until it can be read."
+msgstr "无法获取此域名的到期时间。读取成功后才能继续编辑。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Couldn't disable notifications"
+msgstr "无法关闭通知"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Couldn't enable notifications"
+msgstr "无法开启通知"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't estimate the network fee"
+msgstr "无法估算网络费"
+
+#: src/features/profile/components/view/ProfileView.tsx
+msgid "Couldn’t load this name’s records, so they’re hidden and editing is paused."
+msgstr "无法加载此域名的记录，已暂时隐藏记录并暂停编辑。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Couldn’t load this name’s records. Please try again in a moment."
+msgstr "无法加载此域名的记录，请稍后重试。"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Couldn't load your smart account balance."
+msgstr "无法查询你的智能账户余额。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't prepare your account. Reconnect your wallet and try again."
+msgstr "无法完成账户准备。请重新连接钱包后重试。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't prepare your upgrade. Please try again."
+msgstr "无法完成升级准备，请重试。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't reach the network to prepare your upgrade. Please try again."
+msgstr "准备升级时无法连接网络，请重试。"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Couldn't read your balance on {chainName}."
+msgstr "无法读取你在 {chainName} 上的余额。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't restore your upgrade progress. Reload to check the latest state."
+msgstr "无法恢复升级进度，请重新加载页面以查看最新状态。"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Couldn't revoke sessions. Please try again."
+msgstr "无法撤销会话，请重试。"
+
+#: src/features/migration/service/migrationRecipientError.ts
+msgid "Couldn't verify whether {recipient} can receive upgraded names. Try again before changing your wallet settings."
+msgstr "无法确认 {recipient} 是否能接收升级后的域名。请先重试，再考虑更改钱包设置。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't verify whether your wallet can receive upgraded names. Please try again."
+msgstr "无法确认你的钱包是否能接收升级后的域名，请重试。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Couldn't verify your name records. Please try again."
+msgstr "无法验证你的域名记录，请重试。"
+
+#: src/features/wallet/hooks/useLeftoverFunds.ts
+msgid "Couldn't withdraw your leftover funds. Please try again."
+msgstr "无法提取你的剩余资金，请重试。"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "Covered by your account balance"
+msgstr "账户余额抵扣"
+
+#: src/features/dashboard/components/NamesTable.tsx
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Created"
+msgstr "创建时间"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Creates a temporary account to carry out the upgrade for you."
+msgstr "创建一个临时账户，代你完成升级。"
+
+#: src/features/migration/components/value-props/migrationValueProps.ts
+msgid "Custom profiles"
+msgstr "自定义个人资料"
+
+#: src/features/landing/ProfilesShowcase.tsx
+msgid "Customize your profile to share what matters"
+msgstr "自定义个人资料，分享你在意的内容"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "DAO Forum"
+msgstr "DAO 论坛"
+
+#: src/features/navigation/Header/account/NavSection.tsx
+msgid "Dashboard"
+msgstr "控制面板"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Deploying resolver"
+msgstr "正在部署解析器"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Deploying smart account…"
+msgstr "正在部署智能账户…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Deploying the resolver"
+msgstr "正在部署解析器"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/general/GeneralTab.tsx
+msgid "Description must be {DESCRIPTION_MAX_LENGTH} characters or fewer"
+msgstr "简介不能超过 {DESCRIPTION_MAX_LENGTH} 个字符"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Deselect {label}"
+msgstr "取消选择 {label}"
+
+#: src/features/migration/components/SelectNamesStepSelectionOptions.tsx
+msgid "Deselect all"
+msgstr "取消全选"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "Deselect all names"
+msgstr "取消选择所有域名"
+
+#: src/features/dashboard/components/EducationCarousel.tsx
+msgid "Did You Know?"
+msgstr "你知道吗？"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+msgid "Discard"
+msgstr "丢弃"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Discard renewal"
+msgstr "丢弃续费记录"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Discard unresolved renewal?"
+msgstr "要丢弃结果未明的续费记录吗？"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Disconnect"
+msgstr "断开连接"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Disconnecting..."
+msgstr "正在断开连接…"
+
+#: src/components/NoticeBanner.tsx
+msgid "Dismiss notice"
+msgstr "关闭提示"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Do I have to upgrade my names? What happens if I don't?"
+msgstr "我的域名必须升级吗？不升级会怎样？"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Does not expire"
+msgstr "永不过期"
+
+#: src/components/NameFallbackCard.tsx
+msgid "doesn't exist"
+msgstr "不存在"
+
+#: src/features/bulk-renew/components/SuccessStep.tsx
+msgid "Done"
+msgstr "完成"
+
+#: src/features/migration/components/success/NftVideoDownloadAction.tsx
+msgid "Download video"
+msgstr "下载视频"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Download WebP"
+msgstr "下载 WebP 图片"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Downloading artwork…"
+msgstr "正在下载作品…"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.helpers.ts
+msgid "Each text record needs a unique key. Remove the duplicate custom record to edit it in its existing field."
+msgstr "每条文本记录的键都必须唯一。请删除重复的自定义记录，然后在原有字段中编辑。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Earlier requested allowance"
+msgstr "此前请求的授权额度"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialog.tsx
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+msgid "Edit"
+msgstr "编辑"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialog.tsx
+#: src/features/profile/components/view/ProfileUpgradePopover.tsx
+msgid "Edit Profile"
+msgstr "编辑个人资料"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "Edit records here"
+msgstr "在此编辑记录"
+
+#: src/features/migration/components/SubnameUpgradeExplanation.tsx
+msgid "Editing those records depends on that resolver. If it stops accepting changes, the subname owner can switch to a new resolver and set the records again."
+msgstr "能否编辑这些记录取决于该解析器。如果它不再允许修改，子域名所有者可以更换解析器并重新设置记录。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "Eligibility could not be loaded. Please try again."
+msgstr "无法获取资格信息，请重试。"
+
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "Eligible for upgrade"
+msgstr "可以升级"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email channel removed"
+msgstr "已移除邮件通知渠道"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email Notifications"
+msgstr "邮件通知"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email options"
+msgstr "邮件选项"
+
+#: src/routes/notifications/channels/email/verify.tsx
+msgid "Email verification"
+msgstr "邮箱验证"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email verification cancelled"
+msgstr "已取消邮箱验证"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email verification code"
+msgstr "邮箱验证码"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email verification requested. Check your email."
+msgstr "已发送验证邮件，请查收。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Email verified successfully"
+msgstr "邮箱验证成功"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Enable"
+msgstr "启用"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "Enable Sessions"
+msgstr "启用会话"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Enable smart sessions"
+msgstr "启用智能会话"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "Enable Smart Sessions"
+msgstr "启用智能会话"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "Enabling sessions…"
+msgstr "正在启用会话…"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Enabling smart sessions…"
+msgstr "正在启用智能会话…"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "ENS App"
+msgstr "ENS App"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "ENS Explorer"
+msgstr "ENS Explorer"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "ENS Explorer is not available on this network yet. You can edit advanced records here."
+msgstr "ENS Explorer 暂不支持此网络。你可以在这里编辑高级记录。"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "ENS Labs Updates"
+msgstr "ENS Labs 动态"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "ENS Protocol"
+msgstr "ENS 协议"
+
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "ENSv1"
+msgstr "ENSv1"
+
+#: src/features/dashboard/components/DashboardPills.tsx
+#: src/features/renew/workflow/pricing/PricingStep.tsx
+msgid "ENSv1 only"
+msgstr "仅限 ENSv1"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "ENSv2 commemorative NFT"
+msgstr "ENSv2 纪念 NFT"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.helpers.ts
+msgid "Enter a key for each custom record or remove the empty row."
+msgstr "请为每条自定义记录输入键，或删除空行。"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/links/validation.ts
+msgid "Enter a link"
+msgstr "输入链接"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "Enter a price you'd be willing to pay. We'll calculate when the fee will reach that price."
+msgstr "请输入你愿意支付的额外费用，我们会算出溢价何时降到这个金额。"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/links/validation.ts
+msgid "Enter a title"
+msgstr "输入标题"
+
+#: src/features/profile/utils/urlInputValidation.ts
+msgid "Enter a valid URL, like https://example.com"
+msgstr "请输入有效的网址，例如 https://example.com"
+
+#: src/routes/notifications/channels/email/verify.tsx
+msgid "Enter the code from your email in Notification Settings while signed in to the account that requested it."
+msgstr "请登录申请验证码的账户，然后在「通知设置」中输入邮件里的验证码。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Enter your email"
+msgstr "输入你的邮箱地址"
+
+#: src/features/dashboard/components/MyNamesList.tsx
+msgid "Error loading names"
+msgstr "加载域名时出错"
+
+#. placeholder {0}: formatUsd(networkFee + getEthSwapGasUsd(row))
+#. placeholder {0}: formatUsd(networkFee ?? Number.NaN)
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenListItem.tsx
+msgid "Est. fee: {0}"
+msgstr "预估费用 {0}"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+#: src/features/register-v2/workflow/pricing/components/NetworkFeeLabel.tsx
+msgid "Estimated network fee"
+msgstr "预估网络费"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Estimated renewal cost"
+msgstr "预估续费金额"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
+msgid "Etherscan"
+msgstr "Etherscan"
+
+#: src/features/register-v2/workflow/pricing/components/ExistingBalanceLabel.tsx
+msgid "Existing balance"
+msgstr "现有余额"
+
+#: src/components/molecules/DomainResultCard/DomainProfileCard.tsx
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+#: src/features/profile/components/view/ProfileDetails.tsx
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Expires"
+msgstr "到期时间"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Expires in {days} days"
+msgstr "{days} 天后到期"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Expires on"
+msgstr "到期日"
+
+#: src/features/register-v2/workflow/pricing/components/PricingSummaryCard.tsx
+#: src/features/renew/workflow/pricing/components/PricingSummaryCard.tsx
+msgid "expiring on"
+msgstr "到期日"
+
+#: src/features/dashboard/components/NamesTable.tsx
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Expiry Date"
+msgstr "到期日期"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "Explore"
+msgstr "探索"
+
+#: src/features/profile/components/view/ProfileRenewAction.tsx
+msgid "Extend this name’s <0/>registration"
+msgstr "延长此域名的<0/>注册期限"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Failed to add email"
+msgstr "添加邮箱失败"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Failed to fund wallet"
+msgstr "钱包充值失败"
+
+#. placeholder {0}: error.message
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Failed to fund wallet: {0}"
+msgstr "钱包充值失败（{0}）"
+
+#: src/features/notifications/inbox/list.tsx
+msgid "Failed to load notifications"
+msgstr "加载通知失败"
+
+#: src/features/profile/components/view/ProfileView.tsx
+msgid "Failed to load registration data for this name."
+msgstr "无法加载此域名的注册信息。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Failed to remove email channel"
+msgstr "移除邮件通知渠道失败"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Failed to remove Telegram channel"
+msgstr "移除 Telegram 通知渠道失败"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Failed to resend email verification"
+msgstr "重新发送验证邮件失败"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Failed to set primary name"
+msgstr "设置主域名失败"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Failed to sign in. Please try again."
+msgstr "登录失败，请重试。"
+
+#: src/features/navigation/Header/account/LanguageSection.tsx
+msgid "Failed to switch language"
+msgstr "切换语言失败"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Failed to update preferences"
+msgstr "更新偏好设置失败"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Farming aura"
+msgstr "正在积攒气场"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "Favorites"
+msgstr "收藏"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Favourites"
+msgstr "收藏"
+
+#: src/features/profile/components/view/ProfileFeaturedSocialSection.tsx
+msgid "Featured"
+msgstr "精选"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownFeePills.tsx
+msgid "Fee at this moment"
+msgstr "当前溢价"
+
+#: src/routes/index.tsx
+msgid "Find your"
+msgstr "找到你的"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Finish or cancel the other registration in its tab, then Try Again once this wallet is free."
+msgstr "请在另一个标签页中完成或取消注册，等这个钱包空闲后再点击「重试」。"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Finish upgrade"
+msgstr "完成升级"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Finish your upgrade"
+msgstr "完成你的升级"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Finishing setup"
+msgstr "正在完成设置"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Follow these steps in your wallet. Renewal may need an extra payment approval."
+msgstr "请在钱包中按以下步骤操作。续费时可能还需要一次付款授权。"
+
+#: src/features/bulk-renew/components/BulkNamesHeading.tsx
+msgid "for {duration}"
+msgstr "续费 {duration}"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Frequently Asked Questions"
+msgstr "常见问题"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "From your wallet"
+msgstr "从你的钱包支付"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Funding wallet"
+msgstr "正在为钱包充值"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Funding wallet {address} with mock USDC & DAI tokens"
+msgstr "正在为钱包 {address} 充值测试用的 USDC 和 DAI 代币"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Gathering your name details..."
+msgstr "正在获取你的域名详情…"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Get instant push notifications in your browser"
+msgstr "在浏览器中即时接收推送通知"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Get notified as favourited names approach expiry and move through their grace period."
+msgstr "收藏的域名即将到期或处于宽限期时接收提醒。"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Get notified as owned names approach expiry and move through their grace period."
+msgstr "你拥有的域名即将到期或处于宽限期时接收提醒。"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Get updated on the latest releases and features."
+msgstr "了解最新版本和新功能。"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Get updates about your names in Telegram."
+msgstr "通过 Telegram 接收域名动态。"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Getting ready..."
+msgstr "正在准备…"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Getting your wallet ready..."
+msgstr "正在准备你的钱包…"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "GitHub"
+msgstr "GitHub"
+
+#: src/features/not-found/pages/NotFoundPage.tsx
+msgid "Go back home"
+msgstr "返回首页"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Go back to the quote and register again. You'll be asked to approve the payment again."
+msgstr "请返回报价页面重新注册。届时需要重新授权付款。"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "Go to dashboard"
+msgstr "前往控制面板"
+
+#: src/features/dashboard/components/DashboardPagination.tsx
+msgid "Go to page {page}"
+msgstr "前往第 {page} 页"
+
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+msgid "Go to profile"
+msgstr "查看个人资料"
+
+#. placeholder {0}: index + 1
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Go to slide {0}"
+msgstr "跳转到第 {0} 张幻灯片"
+
+#: src/features/grace/components/GracePeriodBadge.tsx
+msgid "Grace period"
+msgstr "宽限期"
+
+#: src/features/dashboard/components/NameRow.tsx
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Grace period ends"
+msgstr "宽限期截至"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Growing your corner of the decentralized web"
+msgstr "正在去中心化网络中开辟你的专属空间"
+
+#: src/components/NameFallbackCard.tsx
+msgid "hasn't been imported to ENS yet"
+msgstr "尚未导入 ENS"
+
+#: src/components/AnalyticsConsentBanner.tsx
+msgid "Help us improve ENS"
+msgstr "帮助我们改进 ENS"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+msgid "Here's a gift to celebrate your upgrade to the next era of ENS"
+msgstr "送你一份礼物，庆祝你升级到新一代 ENS"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "How can I secure my ENS name?"
+msgstr "如何保护我的 ENS 域名？"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "How do I show my .eth name instead of my address?"
+msgstr "如何让应用显示我的 .eth 域名来代替钱包地址？"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownBanner.tsx
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "How it works"
+msgstr "工作原理"
+
+#: src/features/renew/components/ThirdPartyRenewalDialog.tsx
+msgid "I Understand"
+msgstr "我已了解"
+
+#: src/features/profile/components/dialogs/edit-profile/ResolverImportReview.tsx
+msgid "I understand that only records I edit will be saved. Existing records I do not edit will not be copied to the replacement resolver."
+msgstr "我已了解，只有我编辑过的记录才会保存。未编辑的现有记录不会复制到新解析器。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "I understand these subnames will stop working after the upgrade."
+msgstr "我已了解，升级后这些子域名将无法使用。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Idle"
+msgstr "空闲"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "If you think a smart session has been compromised, reset access to revoke all existing smart sessions for this account on this network, across every browser and device."
+msgstr "如果你怀疑智能会话已被盗用，请重置访问权限。这将撤销该账户在此网络上所有浏览器和设备中的现有智能会话。"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "If your wallet needs to pay, it first asks you to sign a payment approval for up to the amount due. You then sign the renewal itself."
+msgstr "如果需要从钱包付款，钱包会先请你签署付款授权，授权上限为应付金额。然后你再签署续费请求。"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+msgid "If your wallet needs to pay, it first asks you to sign a payment approval for up to the amount due. You then sign the renewal, once for every 25 names."
+msgstr "如果需要从钱包付款，钱包会先请你签署付款授权，授权上限为应付金额。然后你再签署续费请求，每 25 个域名签署一次。"
+
+#: src/components/atoms/ImageFallback/ImageFallback.tsx
+msgid "Image not available"
+msgstr "图片不可用"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialog.tsx
+msgid "Importing records…"
+msgstr "正在导入记录…"
+
+#: src/features/register-v2/workflow/pricing/components/TokenListItem.tsx
+msgid "in your wallet"
+msgstr "钱包内"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "In-app notifications are always enabled"
+msgstr "应用内通知始终开启"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Insufficient balance"
+msgstr "余额不足"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Insufficient USDC"
+msgstr "USDC 余额不足"
+
+#: src/components/NameFallbackCard.tsx
+msgid "is too short to register"
+msgstr "太短，无法注册"
+
+#: src/features/migration/components/NameRow.tsx
+msgid "It can change this name's resolver after the upgrade."
+msgstr "升级后，该地址可以更改此域名的解析器。"
+
+#: src/features/migration/components/NameRow.tsx
+msgid "It can edit copied profile records and change this name's resolver after the upgrade. Ownership stays with you."
+msgstr "升级后，该地址可以编辑复制过来的个人资料记录，并更改此域名的解析器。域名所有权仍归你。"
+
+#: src/features/migration/components/UnavailableMigrationNames.tsx
+msgid "it has no ENSv2 reservation."
+msgstr "ENSv2 未预留此域名。"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "It takes two transactions from your wallet, one to set up the account and one to reset access. Both require ETH for gas. You will need to enable a new smart session afterwards."
+msgstr "你需要通过钱包发送两笔交易，一笔用于设置账户，另一笔用于重置访问权限。两笔交易都需要用 ETH 支付 Gas 费。之后，你需要启用新的智能会话。"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "It takes two transactions from your wallet, one to set up the account and one to withdraw. Both require ETH for gas."
+msgstr "你需要在钱包中发送两笔交易，一笔用于设置账户，另一笔用于提取资金。两笔交易都需要用 ETH 支付 Gas 费。"
+
+#: src/features/migration/components/SubnameUpgradeExplanation.tsx
+msgid "Its direct subnames move to ENSv2 with their current owners, including subnames held by other wallets. Those owners don't need to do anything."
+msgstr "它的直属子域名将一并迁移到 ENSv2，所有者保持不变，包括其他钱包持有的子域名。这些所有者无需进行任何操作。"
+
+#: src/features/migration/components/UnavailableMigrationNames.tsx
+msgid "its parent name, or one above it, was upgraded without it."
+msgstr "父域名或更上级域名升级时未一并升级此域名。"
+
+#: src/features/migration/components/UnavailableMigrationNames.tsx
+msgid "its registration couldn't be read. Try again later."
+msgstr "无法读取注册信息，请稍后重试。"
+
+#. placeholder {0}: truncateAddress(manager)
+#: src/features/migration/components/NameRow.tsx
+msgid "Keep <0>{0}</0> as a manager."
+msgstr "保留 <0>{0}</0> 的管理员身份。"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Keep ownership in a cold wallet (a wallet you do not use every day). Then use a hot wallet (your daily wallet) to manage records and use the name."
+msgstr "建议用冷钱包持有域名所有权，日常则用热钱包管理记录和使用域名。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Keep renewal"
+msgstr "保留续费记录"
+
+#: src/features/register-v2/workflow/registering/lib/keepBrowserOpen.ts
+msgid "Keep this browser open while your name is being registered"
+msgstr "注册域名期间请保持浏览器开启"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Keep this window open while the transaction confirms."
+msgstr "等待交易确认期间请勿关闭此窗口。"
+
+#: src/features/migration/components/value-props/migrationValueProps.ts
+msgid "Keep your names safe with notifications"
+msgstr "开启通知，保护你的域名"
+
+#: src/features/navigation/Header/account/LanguageSection.tsx
+msgid "Language"
+msgstr "语言"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Later"
+msgstr "稍后"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Learn how subnames affect upgrades"
+msgstr "了解子域名如何影响升级"
+
+#: src/features/migration/components/success/CommemorativeNftTraitsTooltip.tsx
+msgid "Learn More<0> about NFT traits</0>"
+msgstr "了解更多<0>关于 NFT 属性的信息</0>"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Let this temporary account move your wrapped names."
+msgstr "允许此临时账户转移你已封装的域名。"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Lets the upgrade contract move any unwrapped .eth name you own."
+msgstr "允许升级合约转移你拥有的任意未封装 .eth 域名。"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Lets the upgrade contract move any wrapped name you own."
+msgstr "允许升级合约转移你拥有的任意已封装域名。"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Lets your smart account manage every ENSv2 name you own. Used temporarily to restore managers and set up subnames during an upgrade."
+msgstr "允许智能账户管理你拥有的所有 ENSv2 域名。升级时会临时使用此权限来恢复管理员并设置子域名。"
+
+#: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+msgid "Link copied to clipboard"
+msgstr "链接已复制到剪贴板"
+
+#: src/features/landing/components/ProfileCard.tsx
+msgid "links"
+msgstr "链接"
+
+#: src/features/profile/components/view/ProfileLinksSection.tsx
+msgid "Links"
+msgstr "链接"
+
+#: src/features/profile/utils/urlInputValidation.ts
+msgid "Links can't contain spaces. Remove them and try again"
+msgstr "链接不能包含空格。请删除空格后重试"
+
+#: src/features/notifications/inbox/list.tsx
+#: src/features/register-v2/workflow/pricing/components/PaymentMethodList.tsx
+msgid "Load more"
+msgstr "加载更多"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Loading balances…"
+msgstr "正在加载余额…"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+#: src/features/migration/components/success/CommemorativeNftRendererSurface.tsx
+msgid "Loading NFT artwork…"
+msgstr "正在加载 NFT 作品…"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+#: src/features/dashboard/components/FavoritesList.tsx
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+#: src/features/notifications/inbox/list.tsx
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/registering/components/RegisteringHeader.tsx
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Loading..."
+msgstr "正在加载…"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Loading…"
+msgstr "正在加载…"
+
+#: src/features/register-v2/workflow/pricing/components/durationPresets.ts
+msgid "Long-term identity"
+msgstr "长期方案"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Look for a different name"
+msgstr "换个域名试试"
+
+#: src/features/bulk-renew/components/DurationPresets.tsx
+msgid "Lowest upfront cost"
+msgstr "前期费用最低"
+
+#: src/features/register-v2/workflow/pricing/components/durationPresets.ts
+msgid "Make it yours"
+msgstr "拥有专属域名"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Making your name work everywhere"
+msgstr "正在让你的域名在各处通用"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "Manage advanced <0/>settings in ENS Explorer"
+msgstr "在 ENS Explorer 中<0/>管理高级设置"
+
+#: src/features/migration/components/value-props/migrationValueProps.ts
+msgid "Manage everything in one place"
+msgstr "集中管理所有内容"
+
+#: src/features/notifications/inbox/list.tsx
+msgid "Manage notification settings"
+msgstr "管理通知设置"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Manage notifications"
+msgstr "管理通知"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Manage on explorer"
+msgstr "在 ENS Explorer 中管理"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Manage your newly upgraded names from the dashboard."
+msgstr "在控制面板中管理刚升级的域名。"
+
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Managed"
+msgstr "管理的域名"
+
+#: src/features/dashboard/components/DashboardPills.tsx
+msgid "Manager"
+msgstr "管理员"
+
+#: src/routes/notifications/_authenticated/index.tsx
+msgid "Mark all as read"
+msgstr "全部标为已读"
+
+#: src/routes/notifications/_authenticated/index.tsx
+msgid "Marking..."
+msgstr "正在标记…"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Maximum network fee"
+msgstr "网络费上限"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+msgid "Mint"
+msgstr "铸造"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "Mint recovery could not be saved in this browser. Allow site storage and try again."
+msgstr "浏览器无法保存铸造进度以供恢复。请允许网站存储数据后重试。"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Minted"
+msgstr "已铸造"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Minting…"
+msgstr "正在铸造…"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "More NFT actions"
+msgstr "更多 NFT 操作"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "More options for {label}"
+msgstr "{label} 的更多选项"
+
+#: src/features/register-v2/workflow/pricing/components/DurationPresetRow.tsx
+msgid "Most popular"
+msgstr "最受欢迎"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Multi-year Discount ({discountPercentage}%)"
+msgstr "多年优惠（节省 {discountPercentage}%）"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "My Names"
+msgstr "我的域名"
+
+#: src/routes/index.tsx
+msgid "name"
+msgstr "域名"
+
+#: src/features/dashboard/components/NamesTable.tsx
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Name"
+msgstr "域名"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "Name actions"
+msgstr "域名操作"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Name cost"
+msgstr "域名费用"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Name Expiry"
+msgstr "域名到期提醒"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Name No Longer Available"
+msgstr "域名已无法注册"
+
+#: src/features/landing/check-availability/CheckAvailability.tsx
+#: src/features/navigation/Header/search/SuggestionItem.tsx
+msgid "Name not found"
+msgstr "未找到域名"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "Name owner is not available yet. Try again in a moment."
+msgstr "暂时无法获取域名所有者信息。请稍后重试。"
+
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Names"
+msgstr "域名"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "Names could not be loaded"
+msgstr "无法加载域名"
+
+#: src/features/migration/components/SelectNamesStepNameList.tsx
+msgid "Names in grace period will be renewed before they're upgraded. The renewal is paid in USDC, and your wallet also needs ETH for network fees."
+msgstr "处于宽限期的域名会先续费再升级。续费使用 USDC 支付，你的钱包还需备有 ETH 来支付网络费。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Names that point to your wallet couldn’t be loaded, so some may be missing."
+msgstr "无法加载指向你钱包的域名，因此部分域名可能未显示。"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Names with deeper subnames, wrapped protections we cannot preserve, an incomplete subname list, or too many subnames for one safe upgrade must stay on ENSv1 for now. If subname copying is unavailable, the parent upgrade is blocked. There is no option to acknowledge the loss and continue. Your names keep working on ENSv1 while you wait."
+msgstr "如果域名下还有多级子域名，封装保护设置无法保留，子域名列表不完整，或子域名太多而无法一次安全升级，该域名就必须暂时留在 ENSv1。如果无法复制子域名，父域名也无法升级，即使你愿意承担损失也无法继续。等待期间，你的域名仍可在 ENSv1 上正常使用。"
+
+#: src/features/migration/components/SubnameUpgradeExplanation.tsx
+msgid "Names you don't select stay on ENSv1, and their subnames keep working there."
+msgstr "未选中的域名会留在 ENSv1，其子域名也会继续在 ENSv1 上正常运行。"
+
+#. placeholder {0}: formatUsd(priceUSD)
+#: src/features/register-v2/workflow/pricing/components/TokenListItem.tsx
+msgid "Need {0}"
+msgstr "需要 {0}"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Need more help? Visit ENS Support Docs"
+msgstr "需要更多帮助？请查看 ENS 帮助文档"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Network fee"
+msgstr "网络费"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Network fees changed since you authorized this registration. Sign once more in your wallet to continue."
+msgstr "你授权此次注册后，网络费有所变化。请在钱包中再次签名以继续。"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "Never lose your name to expiry."
+msgstr "别让域名因过期而丢失。"
+
+#: src/features/bulk-renew/components/BulkRenewDialog.tsx
+msgid "Next"
+msgstr "下一步"
+
+#: src/features/dashboard/components/EducationCarousel.tsx
+msgid "Next card"
+msgstr "下一张卡片"
+
+#: src/features/dashboard/components/DashboardPagination.tsx
+msgid "Next page"
+msgstr "下一页"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Next slide"
+msgstr "下一张幻灯片"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "NFT actions"
+msgstr "NFT 操作"
+
+#: src/features/migration/components/success/useNftAssetDownload.ts
+msgid "NFT artwork downloaded"
+msgstr "已下载 NFT 作品"
+
+#: src/features/migration/components/success/CommemorativeNftTraitsTooltip.tsx
+msgid "NFT traits"
+msgstr "NFT 属性"
+
+#: src/features/migration/components/success/useNftVideoDownload.ts
+msgid "NFT video downloaded"
+msgstr "已下载 NFT 视频"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "No additional payment needed. You'll still need to sign the renewal."
+msgstr "无需额外付款。你仍需签署续费请求。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "No additional payment needed. Your available balance covers the total."
+msgstr "无需额外付款。可用余额足以支付全部费用。"
+
+#: src/features/migration/components/SelectNamesStepNameList.tsx
+msgid "No eligible names found for this wallet"
+msgstr "此钱包中没有符合条件的域名"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "No ENS v2 registry holds this name, so a resolver cannot be set up for it here. An imported DNS name keeps its records in DNS."
+msgstr "ENSv2 的注册表中没有此域名，因此无法在这里为它设置解析器。导入的 DNS 域名仍由 DNS 保存记录。"
+
+#: src/features/dashboard/components/FavoritesList.tsx
+msgid "No favorites to display"
+msgstr "暂无收藏"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "No longer resolves, usually because its parent name expired or was upgraded without it"
+msgstr "已无法解析，通常是因为父域名已过期，或父域名升级时未一并升级此域名"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/general/GeneralTab.tsx
+msgid "No matches"
+msgstr "没有匹配项"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "No names found"
+msgstr "未找到域名"
+
+#: src/features/migration/components/SelectNamesStepNameList.tsx
+msgid "No names match your search"
+msgstr "没有符合搜索条件的域名"
+
+#: src/features/dashboard/components/MyNamesList.tsx
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "No names to display"
+msgstr "暂无域名"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "No problem. I just checked your<0/>ENS profile, you're legit! It's HGJLY ☺️"
+msgstr "没问题，刚看过你的 ENS 个人资料，<0/>确实是官方客服！订单号是 HGJLY ☺️"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "No profile records will be kept. The replacement resolver will start with empty records."
+msgstr "不会保留任何个人资料记录。新解析器中的记录将为空。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "No push service is available in this browser"
+msgstr "此浏览器没有可用的推送服务"
+
+#: src/features/navigation/Header/search/SearchSuggestions.tsx
+msgid "No recent searches"
+msgstr "暂无搜索记录"
+
+#: src/components/AnalyticsConsentBanner.tsx
+msgid "No thanks"
+msgstr "不用了，谢谢"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "No upgrade access to remove"
+msgstr "没有可移除的升级权限"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Not enough ETH for approval"
+msgstr "ETH 不足，无法完成授权"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Not enough ETH for gas. Top up before you start, or some names will be left mid-upgrade."
+msgstr "ETH 不足以支付 Gas 费。请在开始前充值，否则部分域名可能无法完成升级。"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Not Enough Funds to Finish"
+msgstr "余额不足，无法完成操作"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Not enough USDC on {chainName}."
+msgstr "{chainName} 上的 USDC 余额不足。"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Not enough USDC to renew"
+msgstr "USDC 余额不足，无法续费"
+
+#: src/features/migration/components/SelectNamesStepNameList.tsx
+msgid "Not enough USDC to renew the selected names. Add USDC or deselect this name."
+msgstr "USDC 不足以为所选域名续费。请充值 USDC 或取消选择此域名。"
+
+#: src/features/landing/check-availability/CheckAvailability.tsx
+#: src/features/navigation/Header/search/SuggestionItem.tsx
+msgid "Not supported"
+msgstr "暂不支持"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "Note: ENS Explorer is designed for developers! Keep the <0>ENS docs</0> handy as you dive in."
+msgstr "ENS Explorer 专为开发者设计！建议操作时随时查阅 <0>ENS 文档</0>。"
+
+#: src/features/profile/components/view/AddressLikeNameNotice.tsx
+msgid "Note: This name may resolve to another address, confirm the final address is the intended address."
+msgstr "此域名可能解析到其他地址，请确认最终地址是你想使用的地址。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Nothing has been lost. Contact ENS support before trying again."
+msgstr "没有任何损失。请先联系 ENS 支持团队，再重试。"
+
+#: src/features/notifications/inbox/list.tsx
+msgid "Nothing here yet!"
+msgstr "这里暂时还没有内容！"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Notification schedule"
+msgstr "通知时间安排"
+
+#: src/routes/notifications/_authenticated/index.tsx
+msgid "Notification Settings"
+msgstr "通知设置"
+
+#: src/features/navigation/Header/notifications/NotificationsMenuItem.tsx
+msgid "Notifications"
+msgstr "通知"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Notifications are misconfigured"
+msgstr "通知配置有误"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Notifications are sent 30, 7 and 1 day before expiry, and 7 and 1 day before the end of the grace period, before the name is released."
+msgstr "域名到期前 30 天、7 天和 1 天，以及宽限期结束前 7 天和 1 天，你都会收到通知，以便在域名释放前及时续费。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Notifications aren't supported in this browser"
+msgstr "此浏览器不支持通知"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Notifications blocked"
+msgstr "通知已被阻止"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Notifications couldn't be set up"
+msgstr "无法设置通知"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Notifications worked here before, but the permission ended with your last session. When you re-enable, picking the permanent option keeps them working after you close the browser."
+msgstr "此浏览器之前可以接收通知，但权限已随上次会话结束而失效。重新启用时选择永久允许，即可在关闭浏览器后保留通知权限。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "One of your names can't be upgraded right now. Contact support if this keeps happening."
+msgstr "你有一个域名暂时无法升级。如果问题持续出现，请联系支持团队。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "One of your names changed owners. Refresh and select it again."
+msgstr "你有一个域名的所有者已变更。请刷新后重新选择该域名。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "One of your names expired."
+msgstr "你有一个域名已过期。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "One of your names now has its own subname registry. Upgrading it would detach that registry and its subnames, so nothing was submitted. Refresh and select your names again."
+msgstr "你有一个域名现在有了独立的子域名注册表。升级会导致该注册表及其子域名与此域名断开关联，因此本次未提交任何操作。请刷新后重新选择域名。"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "One username everywhere"
+msgstr "一个用户名，处处通用"
+
+#: src/features/profile/utils/urlInputValidation.ts
+msgid "Only http:// and https:// links are supported"
+msgstr "仅支持 http:// 和 https:// 链接"
+
+#: src/features/register-v2/workflow/pricing/components/SafeWalletDialog.tsx
+msgid "Open in ENS Explorer"
+msgstr "在 ENS Explorer 中打开"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Open in Safari"
+msgstr "在 Safari 中打开"
+
+#: src/features/navigation/Header/navigation/DesktopNavigation.tsx
+#: src/features/navigation/Header/navigation/MobileNavigationDrawer.tsx
+msgid "Open navigation"
+msgstr "打开导航菜单"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Open NFT in a new tab"
+msgstr "在新标签页中打开 NFT"
+
+#: src/routes/notifications/channels/email/verify.tsx
+msgid "Open Notification Settings"
+msgstr "打开通知设置"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Open Safari to finish connecting Telegram, then return here. Keep ENS Manager open in MetaMask."
+msgstr "请打开 Safari 完成 Telegram 关联，然后返回这里。期间请勿关闭 MetaMask 中的 ENS Manager。"
+
+#: src/features/migration/components/success/CommemorativeNftTraitsTooltip.tsx
+msgid "OpenSea"
+msgstr "OpenSea"
+
+#: src/features/profile/components/view/ProfileOtherRecordsSection.tsx
+msgid "Other records"
+msgstr "其他记录"
+
+#: src/features/dashboard/components/NamesTable.tsx
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Owned"
+msgstr "拥有的域名"
+
+#: src/features/dashboard/components/DashboardPills.tsx
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Owner"
+msgstr "所有者"
+
+#: src/features/not-found/pages/NotFoundPage.tsx
+msgid "Page not found"
+msgstr "找不到页面"
+
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Parent"
+msgstr "父域名"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Pay with"
+msgstr "支付方式"
+
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "Pay with ETH"
+msgstr "使用 ETH 支付"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Paying from {chainName} isn't available right now."
+msgstr "暂时无法从 {chainName} 付款。"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Paying from {chainName} the first time needs a little ETH there to approve USDC."
+msgstr "首次从 {chainName} 付款时，需要在该网络上准备少量 ETH 用于授权 USDC。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Paying from {l2ChainName}"
+msgstr "从 {l2ChainName} 付款"
+
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "Paying with ETH isn't available right now."
+msgstr "暂时无法使用 ETH 付款。"
+
+#: src/features/renew/workflow/pricing/components/PaymentUpdateNotice.tsx
+msgid "Payment amount updated"
+msgstr "付款金额已更新"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentReceipt.tsx
+msgid "Payment summary"
+msgstr "付款明细"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Pending"
+msgstr "待处理"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "people have favorited this name"
+msgstr "人已收藏此域名"
+
+#: src/features/migration/components/value-props/migrationValueProps.ts
+msgid "Personalized NFT"
+msgstr "个性化 NFT"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Picking up where you left off"
+msgstr "正在从上次中断处继续"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Placing your new identity in your wallet"
+msgstr "正在将你的新身份放入钱包"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Planting your name in the infinite garden"
+msgstr "正在无限花园中种下你的域名"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Play artwork"
+msgstr "播放作品"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Please finish connecting your wallet, then try again"
+msgstr "请先完成钱包连接，然后重试"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Please sign in with your connected wallet."
+msgstr "请使用已连接的钱包登录。"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Preferences"
+msgstr "偏好设置"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Preferences updated"
+msgstr "偏好设置已更新"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Preparing commitment"
+msgstr "正在准备注册承诺"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Preparing the commitment"
+msgstr "正在准备注册承诺"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Preparing wallet..."
+msgstr "正在准备钱包…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Preparing your newly registered name"
+msgstr "正在准备你刚注册的域名"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Preparing your registration"
+msgstr "正在准备注册"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Preparing your upgrade"
+msgstr "正在准备升级"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Preparing your upgrade..."
+msgstr "正在准备升级…"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Preparing..."
+msgstr "正在准备…"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
+msgid "Preview"
+msgstr "预览"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Preview and mint"
+msgstr "预览并铸造"
+
+#: src/features/dashboard/components/EducationCarousel.tsx
+msgid "Previous card"
+msgstr "上一张卡片"
+
+#: src/features/dashboard/components/DashboardPagination.tsx
+msgid "Previous page"
+msgstr "上一页"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Previous slide"
+msgstr "上一张幻灯片"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownPill.tsx
+msgid "Price cooldown"
+msgstr "溢价递减期"
+
+#: src/features/navigation/Header/search/SuggestionItem.tsx
+msgid "Price Cooldown"
+msgstr "溢价递减期"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+msgid "Price cooldown fee"
+msgstr "递减期溢价"
+
+#: src/features/migration/components/NameRow.tsx
+msgid "Primary name"
+msgstr "主域名"
+
+#: src/features/dashboard/components/PrimaryBadge.tsx
+#: src/features/dashboard/components/PrimaryNameButton.tsx
+msgid "Primary Name"
+msgstr "主域名"
+
+#: src/features/navigation/Header/account/NavSection.tsx
+msgid "Primary Name Profile"
+msgstr "主域名资料"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Primary name set successfully"
+msgstr "已成功设置主域名"
+
+#: src/components/AnalyticsConsentBanner.tsx
+msgid "Privacy policy"
+msgstr "隐私政策"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Privacy Policy"
+msgstr "隐私政策"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileFloatingBar.tsx
+#: src/features/profile/components/view/ProfileActions.tsx
+msgid "Profile actions"
+msgstr "个人资料操作"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/general/GeneralTab.tsx
+#: src/features/profile/components/view/ProfileAbout.tsx
+msgid "Profile Description"
+msgstr "个人简介"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Public key records can't be carried over by this upgrade and will stop resolving for {nameList}."
+msgstr "此次升级无法迁移公钥记录，{nameList} 的公钥记录将停止解析。"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+msgid "Publish"
+msgstr "发布"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+msgid "Publish changes"
+msgstr "发布更改"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogBody.tsx
+msgid "Publishing is paused while wallet and resolver permissions are checked. Your draft is kept here."
+msgstr "正在检查钱包和解析器权限，发布已暂停。你的草稿会保留在这里。"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfilePreviewActions.tsx
+msgid "Publishing…"
+msgstr "正在发布…"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Reading commitment window"
+msgstr "正在读取注册承诺的有效时段"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Reading the commit-reveal window from the registrar"
+msgstr "正在从注册合约读取提交与揭示的时间窗口"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Ready"
+msgstr "就绪"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Receive notifications via email for important domain events"
+msgstr "通过邮件接收重要域名事件通知"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownBannerHeader.tsx
+msgid "Recently expired names have a temporary fee that decreases to $0 over {periodDays} days. It's added only once when you register — renewals are always at the base price."
+msgstr "刚过期的域名有一笔临时溢价，会在 {periodDays} 天内逐渐降至 0 美元。仅在注册时收取一次，续费始终按基础价格计算。"
+
+#: src/features/notifications/settings/preference-card.tsx
+msgid "Recommended"
+msgstr "推荐"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Reconnect and allow the bot to send you messages to receive notifications."
+msgstr "请重新关联并允许机器人向你发送消息，以便接收通知。"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Reconnect Telegram"
+msgstr "重新关联 Telegram"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "Reconnect the eligible owner wallet before minting."
+msgstr "请先重新连接符合条件的所有者钱包，再铸造。"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Reconnect the wallet used for notifications, then sign in again."
+msgstr "请重新连接接收通知时使用的钱包，然后再次登录。"
+
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "Reconnect to the internet to continue."
+msgstr "请重新连接互联网以继续。"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Reconnect Wallet"
+msgstr "重新连接钱包"
+
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "Reconnect your owner wallet to continue."
+msgstr "请重新连接持有该域名的钱包以继续。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenPickerDialog.stories.tsx
+msgid "Register name"
+msgstr "注册域名"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Register Reserved"
+msgstr "注册预留域名"
+
+#: src/features/register-v2/workflow/pricing/components/SafeWalletDialog.tsx
+msgid "Register this name in the ENS Explorer"
+msgstr "在 ENS Explorer 中注册此域名"
+
+#: src/features/register-v2/workflow/pricing/components/DurationCustomRow.tsx
+msgid "Register to date"
+msgstr "注册至指定日期"
+
+#: src/components/molecules/DomainResultCard/DomainProfileCard.tsx
+#: src/components/molecules/DomainResultCard/DomainResultCard.tsx
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+#: src/features/landing/components/ProfileCard.tsx
+#: src/features/navigation/Header/search/SuggestionItem.tsx
+#: src/features/profile/components/view/ProfileDetails.tsx
+msgid "Registered"
+msgstr "已注册"
+
+#: src/features/register-v2/workflow/pricing/components/PricingSummaryCard.tsx
+msgid "Registering for"
+msgstr "注册时长"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Registering..."
+msgstr "正在注册…"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Registrar"
+msgstr "注册新域名"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentCardLineItems.tsx
+msgid "Registration"
+msgstr "注册"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Registration complete"
+msgstr "注册完成"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationCompletionBanner.tsx
+msgid "Registration Complete!"
+msgstr "注册完成！"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+msgid "Registration Details"
+msgstr "注册详情"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Registration failed"
+msgstr "注册失败"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Registration Failed"
+msgstr "注册失败"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+msgid "Registration Fee"
+msgstr "注册费"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Registration in progress"
+msgstr "正在注册"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+msgid "Registration Period"
+msgstr "注册期限"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentReceipt.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenPickerDialog.stories.tsx
+msgid "Registration total"
+msgstr "注册费用合计"
+
+#: src/features/profile/components/view/AgentRecordCard.tsx
+msgid "Registry"
+msgstr "注册表"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Reject any waiting USDC approval request in your wallet. If a transaction was already sent, wait for that transaction or its cancellation to confirm before clearing. Clearing the app record does not cancel a wallet transaction. Any new approval will ask for your consent separately."
+msgstr "请先在钱包中拒绝所有待处理的 USDC 授权请求。如果交易已发送，请等到交易或取消操作确认后再清除记录。清除应用中的记录不会取消钱包交易。每次新的授权都需要你单独同意。"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Remind me"
+msgstr "提醒我"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Remove"
+msgstr "移除"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Remove access"
+msgstr "撤销权限"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Remove access you no longer need. Your wallet will ask you to confirm each change."
+msgstr "撤销不再需要的权限。钱包会请你逐一确认每项更改。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Remove Email Contact Method?"
+msgstr "要移除邮箱联系方式吗？"
+
+#: src/features/dashboard/components/NameRow.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
+msgid "Remove favorite"
+msgstr "取消收藏"
+
+#: src/features/grace/components/GracePeriodFavoriteButton.tsx
+#: src/features/profile/components/view/ProfileFavoriteAction.tsx
+msgid "Remove from favorites"
+msgstr "取消收藏"
+
+#: src/features/notifications/shared/primitives.tsx
+msgid "Remove notification"
+msgstr "删除通知"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.tsx
+msgid "Remove record"
+msgstr "删除记录"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Remove Telegram"
+msgstr "移除 Telegram"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Remove Telegram Contact Method?"
+msgstr "要移除 Telegram 联系方式吗？"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Remove temporary access"
+msgstr "撤销临时权限"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Remove the temporary permission after the upgrade."
+msgstr "升级后撤销临时权限。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Removing email channel"
+msgstr "正在移除邮件通知渠道"
+
+#. placeholder {0}: email.label
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Removing email for {0}"
+msgstr "正在移除邮箱 {0}"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Removing telegram channel"
+msgstr "正在移除 Telegram 通知渠道"
+
+#. placeholder {0}: telegram?.label
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Removing telegram for {0}"
+msgstr "正在移除 Telegram 账号 {0}"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Removing temporary access"
+msgstr "正在撤销临时权限"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Removing..."
+msgstr "正在移除…"
+
+#: src/features/dashboard/components/NameRow.tsx
+#: src/features/dashboard/components/NamesTable.tsx
+#: src/features/dashboard/components/RolesPill.tsx
+#: src/features/grace/components/GracePeriodBanner.tsx
+#: src/features/profile/components/view/ProfileRenewAction.tsx
+msgid "Renew"
+msgstr "续费"
+
+#: src/features/dashboard/components/NameRow.tsx
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Renew name"
+msgstr "续费域名"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+msgid "Renew names"
+msgstr "批量续费"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "Renew Names"
+msgstr "批量续费"
+
+#. placeholder {0}: format(targetDate, 'MMM d, yyyy')
+#: src/features/bulk-renew/components/RenewToDatePopover.tsx
+msgid "Renew to {0}"
+msgstr "续费至 {0}"
+
+#: src/features/register-v2/workflow/pricing/components/DurationCustomRow.tsx
+msgid "Renew to date"
+msgstr "续费至指定日期"
+
+#: src/features/bulk-renew/components/RenewToDatePopover.tsx
+msgid "Renew to date instead"
+msgstr "改为续费至指定日期"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Renew your grace-period names together before upgrading."
+msgstr "请先为宽限期内的域名批量续费，再进行升级。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Renew your names before upgrading"
+msgstr "请先为域名续费，再升级"
+
+#: src/features/bulk-renew/components/SuccessStep.tsx
+msgid "Renewal Complete"
+msgstr "续费完成"
+
+#: src/features/renew/workflow/renewing/components/RenewalCompletionBanner.tsx
+msgid "Renewal Complete!"
+msgstr "续费完成！"
+
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Renewal Details"
+msgstr "续费详情"
+
+#: src/features/bulk-renew/components/FailureStep.tsx
+msgid "Renewal failed"
+msgstr "续费失败"
+
+#: src/features/renew/workflow/result/FailureStep.tsx
+msgid "Renewal Failed"
+msgstr "续费失败"
+
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Renewal Fee"
+msgstr "续费金额"
+
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Renewal Period"
+msgstr "续费时长"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Renewal total"
+msgstr "续费总额"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Renewing <0>{count, plural, one {# name} other {# names}}</0> for <1>{amount} USDC</1>"
+msgstr "正在为 <0>{count, plural, one {# 个域名} other {# 个域名}}</0> 续费，共计 <1>{amount} USDC</1>"
+
+#: src/features/renew/workflow/pricing/components/PricingSummaryCard.tsx
+msgid "Renewing for"
+msgstr "续费时长"
+
+#: src/features/bulk-renew/components/RenewingStep.tsx
+msgid "Renewing names"
+msgstr "正在为域名续费"
+
+#: src/features/renew/components/ThirdPartyRenewalDialog.tsx
+msgid "Renewing this name will add time to the <0>current owner's</0> registration. You won't gain ownership of the name, but you will make someone's day."
+msgstr "此次续费会延长<0>当前所有者</0>的域名注册期限。你不会获得该域名的所有权，但会给对方一个惊喜。"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Renewing..."
+msgstr "正在续费…"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Replace & Continue"
+msgstr "替换并继续"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialog.tsx
+msgid "Replace & edit records"
+msgstr "替换并编辑记录"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Replace & Save"
+msgstr "替换并保存"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialog.tsx
+msgid "Replace resolver"
+msgstr "替换解析器"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Replace this name’s resolver?"
+msgstr "要替换此域名的解析器吗？"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Resend in {resendWait}s"
+msgstr "{resendWait} 秒后可重发"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Resend Verification"
+msgstr "重新发送验证码"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Resending email verification"
+msgstr "正在重新发送邮箱验证码"
+
+#. placeholder {0}: email.label
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Resending email verification for {0}"
+msgstr "正在向 {0} 重新发送验证码"
+
+#: src/features/weave-registration/lib/weaveSteps.ts
+msgid "Reserving your name"
+msgstr "正在预留域名"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Reset access"
+msgstr "重置权限"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Reset smart session access"
+msgstr "重置智能会话权限"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Resetting access requires a wallet transaction and ETH for gas. You will need to enable a new smart session afterwards."
+msgstr "重置权限需要通过钱包发起一笔交易，并用 ETH 支付 Gas 费。之后你需要启用新的智能会话。"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Resetting access…"
+msgstr "正在重置权限…"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
+msgid "Resolve errors before <0/>previewing changes"
+msgstr "请先修正错误，<0/>再预览更改"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Resolve your earlier USDC approval"
+msgstr "处理之前的 USDC 授权"
+
+#: src/features/profile/components/dialogs/edit-profile/ResolverImportReview.tsx
+msgid "Resolver replacement is blocked. These records could not be read or preserved:"
+msgstr "无法替换解析器。以下记录无法读取或保留："
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Restore the managers you chose"
+msgstr "恢复你选定的管理员权限"
+
+#: src/features/register-v2/state/useRegistrationResume.ts
+msgid "Resuming your registration."
+msgstr "正在继续之前的注册。"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Retry artwork"
+msgstr "重新加载图片"
+
+#: src/features/profile/components/dialogs/edit-profile/ResolverImportReview.tsx
+msgid "Retry import"
+msgstr "重新导入"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Retry upgrade and cleanup"
+msgstr "重试升级并撤销临时权限"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Retrying will attempt the registration again from where it left off."
+msgstr "重试时将从上次中断处继续注册。"
+
+#: src/features/renew/workflow/result/FailureStep.tsx
+msgid "Retrying will attempt the renewal again from where it left off."
+msgstr "重试时将从上次中断处继续续费。"
+
+#: src/components/NameFallbackCard.tsx
+msgid "Return to Dashboard"
+msgstr "返回控制面板"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Returning leftover funds…"
+msgstr "正在退回剩余资金…"
+
+#. placeholder {0}: truncateAddress(address)
+#: src/features/profile/components/view/ReverseNameView.tsx
+msgid "Reverse record for {0}"
+msgstr "{0} 的反向解析记录"
+
+#: src/features/migration/pages/MigrationPermissionsPage.tsx
+msgid "Review access granted during ENS name upgrades."
+msgstr "查看升级 ENS 域名时授予的权限。"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Review and revoke upgrade permissions"
+msgstr "查看并撤销升级权限"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/OtherRecordsTab.tsx
+msgid "Review custom records, content hash and contract ABI. Empty values remove a record."
+msgstr "检查自定义记录、内容哈希和合约 ABI。将值留空会删除对应记录。"
+
+#: src/features/dashboard/components/TemporaryMigrationAccessNotice.tsx
+msgid "Review permissions"
+msgstr "查看权限"
+
+#: src/features/profile/components/dialogs/edit-profile/ResolverImportReview.tsx
+msgid "Review resolver replacement"
+msgstr "核对解析器替换详情"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Roles"
+msgstr "角色"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Roles on this name"
+msgstr "此域名上的角色"
+
+#. placeholder {0}: formatUsdAmount(summary?.discountAmount ?? 0)
+#: src/features/bulk-renew/components/DurationPresets.tsx
+msgid "Save {0}"
+msgstr "节省 {0}"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Save <0/>"
+msgstr "节省 <0/>"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "Save and Continue"
+msgstr "保存并继续"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Save Preferences"
+msgstr "保存偏好设置"
+
+#: src/features/notifications/settings/preferences.tsx
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "Saving..."
+msgstr "正在保存…"
+
+#: src/features/navigation/Header/search/SearchInput.tsx
+msgid "Search for a name or address"
+msgstr "搜索域名或地址"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "Search my names"
+msgstr "搜索我的域名"
+
+#: src/features/navigation/Header/search/SearchInput.tsx
+msgid "Search name, address..."
+msgstr "搜索域名、地址…"
+
+#: src/features/dashboard/components/PrimaryNameListControls.tsx
+#: src/features/migration/components/SelectNamesStepSelectionOptions.tsx
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Search names"
+msgstr "搜索域名"
+
+#: src/routes/notifications/_authenticated/index.tsx
+msgid "Search notifications"
+msgstr "搜索通知"
+
+#. placeholder {0}: stablecoin.symbol
+#: src/features/register-v2/workflow/pricing/components/TokenListItem.tsx
+msgid "Select {0}"
+msgstr "选择 {0}"
+
+#: src/features/dashboard/components/NameRow.tsx
+msgid "Select {label}"
+msgstr "选择 {label}"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Select {label} as primary name"
+msgstr "选择 {label} 作为主域名"
+
+#: src/features/dashboard/components/NamesTable.tsx
+#: src/features/migration/components/SelectNamesStepSelectionOptions.tsx
+msgid "Select all"
+msgstr "全选"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "Select all names"
+msgstr "选择所有域名"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerDialog.stories.tsx
+msgid "Select payment"
+msgstr "选择付款方式"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "Select USDC on {chainName}"
+msgstr "选择 {chainName} 上的 USDC"
+
+#: src/features/dashboard/components/PrimaryNameListControls.tsx
+msgid "Selected: {selectedName}"
+msgstr "已选择 {selectedName}"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Send Verification"
+msgstr "发送验证码"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Sending..."
+msgstr "正在发送…"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Set as Primary"
+msgstr "设为主域名"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Set it as your primary name from the primary name card on your Dashboard."
+msgstr "在控制面板的主域名卡片中，将此域名设为主域名。"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Parent"
+msgstr "设置父域名"
+
+#: src/features/dashboard/pages/DashboardPage.tsx
+msgid "Set primary name"
+msgstr "设置主域名"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Resolver"
+msgstr "设置解析器"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set Subregistry"
+msgstr "设置子注册表"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Set this as your primary name?"
+msgstr "要将此域名设为主域名吗？"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Set up & Save"
+msgstr "设置并保存"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Set up and reset access"
+msgstr "设置账户并重置权限"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "Set up later"
+msgstr "稍后设置"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialog.tsx
+msgid "Set up resolver"
+msgstr "设置解析器"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Set up temporary access"
+msgstr "设置临时权限"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "Set up this name’s resolver?"
+msgstr "要为此域名设置解析器吗？"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Set URI"
+msgstr "设置 URI"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Setting a primary name is paid in USDC."
+msgstr "设置主域名需要用 USDC 支付费用。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Setting ETH address record"
+msgstr "正在设置 ETH 地址记录"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Setting primary name"
+msgstr "正在设置主域名"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Setting the default wallet address on your name"
+msgstr "正在为域名设置默认钱包地址"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Setting things up"
+msgstr "正在准备"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Setting up notifications timed out"
+msgstr "设置通知超时"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Setting up registration"
+msgstr "正在准备注册"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Setting..."
+msgstr "正在设置…"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Settings"
+msgstr "设置"
+
+#: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+#: src/features/profile/components/view/ProfileShareAction.tsx
+msgid "Share"
+msgstr "分享"
+
+#: src/features/profile/components/view/ProfileAbout.tsx
+msgid "Share a fun fact about this name"
+msgstr "分享一件关于这个域名的趣事"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Share on Telegram"
+msgstr "分享到 Telegram"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "Share on X"
+msgstr "分享到 X"
+
+#: src/features/profile/components/view/ProfileShareAction.tsx
+msgid "Share profile"
+msgstr "分享个人资料"
+
+#: src/features/profile/components/dialogs/ShareProfileDialog.tsx
+msgid "Share profile link"
+msgstr "分享个人资料链接"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Share usage data"
+msgstr "分享使用数据"
+
+#: src/components/AnalyticsConsentBanner.tsx
+msgid "Share usage data to help us find problems and make ENS better for everyone. This is optional, and you can change your choice in Settings."
+msgstr "分享使用数据，帮助我们发现问题，改善大家的 ENS 使用体验。你可以自行决定是否分享，随时在设置中更改。"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "Should I register now or wait?"
+msgstr "我该立即注册还是再等等？"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentMethodList.tsx
+msgid "Show fewer"
+msgstr "收起"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownBanner.tsx
+msgid "Show less"
+msgstr "收起"
+
+#: src/features/profile/components/view/ProfileAbout.tsx
+msgid "Show more"
+msgstr "显示更多"
+
+#: src/features/dashboard/components/DashboardPagination.tsx
+msgid "Showing {rangeStart}-{rangeEnd} of {total}"
+msgstr "第 {rangeStart}–{rangeEnd} 项，共 {total} 项"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Sign approval"
+msgstr "签署授权"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Sign in"
+msgstr "登录"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Sign in to access notifications about your ENS domains, including transfers, expiry reminders, and important updates."
+msgstr "登录后即可接收 ENS 域名的转移通知、到期提醒和重要更新。"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Sign in with Wallet"
+msgstr "使用钱包登录"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "Sign once to skip wallet prompts for registrations and renewals.<0/>It's free and costs no gas."
+msgstr "只需签名一次，之后注册和续费时即可跳过钱包确认。<0/>签名免费，无需支付 Gas 费。"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Sign payment approval"
+msgstr "签署付款授权"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Sign renewal"
+msgstr "签名确认续费"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Sign the gasless payment approval in your wallet"
+msgstr "在钱包中签署付款授权，无需支付 Gas 费"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Sign-in link copied. Open it in your browser, then return here."
+msgstr "登录链接已复制。请用浏览器打开链接，然后返回这里。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Signature cancelled. You can try again."
+msgstr "已取消签名。你可以重试。"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Signing didn't go through. Please try again."
+msgstr "签名未成功，请重试。"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Signing in is the recommended way to use the ENS App. It enables notifications for transfers and expirations, and saved items like favorites and searches."
+msgstr "建议登录后使用 ENS 应用。登录后，你可以接收域名转移通知和到期提醒，还能保存收藏和搜索记录。"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Signing in..."
+msgstr "正在登录…"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Smart account access"
+msgstr "智能账户权限"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Smart account receiving allowance"
+msgstr "获得授权额度的智能账户"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Smart session access reset"
+msgstr "智能会话权限已重置"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Smart Session Access Reset"
+msgstr "智能会话权限已重置"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Smart session access was reset while {label}.eth was registering, so this registration can't continue with the old session."
+msgstr "注册 {label}.eth 期间，智能会话权限已重置，无法使用原会话继续注册。"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Smart session access was reset, but your leftover funds are still in your smart account. Use \"Withdraw leftover funds\" to get them back."
+msgstr "智能会话权限已重置，剩余资金仍在你的智能账户中。请使用“提取剩余资金”取回资金。"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Smart session access was reset. Your smart account's funds stay there until your registration of {registrationName} completes."
+msgstr "智能会话权限已重置。在 {registrationName} 注册完成前，资金会留在你的智能账户中。"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Smart sessions off"
+msgstr "智能会话已关闭"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Smart sessions on"
+msgstr "智能会话已开启"
+
+#: src/features/profile/components/view/ProfileSocialSection.tsx
+msgid "Social"
+msgstr "社交账号"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Some locked names have records that this upgrade cannot preserve. Deselect those names to continue."
+msgstr "部分已锁定域名的记录无法在本次升级中保留。请取消选择这些域名再继续。"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "Some names are more in-demand than others — the stats below can help you decide whether to act soon or wait."
+msgstr "不同域名的热门程度各不相同。以下数据可以帮你判断是尽快注册还是再等等。"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "Some names are more in-demand than others."
+msgstr "有些域名更抢手。"
+
+#: src/features/dashboard/components/FavoritesList.tsx
+#: src/features/dashboard/components/MyNamesList.tsx
+msgid "Some names could not be loaded"
+msgstr "部分域名加载失败"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Some subnames can't upgrade because {parentName} hasn't been upgraded yet. Upgrade this parent first, or deselect those subnames."
+msgstr "父域名 {parentName} 尚未升级，因此部分子域名无法升级。请先升级该父域名，或取消选择这些子域名。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Some subnames can't upgrade until their parent name is upgraded. Upgrade the parent first, or deselect those subnames."
+msgstr "部分子域名需要等父域名升级后才能升级。请先升级父域名，或取消选择这些子域名。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Some subnames will be left behind"
+msgstr "部分子域名将无法一同升级"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Something about your names changed since you last tried, so we can't safely pick up where you left off."
+msgstr "自上次尝试以来，你的域名状态发生了变化，无法安全地从上次中断处继续。"
+
+#: src/features/bulk-renew/components/FailureStep.tsx
+msgid "Something went wrong"
+msgstr "出了点问题"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "Something went wrong preparing the save. Please try again."
+msgstr "准备保存时出错，请重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Something went wrong while setting up browser notifications. Please try again."
+msgstr "设置浏览器通知时出错，请重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Something went wrong while turning off browser notifications. Please try again."
+msgstr "关闭浏览器通知时出错，请重试。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Something went wrong. Refresh and try again."
+msgstr "出了点问题。请刷新页面后重试。"
+
+#: src/features/dashboard/components/SortMenu.tsx
+msgid "Sort by"
+msgstr "排序方式"
+
+#: src/features/landing/check-availability/CheckAvailability.tsx
+msgid "Start typing to check if your perfect name is available"
+msgstr "输入心仪的域名，看看能否注册"
+
+#: src/features/register-v2/workflow/pricing/components/durationPresets.ts
+msgid "Starter"
+msgstr "入门方案"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Starting..."
+msgstr "正在启动…"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Step {displayStep} of {totalSteps}"
+msgstr "第 {displayStep} 步，共 {totalSteps} 步"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "Still checking if you can edit this name. Try again in a moment."
+msgstr "仍在检查你是否有权编辑此域名。请稍后重试。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting approval and registration"
+msgstr "正在提交授权和注册请求"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting commitment transaction"
+msgstr "正在提交注册承诺交易"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting primary name update"
+msgstr "正在提交主域名更新"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting registration bundle"
+msgstr "正在提交注册交易包"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting registration transaction"
+msgstr "正在提交注册交易"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Submitting renewal"
+msgstr "正在提交续费请求"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting the commitment transaction"
+msgstr "正在提交注册承诺交易"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Submitting the registration transaction"
+msgstr "正在提交注册交易"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Submitting token approval"
+msgstr "正在提交代币授权"
+
+#: src/features/migration/components/SubnameUpgradeExplanation.tsx
+msgid "Subname records aren't copied. Each subname keeps its current resolver, so its addresses, avatar and other records keep working."
+msgstr "系统不会复制子域名的记录。每个子域名都会保留当前的解析器，地址、头像和其他记录仍可正常使用。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Subnames included"
+msgstr "包含的子域名"
+
+#: src/features/bulk-renew/components/NamesBreakdown.tsx
+msgid "Subtotal:"
+msgstr "小计："
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Support"
+msgstr "帮助与支持"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Supported direct subnames, such as alice.example.eth, upgrade with an unwrapped or unlocked example.eth:"
+msgstr "升级未封装或未锁定的 example.eth 时，符合条件的直属子域名（如 alice.example.eth）也会一同升级："
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Swap and Register"
+msgstr "兑换并注册"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Swap and Renew"
+msgstr "兑换并续费"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Swapping ETH for USDC"
+msgstr "正在将 ETH 兑换为 USDC"
+
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "Swaps to USDC"
+msgstr "兑换为 USDC"
+
+#. placeholder {0}: formatGasEth(row.chargeRaw)
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "Swaps up to {0} ETH"
+msgstr "最多兑换 {0} ETH"
+
+#. placeholder {0}: appChain.name
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Switch your wallet to {0} to revoke sessions."
+msgstr "请将钱包切换到 {0} 以撤销会话。"
+
+#: src/features/migration/components/WrapperSyncNotice.tsx
+msgid "Sync names"
+msgstr "同步域名"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "Sync Names"
+msgstr "同步域名"
+
+#: src/features/migration/components/WrapperSyncNotice.tsx
+msgid "Sync names before upgrading"
+msgstr "升级前同步域名"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Sync your names before upgrading"
+msgstr "请先同步域名，再升级"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "Sync your names before upgrading to your new ENS profile."
+msgstr "请先同步域名，再升级到新版 ENS 个人资料。"
+
+#: src/features/migration/components/WrapperSyncNotice.tsx
+msgid "Syncing names…"
+msgstr "正在同步域名…"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Telegram channel removed"
+msgstr "已移除 Telegram 通知渠道"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Telegram login expired. Please try again."
+msgstr "Telegram 登录已过期，请重试。"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "Telegram notifications"
+msgstr "Telegram 通知"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Temporary"
+msgstr "临时"
+
+#: src/features/dashboard/components/TemporaryMigrationAccessNotice.tsx
+msgid "Temporary upgrade access is still active for your smart account."
+msgstr "你的智能账户仍有临时升级权限。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Temporary upgrade access is still active. Retry to remove it and continue any unfinished upgrade."
+msgstr "临时升级权限仍然有效。请重试以撤销该权限并继续未完成的升级。"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "Terms of Use"
+msgstr "使用条款"
+
+#: src/features/register-v2/state/useOrphanRegistrationCleanup.ts
+msgid "That name was registered by someone else. You were not charged."
+msgstr "该域名已被他人注册。你未被扣费。"
+
+#: src/features/renew/components/ThirdPartyRenewalDialog.tsx
+msgid "That's generous of you!"
+msgstr "你真慷慨！"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "The <0>ENS Explorer app</0> is home to advanced features and details about this name."
+msgstr "在 <0>ENS Explorer 应用</0>中可以使用高级功能，查看此域名的详细信息。"
+
+#: src/features/renew/workflow/pricing/components/PaymentUpdateNotice.tsx
+msgid "The amount due increased. Review the updated total before signing."
+msgstr "应付金额已上调。请在签名前核对最新总额。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The commemorative NFT could not be minted. Please try again."
+msgstr "无法铸造纪念 NFT，请重试。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The commemorative NFT is not available on this network."
+msgstr "此网络不支持该纪念 NFT。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The commemorative NFT is not available right now."
+msgstr "纪念 NFT 暂时不可用。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The commemorative NFT is not available yet."
+msgstr "纪念 NFT 尚未开放。"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "The connected wallet doesn't own this smart account."
+msgstr "当前连接的钱包不是此智能账户的所有者。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "The earlier USDC approval is no longer pending."
+msgstr "之前的 USDC 授权已不再处于待处理状态。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The eligibility proof could not be verified."
+msgstr "无法验证资格证明。"
+
+#: src/features/renew/workflow/renewing/components/RenewalCompletionBanner.tsx
+msgid "The ENS domain has been successfully renewed."
+msgstr "ENS 域名已成功续费。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "The estimated gas for {ensName} and its subnames exceeds the per-transaction limit. Deselect this name to upgrade the rest."
+msgstr "{ensName} 及其子域名的预估 Gas 用量超过单笔交易上限。请取消选择此域名，再升级其他域名。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "The estimated gas for a name and its subnames exceeds the per-transaction limit. Deselect the name to upgrade the rest."
+msgstr "某个域名及其子域名的预估 Gas 用量超过单笔交易上限。请取消选择该域名，再升级其他域名。"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "The fee hits $0 on"
+msgstr "溢价降至 $0 的时间"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "The impact is unknown. Try again or contact <0>support</0> before upgrading."
+msgstr "目前无法确定影响。请重试或联系<0>客服</0>后再升级。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "The latest check found no affected subnames. You can continue with the upgrade."
+msgstr "最新检查未发现受影响的子域名。你可以继续升级。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The mint request was cancelled."
+msgstr "铸造请求已取消。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The mint transaction reverted. Please try again."
+msgstr "铸造交易已回滚，请重试。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The mint transaction was cancelled. You can try minting again."
+msgstr "铸造交易已取消。你可以重新铸造。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "The mint transaction was replaced by another transaction. Check your wallet before trying again."
+msgstr "铸造交易已被另一笔交易替换。请先检查钱包，再重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "The notification prompt was blocked"
+msgstr "通知权限提示已被拦截"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "The notification prompt was dismissed"
+msgstr "通知权限提示已关闭"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "The notification service returned an invalid key. Please try again later."
+msgstr "通知服务返回的密钥无效，请稍后重试。"
+
+#: src/features/not-found/pages/NotFoundPage.tsx
+msgid "The page you're looking for doesn't exist or may have been moved."
+msgstr "你要访问的页面不存在或已移至其他位置。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "The parent name {parentName} must be upgraded before this subname."
+msgstr "请先升级父域名 {parentName}，再升级此子域名。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "The pending code will stop working."
+msgstr "当前验证码将失效。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "The registrar requires a short wait between commit and register"
+msgstr "注册合约要求提交注册承诺后稍等片刻才能注册"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "The registration flow is idle"
+msgstr "注册流程尚未启动"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "The registration for {label}.eth could not be completed. You can retry or go back to adjust your settings."
+msgstr "未能完成 {label}.eth 的注册。你可以重试，或返回修改设置。"
+
+#: src/features/bulk-renew/components/FailureStep.tsx
+msgid "The renewal could not be completed."
+msgstr "未能完成续费。"
+
+#: src/features/renew/workflow/result/FailureStep.tsx
+msgid "The renewal for {label}.eth could not be completed. You can retry or go back to adjust your settings."
+msgstr "未能完成 {label}.eth 的续费。你可以重试，或返回修改设置。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "The replacement resolver could not be verified. Please try again."
+msgstr "无法验证新的解析器，请重试。"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "The review uses a saved point in time. We check for changes again before sending, but changes made during wallet approval or while the transaction is pending may not be included. Later ENSv1 transfers and resolver changes do not update the copied names."
+msgstr "此处显示的是核对时保存的快照。发送前我们会再次检查，但钱包确认期间或交易待处理期间发生的变化可能无法同步。之后在 ENSv1 上转移域名或更改解析器，也不会更新已复制的域名。"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "The session wasn't enabled."
+msgstr "未能启用会话。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "The upgrade contracts don't match this account. Please contact support."
+msgstr "升级合约与此账户不匹配。请联系客服。"
+
+#: src/features/migration/service/migrationRecipientError.ts
+msgid "The wallet {recipient} cannot receive ENSv2 name tokens with its current configuration. Ask your wallet's support for a compatible configuration before upgrading."
+msgstr "钱包 {recipient} 在当前配置下无法接收 ENSv2 域名代币。升级前，请先咨询钱包客服，了解兼容的配置。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "There was a problem reaching the notification service. Please try again in a moment."
+msgstr "无法连接到通知服务，请稍后重试。"
+
+#: src/features/migration/components/UnavailableMigrationNames.tsx
+msgid "These names can't be upgraded"
+msgstr "这些域名无法升级"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "These names have subnames that upgrade with them. For each name:"
+msgstr "以下域名的子域名会随其一同升级。每个域名的情况如下："
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "These names need to stay on ENSv1 for now"
+msgstr "这些域名暂时需要保留在 ENSv1"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "These subnames can't be preserved yet"
+msgstr "暂时无法保留这些子域名"
+
+#: src/features/migration/components/UnrecoverableSubnamesNotice.tsx
+msgid "These subnames won't be upgraded"
+msgstr "这些子域名不会升级"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "This app needs its notification service worker to receive push messages. Reload the page and try again."
+msgstr "此应用需要通过通知服务工作线程（Service Worker）接收推送消息。请重新加载页面后再试。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "This browser cannot safely coordinate your mint. Try an up-to-date browser."
+msgstr "此浏览器无法安全地处理铸造流程。请使用最新版浏览器。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "This browser doesn't support push notifications. Try Chrome, Firefox, or Safari, or use email or Telegram notifications instead."
+msgstr "此浏览器不支持推送通知。请尝试使用 Chrome、Firefox 或 Safari，或改用邮件或 Telegram 通知。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "This commemorative NFT has already been minted."
+msgstr "此纪念 NFT 已铸造。"
+
+#: src/features/register-v2/workflow/pricing/components/NetworkFeeLabel.tsx
+msgid "This funds your ENS account for the network fee. What the network doesn't use stays there, as existing balance for your next payment."
+msgstr "这笔资金将转入你的 ENS 账户，用于支付网络费。未用完的部分会留作账户余额，供下次付款使用。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "This is taking longer than expected."
+msgstr "用时比预期更长。"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "This name can’t be edited"
+msgstr "无法编辑此域名"
+
+#: src/features/renew/workflow/components/RenewalRouteError.tsx
+msgid "This name can’t be renewed here"
+msgstr "无法在此处为该域名续费"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "This name doesn’t have a wallet address yet. If you continue, we’ll set it to your current wallet and make this name your primary."
+msgstr "此域名尚未设置钱包地址。如果继续，我们会将其指向你当前的钱包，并将其设为主域名。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "This name has expired, but can be renewed for the previous owner until <0>{formattedGraceEnd}</0>. If renewed, it stays with the previous owner. After grace ends, it enters temporary premium and anyone can register it."
+msgstr "此域名已到期，你仍可在 <0>{formattedGraceEnd}</0> 前为原所有者续费。续费后，域名仍归原所有者所有。宽限期结束后，域名将进入溢价递减期，任何人都可以注册。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This name has more than {MAX_UNRECOVERABLE_SUBNAMES} subnames with unknown labels. Upgrading it would leave them all behind, so keep it on ENSv1 for now."
+msgstr "此域名下有超过 {MAX_UNRECOVERABLE_SUBNAMES} 个标签未知的子域名。升级后将无法保留这些子域名，请暂时将此域名保留在 ENSv1。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This name has subnames with further subnames below them. Upgrading the whole tree is not supported yet."
+msgstr "此域名的子域名下还有子域名。目前尚不支持升级整个域名树。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This name has too many subnames to include in one safe upgrade."
+msgstr "此域名的子域名过多，无法一次性安全升级。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This name has wrapped subnames whose permissions and protections cannot be preserved yet."
+msgstr "此域名下部分已封装子域名的权限和保护措施暂时无法保留。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "This name is in grace period"
+msgstr "此域名处于宽限期"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownBannerHeader.tsx
+msgid "This name is in price cooldown"
+msgstr "此域名处于溢价递减期"
+
+#: src/features/profile/components/view/AddressLikeNameNotice.tsx
+msgid "This name looks like a wallet address"
+msgstr "此域名看起来像钱包地址"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "This name points to a different wallet. If you continue, we’ll update it to your current wallet and set this name as your primary."
+msgstr "此域名指向另一个钱包。如果继续，我们会将其改为指向你当前的钱包，并将其设为主域名。"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "This name points to an address that isn’t a working resolver, so its records can’t be read or saved. To use it as your primary name, we’ll replace it with a resolver your wallet controls."
+msgstr "此域名的解析器地址无法正常解析，因此无法读取或保存记录。要将其设为主域名，我们会把解析器替换为由你的钱包控制的解析器。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This parent has subnames whose protections cannot be preserved by this upgrade yet."
+msgstr "此次升级暂时无法保留该父域名下部分子域名的保护措施。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This subname must be included through its parent name. It cannot be copied on its own."
+msgstr "此子域名必须随父域名一同复制，不能单独复制。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "This subname's parent or registry is not supported for upgrading yet."
+msgstr "此子域名的父域名或注册表暂不支持升级。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "This upgrade cannot preserve every subname below the selected parents. Keep those parents on ENSv1 for now, where their subnames keep working. Return to your selection and remove the affected parents before continuing."
+msgstr "此次升级无法保留所选父域名下的所有子域名。请暂时将受影响的父域名保留在 ENSv1，以便其子域名继续正常使用。请返回并取消选择这些父域名后再继续。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "This verification code has expired. Resend verification to get a new code."
+msgstr "验证码已过期，请重新获取。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "This wasn't set up with the wallet you're using now. Connect the original wallet."
+msgstr "设置时使用的钱包与你当前使用的不同。请连接原来的钱包。"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "Times shown in your local time zone ({timezoneLabel})"
+msgstr "时间均按你的本地时区（{timezoneLabel}）显示"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Tip: if your browser asks how long to allow notifications, pick the permanent option."
+msgstr "如果浏览器询问允许发送通知的时长，建议选择永久允许。"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "To enable, go to your browser's site settings for this page and allow notifications."
+msgstr "请前往浏览器中此页面的站点设置，允许发送通知。"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "To use this as your primary name, we’ll set a resolver your wallet controls and keep only your wallet address."
+msgstr "要将此域名设为主域名，我们会设置一个由你的钱包控制的解析器，并仅保留你的钱包地址。"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "To use this as your primary name, we’ll set a resolver your wallet controls."
+msgstr "要将此域名设为主域名，我们会设置一个由你的钱包控制的解析器。"
+
+#: src/features/register-v2/workflow/pricing/components/DurationSelector.tsx
+#: src/features/renew/workflow/pricing/components/DurationSelector.tsx
+msgid "total"
+msgstr "合计"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+#: src/features/register-v2/workflow/pricing/components/PaymentReceipt.tsx
+msgid "Total"
+msgstr "合计"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationDetails.tsx
+#: src/features/renew/workflow/renewing/components/RenewalDetails.tsx
+msgid "Total Paid"
+msgstr "实付总额"
+
+#: src/features/register-v2/workflow/pricing/components/CheckoutSummaryCard.tsx
+msgid "Total USD"
+msgstr "总额（美元）"
+
+#: src/features/bulk-renew/components/NamesBreakdown.tsx
+msgid "Total:"
+msgstr "合计："
+
+#: src/features/migration/components/value-props/migrationValueProps.ts
+msgid "Track your favorite names"
+msgstr "跟踪你收藏的域名"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
+msgid "Transaction actions"
+msgstr "交易操作"
+
+#: src/features/bulk-renew/components/FailureStep.tsx
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+#: src/features/migration/pages/MigrationPage.tsx
+#: src/features/profile/components/view/ProfileView.tsx
+#: src/features/register-v2/workflow/pricing/components/PaymentAction.tsx
+#: src/features/renew/workflow/components/RenewalRouteError.tsx
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Try again"
+msgstr "重试"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+#: src/features/renew/workflow/result/FailureStep.tsx
+#: src/features/wallet/components/EnableSessionModal.tsx
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Try Again"
+msgstr "重试"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Try again and allow notifications when your browser asks."
+msgstr "请重试，并在浏览器询问时允许发送通知。"
+
+#: src/features/register-v2/workflow/pricing/components/durationPresets.ts
+msgid "Try it out"
+msgstr "试一试"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Trying again would use the old session and fail the same way. Go back to the quote to start the registration again with a new smart session."
+msgstr "直接重试会沿用旧会话，仍然会失败。请返回报价页面，用新的智能会话重新注册。"
+
+#: src/features/notifications/settings/contact-methods/push.tsx
+msgid "Turn notifications back on"
+msgstr "重新开启通知"
+
+#: src/features/profile/components/view/AddressProfileNamesList.tsx
+msgid "Unable to load names for this address. Please try again."
+msgstr "无法加载此地址的域名，请重试。"
+
+#: src/features/register-v2/workflow/pricing/components/ResumeConnectWalletBanner.tsx
+msgid "Unfinished registration"
+msgstr "未完成的注册"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "unique searches in the last 30 days"
+msgstr "次独立搜索（过去 30 天）"
+
+#: src/routes/notifications/_authenticated/index.tsx
+msgid "Unread only"
+msgstr "仅显示未读"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Unregister"
+msgstr "注销域名"
+
+#: src/features/bulk-renew/components/BulkNamesHeading.tsx
+msgid "until {duration}"
+msgstr "续费至 {duration}"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Unwrapped .eth name access"
+msgstr "未封装 .eth 域名的转移权限"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentReceipt.tsx
+msgid "up to"
+msgstr "最高"
+
+#: src/features/migration/components/WrapperSyncNotice.tsx
+msgid "Update these names' wrapped expiry to make them available for upgrade. A network fee applies."
+msgstr "请更新这些域名的封装到期时间，以便升级。此操作需要支付网络费。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Updating address..."
+msgstr "正在更新地址…"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Updating profile..."
+msgstr "正在更新个人资料…"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Upgrade"
+msgstr "升级"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Upgrade all names to receive NFT"
+msgstr "升级所有域名以领取 NFT"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "Upgrade all your names before minting your NFT."
+msgstr "请先升级所有域名，再铸造 NFT。"
+
+#. placeholder {0}: index + 1
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Upgrade batch {0} of {total}"
+msgstr "升级第 {0} 批，共 {total} 批"
+
+#: src/features/migration/components/value-props/MigrationValuePropsCarousel.tsx
+msgid "Upgrade benefits"
+msgstr "升级的好处"
+
+#. placeholder {0}: error.message
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Upgrade details: {0}"
+msgstr "升级详情：{0}"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Upgrade didn't finish"
+msgstr "升级未完成"
+
+#: src/features/profile/components/view/ProfileUpgradePopover.tsx
+msgid "Upgrade Name"
+msgstr "升级域名"
+
+#: src/features/profile/components/view/ProfileUpgradePopover.tsx
+msgid "Upgrade name to edit profile"
+msgstr "升级域名以编辑个人资料"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+#: src/features/migration/components/UpgradeNamesButton.tsx
+msgid "Upgrade Names"
+msgstr "升级域名"
+
+#: src/features/migration/pages/MigrationPermissionsPage.tsx
+#: src/features/navigation/Header/account/NavSection.tsx
+msgid "Upgrade permissions"
+msgstr "升级权限"
+
+#: src/features/migration/components/GameStep.tsx
+msgid "Upgrade progress"
+msgstr "升级进度"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Upgrade the parent name first, then its subnames."
+msgstr "请先升级父域名，再升级其子域名。"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "Upgrade your name to edit your new ENS profile and claim your personalized NFT."
+msgstr "升级域名，即可编辑新版 ENS 个人资料并领取专属 NFT。"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "Upgrade your name to ENSv2 to edit it here."
+msgstr "将域名升级到 ENSv2 后，即可在此编辑。"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Upgrade your names and bring their records across."
+msgstr "升级域名并迁移现有记录。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Upgrading {ensName} could make its records permanently uneditable because its resolver cannot be replaced. Deselect this name to continue."
+msgstr "{ensName} 的解析器无法更换，升级可能导致其记录永久无法编辑。请取消选择此域名后继续。"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Upgrading is optional. Your existing names keep working as they do today. Upgrading unlocks the latest features and lower fees, and you can do it whenever you're ready."
+msgstr "你可以自行决定是否升级。现有域名仍可照常使用。随时升级，即可使用新功能并享受更低的费用。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Upgrading names with a different manager requires temporary permission for your smart account to manage your names. We remove that permission after the upgrade."
+msgstr "升级由其他管理员管理的域名时，需要临时授予你的智能账户域名管理权限。升级后，我们会移除该权限。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "USDC allowance"
+msgstr "USDC 授权额度"
+
+#: src/features/register-v2/workflow/pricing/components/SafeWalletDialog.tsx
+msgid "Use a different wallet"
+msgstr "换一个钱包"
+
+#: src/features/landing/IntegrationsSection.tsx
+msgid "Use your ENS name in wallets, apps, blockchains, and browsers you already know - no setup required."
+msgstr "无需额外设置，即可在你熟悉的钱包、应用、区块链和浏览器中使用 ENS 域名。"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "User"
+msgstr "用户"
+
+#: src/components/NameFallbackCard.tsx
+msgid "uses an unsupported TLD"
+msgstr "使用了不支持的顶级域名"
+
+#: src/features/migration/components/SmartTransactionsNotice.tsx
+msgid "Using MetaMask? Turn off Smart Transactions in its settings before you start, or this page can lose track of your upgrade."
+msgstr "使用 MetaMask？请先在设置中关闭智能交易（Smart Transactions），否则此页面可能无法跟踪升级进度。"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "V1"
+msgstr "V1"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "V1 names like yours can still be managed in <0>ENS Explorer</0>."
+msgstr "你的 V1 域名仍可在 <0>ENS Explorer</0> 中管理。"
+
+#: src/features/dashboard/components/NamesTable.tsx
+msgid "V2"
+msgstr "V2"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Validating commitment"
+msgstr "正在验证注册承诺"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Validating the commitment"
+msgstr "正在验证注册承诺"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Verification requested. Check your email."
+msgstr "已发送验证请求，请查看邮箱。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Verified"
+msgstr "已验证"
+
+#: src/features/notifications/settings/preferences.tsx
+msgid "Verify at least one contact method to save preferences"
+msgstr "请至少验证一种联系方式，以保存偏好设置"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Verify authenticity and stay safe."
+msgstr "核实真伪，保护自己。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "Verify Email"
+msgstr "验证邮箱"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "Verify Wallet"
+msgstr "验证钱包"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Verify wallet ownership"
+msgstr "验证钱包所有权"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Verifying registration on-chain"
+msgstr "正在链上验证注册结果"
+
+#: src/features/migration/components/success/useNftVideoDownload.ts
+msgid "Video could not be downloaded. Please try again."
+msgstr "无法下载视频，请重试。"
+
+#: src/features/migration/components/success/useNftVideoDownload.ts
+msgid "Video export is not supported in this browser."
+msgstr "此浏览器不支持导出视频。"
+
+#: src/features/migration/components/success/useNftVideoDownload.ts
+msgid "Video export is unavailable. Please try again later."
+msgstr "暂时无法导出视频，请稍后重试。"
+
+#: src/features/profile/components/view/ReverseNameView.tsx
+msgid "View address"
+msgstr "查看地址"
+
+#: src/features/profile/components/view/ProfileExploreAction.tsx
+msgid "View details and <0/>history in ENS Explorer"
+msgstr "在 ENS Explorer 中查看详情<0/>和历史记录"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
+msgid "View history"
+msgstr "查看历史记录"
+
+#: src/features/landing/check-availability/CheckAvailability.tsx
+#: src/features/navigation/Header/search/SuggestionItem.tsx
+msgid "View in Explorer"
+msgstr "在 Explorer 中查看"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "View name"
+msgstr "查看域名"
+
+#: src/features/migration/components/success/CommemorativeNftTraitsTooltip.tsx
+msgid "View NFT traits"
+msgstr "查看 NFT 属性"
+
+#: src/features/migration/components/success/CommemorativeNftCard.tsx
+msgid "View on OpenSea"
+msgstr "在 OpenSea 上查看"
+
+#: src/features/profile/components/view/AddressProfileHeader.tsx
+msgid "View profile"
+msgstr "查看个人资料"
+
+#. placeholder {0}: formatProfileDetailDate(creation.createdAt)
+#. placeholder {1}: truncateAddress(creation.transactionHash)
+#: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
+msgid "View the detailed history going back to when this name was created on <0><1>{0}</1><2>{1}</2></0>"
+msgstr "查看此域名的详细历史记录，最早可追溯至创建时的交易 <0><1>{0}</1><2>{1}</2></0>"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/ExplorerHistoryLink.tsx
+msgid "View the detailed history of this name in Explorer. <0>View history</0>"
+msgstr "在 Explorer 中查看此域名的详细历史记录。<0>查看历史记录</0>"
+
+#: src/features/profile/components/dialogs/edit-profile/tabs/AdvancedTab.tsx
+msgid "Visit <0><1><2/></1><3>{name}</3></0> to create and edit custom records, subnames, and permissions."
+msgstr "前往 <0><1><2/></1><3>{name}</3></0> 创建和编辑自定义记录、子域名及权限。"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for approval confirmation"
+msgstr "等待授权确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for commitment confirmation"
+msgstr "等待注册承诺确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for commitment cooldown"
+msgstr "等待注册承诺冷却期结束"
+
+#: src/features/register-v2/workflow/registering/RegisteringStep.tsx
+msgid "Waiting for commitment cooldown — register unlocks in {cooldownSecondsDisplay}s"
+msgstr "等待注册承诺冷却期结束，{cooldownSecondsDisplay} 秒后即可注册"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for commitment receipt"
+msgstr "等待注册承诺交易回执"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for commitment submission"
+msgstr "等待提交注册承诺"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Waiting for confirmation"
+msgstr "等待确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for ETH address record confirmation"
+msgstr "等待 ETH 地址记录确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for primary name confirmation"
+msgstr "等待主域名确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for registration confirmation"
+msgstr "等待注册确认"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Waiting for renewal"
+msgstr "等待续费"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for resolver deployment"
+msgstr "等待部署解析器"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for resolver submission"
+msgstr "等待提交解析器"
+
+#: src/features/notifications/settings/contact-methods/TelegramPendingLogin.tsx
+msgid "Waiting for Telegram"
+msgstr "等待 Telegram 响应"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for the approval confirmation"
+msgstr "等待授权确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for the commitment confirmation"
+msgstr "等待注册承诺确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for the payment you already signed to arrive"
+msgstr "等待你已签名的款项到账"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for the registration confirmation"
+msgstr "等待注册确认"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for the registration transaction"
+msgstr "等待注册交易"
+
+#: src/features/register-v2/workflow/registering/lib/txStageMessages.ts
+msgid "Waiting for the resolver deployment"
+msgstr "等待部署解析器"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Waiting for the USDC approval to confirm. Your registration has not been submitted yet."
+msgstr "正在等待 USDC 授权确认。注册请求尚未提交。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Waiting for the USDC approval to confirm. Your renewal has not been submitted yet."
+msgstr "正在等待 USDC 授权确认。续费请求尚未提交。"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Waiting for token approval"
+msgstr "等待代币授权"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Waiting for your wallet"
+msgstr "等待钱包响应"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Wallet {address} funded successfully"
+msgstr "资金已转入钱包 {address}"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "Wallet account is not ready. Wait for your account to finish connecting, then try again."
+msgstr "钱包账户尚未就绪。请等待账户连接完成后重试。"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "Wallet client missing, please reconnect your wallet and try again."
+msgstr "未找到钱包客户端，请重新连接钱包后重试。"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Wallet funded successfully"
+msgstr "资金已转入钱包"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Wallet isn’t ready yet. Try again in a moment."
+msgstr "钱包尚未就绪，请稍后重试。"
+
+#: src/features/dashboard/components/RolesPill.tsx
+msgid "Was Reserved"
+msgstr "曾被预留"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "We can't read the full names of these subnames, because only a hashed form was ever saved onchain. Without the name we can't recreate them on ENSv2, so they stop working once their parent is upgraded and can't be upgraded later. Every other subname is upgraded with it."
+msgstr "链上仅保存了这些子域名的哈希值，无法读取完整域名。缺少完整域名，我们就无法在 ENSv2 上重建它们。父域名升级后，这些子域名将停止工作，此后也无法再升级。其余子域名会随父域名一起升级。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+#: src/features/migration/components/UnrecoverableSubnamesNotice.tsx
+msgid "We can't read their full names, because only a hashed form was ever saved onchain. They stop working once their parent is upgraded and can't be upgraded later. Every other subname is upgraded with it."
+msgstr "链上仅保存了这些子域名的哈希值，无法读取完整域名。父域名升级后，这些子域名将停止工作，此后也无法再升级。其余子域名会随父域名一起升级。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "We could not check whether your names and subnames can be safely upgraded. Try again before continuing."
+msgstr "无法确认你的域名和子域名能否安全升级。请重试后再继续。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "We could not verify a complete, current list of this name's subnames. Refresh and try again."
+msgstr "无法确认此域名的子域名列表是否完整且为最新版本。请刷新后重试。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "We couldn't approve your payment. Please try again and approve the payment in your wallet."
+msgstr "付款授权失败。请重试并在钱包中授权付款。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "We couldn't calculate the total. Please try again."
+msgstr "无法计算总额，请重试。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "We couldn't check your names"
+msgstr "无法检查你的域名"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "We couldn't check your subnames"
+msgstr "无法检查你的子域名"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "We couldn't check your upgrade access."
+msgstr "无法检查你的升级权限。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "We couldn't confirm that {domainName} is still available. Please try again."
+msgstr "无法确认 {domainName} 是否仍可注册，请重试。"
+
+#: src/features/renew/workflow/components/RenewalRouteError.tsx
+msgid "We couldn’t confirm that this name is renewable."
+msgstr "无法确认此域名能否续费。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "We couldn't read your current records."
+msgstr "无法读取你当前的记录。"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "We couldn't remove access. Check your wallet and try again."
+msgstr "无法移除权限。请检查钱包后重试。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "We couldn't safely retry. A transaction may already be pending or confirmed, so check your wallet activity before trying again."
+msgstr "当前无法安全重试。交易可能正在处理或已经确认，请先查看钱包交易记录再重试。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "We couldn't set up this payment. Please try again."
+msgstr "无法设置此笔付款，请重试。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "We couldn't start your registration. Please try again."
+msgstr "无法开始注册，请重试。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "We couldn't upgrade one of your names. Try again."
+msgstr "有一个域名未能升级，请重试。"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "We recommend removing upgrade permissions you no longer need."
+msgstr "建议移除不再需要的升级权限。"
+
+#: src/features/register-v2/workflow/pricing/components/SafeWalletDialog.tsx
+msgid "We saw you're using Safe. Registering here needs a signature from a single owner key, which a Safe cannot give. Instead, use the ENS Explorer app which sends the transactions straight to your Safe, where your signers approve them as usual."
+msgstr "检测到你正在使用 Safe。在此注册需要单个所有者密钥的签名，Safe 无法提供这种签名。请改用 ENS Explorer，它会将交易直接发送到你的 Safe，签名者可按常规流程审批。"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "We’ll prepare a resolver your wallet controls with only the changes listed below. Existing records you did not edit will not be copied. Your current resolver stays active until the replacement is ready."
+msgstr "我们会为你准备一个由你的钱包控制的解析器，其中仅包含下列更改。未编辑的现有记录不会复制过去。新解析器就绪前，当前解析器会继续生效。"
+
+#: src/features/profile/components/dialogs/ResolverSetupConfirmDialog.tsx
+msgid "We’ll prepare a resolver your wallet controls with the records listed below, verify them, then assign it to this name."
+msgstr "我们会为你准备一个由你的钱包控制的解析器，写入并验证下列记录，再将其设置为此域名的解析器。"
+
+#: src/features/migration/components/success/CommemorativeNftDashboardSection.tsx
+msgid "Welcome to ENSv2"
+msgstr "欢迎使用 ENSv2"
+
+#: src/features/migration/components/UpgradeBanner.tsx
+msgid "Welcome to the new ENS app"
+msgstr "欢迎使用新版 ENS 应用"
+
+#: src/features/migration/components/MigrationModal.tsx
+msgid "Welcome to the new ENS app!"
+msgstr "欢迎使用新版 ENS 应用！"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "What additional fee are you willing to pay?"
+msgstr "你愿意支付多少额外费用？"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "What happens to subnames when I upgrade?"
+msgstr "升级时，子域名会怎样？"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "What happens to your subnames"
+msgstr "升级对子域名的影响"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "What is a primary name?"
+msgstr "什么是主域名？"
+
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "What is the ETH swap?"
+msgstr "什么是 ETH 兑换？"
+
+#: src/features/register-v2/workflow/pricing/components/NetworkFeeLabel.tsx
+msgid "What is the network fee?"
+msgstr "什么是网络费？"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentAction.tsx
+msgid "What will I sign?"
+msgstr "我需要签署什么？"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+#: src/features/renew/workflow/result/FailureStep.tsx
+msgid "What would you like to do?"
+msgstr "你想做什么？"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "What you'll approve"
+msgstr "你将批准的内容"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "When a name expires, a temporary fee is added on top of its base price to prevent instant sniping by bots. The fee starts at an intentionally high price ($100M) and drops continuously toward $0 over {periodDays} days."
+msgstr "为防止机器人在域名过期后立即抢注，系统会在基础价格之上暂时加收一笔费用。这笔费用从 1 亿美元起，在 {periodDays} 天内持续降至 0 美元。"
+
+#: src/features/register-v2/workflow/pricing/components/ExistingBalanceLabel.tsx
+msgid "Where did this come from?"
+msgstr "这笔资金从哪里来？"
+
+#: src/features/dashboard/components/LeftoverFundsNotice.tsx
+msgid "Withdraw"
+msgstr "提取"
+
+#: src/features/navigation/Header/account/WalletSection.tsx
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Withdraw leftover funds"
+msgstr "提取剩余资金"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Withdraw to wallet"
+msgstr "提取到钱包"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Withdrawing requires a wallet transaction and ETH for gas."
+msgstr "提取需要通过钱包发起一笔交易，并用 ETH 支付网络费。"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Withdrawing…"
+msgstr "正在提取…"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "Wrapped name access"
+msgstr "已封装域名的转移权限"
+
+#: src/features/notifications/RequireBackendAuth.tsx
+msgid "Wrong wallet connected"
+msgstr "连接的钱包不正确"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "X"
+msgstr "X"
+
+#: src/components/AnalyticsConsentBanner.tsx
+msgid "Yes, happy to help"
+msgstr "好的，我愿意帮忙"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Yes. Type alice.eth in the 'send to' field instead of 0x74...2d35 - the app looks up the address automatically."
+msgstr "可以。在收款地址栏中输入 alice.eth 即可，应用会自动查找对应的地址，无需输入 0x74...2d35。"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Yes. You can update it anytime. You can even use different primary names on different networks (L2s)."
+msgstr "可以，随时都能修改。你还可以在不同的二层网络（L2）上设置不同的主域名。"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "You approve"
+msgstr "授权金额"
+
+#: src/features/register-v2/workflow/pricing/components/PriceCooldownBanner/PriceCooldownExpandedContent.tsx
+msgid "You can buy this name at any point during the {periodDays}-day cooldown."
+msgstr "在为期 {periodDays} 天的溢价递减期内，你可以随时购买此域名。"
+
+#: src/features/wallet/components/EnableSessionModal.tsx
+msgid "You can keep browsing, but registering or managing names needs a session.<0/>Try again when you're ready."
+msgstr "你可以继续浏览，注册或管理域名需要建立会话。<0/>准备好后请重试。"
+
+#: src/features/wallet/components/BackendAuthModal.tsx
+msgid "You can sign in anytime from your wallet menu."
+msgstr "你可以随时从钱包菜单登录。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "You cancelled the request."
+msgstr "你已取消请求。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "You do not have enough {walletSelection} for this transaction."
+msgstr "你的 {walletSelection} 余额不足以完成此交易。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "You do not have enough funds to complete this transaction."
+msgstr "你的余额不足以完成此交易。"
+
+#: src/features/register-v2/workflow/pricing/components/L2SourceListItem.tsx
+msgid "You do not have enough USDC for this transaction."
+msgstr "你的 USDC 余额不足以完成此交易。"
+
+#: src/features/migration/components/MigrationModal.tsx
+msgid "You have <0>{eligibleNameCount}</0> names that are eligible for upgrade"
+msgstr "你有 <0>{eligibleNameCount}</0> 个域名可以升级"
+
+#: src/features/profile/components/dialogs/edit-profile/useEditProfilePreview.ts
+msgid "You have unpublished changes. Are you sure you want to leave?"
+msgstr "你还有未发布的更改。确定要离开吗？"
+
+#: src/features/profile/components/dialogs/edit-profile/EditProfileDialogFooter.tsx
+msgid "You haven't made changes yet. Edit your profile then click here to preview those changes."
+msgstr "你还没有做出更改。编辑个人资料后，点击此处即可预览更改。"
+
+#: src/features/dashboard/pages/DashboardPage.tsx
+msgid "You haven't set a primary name yet."
+msgstr "你还没有设置主域名。"
+
+#: src/features/migration/components/SubnameUpgradeExplanation.tsx
+msgid "You keep control of the subnames as the parent's owner. They stay active for as long as the parent name does."
+msgstr "作为父域名所有者，你将继续控制这些子域名。只要父域名有效，子域名就会保持有效。"
+
+#: src/features/notifications/settings/contact-methods/email.tsx
+msgid "You may miss important alerts if you remove this contact method. Are you sure you want to continue?"
+msgstr "移除此联系方式后，你可能会错过重要提醒。确定要继续吗？"
+
+#: src/features/notifications/settings/contact-methods/telegram.tsx
+msgid "You may miss important notifications if you remove this contact method. Are you sure you want to continue?"
+msgstr "移除此联系方式后，你可能会错过重要通知。确定要继续吗？"
+
+#. placeholder {0}: getEthShortfall(short)
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "You need {0} ETH more for the swap and its gas."
+msgstr "你还需要 {0} ETH 来完成兑换并支付网络费。"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "You need to verify your wallet ownership to manage your notification preferences."
+msgstr "请先验证钱包所有权，再管理通知偏好设置。"
+
+#: src/features/register-v2/workflow/pricing/components/PaymentReceipt.tsx
+msgid "You pay"
+msgstr "支付金额"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "You will be wrapping your ETH into WETH, swapping WETH for USDC, which will then be used to register the name. The final price can shift slightly with the market price."
+msgstr "你的 ETH 将先封装为 WETH，再兑换成 USDC，用于注册域名。最终价格可能随市场行情小幅波动。"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "You will be wrapping your ETH into WETH, swapping WETH for USDC, which will then be used to renew the name. The final price can shift slightly with the market price."
+msgstr "你的 ETH 将先封装为 WETH，再兑换成 USDC，用于为域名续费。最终价格可能随市场行情小幅波动。"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+msgid "You will be wrapping your ETH into WETH, swapping WETH for USDC, which will then be used to renew the names. The final price can shift slightly with the market price."
+msgstr "你的 ETH 将先封装为 WETH，再兑换成 USDC，用于为这些域名续费。最终价格可能随市场行情小幅波动。"
+
+#: src/features/register-v2/workflow/registering/components/NotificationSettings.tsx
+msgid "You'll always see important notifications in the app."
+msgstr "你始终可以在应用内查看重要通知。"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "You'll approve <0><1/>.</0>"
+msgstr "你需要在钱包中确认 <0><1/>。</0>"
+
+#: src/features/migration/components/MigrationApprovalSettings.tsx
+msgid "You're all set."
+msgstr "一切就绪。"
+
+#: src/features/migration/components/MigrationProgressBanner.tsx
+msgid "You're almost there!"
+msgstr "快完成了！"
+
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+msgid "You're on ENSv2!"
+msgstr "你已升级到 ENSv2！"
+
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "Your account"
+msgstr "你的账户"
+
+#: src/features/migration/components/success/CommemorativeNftClaimDialog.tsx
+msgid "Your account could not be checked. Please try again."
+msgstr "无法检查你的账户，请重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Your browser blocked the permission prompt, so notifications couldn't be enabled. Allow notifications for this site, then try again."
+msgstr "浏览器拦截了权限请求，无法开启通知。请允许此网站发送通知后重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Your browser can't reach a push delivery service. Check your browser's push settings, then try again."
+msgstr "浏览器无法连接到推送服务。请检查浏览器的推送设置后重试。"
+
+#: src/features/notifications/settings/contact-methods/pushErrorCopy.ts
+msgid "Your browser took too long to register for push messages. Check your connection, then try again."
+msgstr "浏览器注册推送消息超时。请检查网络连接后重试。"
+
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Your card is ready to preview. Minting is optional and you pay the network gas."
+msgstr "你的卡片已可预览。你可以自行决定是否铸造，铸造时需支付网络费。"
+
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+msgid "Your commemorative NFT"
+msgstr "你的纪念 NFT"
+
+#: src/features/register-v2/workflow/registering/components/RegistrationCompletionBanner.tsx
+msgid "Your ENS domain has been successfully registered and is now active."
+msgstr "你的 ENS 域名已注册成功并生效。"
+
+#: src/features/dashboard/components/PrimaryNameCard.tsx
+msgid "Your ENS name"
+msgstr "你的 ENS 域名"
+
+#: src/features/landing/ProfilesShowcase.tsx
+msgid "Your ENS name is your onchain identity. Personalize it with an avatar, a banner, and the links that matter most. Showcase your work, connect your socials, and make it easy for anyone to verify and follow you across the web."
+msgstr "ENS 域名就是你的链上身份。添加头像、横幅和常用链接，展示你的作品，关联社交账号，让大家在不同平台都能确认你的身份并关注你。"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Your ENS name replaces your wallet addresses so friends and clients can send money to <0>friend.eth</0> instead of a confusing jumble of letters and numbers."
+msgstr "有了 ENS 域名，朋友和客户只要输入 <0>friend.eth</0> 就能给你转账，无需记住一长串字母和数字组成的钱包地址。"
+
+#: src/features/landing/IntegrationsSection.tsx
+msgid "Your ENS name works across web3"
+msgstr "在各类 Web3 应用中使用你的 ENS 域名"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Your ENSv2 moment is waiting"
+msgstr "记录你的 ENSv2 时刻"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Your existing balance covers the registration and its network fee, so nothing is charged from your wallet. Your wallet may still ask you to sign to start the registration."
+msgstr "现有余额足够支付注册费和网络费，无需从钱包扣款。钱包仍可能提示你签名以开始注册。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "Your expired name is now in its {graceDays}-day grace period. Renew by <0>{formattedGraceEnd}</0> to keep it. While in grace, the name won't work with its records."
+msgstr "你的域名已过期，现处于 {graceDays} 天的宽限期内。请在 <0>{formattedGraceEnd}</0> 前续费以保留域名。宽限期内，域名记录无法解析。"
+
+#: src/features/migration/components/success/CommemorativeNftTraitsTooltip.tsx
+msgid "Your journey with ENS has given you these <0>traits</0>"
+msgstr "你在 ENS 的经历赋予了你这些<0>属性</0>"
+
+#: src/features/dashboard/components/LeftoverFundsNotice.tsx
+#: src/features/navigation/Header/account/WalletSection.tsx
+msgid "Your leftover funds are back in your wallet."
+msgstr "剩余资金已退回你的钱包。"
+
+#: src/features/migration/commemorative-nft/claimMessages.ts
+msgid "Your mint was submitted. Check its status before trying another mint."
+msgstr "铸造请求已提交。请先查看状态，再尝试重新铸造。"
+
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Your mint was submitted. Check its status to continue."
+msgstr "铸造请求已提交。请查看状态后继续。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "Your name is in grace period"
+msgstr "你的域名处于宽限期内"
+
+#: src/features/landing/FeaturesCarousel.tsx
+msgid "Your name lives onchain - you own it, not a platform. Sign in to web3 apps with your <0>.eth name</0> and your ENS profile will load automatically."
+msgstr "你的域名保存在链上，所有权归你。使用 <0>.eth 域名</0>登录 Web3 应用时，你的 ENS 个人资料会自动加载。"
+
+#: src/features/register-v2/workflow/registering/components/PrimaryNameSetupNotice.tsx
+msgid "Your name was registered, but we couldn't set it as your primary name. You can set it anytime from your profile."
+msgstr "域名已注册，但未能设为主域名。你随时可以在个人资料中设置。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Your names are ready to upgrade"
+msgstr "你的域名已可升级"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Your names are upgraded one batch at a time. If an upgrade transaction fails, none of the names in that batch change. Earlier batches and permissions stay in place. Nothing is signed automatically, so review every request in your wallet."
+msgstr "域名将分批升级。如果某笔升级交易失败，该批次的所有域名都会保持原状。之前的批次和权限不受影响。系统不会自动签名，请在钱包中逐一核对请求。"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Your names can't be upgraded"
+msgstr "你的域名无法升级"
+
+#: src/features/migration/components/SelectNamesStepSelectionOptions.tsx
+msgid "Your names, text records, and addresses will be carried over during the upgrade"
+msgstr "升级时会一并迁移你的域名、文本记录和地址"
+
+#: src/features/migration/components/MigrationSuccessDialog.tsx
+msgid "Your new profile is ready."
+msgstr "你的新个人资料已就绪。"
+
+#: src/features/register-v2/workflow/pricing/components/ExistingBalanceLabel.tsx
+msgid "Your own USDC, left in your ENS account by a payment you started earlier. It is spent first, so your wallet pays the rest. Nothing extra is charged for it."
+msgstr "这是你之前发起付款后留在 ENS 账户中的 USDC。系统会优先使用这笔余额，剩余部分由钱包支付，不会额外收费。"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Your payments go through your smart account, which is topped up for the highest quoted cost. Anything that isn't spent stays there. You can send it back to your wallet at any time."
+msgstr "付款通过你的智能账户完成。系统会按报价上限转入资金，未用完的部分会留在智能账户中。你可以随时将余额转回钱包。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Your permissions changed. Go back to check the updated estimate."
+msgstr "你的权限已更改。请返回查看更新后的估算费用。"
+
+#: src/features/register-v2/state/useRegistrationResume.ts
+msgid "Your previous registration attempt expired. Starting over."
+msgstr "上次注册请求已过期，正在重新开始。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "Your primary name expired {daysSinceExpiry, plural, one {# day} other {# days}} ago and is now in its {graceDays}-day grace period. Renew by <0>{formattedGraceEnd}</0> to keep it. While in grace, the name won't work with its records."
+msgstr "你的主域名已于 {daysSinceExpiry, plural, one {# 天} other {# 天}}前过期，现处于 {graceDays} 天的宽限期内。请在 <0>{formattedGraceEnd}</0> 前续费以保留域名。宽限期内，域名记录无法解析。"
+
+#: src/features/grace/components/GracePeriodBanner.tsx
+msgid "Your primary name has expired."
+msgstr "你的主域名已过期。"
+
+#: src/features/dashboard/components/FaqSection.tsx
+msgid "Your primary name is the .eth name that apps show in place of your wallet address, so people see alice.eth instead of 0x74...2d35."
+msgstr "主域名是应用用来显示你钱包身份的 .eth 域名。设置后，大家看到的会是 alice.eth 这样的域名，无需辨认 0x74...2d35 这样的地址。"
+
+#: src/features/register-v2/state/useOrphanRegistrationCleanup.ts
+msgid "Your registration completed while you were away."
+msgstr "你离开期间，注册已完成。"
+
+#: src/features/register-v2/workflow/registering/RegisteringStep.tsx
+msgid "Your registration is in progress. Leaving may interrupt it. Are you sure you want to leave?"
+msgstr "正在注册，离开可能会中断注册。确定要离开吗？"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Your registration of {heldForRegistration} is waiting to complete and needs these funds. You can withdraw what's left once it's done."
+msgstr "{heldForRegistration} 的注册尚未完成，仍需使用这笔资金。注册完成后，你可以提取剩余资金。"
+
+#: src/features/renew/workflow/renewing/RenewingStep.tsx
+msgid "Your renewal is in progress. Leaving may interrupt it. Are you sure you want to leave?"
+msgstr "正在续费，离开可能会中断续费。确定要离开吗？"
+
+#: src/features/migration/components/SelectNamesStep.tsx
+msgid "Your saved upgrade needs attention"
+msgstr "请处理已保存的升级任务"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Your smart account also holds {leftoverFunds} left over from earlier payments. It will be sent back to your wallet in one more transaction."
+msgstr "你的智能账户中还有之前付款剩下的 {leftoverFunds}。这笔资金将通过另一笔交易退回你的钱包。"
+
+#: src/features/wallet/components/RevokeSessionsModal.tsx
+msgid "Your smart account also holds {leftoverFunds}, which your registration of {heldFor} needs to complete. It stays there, and you can withdraw what's left once the registration is done."
+msgstr "你的智能账户中还有 {leftoverFunds}，注册 {heldFor} 仍需使用这笔资金。资金将留在智能账户中，注册完成后你可以提取剩余部分。"
+
+#: src/features/wallet/components/WithdrawLeftoverFundsModal.tsx
+msgid "Your smart account has no leftover funds."
+msgstr "你的智能账户中没有剩余资金。"
+
+#: src/features/dashboard/components/LeftoverFundsNotice.tsx
+msgid "Your smart account holds {amount} left over from your payments."
+msgstr "你的智能账户中有付款后剩下的 {amount}。"
+
+#: src/features/dashboard/components/LeftoverFundsNotice.tsx
+msgid "Your smart account holds {amount}, which your registration of {registrationName} still needs."
+msgstr "你的智能账户中有 {amount}，注册 {registrationName} 仍需使用这笔资金。"
+
+#: src/lib/smart-account/SmartAccountContext.tsx
+msgid "Your smart account isn't set up on-chain yet. Sessions you signed for it still work once anyone sets it up, so revoking needs a setup transaction first."
+msgstr "你的智能账户尚未在链上创建。任何人创建该账户后，你之前为它签署的会话仍会生效。因此，撤销会话前需要先发起一笔创建账户的交易。"
+
+#: src/features/register-v2/workflow/result/FailureStep.tsx
+msgid "Your smart account no longer has enough funds to finish registering {label}.eth. This can happen if funds are withdrawn in another tab or browser while a registration is running."
+msgstr "智能账户中的资金已不足以完成 {label}.eth 的注册。注册期间在其他标签页或浏览器中提取资金，可能会导致此问题。"
+
+#: src/features/migration/components/SubnameMigrationDialog.tsx
+msgid "Your subnames are unaffected"
+msgstr "你的子域名不受影响"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Your upgrade account doesn't match this wallet. Reconnect the owner wallet."
+msgstr "升级所用的账户与当前钱包不匹配。请重新连接域名所有者的钱包。"
+
+#: src/features/migration/components/success/CommemorativeNftMintBanner.tsx
+#: src/features/migration/components/success/CommemorativeNftProfileSection.tsx
+msgid "Your upgrades still need to be verified. Check again to continue."
+msgstr "升级结果仍需验证。请再次检查后继续。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+msgid "Your wallet address can only have one primary ENS name, which will display instead of your wallet address across apps and wallets."
+msgstr "每个钱包地址只能设置一个 ENS 主域名。设置后，应用和钱包会用主域名代替钱包地址来显示你的身份。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Your wallet and your smart account both lost permission to update your names' records. Restore the permission in your profile, then try again."
+msgstr "你的钱包和智能账户都已失去更新域名记录的权限。请在个人资料中恢复权限后重试。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Your wallet and your smart account both lost permission to update your names' records. Restore the permission in your profile, then try again. No names were changed."
+msgstr "你的钱包和智能账户都已失去更新域名记录的权限。请在个人资料中恢复权限后重试。未更改任何域名。"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+msgid "Your wallet asks you to approve the payment if needed, then to confirm each name's renewal."
+msgstr "如需付款授权，钱包会先提示你授权。随后，你需要在钱包中逐一确认每个域名的续费。"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Your wallet asks you to approve the payment if needed, then to confirm the renewal transaction."
+msgstr "如需付款授权，钱包会先提示你授权。随后，你需要在钱包中确认续费交易。"
+
+#: src/features/migration/service/migrationPreparationError.ts
+msgid "Your wallet cannot receive ENSv2 name tokens with its current configuration. Ask your wallet's support for a compatible configuration before upgrading."
+msgstr "按当前配置，你的钱包无法接收 ENSv2 域名代币。升级前，请联系钱包客服了解兼容的配置。"
+
+#: src/features/dashboard/components/ChoosePrimaryNameDialog.tsx
+#: src/features/profile/components/dialogs/edit-profile/useEditProfileDialogSave.ts
+msgid "Your wallet does not have permission to change the resolver for this name. For a subname, the parent name’s owner controls this."
+msgstr "你的钱包无权更换此域名的解析器。如果这是子域名，此权限由父域名所有者控制。"
+
+#: src/features/renew/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Your wallet first asks you to sign a payment of the amount shown on {l2ChainName}. Once it arrives, you sign the renewal itself."
+msgstr "钱包会先提示你在 {l2ChainName} 上按所示金额签署付款请求。款项到账后，再签署续费请求。"
+
+#: src/features/bulk-renew/components/BulkRenewPaymentStep.tsx
+msgid "Your wallet first asks you to sign a payment of the amount shown on {l2ChainName}. Once it arrives, you sign the renewal, once for every 25 names."
+msgstr "钱包会先提示你在 {l2ChainName} 上按所示金额签署付款请求。款项到账后，再签署续费请求，每 25 个域名签名一次。"
+
+#: src/components/HcaFundingConfirmDialog.tsx
+msgid "Your wallet has already given your smart account an allowance that covers this, so you won't be asked to approve it: the amount moves when you sign."
+msgstr "你的钱包已为智能账户授予足够的额度，无需再次授权。签名时即会划转这笔款项。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Your wallet needs a separate transaction to approve USDC for your smart account. This costs ETH gas. After it confirms, sign the registration setup in your wallet. The registration will then continue."
+msgstr "你的钱包需要单独发起一笔交易，授权智能账户使用 USDC，并用 ETH 支付网络费。交易确认后，请在钱包中签署注册设置请求，随后将继续注册。"
+
+#: src/components/HcaFundingApprovalDialog.tsx
+msgid "Your wallet needs a separate transaction to approve USDC for your smart account. This costs ETH gas. After it confirms, you can sign the renewal."
+msgstr "你的钱包需要单独发起一笔交易，授权智能账户使用 USDC，并用 ETH 支付网络费。交易确认后，即可签署续费请求。"
+
+#: src/features/migration/pages/MigrationPage.tsx
+msgid "Your wallet needs more ETH for network fees. Add ETH and try again."
+msgstr "钱包中用于支付网络费的 ETH 不足。请转入 ETH 后重试。"
+
+#: src/features/migration/components/WalletConfirmationStepsDialog.tsx
+msgid "Your wallet sends this one, because your temporary account no longer has permission to update these records."
+msgstr "你的临时账户已无权更新这些记录，因此本次交易由你的钱包发送。"
+
+#: src/features/migration/components/SelectNamesStepFooter.tsx
+msgid "Your wallet shows the final fee before you approve."
+msgstr "钱包会在你批准前显示最终费用。"
+
+#: src/features/register-v2/workflow/pricing/components/EthPaymentListItem.tsx
+msgid "Your wallet swaps ETH for the USDC this registration needs on Uniswap, and gets back any ETH the swap does not use."
+msgstr "你的钱包会在 Uniswap 上将 ETH 兑换为本次注册所需的 USDC，未用完的 ETH 会退回钱包。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Your wallet will ask you to sign a payment approval for the amount shown. This allows that USDC to pay for registration and network fees. Registration starts after you sign."
+msgstr "钱包会提示你按所示金额签署付款授权，允许使用这笔 USDC 支付注册费和网络费。签名后即开始注册。"
+
+#: src/features/register-v2/workflow/pricing/components/TokenPickerContent.tsx
+msgid "Your wallet will ask you to sign a payment of the amount shown on {l2Chain}. Registration starts once it arrives."
+msgstr "钱包会提示你在 {l2Chain} 上按所示金额签署付款请求。款项到账后即开始注册。"
+
+#: src/features/navigation/Header/navigation/NavigationContent.tsx
+msgid "YouTube"
+msgstr "YouTube"
