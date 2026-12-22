@@ -48,6 +48,7 @@ const signIn = (
 describe('signInBackendMutation', () => {
   afterEach(() => {
     backendAuthStore.trigger.signOut()
+    vi.clearAllMocks()
   })
 
   it('moves the wallet to the app chain before it signs', async () => {

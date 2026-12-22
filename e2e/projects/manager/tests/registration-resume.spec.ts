@@ -24,8 +24,9 @@
  * that wrongly re-ran the setup bundle would show up as a permit signature.
  */
 
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { toFunctionSelector } from 'viem'
 import {
   authorizeTransactionsWhile,
   test,
@@ -41,6 +42,9 @@ import {
 import { findSearchInput } from '../../../helpers/search-input.js'
 
 const COMMIT_TX_ID = 'tx-reg-commit'
+const COMMITMENT_AT_SELECTOR = toFunctionSelector(
+  'commitmentAt(bytes32)',
+).slice(2)
 /** MAX_COMMITMENT_AGE on the v2 registrar is 24h; overshoot it comfortably. */
 const BEYOND_MAX_COMMITMENT_AGE_SECONDS = 24 * 60 * 60 + 60 * 60
 /** Must match `registrationPersistence.ts`. */
@@ -195,6 +199,47 @@ test.describe('registration resume after reload (Rhinestone HCA)', () => {
     ).toBe(0)
 
     expect(afterReload.getStatesFor(COMMIT_TX_ID)).toEqual([])
+  })
+
+  test('retries to completion after the resumed commitment check fails', async ({
+    connectedPage: page,
+    wallet,
+  }) => {
+    // At least as long as the ticket's example label.
+    const label = uniqueLabel('rh-resume-retry')
+    const monitor = await registerUntilCommitConfirmed(page, label)
+
+    // A short RPC outage on `commitmentAt` reads during the resume.
+    const rpcOutage = (route: Route) =>
+      route.request().postData()?.includes(COMMITMENT_AT_SELECTOR)
+        ? route.fulfill({ status: 503, body: 'Service Unavailable' })
+        : route.fallback()
+    await page.route('**/rpc**', rpcOutage)
+    await reloadAndWatch(page, monitor)
+
+    await expect(page.getByText('Registration Failed').first()).toBeVisible({
+      timeout: 120_000,
+    })
+    await page.unroute('**/rpc**', rpcOutage)
+
+    await page.getByRole('button', { name: 'Try Again' }).click()
+
+    let registrationComplete = false
+    const authorizeTxs = authorizeTransactionsWhile(
+      page,
+      wallet as never,
+      () => registrationComplete,
+    )
+    await dismissNotificationSettings(page)
+    await expectFlowSuccess(page, {
+      success: page
+        .getByRole('status')
+        .filter({ hasText: 'Registration Complete' }),
+      failureTitle: 'Registration Failed',
+      timeout: 240_000,
+    })
+    registrationComplete = true
+    await authorizeTxs
   })
 
   test('restarts cleanly when the stored commitment has expired', async ({
