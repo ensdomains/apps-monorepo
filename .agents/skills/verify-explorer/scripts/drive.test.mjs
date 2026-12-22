@@ -7,8 +7,11 @@ import { it } from 'node:test'
 
 // The real runner in a folder of its own, with a small stand-in for Playwright.
 const playwright = `
-const { writeFileSync } = require('node:fs')
-exports.expect = { configure: () => () => {} }
+const { existsSync, rmSync, writeFileSync } = require('node:fs')
+const never = () => new Promise(() => {})
+const expect = () => ({ toBe: () => {}, toPass: never })
+expect.poll = () => ({ toBe: never, not: { toBe: never } })
+exports.expect = { configure: () => expect }
 exports.chromium = { launch: async () => ({
   version: () => 'stand-in',
   close: () => new Promise((done) => setTimeout(done, 10)),
@@ -27,7 +30,11 @@ exports.chromium = { launch: async () => ({
         url: () => 'about:blank',
         screenshot: async () => {},
         locator: () => ({ ariaSnapshot: async () => '' }),
-        video: () => ({ path: async () => video }),
+        dropVideo: () => rmSync(video),
+        video: () => ({ path: async () => {
+          if (existsSync(video)) return video
+          throw new Error('Page did not produce any video frames')
+        } }),
         waitForResponse: () => new Promise((_resolve, reject) => { rejectPending = reject }),
       }),
     }
@@ -45,7 +52,7 @@ const drive = (context, body) => {
   writeFileSync(join(root, 'git'), '#!/bin/sh\necho test-head\n', { mode: 0o700 })
   writeFileSync(join(root, 'lsof'), `#!/bin/sh\necho ${process.pid}\n`, { mode: 0o700 })
   writeFileSync(join(root, 'run.json'), JSON.stringify({ id: 'test', mode: 'dev', status: 'running', pid: process.pid, port: 1 }))
-  writeFileSync(join(root, 'script.mjs'), `export default async ({ page, step }) => {${body}}`)
+  writeFileSync(join(root, 'script.mjs'), `export default async ({ page, step, expect }) => {${body}}`)
   const { status } = spawnSync(
     process.execPath,
     [join(scripts, 'drive.mjs'), '--run', root, '--script', join(root, 'script.mjs'), '--viewport', 'desktop', '--no-gif'],
@@ -68,6 +75,33 @@ it('fails with a report when a promise the script did not await is rejected', (c
   for (const file of ['result.json', 'SUMMARY.md', 'video.webm']) assert.ok(files.includes(file), file)
   assert.equal(result().status, 'fail')
   assert.match(result().error, /did not await.*the context closed/)
+})
+
+for (const [name, body, error, stepError] of [
+  ['expect.poll', "await step('open', async () => { expect.poll(() => 1).toBe(0) })", /toBe was still running/],
+  ['expect.poll with not', "await step('open', async () => { expect.poll(() => 1).not.toBe(1) })", /toBe was still running/],
+  ['toPass after the last step', "await step('open', async () => {}); expect(() => {}).toPass()", /toPass was still running/],
+  ['a value given to expect', "await step('open', async () => { expect(Promise.resolve(false)).toBe(true) })", /got a promise/, /got a promise/],
+  ['a check of its own', "await step('open', async () => {}); (async () => { while (true) await new Promise((done) => setTimeout(done, 50)) })()", /timer of the script/],
+  ['a step', "step('open', () => new Promise(() => {}))", /step was still running/, /did not finish/],
+]) {
+  it(`fails a script that forgot await before ${name}`, (context) => {
+    const { status, result } = drive(context, body)
+    assert.equal(status, 1)
+    assert.match(result().error, error)
+    if (stepError) assert.match(result().steps[0].error, stepError)
+  })
+}
+
+it('passes a script that lost a race on purpose', (context) => {
+  const { status } = drive(context, "await step('open', async () => { await Promise.race([Promise.resolve(), expect.poll(() => 1).toBe(0)]); await new Promise((done) => setTimeout(done, 20)) })")
+  assert.equal(status, 0)
+})
+
+it('fails with a report when no video was written', (context) => {
+  const { status, result } = drive(context, "await step('open', async () => {}); page.dropVideo()")
+  assert.equal(status, 1)
+  assert.match(result().error, /no video/)
 })
 
 it('fails a script that ran no step', (context) => {

@@ -7,6 +7,7 @@
 // --wallet (stack runs only): the headless wallet of the browser tests, on the run's own Anvil.
 // Exit 0: the script passed at every viewport. 1: it failed. 2: harness or run-health error.
 import { execFileSync, spawn } from 'node:child_process'
+import { createHook } from 'node:async_hooks'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -353,6 +354,75 @@ const uniqueDir = (base) => {
   return dir
 }
 
+// What the script starts must be over when it returns. A call that is still running then rejects,
+// and Node reports that rejection only if nothing in the script waits for the call.
+const watchScript = (scriptFile) => {
+  let endScript
+  const scriptEnd = new Promise((done) => {
+    endScript = done
+  })
+  const untilEnd = (name, result) =>
+    typeof result?.then === 'function'
+      ? Promise.race([result, scriptEnd.then(() => { throw new Error(`${name} was still running when the script returned`) })])
+      : result
+  const awaited = (name, call) => (...args) => untilEnd(name, call(...args))
+
+  const checkedMatchers = (matchers, isPromise) => new Proxy({}, {
+    get: (_target, name) => {
+      const matcher = matchers[name]
+      if (typeof matcher === 'object') return checkedMatchers(matcher, isPromise && name === 'not')
+      if (typeof matcher !== 'function') return matcher
+      return (...args) => {
+        if (isPromise) throw new Error(`expect got a promise before ${name}: await the value first`)
+        return untilEnd(`expect ${name}`, matcher(...args))
+      }
+    },
+  })
+  const checkedExpect = (original) => new Proxy(original, {
+    apply: (_target, _self, args) => checkedMatchers(original(...args), typeof args[0]?.then === 'function'),
+    get: (_target, name) => {
+      if (name === 'poll') return (...args) => checkedMatchers(original.poll(...args), false)
+      if (name === 'soft') return (...args) => checkedMatchers(original.soft(...args), typeof args[0]?.then === 'function')
+      if (name === 'configure' || name === 'extend') return (...args) => checkedExpect(original[name](...args))
+      return original[name]
+    },
+  })
+
+  // Timers and requests that the script starts by itself, not through the runner.
+  const scriptUrl = pathToFileURL(scriptFile).href
+  const calledByScript = () => {
+    const callers = String(new Error().stack).split('\n').slice(1)
+    return callers.find((line) => line.includes(import.meta.url) === false && /node:|\(<anonymous>\)/.test(line) === false)?.includes(scriptUrl) === true
+  }
+  const timers = new Set()
+  const hook = createHook({
+    init: (id, type) => {
+      if (type === 'Timeout' && calledByScript()) timers.add(id)
+    },
+    before: (id) => timers.delete(id),
+    destroy: (id) => timers.delete(id),
+  }).enable()
+  const { fetch } = globalThis
+  globalThis.fetch = (...args) => (calledByScript() ? untilEnd('fetch', fetch(...args)) : fetch(...args))
+
+  return {
+    awaited,
+    checkedExpect,
+    // Ends the script's calls. True when a timer of the script is still running.
+    finish: async () => {
+      // One turn, so that a timer the script has just cleared is gone.
+      await new Promise(setImmediate)
+      endScript()
+      await new Promise(setImmediate)
+      return timers.size > 0
+    },
+    stop: () => {
+      hook.disable()
+      globalThis.fetch = fetch
+    },
+  }
+}
+
 const runViewport = async ({
   chromium,
   expect,
@@ -561,7 +631,9 @@ const runViewport = async ({
   }
 
   let stepNumber = 0
+  let isOver = false
   const step = async (label, fn) => {
+    if (isOver) throw new Error('the run has ended')
     stepNumber++
     const base = `${String(stepNumber).padStart(2, '0')}-${slug(label)}`
     const entry = { n: stepNumber, label, ok: false }
@@ -569,7 +641,7 @@ const runViewport = async ({
     console.log(`  step ${base}`)
     try {
       const value = await fn()
-      entry.ok = true
+      if (!isOver) entry.ok = true
       Object.assign(entry, await capture(base))
       return value
     } catch (error) {
@@ -584,11 +656,12 @@ const runViewport = async ({
     console.log(`  note ${entry.text}`)
   }
 
+  const watch = watchScript(scriptFile)
   try {
     await mod.default({
       page,
-      expect,
-      step,
+      expect: watch.checkedExpect(expect),
+      step: watch.awaited('step', step),
       note,
       baseURL: run.url,
       viewport: viewportName,
@@ -596,11 +669,14 @@ const runViewport = async ({
       stack,
       wallet,
       accounts: walletKit?.addresses ?? [],
-      approve,
-      connectWallet,
-      switchAccount,
+      approve: watch.awaited('approve', approve),
+      connectWallet: watch.awaited('connectWallet', connectWallet),
+      switchAccount: watch.awaited('switchAccount', switchAccount),
       Web3RequestKind: kinds,
     })
+    const hasTimer = await watch.finish()
+    if (lateError === null && hasTimer)
+      throw new Error('a timer of the script was still running when it returned: await it or clear it')
     if (mod.meta?.failOnPageError && result.pageErrors > 0) {
       throw new Error(
         `${result.pageErrors} uncaught page error(s), see console.jsonl`,
@@ -612,6 +688,11 @@ const runViewport = async ({
   } catch (error) {
     result.error = String(error?.stack ?? error)
   }
+  isOver = true
+  watch.stop()
+  for (const entry of result.steps) {
+    if (!entry.ok) entry.error ??= 'did not finish'
+  }
   result.finalUrl = page.url()
   if (args.trace)
     await context.tracing
@@ -620,7 +701,9 @@ const runViewport = async ({
   const video = page.video()
   await context.close()
   await browser.close()
-  if (video) fs.renameSync(await video.path(), path.join(dir, 'video.webm'))
+  // Playwright throws here when a very short run recorded no picture.
+  const recording = await video?.path().catch(() => null)
+  if (recording && fs.existsSync(recording)) fs.renameSync(recording, path.join(dir, 'video.webm'))
   process.off('unhandledRejection', keepLateError)
   if (lateError) {
     result.status = 'fail'
@@ -630,6 +713,8 @@ const runViewport = async ({
   // The GIF never changes the verdict.
   if (!fs.existsSync(path.join(dir, 'video.webm'))) {
     result.video = null
+    result.status = 'fail'
+    result.error ??= 'no video was written'
     result.gif = { status: 'none', reason: 'no video was written' }
   } else if (args.noGif) {
     result.gif = { status: 'skipped', reason: '--no-gif' }
