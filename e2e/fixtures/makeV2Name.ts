@@ -491,7 +491,7 @@ async function authorizeHcaOnResolver(
   await waitForTx(tx)
 }
 
-async function deployResolverProxy(
+export async function deployResolverProxy(
   nameLabel: string,
   owner: Address,
 ): Promise<Address> {

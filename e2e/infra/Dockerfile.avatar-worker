@@ -1,0 +1,35 @@
+# Runs github.com/ensdomains/ens-avatar-worker (the image upload service the
+# Manager posts avatars and headers to, euc.li in production) locally against
+# the Sepolia fork, for the "avatar-worker" e2e project.
+#
+# Cloned at build time and pinned to a commit, like Dockerfile.metadata-service:
+# bump the pin deliberately, never track a branch. The repo is public, so
+# unlike the metadata service no credential is needed and CI builds this image
+# in the job instead of pulling a prebuilt one.
+#
+# AVATAR_WORKER_COMMIT can be overridden to run the suite against another
+# build, e.g. the parent of a fix to show its tests go red:
+#   AVATAR_WORKER_COMMIT=<sha> docker compose -f e2e/infra/docker-compose.yml \
+#     --profile avatar-worker up -d --build avatar-worker
+FROM node:22-bookworm
+
+ARG AVATAR_WORKER_REPO=https://github.com/ensdomains/ens-avatar-worker.git
+# main as of 2026-12-12: "Merge PR #38", which lets wallets that can set the
+# avatar/header text record upload it (WEB-2373), and includes the
+# 2026-12-07 Sepolia redeploy addresses (PR #37) the fork is pinned to.
+ARG AVATAR_WORKER_COMMIT=767a6b0290b5ed0d4b5f24eae34033a2892df1c4
+
+WORKDIR /app
+
+RUN git clone "${AVATAR_WORKER_REPO}" . \
+    && git checkout "${AVATAR_WORKER_COMMIT}" \
+    && corepack enable \
+    && pnpm install --frozen-lockfile
+
+COPY avatar-worker/entrypoint.sh /app/e2e-entrypoint.sh
+COPY avatar-worker/rpc-fault-proxy.mjs /app/e2e-rpc-fault-proxy.mjs
+RUN chmod +x /app/e2e-entrypoint.sh
+
+EXPOSE 8788
+
+ENTRYPOINT ["/app/e2e-entrypoint.sh"]
