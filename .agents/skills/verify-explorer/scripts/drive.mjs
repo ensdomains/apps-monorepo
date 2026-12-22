@@ -44,7 +44,9 @@ const isThirdParty = (url) => {
   return THIRD_PARTY_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
 }
 
+let isHarnessError = false
 const harnessError = (message) => {
+  isHarnessError = true
   console.error(`drive: ${message}`)
   process.exit(2)
 }
@@ -524,6 +526,20 @@ const runViewport = async ({
     interrupt(lateError)
   }
   process.on('uncaughtException', keepThrow)
+  // A script that ends the process itself, for example with process.exit(), gets a report too.
+  const reportExit = () => {
+    if (isHarnessError) return
+    result.status = 'fail'
+    result.error = 'the process ended before the run did, for example through process.exit()'
+    result.video = null
+    for (const entry of result.steps) {
+      if (!entry.ok) entry.error ??= 'did not finish'
+    }
+    fs.writeFileSync(path.join(dir, 'result.json'), `${JSON.stringify(result, null, 2)}\n`)
+    writeSummary(dir, result)
+    process.exitCode = 1
+  }
+  process.on('exit', reportExit)
 
   // VERIFY_EXPLORER_CHROMIUM: a Chromium executable to use instead of the build the pinned Playwright expects.
   const browser = await chromium.launch({
@@ -736,8 +752,6 @@ const runViewport = async ({
   // Playwright throws here when a very short run recorded no picture.
   const recording = await video?.path().catch(() => null)
   if (recording && fs.existsSync(recording)) fs.renameSync(recording, path.join(dir, 'video.webm'))
-  process.off('unhandledRejection', keepLateError)
-  process.off('uncaughtException', keepThrow)
   if (lateError) {
     result.status = 'fail'
     result.error ??= lateError
@@ -763,6 +777,10 @@ const runViewport = async ({
     `${JSON.stringify(result, null, 2)}\n`,
   )
   writeSummary(dir, result)
+  // Until here, since a timer of the script can throw while the GIF is made.
+  process.off('unhandledRejection', keepLateError)
+  process.off('uncaughtException', keepThrow)
+  process.off('exit', reportExit)
   console.log(`RESULT=${result.status} ${scriptName} ${viewportName}`)
   if (result.status !== 'pass')
     console.log(`ERROR=${String(result.error).split('\n')[0]}`)

@@ -43,6 +43,16 @@ exports.chromium = { launch: async () => ({
   },
 }) }`
 
+const fakeFfmpeg = (seconds) => `#!/bin/sh
+case "$*" in
+  *-encoders) echo ' V..... gif GIF'; exit 0 ;;
+  *palettegen*paletteuse*) exit 1 ;;
+esac
+sleep ${seconds}
+for output; do :; done
+echo picture > "$output"
+`
+
 const drive = (context, body, ffmpeg) => {
   const root = mkdtempSync(join(tmpdir(), 'explorer-drive-'))
   context.after(() => rmSync(root, { recursive: true }))
@@ -122,17 +132,22 @@ it('cuts keys from the URLs in the logs and keeps names and addresses', (context
 })
 
 it('makes the palette and the GIF in two ffmpeg calls', (context) => {
-  const ffmpeg = `#!/bin/sh
-case "$*" in
-  *-encoders) echo ' V..... gif GIF'; exit 0 ;;
-  *palettegen*paletteuse*) exit 1 ;;
-esac
-for output; do :; done
-echo picture > "$output"
-`
-  const { files, result } = drive(context, "await step('open', async () => {})", ffmpeg)
+  const { files, result } = drive(context, "await step('open', async () => {})", fakeFfmpeg(0))
   assert.equal(result().gif.status, 'made')
   assert.deepEqual(files.filter((file) => file.startsWith('video.')), ['video.gif', 'video.webm'])
+})
+
+it('keeps the report when a timer throws again while the GIF is made', (context) => {
+  const { status, files, result } = drive(context, "await step('open', async () => {}); setInterval(() => { throw new Error('broken') }, 50); await new Promise(() => {})", fakeFfmpeg(1))
+  assert.equal(status, 1)
+  assert.match(result().error, /outside its own flow.*broken/)
+  assert.ok(files.includes('SUMMARY.md'))
+})
+
+it('reports a script that ends the process', (context) => {
+  const { status, result } = drive(context, "await step('open', async () => {}); process.exit()")
+  assert.equal(status, 1)
+  assert.match(result().error, /process\.exit/)
 })
 
 it('fails with a report when no video was written', (context) => {
