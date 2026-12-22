@@ -293,12 +293,12 @@ What it receives:
 
 What each helper does:
 
-- `step(label, fn)` awaits `fn`, then saves `NN-<label>.png` and `NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `NN-<label>-failure.png` and `-failure.aria.yml` and throws on, which ends the script as failed.
+- `step(label, fn)` awaits `fn`, then saves `NN-<label>.png` and `NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `NN-<label>-failure.png` and `-failure.aria.yml` and throws on. The run is then a fail, even when your script catches the error.
 - Each screenshot captures only the current viewport. `toBeVisible()` can pass for a control below the fold, especially on mobile. Before the step ends, call `await target.scrollIntoViewIfNeeded()` and then `await expect(target).toBeInViewport()` on the control you want in the screenshot.
 - `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
 - `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
 
-What makes a run pass: the default export resolves without throwing at that viewport, it ran at least one step, no promise it left without `await` was rejected, no check, step, request or timer of it was still running when it returned, no listener or timer of it threw, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. A run without a video is a fail. The GIF never changes the verdict.
+What makes a run pass: the default export resolves without throwing at that viewport, it ran at least one step, no step failed, no promise it left without `await` was rejected, no check, step, request or timer of it was still running when it returned, no listener or timer of it threw, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. A run without a video is a fail. The GIF never changes the verdict.
 
 How to write it:
 

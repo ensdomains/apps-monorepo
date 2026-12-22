@@ -63,7 +63,7 @@ exports.injectHeadlessWeb3Provider = async () => ({ authorize: () => new Promise
   'viem/chains.js': 'exports.sepolia = {}',
 }
 
-const drive = (context, body, { ffmpeg, wallet = false } = {}) => {
+const drive = (context, body, { ffmpeg, wallet = false, top = '' } = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'explorer-drive-'))
   context.after(() => rmSync(root, { recursive: true }))
   const scripts = join(root, '.agents/skills/verify-explorer/scripts')
@@ -79,16 +79,17 @@ const drive = (context, body, { ffmpeg, wallet = false } = {}) => {
     writeFileSync(join(root, 'e2e/node_modules', file), source)
   }
   writeFileSync(join(root, 'helper.mjs'), 'export const check = async () => { await new Promise((done) => setTimeout(done, 9000)); throw new Error() }')
-  writeFileSync(join(root, 'script.mjs'), `export default async ({ page, step, expect, approve }) => {${body}}`)
+  writeFileSync(join(root, 'script.mjs'), `${top}
+export default async ({ page, step, expect, approve }) => {${body}}`)
   if (ffmpeg) writeFileSync(join(root, 'ffmpeg'), ffmpeg, { mode: 0o700 })
-  const { status } = spawnSync(
+  const { status, stdout } = spawnSync(
     process.execPath,
     [join(scripts, 'drive.mjs'), '--run', root, '--script', join(root, 'script.mjs'), '--viewport', 'desktop', ...(ffmpeg ? [] : ['--no-gif']), ...(wallet ? ['--wallet'] : [])],
     { env: { PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' },
   )
   const drives = join(root, 'evidence/drives')
   const evidence = join(drives, readdirSync(drives)[0])
-  return { status, evidence, files: readdirSync(evidence), result: () => JSON.parse(readFileSync(join(evidence, 'result.json'), 'utf8')) }
+  return { status, stdout, evidence, files: readdirSync(evidence), result: () => JSON.parse(readFileSync(join(evidence, 'result.json'), 'utf8')) }
 }
 
 it('passes a script whose step passed', (context) => {
@@ -122,6 +123,22 @@ for (const [name, body, error, stepError] of [
     if (stepError) assert.match(result().steps[0].error, stepError)
   })
 }
+
+it('fails a script that forgot await before a request', (context) => {
+  const { status, result } = drive(context, `await step('open', async () => {})
+    const server = (await import('node:http')).createServer(() => {})
+    await new Promise((done) => server.listen(0, '127.0.0.1', done))
+    fetch('http://127.0.0.1:' + server.address().port)`)
+  assert.equal(status, 1)
+  assert.match(result().error, /fetch was still running/)
+})
+
+it('fails a script that caught the error of a step', (context) => {
+  const { status, result } = drive(context, "await step('open', async () => { throw new Error('broken') }).catch(() => {}); await step('go on', async () => {})")
+  assert.equal(status, 1)
+  assert.equal(result().status, 'fail')
+  assert.match(result().error, /step 1 failed: broken/)
+})
 
 it('passes a script that lost a race on purpose', (context) => {
   const { status } = drive(context, "await step('open', async () => { await Promise.race([Promise.resolve(), expect.poll(() => 1).toBe(0)]); await new Promise((done) => setTimeout(done, 20)) })")
@@ -166,6 +183,18 @@ it('reports a script that ends the process', (context) => {
   const { status, result } = drive(context, "await step('open', async () => {}); process.exit()")
   assert.equal(status, 1)
   assert.match(result().error, /process\.exit/)
+})
+
+it('reports a script that ends the process at its top level', (context) => {
+  const { status, result } = drive(context, '', { top: 'process.exit(0)' })
+  assert.equal(status, 1)
+  assert.match(result().error, /process\.exit/)
+})
+
+it('prints the result and the evidence folder of a script that ends the process', (context) => {
+  const { stdout, evidence } = drive(context, "await step('open', async () => {}); process.exit(0)")
+  assert.match(stdout, /^RESULT=fail script desktop\nERROR=.*process\.exit.*\nGIF=none .*\nEVIDENCE=/m)
+  assert.ok(stdout.endsWith(`EVIDENCE=${evidence}\n`), stdout)
 })
 
 it('passes a script whose request had a time limit', (context) => {

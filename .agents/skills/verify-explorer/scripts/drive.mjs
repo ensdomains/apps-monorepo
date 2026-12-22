@@ -456,7 +456,6 @@ const runViewport = async ({
   runDir,
   scriptFile,
   scriptName,
-  mod,
   viewportName,
   args,
   stack,
@@ -483,8 +482,8 @@ const runViewport = async ({
   const result = {
     script: scriptName,
     scriptFile,
-    feature: mod.meta?.feature ?? null,
-    title: mod.meta?.title ?? null,
+    feature: null,
+    title: null,
     viewport: viewportName,
     viewportSize: options.viewport,
     label: args.label || null,
@@ -535,14 +534,23 @@ const runViewport = async ({
     result.status = 'fail'
     result.error = 'the process ended before the run did, for example through process.exit()'
     result.video = null
+    result.gif = { status: 'none', reason: 'the process ended before the run did' }
     for (const entry of result.steps) {
       if (!entry.ok) entry.error ??= 'did not finish'
     }
     fs.writeFileSync(path.join(dir, 'result.json'), `${JSON.stringify(result, null, 2)}\n`)
     writeSummary(dir, result)
+    printResult(dir, result)
     process.exitCode = 1
   }
   process.on('exit', reportExit)
+
+  // Imported only now, since the script can end the process or throw at its top level too.
+  const mod = await Promise.race([interrupted, import(pathToFileURL(scriptFile).href)])
+  if (typeof mod.default !== 'function')
+    harnessError(`${scriptFile} has no default export function`)
+  result.feature = mod.meta?.feature ?? null
+  result.title = mod.meta?.title ?? null
 
   // VERIFY_EXPLORER_CHROMIUM: a Chromium executable to use instead of the build the pinned Playwright expects.
   const browser = await chromium.launch({
@@ -773,6 +781,12 @@ const runViewport = async ({
     result.status = 'fail'
     result.error ??= lateError
   }
+  // A failed step fails the run, also when the script caught its error.
+  const failed = result.steps.find((entry) => entry.error !== undefined)
+  if (failed) {
+    result.status = 'fail'
+    result.error ??= `step ${failed.n} failed: ${failed.error}`
+  }
   if (result.error) result.error = cutKeys(result.error)
   result.finishedAt = new Date().toISOString()
   // The GIF never changes the verdict.
@@ -798,12 +812,16 @@ const runViewport = async ({
   process.off('unhandledRejection', keepLateError)
   process.off('uncaughtException', keepThrow)
   process.off('exit', reportExit)
-  console.log(`RESULT=${result.status} ${scriptName} ${viewportName}`)
+  printResult(dir, result)
+  return result.status === 'pass'
+}
+
+const printResult = (dir, result) => {
+  console.log(`RESULT=${result.status} ${result.script} ${result.viewport}`)
   if (result.status !== 'pass')
     console.log(`ERROR=${String(result.error).split('\n')[0]}`)
   console.log(gifLine(dir, result.gif))
   console.log(`EVIDENCE=${dir}`)
-  return result.status === 'pass'
 }
 
 const writeSummary = (dir, result) => {
@@ -864,9 +882,6 @@ const main = async () => {
   const run = readRun(runDir)
   const scriptFile = resolveScript(args.script)
   const scriptName = slug(path.basename(scriptFile).replace(/\.m?js$/, ''))
-  const mod = await import(pathToFileURL(scriptFile).href)
-  if (typeof mod.default !== 'function')
-    harnessError(`${scriptFile} has no default export function`)
 
   const require = createRequire(path.join(CHECKOUT, 'e2e', 'package.json'))
   const { chromium, expect: baseExpect } = require('@playwright/test')
@@ -891,7 +906,6 @@ const main = async () => {
       runDir,
       scriptFile,
       scriptName,
-      mod,
       viewportName,
       args,
       stack,
