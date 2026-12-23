@@ -54,14 +54,6 @@
     @apply cursor-default;
   }
 
-  /* Lower third-party widget z-index so they don't overlay drawers/dialogs */
-  .intercom-lightweight-app,
-  .intercom-namespace,
-  [class^="PostHogSurvey"] {
-    position: relative;
-    z-index: 40;
-  }
-
   @media (max-width: 449px) {
     .intercom-lightweight-app-launcher,
     div:has(> .intercom-launcher-frame) {
@@ -69,6 +61,15 @@
       bottom: var(--intercom-launcher-bottom, 20px) !important;
     }
   }
+}
+
+/* Keep third-party widgets below drawers/dialogs (z-50). Unlayered, and `html`
+   outranks the widgets' own injected styles. */
+html .intercom-lightweight-app,
+html .intercom-namespace,
+html [class^="PostHogSurvey"] {
+  position: relative;
+  z-index: 40;
 }
 
 [data-sonner-toast].ens-sonner-toast[data-styled="true"] {

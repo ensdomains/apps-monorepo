@@ -115,6 +115,13 @@ export const getRegistrationFailureReason = (
     ? 'insufficientFunds'
     : undefined
 
+const INVALID_PARAMS_CODE = -32602
+
+// By name and code, not `instanceof`: neither survives a minified bundle.
+const isInvalidParamsRefusal = (error: Error): boolean =>
+  error.name === 'InvalidParamsRpcError' ||
+  ('code' in error && error.code === INVALID_PARAMS_CODE)
+
 /**
  * A readable one-liner for the failure screen. viem's `message` appends the
  * contract call, args, docs link and version; `shortMessage` leaves those out.
@@ -125,6 +132,12 @@ export const getRegistrationFailureMessage = (
   const chain = causeChain(error)
   const [outer] = chain
   if (!outer) return undefined
+
+  // viem's text for it ("Invalid parameters were provided to the RPC method")
+  // tells the user nothing, and a retry has gone through.
+  if (chain.some(isInvalidParamsRefusal)) {
+    return 'This step could not be processed. Try again.'
+  }
 
   const shortMessage = chain
     .map((e) => (e as unknown as Record<string, unknown>).shortMessage)

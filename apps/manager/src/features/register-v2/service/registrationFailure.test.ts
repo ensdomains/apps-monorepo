@@ -249,4 +249,22 @@ describe('getRegistrationFailureMessage', () => {
   it('has nothing to say without an error', () => {
     expect(getRegistrationFailureMessage(undefined)).toBeUndefined()
   })
+
+  // What MetaMask mobile answered after an ETH swap had already been sent.
+  it.each([
+    [
+      'by name',
+      Object.assign(new Error('x'), { name: 'InvalidParamsRpcError' }),
+    ],
+    ['by code', Object.assign(new Error('x'), { code: -32602 })],
+  ])(
+    'says to try again when a request is refused as malformed, %s',
+    (_, cause) => {
+      const error = new Error('Signing failed', { cause })
+
+      expect(getRegistrationFailureMessage(error)).toBe(
+        'This step could not be processed. Try again.',
+      )
+    },
+  )
 })
