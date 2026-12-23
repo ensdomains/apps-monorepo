@@ -25,6 +25,7 @@ let registriesQuery: QueryStub = idle()
 let roleQuery: QueryStub = idle()
 let resourceIdQuery: QueryStub = idle()
 let v1Query: QueryStub = idle()
+let wrapperAccessQuery: QueryStub = idle()
 
 vi.mock('wagmi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('wagmi')>()),
@@ -53,6 +54,7 @@ vi.mock('@tanstack/react-query', async () => {
         .with('hasRoles', () => roleQuery)
         .with('get-name-resource-id', () => resourceIdQuery)
         .with('transfer-v1-name-state', () => v1Query)
+        .with('transfer-v1-wrapper-access', () => wrapperAccessQuery)
         .otherwise(idle)
 
       // `useNameResourceId` reads `isPending`, the rest read `isLoading`.
@@ -87,6 +89,7 @@ describe('useCanSetResolver', () => {
     roleQuery = idle()
     resourceIdQuery = idle()
     v1Query = idle()
+    wrapperAccessQuery = idle()
   })
 
   it.each(['ENSv1', 'ENSv2'] as const)(
@@ -101,11 +104,22 @@ describe('useCanSetResolver', () => {
       const holder = vi.fn()
       roleQuery = settled(false)
       v1Query = Object.assign(idle(), { refetch: holder })
+      wrapperAccessQuery = Object.assign(idle(), { refetch: vi.fn() })
       await render('sub.alice.eth').refetchPermission(client)
       expect(role).toHaveBeenCalledTimes(protocolVersion === 'ENSv2' ? 1 : 0)
       expect(holder).toHaveBeenCalledTimes(protocolVersion === 'ENSv1' ? 1 : 0)
     },
   )
+
+  it('rechecks NameWrapper operator access with a V1 permission', async () => {
+    ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv1' })
+    v1Query = Object.assign(idle(), { refetch: vi.fn() })
+    const operator = vi.fn()
+    wrapperAccessQuery = Object.assign(idle(), { refetch: operator })
+    connectedAddress = STRANGER
+    await render('wrapped.eth').refetchPermission(new QueryClient())
+    expect(operator).toHaveBeenCalledOnce()
+  })
 
   it('retries failed registry discovery when the resolver role cannot yet be read', async () => {
     const refetch = vi.fn().mockRejectedValue(new Error('Registry unavailable'))
@@ -222,6 +236,24 @@ describe('useCanSetResolver', () => {
 
     expect(result.canSet).toBe(false)
     expect(result.target).toEqual({ protocol: 'ENSv1', isWrapped: true })
+  })
+
+  it('lets the wrapped holder’s NameWrapper operator set its resolver', () => {
+    ownerQuery = settled({ owner: OWNER, protocolVersion: 'ENSv1' })
+    v1Query = settled({
+      subject: {
+        kind: 'v1-wrapped',
+        owner: OWNER,
+        fuses: { cannotSetResolver: false },
+      },
+    })
+    wrapperAccessQuery = settled({
+      canModifyName: true,
+      canModifyParent: false,
+    })
+    connectedAddress = STRANGER
+
+    expect(render('wrapped.eth').canSet).toBe(true)
   })
 
   it('uses the role for a V2 name', () => {
