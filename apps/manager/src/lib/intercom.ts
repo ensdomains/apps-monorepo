@@ -23,11 +23,21 @@ const LAUNCHER_GAP = 16
 
 const LAUNCHER_BOTTOM_VAR = '--intercom-launcher-bottom'
 
-/** Lifts the launcher above whatever ends `clearance` px from the viewport bottom; 0 restores the default. */
-export const setIntercomLauncherClearance = (clearance: number) => {
+const clearances = new Map<symbol, number>()
+
+/**
+ * Lifts the launcher above the tallest bar reporting a `clearance`, the px
+ * between its top and the viewport bottom. 0 withdraws the owner's report.
+ */
+export const setIntercomLauncherClearance = (
+  owner: symbol,
+  clearance: number,
+) => {
+  if (clearance > 0) clearances.set(owner, Math.round(clearance))
+  else clearances.delete(owner)
   const padding = Math.max(
     DEFAULT_LAUNCHER_PADDING,
-    Math.round(clearance) + LAUNCHER_GAP,
+    ...Array.from(clearances.values(), (reported) => reported + LAUNCHER_GAP),
   )
   // Intercom ignores vertical_padding below 450px wide; index.css applies this instead.
   document.documentElement.style.setProperty(

@@ -1,4 +1,5 @@
 import { getDestinationContracts } from '@ens-apps/smart-account'
+import { t } from '@lingui/core/macro'
 import {
   type Address,
   isAddressEqual,
@@ -115,6 +116,22 @@ export const getRegistrationFailureReason = (
     ? 'insufficientFunds'
     : undefined
 
+const INVALID_PARAMS_CODE = -32602
+
+// By name and code, not `instanceof`: neither survives a minified bundle.
+// Walks `cause` itself because a provider can reject with a plain object.
+const isInvalidParamsRefusal = (error: unknown): boolean => {
+  let current: unknown = error
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    const { name, code, cause } = asRecord(current)
+    if (name === 'InvalidParamsRpcError' || code === INVALID_PARAMS_CODE) {
+      return true
+    }
+    current = cause
+  }
+  return false
+}
+
 /**
  * A readable one-liner for the failure screen. viem's `message` appends the
  * contract call, args, docs link and version; `shortMessage` leaves those out.
@@ -125,6 +142,12 @@ export const getRegistrationFailureMessage = (
   const chain = causeChain(error)
   const [outer] = chain
   if (!outer) return undefined
+
+  // viem's text for it ("Invalid parameters were provided to the RPC method")
+  // tells the user nothing, and a retry has gone through.
+  if (isInvalidParamsRefusal(error)) {
+    return t`This step could not be processed. Try again.`
+  }
 
   const shortMessage = chain
     .map((e) => (e as unknown as Record<string, unknown>).shortMessage)

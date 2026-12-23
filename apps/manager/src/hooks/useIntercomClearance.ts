@@ -12,6 +12,7 @@ export const useIntercomClearance = (bar: HTMLElement | null) => {
   useEffect(() => {
     if (!bar) return
 
+    const owner = Symbol('intercom-clearance')
     let lastClearance = -1
     let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -26,7 +27,7 @@ export const useIntercomClearance = (bar: HTMLElement | null) => {
           : 0
       if (clearance === lastClearance) return
       lastClearance = clearance
-      setIntercomLauncherClearance(clearance)
+      setIntercomLauncherClearance(owner, clearance)
     }
     const schedule = () => {
       clearTimeout(timer)
@@ -42,7 +43,7 @@ export const useIntercomClearance = (bar: HTMLElement | null) => {
       clearTimeout(timer)
       observer.disconnect()
       window.removeEventListener('resize', schedule)
-      setIntercomLauncherClearance(0)
+      setIntercomLauncherClearance(owner, 0)
     }
   }, [bar])
 }

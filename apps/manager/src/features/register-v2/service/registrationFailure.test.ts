@@ -2,6 +2,7 @@ import {
   type TransactionRequest,
   TransactionSubmissionError,
 } from '@ens-apps/transaction-manager'
+import { i18n } from '@lingui/core'
 import { OrchestratorError } from '@rhinestone/sdk/errors'
 import {
   type Abi,
@@ -49,6 +50,8 @@ const priceReadRevert = (abi: Abi = priceAbi) =>
       functionName: 'getRegisterPrice',
     },
   )
+
+i18n.loadAndActivate({ locale: 'en', messages: {} })
 
 describe('isNameNotAvailableError', () => {
   it('spots the revert when viem can only report its selector', () => {
@@ -249,4 +252,23 @@ describe('getRegistrationFailureMessage', () => {
   it('has nothing to say without an error', () => {
     expect(getRegistrationFailureMessage(undefined)).toBeUndefined()
   })
+
+  // What MetaMask mobile answered after an ETH swap had already been sent.
+  it.each([
+    [
+      'by name',
+      Object.assign(new Error('x'), { name: 'InvalidParamsRpcError' }),
+    ],
+    ['by code', Object.assign(new Error('x'), { code: -32602 })],
+    ['by the code on a plain-object cause', { code: -32602 }],
+  ])(
+    'says to try again when a request is refused as malformed, %s',
+    (_, cause) => {
+      const error = new Error('Signing failed', { cause })
+
+      expect(getRegistrationFailureMessage(error)).toBe(
+        'This step could not be processed. Try again.',
+      )
+    },
+  )
 })
