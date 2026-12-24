@@ -2989,6 +2989,27 @@ describe('a class list glued by hand in className', () => {
     ).toEqual([])
   })
 
+  it('names cn as the answer where useTemplate also reports a + in className', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'apps/portal/src/Plus.tsx': component(
+        "<div className={'flex ' + className} />",
+      ),
+    })
+    const report = runCli(root, base)
+    const onTheLine = report.findings.filter(
+      (finding) => finding.path === 'apps/portal/src/Plus.tsx',
+    )
+    expect(onTheLine.map((finding) => finding.rule)).toEqual(
+      expect.arrayContaining([RULE, 'lint/style/useTemplate']),
+    )
+    expect(onTheLine.find((finding) => finding.rule === RULE)?.message).toMatch(
+      /^Pass each part .* to cn\(\.\.\.\) .* for a list joined with \+, this also settles useTemplate\.$/u,
+    )
+  })
+
   it.each([
     'apps/portal/src/__mocks__/Box.tsx',
     'apps/portal/src/__tests__/Box.tsx',
