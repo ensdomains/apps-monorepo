@@ -478,6 +478,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: ['typescript/libraries/styling.md › Utility-first markup'],
     wikiRule: 'no-literal-style-prop',
   }),
+  rule('plugin/cn-for-class-lists', {
+    wiki: [
+      'typescript/libraries/styling.md › One class-merge helper, used consistently',
+    ],
+    wikiRule: 'cn-for-class-lists',
+  }),
   rule('plugin/no-effect-on-mutation-state', {
     wiki: [
       "typescript/libraries/tanstack-query.md › Handle a mutation's result in the mutation, not a `useEffect`",

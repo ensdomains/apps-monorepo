@@ -1019,6 +1019,25 @@
       ]
     },
     {
+      "path": "./plugins/cn-for-class-lists.grit",
+      "includes": [
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/workers/**",
+        "!**/rhinestone-browser-debug/**",
+        "!**/packages/dev-dqa-overlay/**",
+        "!**/packages/dev-migration-tool/**",
+        "!**/packages/dev-time-travel/**",
+        "!**/packages/dev-tools/**"
+      ]
+    },
+    {
       "path": "./plugins/no-effect-on-mutation-state.grit",
       "includes": [
         "**/*.ts",

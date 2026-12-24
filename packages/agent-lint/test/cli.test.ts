@@ -2917,6 +2917,79 @@ describe('a fromThrowable wrapper called at once', () => {
   })
 })
 
+describe('a class list glued by hand in className', () => {
+  const RULE = 'plugin/cn-for-class-lists'
+  const header = [
+    'declare const className: string',
+    'declare const count: number',
+    'declare const isOpen: boolean',
+    'declare const cn: (...parts: ReadonlyArray<string>) => string',
+  ]
+  /** The text `${name}`, for a template inside the generated source. */
+  const substitution = (name: string): string => ['$', '{', name, '}'].join('')
+  const glued = `<div className={\`flex ${substitution('className')}\`} />`
+  const component = (body: string) =>
+    [...header, `export const Box = () => ${body}`, ''].join('\n')
+  const gluedIn = (files: Readonly<Record<string, string>>) => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, files)
+    const report = runCli(root, base)
+    expect(report.errors).toEqual([])
+    return report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+  }
+
+  it('reports a template with a caller className, a + and a join, each once', () => {
+    expect(
+      gluedIn({
+        'apps/portal/src/Template.tsx': component(glued),
+        'apps/portal/src/Plus.tsx': component(
+          "<div className={'flex ' + className} />",
+        ),
+        'apps/portal/src/Join.tsx': component(
+          "<div className={['flex', className].join(' ')} />",
+        ),
+      }),
+    ).toEqual([
+      'apps/portal/src/Join.tsx:5',
+      'apps/portal/src/Plus.tsx:5',
+      'apps/portal/src/Template.tsx:5',
+    ])
+  })
+
+  it('does not report one on a line the change leaves alone', () => {
+    const before = component(glued)
+    const { root, base } = commitRepo({ 'apps/portal/src/Box.tsx': before })
+    write(root, {
+      'apps/portal/src/Box.tsx': `${before}export const ADDED = 1\n`,
+    })
+    expect(
+      runCli(root, base).findings.filter((finding) => finding.rule === RULE),
+    ).toEqual([])
+  })
+
+  it('passes one glued class, a ternary of strings, templates inside cn, a story and the debug app', () => {
+    expect(
+      gluedIn({
+        'apps/portal/src/Columns.tsx': component(
+          `<div className={\`grid-cols-${substitution('count')}\`} />`,
+        ),
+        'apps/portal/src/Toggle.tsx': component(
+          "<div className={isOpen ? 'flex gap-1' : 'hidden'} />",
+        ),
+        'apps/portal/src/Merged.tsx': component(
+          `<div className={cn('flex', \`gap-${substitution('count')}\`)} />`,
+        ),
+        'apps/portal/src/Box.stories.tsx': component(glued),
+        'apps/manager/rhinestone-browser-debug/src/App.tsx': component(glued),
+      }),
+    ).toEqual([])
+  })
+})
+
 describe('when the tool itself cannot run', () => {
   const runRaw = (args: ReadonlyArray<string>) =>
     spawnSync(process.execPath, [join(packageDir, 'src', 'cli.ts'), ...args], {

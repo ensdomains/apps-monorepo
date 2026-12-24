@@ -1,0 +1,38 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: styling.md "One class-merge helper, used consistently" (compose every conditional or
+// combined class list with cn): a className whose value glues a class list together by hand.
+// That is a template literal holding a `${}` and at least one other class split from it by
+// whitespace (`flex ${className}`, `${base} p-2`, `${a} ${b}`), a `+` expression, or a
+// `.join(' ')` call. A template whose text is glued to its `${}` (`grid-cols-${count}`) builds
+// one class, not a list, and passes; so do a ternary between two strings, a variable, and
+// anything inside cn(...), cva(...) or another call. Whitespace at a template's very start or
+// end splits nothing. The dev panels and the debug app, which style without Tailwind and have
+// no cn, are outside its includes.
+
+pattern class_list_template() {
+  JsTemplateExpression(elements=$elements) where {
+    $elements <: some JsTemplateElement(),
+    or {
+      $elements <: some JsTemplateChunkElement() as $chunk where { $chunk <: r"(?s).*\S\s+\S.*" },
+      $elements <: [..., JsTemplateElement(), r"(?s)\s+\S.*", ...],
+      $elements <: [..., r"(?s).*\S\s+", JsTemplateElement(), ...],
+      $elements <: [..., JsTemplateElement(), r"\s+", JsTemplateElement(), ...]
+    }
+  }
+}
+
+pattern hand_glued_class_list() {
+  or {
+    class_list_template(),
+    `$left + $right`,
+    JsCallExpression(callee=JsStaticMemberExpression(member=`join`), arguments=JsCallArguments(args=[r"^(?:' '|\x22 \x22|\x60 \x60)$"]))
+  }
+}
+
+JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=JsxExpressionAttributeValue(expression=$value))) as $bad where {
+  $name <: `className`,
+  $value <: hand_glued_class_list(),
+  register_diagnostic(span=$bad, message="[cn-for-class-lists] Build this class list with cn(...) from the app's src/lib/utils.ts, so that conflicting utilities merge.", severity="error")
+}
