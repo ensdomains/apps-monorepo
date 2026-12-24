@@ -559,6 +559,34 @@
       ]
     },
     {
+      "path": "./plugins/no-raw-wallet-sends.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**",
+        "!**/packages/transaction-manager/**",
+        "!**/workers/**",
+        "!**/rhinestone-browser-debug/**",
+        "!**/packages/dev-time-travel/**",
+        "!**/scripts/**"
+      ]
+    },
+    {
       "path": "./plugins/safe-client-accessor.grit",
       "includes": [
         "**/*.ts",

@@ -376,6 +376,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'writes-through-transaction-manager',
   }),
+  rule('plugin/no-raw-wallet-sends', {
+    wiki: [
+      'typescript/libraries/web3.md › Every write goes through the transaction manager',
+    ],
+    wikiRule: 'writes-through-transaction-manager',
+  }),
   rule('plugin/safe-client-accessor', {
     wiki: [
       'typescript/libraries/web3.md › Instantiate clients once; access them through a safe accessor',

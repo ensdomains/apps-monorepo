@@ -3137,6 +3137,34 @@ describe('an ENSjs action that sends the write itself', () => {
   })
 })
 
+describe('a raw wallet request that sends a transaction', () => {
+  const RULE = 'plugin/no-raw-wallet-sends'
+  const sendsIn = (report: Report): ReadonlyArray<string> =>
+    report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+  const SEND = [
+    'declare const walletClient: { request(body: unknown): Promise<string> }',
+    "export const send = () => walletClient.request({ method: 'eth_sendTransaction', params: [] })",
+  ]
+
+  it('reports an added sending request once, and passes one on an untouched line and one in a test', () => {
+    const { root, base } = commitRepo({
+      'apps/portal/src/old.ts': [...SEND, ''].join('\n'),
+    })
+    write(root, {
+      'apps/portal/src/old.ts': [...SEND, 'export const touched = 1', ''].join(
+        '\n',
+      ),
+      'apps/portal/src/send.ts': [...SEND, ''].join('\n'),
+      'apps/portal/src/send.test.ts': [...SEND, ''].join('\n'),
+    })
+    const report = runCli(root, base)
+    expect(report.errors).toEqual([])
+    expect(sendsIn(report)).toEqual(['apps/portal/src/send.ts:2'])
+  })
+})
+
 describe('batch support read anywhere but the transaction manager', () => {
   const RULE = 'lint/style/noRestrictedImports'
   const MESSAGE =

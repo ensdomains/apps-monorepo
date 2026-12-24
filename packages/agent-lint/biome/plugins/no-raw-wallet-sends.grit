@@ -1,0 +1,33 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: web3.md "Every write goes through the transaction manager" (Must): no raw EIP-1193
+// request that sends a transaction. Flags a call of `request` or of `<anything>.request`
+// (optional chaining included) whose first argument is an object literal with its own
+// `method` property (plain or quoted key) set to a string literal (quotes or a template
+// without substitutions, `as const` allowed) naming a sending method: eth_sendTransaction,
+// eth_sendRawTransaction, eth_sendRawTransactionSync, wallet_sendTransaction,
+// wallet_sendCalls or eth_sendUserOperation. Every other method passes, as does a `method`
+// nested deeper than the first argument's own properties. The paths no-client-method-writes
+// leaves out are left out here.
+// Known limits: a method in a variable, a computed key, a spread and a JSON-RPC body sent by
+// another function are not read.
+
+private pattern sending_method_text() {
+  r"^(?:'|\x22|`)(?:eth_sendTransaction|eth_sendRawTransaction|eth_sendRawTransactionSync|wallet_sendTransaction|wallet_sendCalls|eth_sendUserOperation)(?:'|\x22|`)$"
+}
+
+JsCallExpression(callee=$callee, arguments=JsCallArguments(args=[JsObjectExpression(members=$members), ...])) as $bad where {
+  $callee <: or {
+    JsIdentifierExpression() as $name where { $name <: r"^request$" },
+    JsStaticMemberExpression(member=r"^request$")
+  },
+  $members <: some JsPropertyObjectMember(name=JsLiteralMemberName() as $key, value=$value) where {
+    $key <: r"^(?:method|'method'|\x22method\x22)$",
+    $value <: or {
+      sending_method_text(),
+      TsAsExpression(expression=sending_method_text(), ty=r"^const$")
+    }
+  },
+  register_diagnostic(span=$bad, message="[no-raw-wallet-sends] Send every write through the transaction manager (startTransaction), not a raw wallet request. Build the request with ENSjs or viem's encodeFunctionData and hand it to the transaction manager.", severity="error")
+}
