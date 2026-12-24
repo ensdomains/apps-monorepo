@@ -116,7 +116,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `plugin/effect-in-named-hook` | Biome plugin `biome/plugins/effect-in-named-hook.grit` | typescript/libraries/react.md › Extract non-trivial effects into named hooks (Default) |
 | `plugin/no-effect-transactions` | Biome plugin `biome/plugins/no-effect-transactions.grit` | typescript/libraries/xstate.md › Never chain transactions with useEffect<br>typescript/libraries/web3.md › Every write goes through the transaction manager<br>typescript/libraries/tanstack-query.md › TanStack Query owns all server and async state |
 | `plugin/no-chained-writes` | Biome plugin `biome/plugins/no-chained-writes.grit` | typescript/libraries/web3.md › Every write goes through the transaction manager |
-| `plugin/machine-file-name` | Biome plugin `biome/plugins/machine-file-name.grit` | not in the wiki; STYLEGUIDE.md: File Structure & Organization › File Naming Conventions |
+| `plugin/machine-file-name` | Biome plugin `biome/plugins/machine-file-name.grit` | typescript/libraries/xstate-automated-rules.md › Checked on changed lines |
 | `plugin/no-copied-mutation-state` | Biome plugin `biome/plugins/no-copied-mutation-state.grit` | typescript/libraries/xstate.md › Single transactions do not need a machine |
 | `plugin/no-or-grouped-query-states` | Biome plugin `biome/plugins/no-or-grouped-query-states.grit` | typescript/libraries/tanstack-query.md › Handle each query's loading and error states independently |
 | `plugin/no-literal-query-keys` | Biome plugin `biome/plugins/no-literal-query-keys.grit` | typescript/libraries/tanstack-query.md › Build query keys with the object-param key factory |
@@ -172,7 +172,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `testing-library/prefer-user-event` | ESLint rule of eslint-plugin-testing-library | typescript/libraries/testing.md › Test from the user's perspective |
 | `testing-library/prefer-find-by` | ESLint rule of eslint-plugin-testing-library | typescript/libraries/testing.md › Test from the user's perspective |
 | `agent/find-by-in-wait-for` | ESLint rule in `rules/` | typescript/libraries/testing.md › Test from the user's perspective |
-| `agent/test-file-name` | ESLint rule in `rules/` | not in the wiki; STYLEGUIDE.md: File Structure & Organization › File Naming Conventions |
+| `agent/test-file-name` | ESLint rule in `rules/` | typescript/automated-rules.md › Checked on changed lines: Testing |
 | `@typescript-eslint/naming-convention` | ESLint rule of typescript-eslint | typescript/README.md › Naming conventions |
 | `@typescript-eslint/ban-ts-comment` | ESLint rule of typescript-eslint | typescript/automated-rules.md › suppression-with-reason<br>typescript/README.md › Type-safety: strict and no holes |
 | `@typescript-eslint/no-deprecated` | ESLint rule of typescript-eslint | typescript/libraries/web3.md › Read on-chain state through wagmi hooks in components, not raw client calls |

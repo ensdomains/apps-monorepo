@@ -301,7 +301,9 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'no-chained-writes',
   }),
   rule('plugin/machine-file-name', {
-    styleguide: ['File Structure & Organization › File Naming Conventions'],
+    wiki: [
+      'typescript/libraries/xstate-automated-rules.md › Checked on changed lines',
+    ],
     wikiRule: 'machine-file-name',
   }),
   rule('plugin/no-copied-mutation-state', {
@@ -618,7 +620,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'find-by-for-async-elements',
   }),
   rule('agent/test-file-name', {
-    styleguide: ['File Structure & Organization › File Naming Conventions'],
+    wiki: ['typescript/automated-rules.md › Checked on changed lines: Testing'],
     wikiRule: 'test-file-name',
   }),
   rule('@typescript-eslint/naming-convention', {
