@@ -98,9 +98,15 @@ type Finding = {
   readonly path: string
   readonly rule: string
   readonly line: number
+  readonly message: string
 }
 
-const findingsOf = (root: string, base: string): ReadonlyArray<string> => {
+type Report = {
+  readonly findings: ReadonlyArray<Finding>
+  readonly errors: ReadonlyArray<string>
+}
+
+const reportOf = (root: string, base: string): Report => {
   const run = spawnSync(
     process.execPath,
     [
@@ -115,13 +121,23 @@ const findingsOf = (root: string, base: string): ReadonlyArray<string> => {
     ],
     { encoding: 'utf8' },
   )
-  const report: { readonly findings: ReadonlyArray<Finding> } = JSON.parse(
-    run.stdout,
-  )
-  return report.findings
-    .filter((finding) => finding.rule === RULE)
-    .map((finding) => `${finding.path}:${finding.line}`)
+  const report: Report = JSON.parse(run.stdout)
+  return report
 }
+
+/** The wrapper written as the message asks: the field typed, the rejection passed on as that type. */
+const FIXED = [
+  "import { TaggedError } from '@ens-apps/utils/neverthrow'",
+  "import { getName, type GetNameErrorType } from '@ensdomains/ensjs/public'",
+  "import { fromPromise } from 'neverthrow'",
+  "class NameReadError extends TaggedError('NameReadError')<{ cause: GetNameErrorType }> {}",
+  'export const readName = (client: unknown) =>',
+  '  fromPromise(',
+  "    getName(client, { address: '0x1' }),",
+  '    (error) => new NameReadError({ cause: error as GetNameErrorType }),',
+  '  )',
+  '',
+].join('\n')
 
 describe(`${RULE} through the command`, () => {
   it('reports an added wrapper once, and neither an untouched one nor one in a test file', () => {
@@ -133,6 +149,29 @@ describe(`${RULE} through the command`, () => {
       'src/added.test.ts': wrapper('Tested'),
     })
 
-    expect(findingsOf(root, base)).toEqual(['src/added.ts:8'])
+    const found = reportOf(root, base).findings.filter(
+      (finding) => finding.rule === RULE,
+    )
+
+    expect(found.map((finding) => `${finding.path}:${finding.line}`)).toEqual([
+      'src/added.ts:8',
+    ])
+    expect(found.map((finding) => finding.message)).toEqual([
+      "Type this TaggedError's cause with GetNameErrorType from @ensdomains/ensjs/public (a union if the flow can fail in several ways), not unknown, and pass the caught error on as that type in the mapper (cause as GetNameErrorType), the form the styleguide gives.",
+    ])
+  })
+
+  it('passes the form its message asks for under every rule, the cast rule included', () => {
+    const { root, base } = baseRepo()
+    write(root, { 'src/readName.ts': FIXED })
+
+    const report = reportOf(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(
+      report.findings.map(
+        (finding) => `${finding.path}:${finding.line} ${finding.rule}`,
+      ),
+    ).toEqual([])
   })
 })

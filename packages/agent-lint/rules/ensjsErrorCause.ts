@@ -258,7 +258,7 @@ export const ensjsErrorCause = createRule({
     },
     messages: {
       untyped:
-        "Type this TaggedError's cause with {{errorType}} from {{entryPoint}} (a union if the flow can fail in several ways), not {{found}}.",
+        "Type this TaggedError's cause with {{errorType}} from {{entryPoint}} (a union if the flow can fail in several ways), not {{found}}, and pass the caught error on as that type in the mapper ({{caught}} as {{errorType}}), the form the styleguide gives.",
     },
     schema: [],
   },
@@ -429,6 +429,7 @@ export const ensjsErrorCause = createRule({
             importedFrom(checker, tsNode(wrapping.callee)) ??
             `the ENSjs entry point that exports ${errorType.functionName}`,
           found: checker.typeToString(causeType),
+          caught: sourceCode.getText(withoutWrappers(wrapping.cause.value)),
         },
       })
     }

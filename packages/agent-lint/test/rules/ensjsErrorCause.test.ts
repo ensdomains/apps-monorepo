@@ -43,9 +43,14 @@ import { readContract } from 'viem/actions'
 declare const client: unknown
 `
 
-const untyped = (errorType: string, entryPoint: string, found: string) => ({
+const untyped = (
+  errorType: string,
+  entryPoint: string,
+  found: string,
+  caught = 'error',
+) => ({
   messageId: 'untyped' as const,
-  data: { errorType, entryPoint, found },
+  data: { errorType, entryPoint, found, caught },
 })
 
 ruleTester.run('ensjs-error-cause', ensjsErrorCause, {
@@ -149,7 +154,12 @@ class LoadError extends TaggedError('LoadError')<{ cause: unknown }> {}
 export const load = fromPromise(getName(client, { address: '0x1' }), (cause) => new LoadError({ cause }))
 export const cast = fromPromise(getName(client, { address: '0x1' }), (error) => new LoadError({ cause: error as GetNameErrorType }))`,
       errors: [
-        untyped('GetNameErrorType', '@ensdomains/ensjs/public', 'unknown'),
+        untyped(
+          'GetNameErrorType',
+          '@ensdomains/ensjs/public',
+          'unknown',
+          'cause',
+        ),
         untyped('GetNameErrorType', '@ensdomains/ensjs/public', 'unknown'),
       ],
     },
