@@ -5569,3 +5569,138 @@ describe('a Drizzle table imported outside the database folder', () => {
     ).toEqual([])
   })
 })
+
+describe('a Vitest suite in a file not named *.test.ts', () => {
+  const RULE = 'agent/test-file-name'
+  const SUITE = [
+    "describe('flow', () => {",
+    "  it('adds', () => {",
+    '    expect(1 + 1).toBe(2)',
+    '  })',
+    '})',
+    '',
+  ].join('\n')
+  const FROM_VITEST = "import { describe, expect, it } from 'vitest'\n"
+  const BASE = { 'src/base.ts': 'export const BASE = 1\n' }
+
+  const ruleFindings = (report: Report) =>
+    report.findings
+      .filter((f) => f.rule === RULE)
+      .map((f) => [f.path, f.line, f.severity])
+
+  it('reports an added spec file that imports its suite from Vitest, once', () => {
+    const { root, base } = commitRepo({
+      ...BASE,
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+        },
+        include: ['src'],
+      }),
+    })
+    write(root, { 'src/flow.spec.ts': `${FROM_VITEST}${SUITE}${SUITE}` })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([['src/flow.spec.ts', 2, 'warning']])
+    expect(report.findings.find((f) => f.rule === RULE)?.message).toBe(
+      'Name this file flow.test.ts (or .test.tsx): it holds a Vitest suite.',
+    )
+  })
+
+  it('reports a suite on globals, as globals: true gives them', () => {
+    const { root, base } = commitRepo(BASE)
+    write(root, { 'src/flow.spec.ts': SUITE })
+
+    expect(ruleFindings(runCli(root, base))).toEqual([
+      ['src/flow.spec.ts', 1, 'warning'],
+    ])
+  })
+
+  it.each([
+    ['a test file', { 'src/flow.test.ts': `${FROM_VITEST}${SUITE}` }],
+    [
+      "a Playwright spec on Playwright's test",
+      {
+        'e2e/tests/flow.spec.ts': [
+          "import { expect, test } from '@playwright/test'",
+          "test.describe('flow', () => {",
+          "  test('opens', async ({ page }) => {",
+          "    await expect(page).toHaveTitle('ENS')",
+          '  })',
+          '})',
+          "test('loads', async ({ page }) => {",
+          "  await page.goto('/')",
+          '})',
+          '',
+        ].join('\n'),
+      },
+    ],
+    [
+      'a suite helper that calls describe inside a function',
+      {
+        'src/test-utils/sharedSuite.ts': `${FROM_VITEST}export const runSharedSuite = () => {\n${SUITE}}\n`,
+      },
+    ],
+    [
+      'a setup file with a module-level beforeEach',
+      {
+        'src/test-utils/setup.ts':
+          "import { beforeEach, vi } from 'vitest'\nbeforeEach(() => {\n  vi.restoreAllMocks()\n})\n",
+      },
+    ],
+    [
+      'a type test',
+      {
+        'src/types.test-d.ts':
+          "import { expectTypeOf, test } from 'vitest'\ntest('types', () => {\n  expectTypeOf(1).toBeNumber()\n})\n",
+      },
+    ],
+    [
+      'a script on node:test',
+      {
+        'scripts/check.ts':
+          "import { describe, it } from 'node:test'\ndescribe('check', () => {\n  it('runs', () => {})\n})\n",
+      },
+    ],
+  ] as const)('passes %s', (_, files) => {
+    const { root, base } = commitRepo(BASE)
+    write(root, files)
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
+
+  it('reports a test file renamed to a name without .test., as an error', () => {
+    const { root, base } = commitRepo({
+      ...BASE,
+      'src/flow.test.ts': `${FROM_VITEST}${SUITE}`,
+    })
+    renameSync(join(root, 'src/flow.test.ts'), join(root, 'src/flow.ts'))
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(ruleFindings(report)).toEqual([['src/flow.ts', 2, 'error']])
+    expect(status).toBe(1)
+  })
+
+  it('passes a stray suite already in a file the change only edits', () => {
+    const { root, base } = commitRepo({
+      ...BASE,
+      'src/flow.ts': `${FROM_VITEST}${SUITE}`,
+    })
+    write(root, {
+      'src/flow.ts': `${FROM_VITEST}${SUITE}export const ADDED = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
+})

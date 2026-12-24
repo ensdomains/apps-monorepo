@@ -57,6 +57,7 @@ const LINTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|css|graphql)$/u
 /** Rules that judge a whole file, so they apply to every added or renamed file. */
 const FILE_LEVEL_RULES: ReadonlySet<string> = new Set([
   'lint/style/useFilenamingConvention',
+  'agent/test-file-name',
 ])
 
 const SCRIPT = /\.[cm]?[jt]sx?$/u

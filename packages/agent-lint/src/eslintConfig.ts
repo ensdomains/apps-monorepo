@@ -358,6 +358,13 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     },
   },
   {
+    // STYLEGUIDE "File Naming Conventions": a file holding a Vitest suite is
+    // named *.test.ts or *.test.tsx. The rule judges test files' names, so it
+    // runs on every file, tests included.
+    files: ['**/*.ts', '**/*.tsx'],
+    rules: { 'agent/test-file-name': 'error' },
+  },
+  {
     files: TEST_FILES,
     // Testing Library's own queries only: a helper or a Durable Object's
     // getByName is not a query with a findBy form.

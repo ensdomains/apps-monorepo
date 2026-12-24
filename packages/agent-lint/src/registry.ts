@@ -617,6 +617,10 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'find-by-for-async-elements',
   }),
+  rule('agent/test-file-name', {
+    styleguide: ['File Structure & Organization › File Naming Conventions'],
+    wikiRule: 'test-file-name',
+  }),
   rule('@typescript-eslint/naming-convention', {
     wiki: ['typescript/README.md › Naming conventions'],
     wikiRule: ['name-case', 'boolean-names'],

@@ -33,6 +33,7 @@ import { safeClientAccessorInferred } from './safeClientAccessorInferred.ts'
 import { sharedSchemaTypes } from './sharedSchemaTypes.ts'
 import { tablesThroughRegistry } from './tablesThroughRegistry.ts'
 import { taggedErrorChannel } from './taggedErrorChannel.ts'
+import { testFileName } from './testFileName.ts'
 
 /** agent-lint's own ESLint rules, registered under the `agent` prefix. */
 export const agentPlugin = {
@@ -73,5 +74,6 @@ export const agentPlugin = {
     'shared-schema-types': sharedSchemaTypes,
     'tables-through-registry': tablesThroughRegistry,
     'tagged-error-channel': taggedErrorChannel,
+    'test-file-name': testFileName,
   },
 }
