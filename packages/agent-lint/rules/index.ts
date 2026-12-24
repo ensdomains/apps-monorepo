@@ -8,6 +8,7 @@ import { matchStateVariants } from './matchStateVariants.ts'
 import { maxComponentProps } from './maxComponentProps.ts'
 import { mustUseResult } from './mustUseResult.ts'
 import { noArbitraryTailwind } from './noArbitraryTailwind.ts'
+import { noCallbackForHtml } from './noCallbackForHtml.ts'
 import { noChainedMutationWrites } from './noChainedMutationWrites.ts'
 import { noEffectHelperIo } from './noEffectHelperIo.ts'
 import { noEffectOnMutationResult } from './noEffectOnMutationResult.ts'
@@ -44,6 +45,7 @@ export const agentPlugin = {
     'max-component-props': maxComponentProps,
     'must-use-result': mustUseResult,
     'no-arbitrary-tailwind': noArbitraryTailwind,
+    'no-callback-for-html': noCallbackForHtml,
     'no-chained-mutation-writes': noChainedMutationWrites,
     'no-effect-helper-io': noEffectHelperIo,
     'no-effect-on-mutation-result': noEffectOnMutationResult,

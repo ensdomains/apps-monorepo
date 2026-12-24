@@ -553,6 +553,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'one-exported-component',
   }),
+  rule('agent/no-callback-for-html', {
+    wiki: [
+      'typescript/libraries/react.md › Measure before optimising (Guideline)',
+    ],
+    wikiRule: 'no-callback-for-html',
+  }),
   rule('agent/no-effect-helper-io', {
     wiki: [
       'typescript/libraries/tanstack-query.md › TanStack Query owns all server and async state',

@@ -227,6 +227,14 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     rules: { 'agent/independent-query-errors': 'error' },
   },
   {
+    // react.md "Measure before optimising": no useCallback for a function
+    // that only plain HTML elements receive, which are neither a memoised
+    // child nor a hook's dependency list.
+    files: ['**/*.tsx'],
+    ignores: [...TEST_LIKE_GLOBS],
+    rules: { 'agent/no-callback-for-html': 'error' },
+  },
+  {
     // react.md "Use route-level error boundaries": route error screens offer
     // a way out, routers log caught errors, no boundary wraps the whole app.
     files: ['**/apps/**/*.ts', '**/apps/**/*.tsx'],
