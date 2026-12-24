@@ -5074,4 +5074,23 @@ describe('plugin/no-hand-written-page-links', () => {
     expect(report.errors).toEqual([])
     expect(ruleFindings(report)).toEqual([])
   })
+
+  it('passes a page path in a mock file and a fixture file', () => {
+    const report = findingsAfter(
+      { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/NameRow.mock.ts':
+          "export const openDashboard = (): void => window.location.assign('/dashboard')\n",
+        'apps/manager/src/Row.fixture.ts': [
+          'export const leave = (): void => {',
+          "  window.location.href = '/dashboard'",
+          '}',
+          '',
+        ].join('\n'),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
 })

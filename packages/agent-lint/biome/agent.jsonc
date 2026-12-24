@@ -1108,15 +1108,23 @@
         "**/apps/manager/src/**/*.tsx",
         "**/apps/portal/src/**/*.ts",
         "**/apps/portal/src/**/*.tsx",
+        "!**/*.d.ts",
         "!**/*.test.*",
         "!**/*.spec.*",
         "!**/e2e/**",
         "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
         "!**/test-utils/**",
         "!**/test-utils.tsx",
         "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
         "!**/__mocks__/**",
-        "!**/__tests__/**"
+        "!**/__tests__/**",
+        "!**/.storybook/**"
       ]
     }
   ],
