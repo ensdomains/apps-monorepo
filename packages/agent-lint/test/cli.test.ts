@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { COMPILER_HINTS } from '../src/compilerHints.ts'
 import { packageDir } from '../src/paths.ts'
 
 const git = (root: string, args: ReadonlyArray<string>): string =>
@@ -5248,6 +5249,94 @@ describe('the compiler stage holds changed code to strict mode', () => {
     expect(report.errors).toEqual([])
     expect(compilerFindings(report)).toEqual(['src/size.ts:1 TS18047'])
   })
+
+  /** The plain-text report the command prints for `root`, measured from `base`. */
+  const reportText = (root: string, base: string): string =>
+    spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--disable-warning=ExperimentalWarning',
+        join(packageDir, 'src', 'cli.ts'),
+        '--repo',
+        root,
+        '--base',
+        base,
+      ],
+      { encoding: 'utf8' },
+    ).stdout
+
+  it.each([
+    {
+      kind: 'an implicit any',
+      code: 'TS7006',
+      source: UNTYPED_PARAMETER,
+    },
+    {
+      kind: 'an index that gives an implicit any',
+      code: 'TS7053',
+      source:
+        "const labels = { one: 'first' }\nexport const labelOf = (key: string): string => labels[key]\n",
+    },
+    {
+      kind: 'a module without types',
+      code: 'TS7016',
+      source:
+        "import untyped from 'untyped-lib'\nexport const value: number = untyped\n",
+    },
+    {
+      kind: 'a possibly null value',
+      code: 'TS18047',
+      source:
+        'export const size = (text: string | null): number => text.length\n',
+    },
+    {
+      kind: 'a caught value of type unknown',
+      code: 'TS18046',
+      source: [
+        'export const reasonOf = (run: () => void): string => {',
+        '  try {',
+        '    run()',
+        "    return ''",
+        '  } catch (error) {',
+        '    return error.message',
+        '  }',
+        '}',
+        '',
+      ].join('\n'),
+    },
+    {
+      kind: 'a property with no initializer',
+      code: 'TS2564',
+      source: 'export class Box {\n  size: number\n}\n',
+    },
+    {
+      kind: 'an untyped this',
+      code: 'TS2683',
+      source:
+        'export function label(prefix: string): string {\n  return prefix + this.name\n}\n',
+    },
+  ])(
+    "says what to write instead for $kind, and gives no other kind's hint",
+    ({ code, source }) => {
+      const { root, base } = compiledRepo({ strict: false })
+      write(root, {
+        'src/added.ts': source,
+        'node_modules/untyped-lib/package.json':
+          '{ "name": "untyped-lib", "main": "index.js" }',
+        'node_modules/untyped-lib/index.js': 'module.exports = 1\n',
+      })
+
+      const text = reportText(root, base)
+
+      const own = COMPILER_HINTS.filter((entry) => entry.codes.includes(code))
+      expect(own).toHaveLength(1)
+      expect(text).toContain(` ${code} `)
+      for (const entry of COMPILER_HINTS) {
+        expect(text.includes(entry.hint)).toBe(entry.codes.includes(code))
+      }
+    },
+  )
 
   it('does not compile a package whose tsconfig is strict', () => {
     const { root, base } = compiledRepo({ strict: true })
