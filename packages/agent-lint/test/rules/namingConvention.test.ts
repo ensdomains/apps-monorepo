@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { RuleTester } from '@typescript-eslint/rule-tester'
 import type { TSESLint } from '@typescript-eslint/utils'
-import tseslint from 'typescript-eslint'
 import { afterAll, describe, expect, it } from 'vitest'
 import { eslintConfig } from '../../src/eslintConfig.ts'
 import { withGuidance } from '../../src/guidance.ts'
@@ -33,11 +32,10 @@ const isRule = (value: unknown): value is InstalledRule =>
   'create' in value &&
   typeof value.create === 'function'
 
-const installedRules: unknown = Reflect.get(tseslint.plugin, 'rules')
-const rule: unknown =
-  typeof installedRules === 'object' && installedRules !== null
-    ? Reflect.get(installedRules, 'naming-convention')
-    : undefined
+/** The rule as agent-lint installs it, from its own config's plugin. */
+const rule: unknown = eslintConfig('/repo')
+  .map((block) => block.plugins?.['@typescript-eslint']?.rules)
+  .find((rules) => rules !== undefined)?.['naming-convention']
 if (!isRule(rule)) throw new Error(`${RULE} is not installed`)
 
 const ruleTester = new RuleTester({
@@ -82,6 +80,10 @@ ruleTester.run('naming-convention, as agent-lint sets it', rule, {
     ),
     // A class field named as a DOM attribute mirrors it.
     named('export class Toggle { disabled = false; isOpen = false }'),
+    // An auto-accessor that holds no boolean, and one whose name has the prefix.
+    named('export class Counter { accessor count = 2 }'),
+    named("export class Label { accessor label: string = '' }"),
+    named('export class Session { accessor isReady = true }'),
   ],
   invalid: [
     reported('export const today_notifications = [1]', 'doesNotMatchFormat'),
@@ -104,6 +106,16 @@ ruleTester.run('naming-convention, as agent-lint sets it', rule, {
     reported('export class Session { expired = false }', 'satisfyCustom'),
     reported(
       'export class Session { constructor(readonly expired: boolean) {} }',
+      'satisfyCustom',
+    ),
+    // A boolean auto-accessor and a boolean getter.
+    reported('export class Session { accessor ready = true }', 'satisfyCustom'),
+    reported(
+      'export class Session { accessor ready: boolean | undefined }',
+      'satisfyCustom',
+    ),
+    reported(
+      'export class Session { get ready(): boolean { return true } }',
       'satisfyCustom',
     ),
   ],

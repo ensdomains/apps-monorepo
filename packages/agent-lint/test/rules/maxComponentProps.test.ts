@@ -78,6 +78,49 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `export function List(props: {\n${members(12)}\n}) { const render = () => <li /> ; return [props.p1, render] }`,
       filename: 'react.tsx',
     },
+    // A prop declared again counts once: in an extending interface, in an
+    // intersection that narrows it, and as a second signature of one method.
+    {
+      code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n  p6: string\n${members(4, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `type BaseProps = {\n${members(9)}\n  p10?: string\n}\ntype CardProps = BaseProps & { p10: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `export const Card = (props: {\n${members(9)}\n  onPick(value: string): void\n  onPick(value: number): void\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    // A computed key declared in a base interface and again in the extending one.
+    {
+      code: `const KEY = 'title'\ninterface BaseProps {\n${members(9)}\n  [KEY]: string\n}\ninterface CardProps extends BaseProps {\n  [KEY]: string\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    // A computed key is the prop TypeScript names it: a plain template, a
+    // member of an `as const` object, and a constant are each `title`, ten in all.
+    {
+      code: `type BaseProps = {\n${members(9)}\n  [\`title\`]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `const Keys = { title: 'title' } as const\ntype BaseProps = {\n${members(9)}\n  [Keys.title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `const KEY = 'title'\ntype BaseProps = {\n${members(9)}\n  [KEY]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    {
+      code: `enum Field { Title = 'title' }\ntype BaseProps = {\n${members(9)}\n  [Field.Title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
+    // Across parts, a computed key whose name this file does not hold is not
+    // counted: it may declare again a prop another part names.
+    {
+      code: `import { KEY } from './keys'\ntype BaseProps = {\n${members(10)}\n}\ntype CardProps = BaseProps & { [KEY]: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+    },
   ],
   invalid: [
     // Eleven inline props: the eleventh, on line 12.
@@ -103,6 +146,54 @@ ruleTester.run('max-component-props', maxComponentProps, {
       code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n${members(5, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
       filename: 'react.tsx',
       errors: at(14),
+    },
+    // A prop declared again counts once, and the eleventh other prop is still reported.
+    {
+      code: `interface BaseProps {\n${members(6)}\n}\ninterface CardProps extends BaseProps {\n  p6: string\n${members(5, 7)}\n}\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(15),
+    },
+    // A computed key is the prop its constant holds, not a prop of the constant's name.
+    {
+      code: `const label = 'aria-label'\nexport const Card = (props: {\n${members(9)}\n  [label]: string\n  label: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    // A member of an `as const` object that names another prop: eleven.
+    {
+      code: `const Keys = { title: 'heading' } as const\ntype BaseProps = {\n${members(9)}\n  [Keys.title]?: string\n}\ntype CardProps = BaseProps & { title: string }\nexport const Card = (props: CardProps) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(14),
+    },
+    // A template with no expression is the prop it spells: eleven.
+    {
+      code: `export const Card = (props: {\n${members(10)}\n  [\`p11\`]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(12),
+    },
+    // In one type literal, a computed key whose name this file does not hold
+    // is a prop of its own: an imported name, a Symbol, a declared constant.
+    {
+      code: `import { KEY } from './keys'\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    {
+      code: `const KEY = Symbol('title')\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    {
+      code: `declare const KEY: 'heading'\nexport const Card = (props: {\n${members(10)}\n  [KEY]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
+    },
+    // A constant taken from a pattern is not read by its initialiser: here
+    // `Keys.title` is 'heading', not the outer 'title', so eleven.
+    {
+      code: `const { inner: Keys }: { readonly inner: { readonly title: 'heading' }; readonly title: 'title' } = { inner: { title: 'heading' }, title: 'title' }\nexport const Card = (props: {\n${members(9)}\n  title: string\n  [Keys.title]: string\n}) => <div>{props.p1}</div>`,
+      filename: 'react.tsx',
+      errors: at(13),
     },
     // An intersection: the part of another file adds nothing, the inline part counts.
     {

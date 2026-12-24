@@ -48,6 +48,11 @@ const CONFIG: ReadonlyArray<Linter.Config> = [
       }),
     },
     rules: { 'base/list-exports': 'error' },
+    // No comment in the file may switch the listing off or add a message.
+    linterOptions: {
+      noInlineConfig: true,
+      reportUnusedDisableDirectives: 'off',
+    },
   },
 ]
 
@@ -59,7 +64,9 @@ const exportsOf = (
   const messages = new Linter().verify(text, [...CONFIG], path)
   return messages.some((message) => message.fatal === true)
     ? undefined
-    : messages.map((message) => message.message)
+    : messages
+        .filter((message) => message.ruleId === 'base/list-exports')
+        .map((message) => message.message)
 }
 
 /**

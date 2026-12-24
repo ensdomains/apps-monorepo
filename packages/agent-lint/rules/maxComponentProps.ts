@@ -4,7 +4,7 @@ import {
   type TSESLint,
   type TSESTree,
 } from '@typescript-eslint/utils'
-import { match } from 'ts-pattern'
+import { match, P } from 'ts-pattern'
 import {
   calleeName,
   descendants,
@@ -144,6 +144,196 @@ const keyName = (key: TSESTree.Node): string | undefined => {
     .otherwise(() => undefined)
 }
 
+/** A key written in brackets, in a type member or a destructured property. */
+const isComputedKey = (key: TSESTree.Node): boolean =>
+  match(key.parent)
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.TSPropertySignature,
+          AST_NODE_TYPES.TSMethodSignature,
+          AST_NODE_TYPES.Property,
+        ),
+      },
+      (member) => member.computed,
+    )
+    .otherwise(() => false)
+
+/** How the rule names a computed key; undefined when the name cannot be known. */
+type ComputedName = (key: TSESTree.Node) => string | undefined
+
+/** The prop a value spells: a string, a number, or a template with no expression. */
+const spelledName = (
+  value: TSESTree.Node | null | undefined,
+): string | undefined =>
+  match(value)
+    .with({ type: AST_NODE_TYPES.Literal }, (literal) =>
+      typeof literal.value === 'string' || typeof literal.value === 'number'
+        ? String(literal.value)
+        : undefined,
+    )
+    .with(
+      { type: AST_NODE_TYPES.TemplateLiteral, expressions: [] },
+      (template) => template.quasis[0]?.value.cooked ?? undefined,
+    )
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.TSAsExpression,
+          AST_NODE_TYPES.TSSatisfiesExpression,
+        ),
+      },
+      (wrapped) => spelledName(wrapped.expression),
+    )
+    .otherwise(() => undefined)
+
+/** The declaration a name of this file stands for: a `const`'s value, or an enum. */
+const declarationOf = (
+  identifier: TSESTree.Identifier,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): TSESTree.Node | undefined => {
+  const definitions =
+    ASTUtils.findVariable(sourceCode.getScope(identifier), identifier)?.defs ??
+    []
+  const [definition] = definitions
+  if (definitions.length !== 1 || definition === undefined) return undefined
+  return match(definition.node)
+    .with(
+      {
+        type: AST_NODE_TYPES.VariableDeclarator,
+        id: { type: AST_NODE_TYPES.Identifier, typeAnnotation: P.nullish },
+        parent: { kind: 'const' },
+      },
+      (declarator) => declarator.init ?? undefined,
+    )
+    .with(
+      { type: AST_NODE_TYPES.TSEnumDeclaration },
+      (declaration) => declaration,
+    )
+    .otherwise(() => undefined)
+}
+
+/** The value an object written in this file holds under `name`; none when a spread or a computed key could replace it. */
+const memberValue = (
+  container: TSESTree.Node | undefined,
+  name: string,
+): TSESTree.Node | undefined =>
+  match(container)
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.TSAsExpression,
+          AST_NODE_TYPES.TSSatisfiesExpression,
+        ),
+      },
+      (wrapped) => memberValue(wrapped.expression, name),
+    )
+    .with({ type: AST_NODE_TYPES.ObjectExpression }, (object) => {
+      const properties = object.properties.flatMap((property) =>
+        property.type === 'Property' ? [property] : [],
+      )
+      return properties.length === object.properties.length &&
+        properties.every((property) => !property.computed)
+        ? properties.findLast((property) => keyName(property.key) === name)
+            ?.value
+        : undefined
+    })
+    .with(
+      { type: AST_NODE_TYPES.TSEnumDeclaration },
+      (declaration) =>
+        declaration.body.members.find((member) => keyName(member.id) === name)
+          ?.initializer,
+    )
+    .otherwise(() => undefined)
+
+/**
+ * The prop a computed key names, read from this file's own text: what it
+ * spells, the value of a `const` of this file, or the value of a member of an
+ * object or enum of this file. Undefined for any other key: a name imported,
+ * a call such as `Symbol()`, or an enum member with no written value.
+ */
+const ownTextName = (
+  key: TSESTree.Node,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): string | undefined =>
+  match(key)
+    .with({ type: AST_NODE_TYPES.Identifier }, (identifier) =>
+      spelledName(declarationOf(identifier, sourceCode)),
+    )
+    .with(
+      {
+        type: AST_NODE_TYPES.MemberExpression,
+        computed: false,
+        object: { type: AST_NODE_TYPES.Identifier },
+        property: { type: AST_NODE_TYPES.Identifier },
+      },
+      (member) =>
+        spelledName(
+          memberValue(
+            declarationOf(member.object, sourceCode),
+            member.property.name,
+          ),
+        ),
+    )
+    .otherwise(() => spelledName(key))
+
+/** The type literal, interface body or pattern a key is written in; none for a key a `Pick` names. */
+const partOf = (key: TSESTree.Node): TSESTree.Node | undefined =>
+  match(key.parent)
+    .with(
+      {
+        type: P.union(
+          AST_NODE_TYPES.TSPropertySignature,
+          AST_NODE_TYPES.TSMethodSignature,
+          AST_NODE_TYPES.Property,
+        ),
+      },
+      (member) => member.parent,
+    )
+    .otherwise(() => undefined)
+
+/**
+ * Whether every key is written in one type literal, interface body or
+ * pattern. TypeScript lets no two keys of one part be one prop, except the
+ * signatures of one method; only across parts can a prop be declared twice.
+ */
+const isOnePart = (keys: Keys): boolean => {
+  const parts = keys.map(partOf)
+  return parts.every((part) => part !== undefined && part === parts[0])
+}
+
+/**
+ * Each prop once: a key declared again, narrowed or as another signature, is
+ * the same prop. A computed key whose name the file does not hold is a prop
+ * of its own, by its text, where the props type has one part, and is not
+ * counted where it has several, since it may declare again a prop another
+ * part names.
+ */
+const distinct = (
+  keys: Keys,
+  computedName: ComputedName,
+  sourceCode: Readonly<TSESLint.SourceCode>,
+): Keys => {
+  const hasOnePart = isOnePart(keys)
+  const nameOf = (key: TSESTree.Node): string | undefined => {
+    if (!isComputedKey(key)) return keyName(key)
+    const name = computedName(key)
+    return name === undefined && hasOnePart
+      ? `[${sourceCode.getText(key)}]`
+      : name
+  }
+  const counted = keys.filter(
+    (key) => !isComputedKey(key) || nameOf(key) !== undefined,
+  )
+  return counted.filter((key, index) => {
+    const name = nameOf(key)
+    return (
+      name === undefined ||
+      counted.findIndex((other) => nameOf(other) === name) === index
+    )
+  })
+}
+
 /** The parts' keys together; undefined when no part is declared in this file. */
 const combined = (parts: ReadonlyArray<Keys | undefined>): Keys | undefined =>
   parts.every((part) => part === undefined)
@@ -273,7 +463,10 @@ const destructuredKeys = (pattern: TSESTree.Parameter | undefined): Keys =>
  * name, each key a `Pick` names, and those an `Omit` of string keys leaves;
  * the type argument of `FC<…>` where the parameter has no type), or, with no
  * such type, each property its parameter destructures. A rest element is
- * not counted. Each prop beyond the tenth is reported on its own line, and
+ * not counted, and a name declared twice is one prop; a computed key counts
+ * by the name this file's own text gives it, so the rule reads no types
+ * (OWN_TEXT_RULES in src/filter.ts). One the file does not name is a prop of
+ * its own in a props type of one part, and is not counted in one of several. Each prop beyond the tenth is reported on its own line, and
  * the message starts with the component's name in backticks: the tool
  * matches a finding to the base version's by that name (COMPONENT_RULES in
  * src/filter.ts).
@@ -296,6 +489,8 @@ export const maxComponentProps = createRule({
     schema: [],
   },
   create(context) {
+    const computedName: ComputedName = (key) =>
+      ownTextName(key, context.sourceCode)
     const reportPropsBeyondLimit = (functionNode: FunctionNode): void => {
       const name = componentIdentifier(
         functionNode,
@@ -321,7 +516,9 @@ export const maxComponentProps = createRule({
               : declaredProps(componentType, context.sourceCode, new Set())) ??
             destructuredKeys(pattern))
           : (declaredProps(type, context.sourceCode, new Set()) ?? [])
-      for (const key of props.slice(MAX_PROPS)) {
+      for (const key of distinct(props, computedName, context.sourceCode).slice(
+        MAX_PROPS,
+      )) {
         context.report({
           node: key,
           messageId: 'tooMany',

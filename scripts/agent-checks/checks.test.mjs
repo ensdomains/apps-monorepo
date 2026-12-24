@@ -657,7 +657,7 @@ test('pi does not latch the stop check', () => {
 })
 
 test('skill files are linked where each agent looks', () => {
-  for (const name of ['writing-tests', 'pr-workflow', 'debug-hca-intent', 'add-signer']) {
+  for (const name of ['writing-tests', 'pr-workflow', 'debug-hca-intent', 'add-signer', 'verify-manager', 'verify-chain']) {
     for (const folder of ['.agents/skills', '.claude/skills', '.pi/skills', '.opencode/skills']) {
       const file = path.join(root, folder, name, 'SKILL.md')
       assert.equal(existsSync(file), true, file)

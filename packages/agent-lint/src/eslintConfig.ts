@@ -4,6 +4,7 @@ import type { ESLint, Linter } from 'eslint'
 import testingLibrary from 'eslint-plugin-testing-library'
 import tseslint from 'typescript-eslint'
 import { agentPlugin } from '../rules/index.ts'
+import { typescriptEslintPlugin } from './namingConvention.ts'
 import { TEST_LIKE_GLOBS } from './testLike.ts'
 
 const TYPED_FILES = ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts']
@@ -97,7 +98,10 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       reportUnusedInlineConfigs: 'off',
     },
     plugins: {
-      '@typescript-eslint': tseslint.plugin,
+      '@typescript-eslint': asPlugin(
+        'typescript-eslint',
+        typescriptEslintPlugin,
+      ),
       '@eslint-react': eslintReact,
       '@tanstack/query': asPlugin('@tanstack/eslint-plugin-query', query),
       agent: asPlugin('the agent rules', agentPlugin),

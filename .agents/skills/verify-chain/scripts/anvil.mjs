@@ -1,0 +1,17 @@
+const reads = { eth_getBlockByNumber: 'fork', eth_chainId: 'chain', eth_blockNumber: 'head', eth_accounts: 'wallet' }
+const setters = { evm_setNextBlockTimestamp: 'clock', anvil_mine: 'mining', anvil_setCode: 'wallet', anvil_setBalance: 'wallet' }
+
+export function anvilResult(method, reply) {
+  const setter = Object.hasOwn(setters, method)
+  if (!setter && !Object.hasOwn(reads, method)) throw new Error('Unknown Anvil method.')
+  const failure = `Anvil ${setter ? setters[method] : reads[method]} ${method} failed`
+  if (reply?.error != null) {
+    const code = reply.error.code
+    const known = Number.isInteger(code) && code >= -32768 && code <= -32000
+    throw new Error(`${failure} (RPC code ${known ? code : 'unknown'}).`)
+  }
+  if (reply?.result === undefined) throw new Error(`${failure} (missing result).`)
+  // Anvil 1.9 acknowledges these four setters with an explicit JSON null.
+  if (!setter && reply.result === null) throw new Error(`${failure} (null result).`)
+  return reply.result
+}

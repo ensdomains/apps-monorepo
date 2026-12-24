@@ -1733,6 +1733,38 @@ describe('a file that exports more than one component', () => {
     ).toEqual([['src/Card.tsx', 2, 'changed-line']])
   })
 
+  it('reports a second exported component added to a file whose base has a disable comment', () => {
+    const directive =
+      '// eslint-disable-next-line agent/no-vague-names -- the label is the product name'
+    expect(
+      change(
+        { 'src/Card.tsx': [directive, CARD] },
+        { 'src/Card.tsx': [directive, CARD, `export ${BADGE}`] },
+      ),
+    ).toEqual([['src/Card.tsx', 3, 'changed-line']])
+  })
+
+  it('reports nothing for a file whose base exported two under a blanket disable comment, when a change edits another line', () => {
+    const before = [
+      '/* eslint-disable */',
+      CARD,
+      `export ${BADGE}`,
+      'export const gap = 1',
+    ]
+    expect(
+      change(
+        { 'src/Card.tsx': before },
+        { 'src/Card.tsx': [...before.slice(0, 3), 'export const gap = 2'] },
+      ),
+    ).toEqual([])
+    expect(
+      change(
+        { 'src/Card.tsx': before },
+        { 'src/Card.tsx': [...before.slice(1, 3), 'export const gap = 2'] },
+      ),
+    ).toEqual([])
+  })
+
   it('reports nothing for an unexported helper component added', () => {
     expect(
       change({ 'src/Card.tsx': [CARD] }, { 'src/Card.tsx': [BADGE, CARD] }),

@@ -49,5 +49,6 @@ In new or changed code: no `any` (use `unknown`), no `!`, no mutating data you d
 - Opening a PR or working from a Linear ticket: skill `pr-workflow` (app scope, tests, PR body sections).
 - `packages/transaction-manager/`: read its `AGENTS.md` first. Codex and pi do not load that nested file when the session started here.
 - Registration intent fails simulation: skill `debug-hca-intent`.
+- Checking the Manager in a real browser: skill `verify-manager`. It starts its private Sepolia fork through skill `verify-chain`.
 - Registration or renewal pricing: `apps/manager/src/features/register-v2/workflow/pricing/BEHAVIOUR.md` and `apps/manager/src/features/renew/workflow/pricing/BEHAVIOUR.md`.
 - Registry upgrade, the pending-upgrade gates on subname creation and roles, and the registry repair planner: `apps/portal/src/features/registry/BEHAVIOUR.md`.

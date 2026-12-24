@@ -234,12 +234,18 @@ export const matchStateVariants = createRule({
         ? (checker.getBaseConstraintOfType(type) ?? type)
         : type
 
+    /** One variant, not a whole enum, whose type TypeScript also marks as an enum literal. */
+    const isOneVariant = (node: TSESTree.Node): boolean => {
+      const type = typeOf(node)
+      return isVariant(type) && !type.isUnion()
+    }
+
     /** The side a comparison tests against one variant, the other being that variant. */
     const subjectOf = (
       comparison: TSESTree.BinaryExpression,
     ): TSESTree.Node | undefined => {
-      if (isVariant(typeOf(comparison.right))) return comparison.left
-      return isVariant(typeOf(comparison.left)) ? comparison.right : undefined
+      if (isOneVariant(comparison.right)) return comparison.left
+      return isOneVariant(comparison.left) ? comparison.right : undefined
     }
 
     /** The variable or property a compared value names. */
