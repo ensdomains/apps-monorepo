@@ -74,5 +74,5 @@ or {
   }
 } where {
   $bad <: not within error_boundary_class(),
-  register_diagnostic(span=$bad, message="[no-hand-written-page-links] Link to this page with the router's typed `Link` (or `navigate`), passing `to`, `search` and `hash`, not a hand-written path.", severity="error")
+  register_diagnostic(span=$bad, message="[no-hand-written-page-links] Link to this page with the router's typed `Link` (or `navigate`), passing `to`, `search` and `hash`, not a hand-written path; for a deliberate full page load, use the typed `Link` with `reloadDocument`.", severity="error")
 }

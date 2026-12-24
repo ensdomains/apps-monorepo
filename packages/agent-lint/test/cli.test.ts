@@ -4985,6 +4985,9 @@ describe('plugin/no-hand-written-page-links', () => {
         .filter((finding) => finding.path === 'apps/manager/src/Links.tsx')
         .map((finding) => `${finding.rule} ${finding.line}`),
     ).toEqual([`${RULE} 2`])
+    expect(
+      report.findings.find((finding) => finding.rule === RULE)?.message,
+    ).toContain('the typed `Link` with `reloadDocument`')
   })
 
   it('does not report the same anchor on a line the change does not touch', () => {
@@ -5158,6 +5161,8 @@ describe('plugin/no-hand-written-page-links', () => {
     )
 
     expect(report.errors).toEqual([])
-    expect(ruleFindings(report)).toEqual(['apps/manager/src/ErrorFallback.tsx:2'])
+    expect(ruleFindings(report)).toEqual([
+      'apps/manager/src/ErrorFallback.tsx:2',
+    ])
   })
 })
