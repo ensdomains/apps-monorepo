@@ -31,17 +31,25 @@ const CALLED_MODIFIERS: ReadonlySet<string> = new Set([
   'runIf',
 ])
 
-/** A test file, a type test (`*.test-d.ts`) or a benchmark (`*.bench.ts`). */
-const EXEMPT_NAME = /\.(?:test|test-d|bench)\./u
+/**
+ * A test file, a type test (`*.test-d.ts`, `*.spec-d.ts`) or a benchmark
+ * (`*.bench.ts`, `*.benchmark.ts`): Vitest's own names for the last two.
+ */
+const EXEMPT_NAME = /\.(?:test|test-d|spec-d|bench|benchmark)\./u
 
 const SCRIPT_EXTENSION = /\.tsx?$/u
 
 const baseName = (path: string): string =>
   path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
 
-/** The name the file takes: `flow.spec.ts` and `flow.ts` both become `flow.test.ts`. */
-const testName = (name: string): string =>
-  `${name.replace(SCRIPT_EXTENSION, '').replace(/\.spec$/u, '')}.test.ts`
+/**
+ * The name the file takes, keeping its own extension: `flow.spec.ts` and
+ * `flow.ts` both become `flow.test.ts`, `Card.tsx` becomes `Card.test.tsx`.
+ */
+const testName = (name: string): string => {
+  const extension = SCRIPT_EXTENSION.exec(name)?.[0] ?? '.ts'
+  return `${name.slice(0, -extension.length).replace(/\.spec$/u, '')}.test${extension}`
+}
 
 const propertyName = (member: TSESTree.MemberExpression): string | undefined =>
   !member.computed && member.property.type === AST_NODE_TYPES.Identifier
@@ -134,8 +142,9 @@ const isSuiteStatement = (
  * `.ts` or `.tsx` file whose name has no `.test.` holds no module-level call
  * of a Vitest `describe`, `it` or `test`, bare or through a modifier. A call
  * inside a function (a shared suite helper), `beforeEach` or `vi` in a setup
- * file, Playwright's or `node:test`'s `test`, type tests (`*.test-d.ts`) and
- * benchmarks (`*.bench.ts`) pass. One finding per file, on the first call.
+ * file, Playwright's or `node:test`'s `test`, type tests (`*.test-d.ts`,
+ * `*.spec-d.ts`) and benchmarks (`*.bench.ts`, `*.benchmark.ts`) pass. One
+ * finding per file, on the first call.
  */
 export const testFileName = createRule({
   name: 'test-file-name',
@@ -143,11 +152,11 @@ export const testFileName = createRule({
     type: 'suggestion',
     docs: {
       description:
-        'A file holding a Vitest suite is named *.test.ts or *.test.tsx',
+        'A file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names',
     },
     messages: {
       testFileName:
-        'Name this file {{name}} (or .test.tsx): it holds a Vitest suite.',
+        'Name this file {{name}}: a file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names.',
     },
     schema: [],
   },

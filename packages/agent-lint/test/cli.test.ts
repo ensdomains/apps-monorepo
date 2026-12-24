@@ -5607,7 +5607,7 @@ describe('a Vitest suite in a file not named *.test.ts', () => {
     expect(report.errors).toEqual([])
     expect(ruleFindings(report)).toEqual([['src/flow.spec.ts', 2, 'warning']])
     expect(report.findings.find((f) => f.rule === RULE)?.message).toBe(
-      'Name this file flow.test.ts (or .test.tsx): it holds a Vitest suite.',
+      'Name this file flow.test.ts: a file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names.',
     )
   })
 
@@ -5660,6 +5660,27 @@ describe('a Vitest suite in a file not named *.test.ts', () => {
       },
     ],
     [
+      'a type test named *.spec-d.ts',
+      {
+        'src/types.spec-d.ts':
+          "import { describe, expectTypeOf, test } from 'vitest'\ndescribe('types', () => {\n  test('numbers', () => {\n    expectTypeOf(1).toBeNumber()\n  })\n})\n",
+      },
+    ],
+    [
+      'a benchmark named *.bench.ts',
+      {
+        'src/parse.bench.ts':
+          "import { bench, describe } from 'vitest'\ndescribe('parse', () => {\n  bench('parses', () => {\n    JSON.parse('{}')\n  })\n})\n",
+      },
+    ],
+    [
+      'a benchmark named *.benchmark.ts',
+      {
+        'src/parse.benchmark.ts':
+          "import { bench, describe } from 'vitest'\ndescribe('parse', () => {\n  bench('parses', () => {\n    JSON.parse('{}')\n  })\n})\n",
+      },
+    ],
+    [
       'a script on node:test',
       {
         'scripts/check.ts':
@@ -5675,6 +5696,24 @@ describe('a Vitest suite in a file not named *.test.ts', () => {
     expect(report.errors).toEqual([])
     expect(ruleFindings(report)).toEqual([])
   })
+
+  it.each([
+    ['mybench.ts', 'mybench.test.ts'],
+    ['contest.ts', 'contest.test.ts'],
+  ] as const)(
+    'reports %s, a name that only looks like an exempt one',
+    (name, testName) => {
+      const { root, base } = commitRepo(BASE)
+      write(root, { [`src/${name}`]: `${FROM_VITEST}${SUITE}` })
+
+      const report = runCli(root, base)
+
+      expect(ruleFindings(report)).toEqual([[`src/${name}`, 2, 'error']])
+      expect(report.findings.find((f) => f.rule === RULE)?.message).toBe(
+        `Name this file ${testName}: a file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names.`,
+      )
+    },
+  )
 
   it('reports a test file renamed to a name without .test., as an error', () => {
     const { root, base } = commitRepo({

@@ -35,6 +35,14 @@ ruleTester.run('test-file-name', testFileName, {
       "import { expectTypeOf, test } from 'vitest'\ntest('types', () => {\n  expectTypeOf(1).toBeNumber()\n})\n",
     ),
     inFile(
+      'src/types.spec-d.ts',
+      "import { expectTypeOf, test } from 'vitest'\ntest('types', () => {\n  expectTypeOf(1).toBeNumber()\n})\n",
+    ),
+    inFile(
+      'src/parse.benchmark.ts',
+      "import { bench, describe } from 'vitest'\ndescribe('parse', () => {\n  bench('parses', () => {})\n})\n",
+    ),
+    inFile(
       'src/sort.bench.ts',
       "import { bench, describe } from 'vitest'\ndescribe('sort', () => {\n  bench('sorts', () => {})\n})\n",
     ),
@@ -100,7 +108,14 @@ ruleTester.run('test-file-name', testFileName, {
     // A global, as globals: true provides.
     reported('src/flow.spec.ts', suite, 'flow.test.ts', 1),
     reported('src/flow.ts', `${fromVitest}${suite}`, 'flow.test.ts'),
-    reported('src/__tests__/Card.tsx', `${fromVitest}${suite}`, 'Card.test.ts'),
+    reported(
+      'src/__tests__/Card.tsx',
+      `${fromVitest}${suite}`,
+      'Card.test.tsx',
+    ),
+    // Names that only look like a test, type test or benchmark name.
+    reported('src/mybench.ts', `${fromVitest}${suite}`, 'mybench.test.ts'),
+    reported('src/contest.ts', `${fromVitest}${suite}`, 'contest.test.ts'),
     // Bare it and test, and an alias of Vitest's test.
     reported(
       'src/flow.ts',
