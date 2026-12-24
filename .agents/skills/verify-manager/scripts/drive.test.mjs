@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict'
+import { execFile, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { after, before, it } from 'node:test'
+
+// The real runner and a real Chromium, against a page served by this test.
+const worktree = resolve(import.meta.dirname, '../../../..')
+const root = mkdtempSync(join(tmpdir(), 'manager-drive-'))
+const server = createServer((request, response) => setTimeout(() => response.end('<h1>Test page</h1>'), request.url === '/slow' ? 9000 : 0))
+let baseURL
+
+before(async () => {
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
+  baseURL = `http://127.0.0.1:${server.address().port}`
+})
+after(() => {
+  server.close()
+  server.closeAllConnections()
+  rmSync(root, { recursive: true })
+})
+
+const drive = async (name, body, timeout = '60', { gif = 'off', PATH = process.env.PATH, hasVideo = true } = {}) => {
+  const script = join(root, `${name}.mjs`)
+  const out = join(root, name)
+  writeFileSync(script, `export default async ({ page, step, expect }) => {${body}}`)
+  const args = [join(import.meta.dirname, 'drive.mjs'), script, '--base-url', baseURL, '--worktree', worktree,
+    '--evidence', root, '--out', out, '--gif', gif, '--timeout', timeout]
+  const exitCode = await new Promise((done) => execFile(process.execPath, args, { env: { ...process.env, PATH } }, (error) => done(error?.code ?? 0)))
+  assert.equal(existsSync(join(out, 'video.webm')), hasVideo)
+  return { exitCode, report: JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')), out }
+}
+
+for (const [name, exitCode, verdict, error, body, timeout] of [
+  ['passed-step', 0, 'pass', /^null$/, `await step('open', () => page.goto('/'))`],
+  ['failed-step', 1, 'fail', /broken/, `await step('open', async () => { await page.goto('/'); throw new Error('broken') })`],
+  ['failed-soft-step', 1, 'fail', /^null$/, `await step('open', async () => { await page.goto('/'); throw new Error('broken') }, { soft: true })`],
+  ['no-step', 1, 'fail', /no step/, `await page.goto('/')`],
+  ['late-response', 1, 'fail', /broken/, `await step('open', async () => {
+    page.waitForResponse(/absent/)
+    await page.goto('/')
+    throw new Error('broken')
+  })`],
+  ['expect-without-await', 1, 'fail', /did not await/, `await step('open', async () => {
+    await page.goto('/')
+    expect(page.getByText('absent')).toBeVisible()
+  })`],
+  ['poll-without-await', 1, 'fail', /toBe was still running/, `await step('open', async () => {
+    await page.goto('/')
+    expect.poll(() => 1).toBe(0)
+  })`],
+  ['poll-of-the-page-without-await', 1, 'fail', /toBe was still running/, `await step('open', async () => {
+    await page.goto('/')
+    expect.configure({ timeout: 30_000 }).poll(() => page.getByText('Test page').count()).not.toBe(1)
+  })`],
+  ['toPass-after-the-last-step', 1, 'fail', /toPass was still running/, `await step('open', () => page.goto('/'))
+    expect(() => { expect(1).toBe(0) }).toPass()`],
+  ['expect-on-a-promise', 1, 'fail', /got a promise/, `await step('open', async () => {
+    await page.goto('/')
+    expect(page.getByText('absent').isVisible()).toBeTruthy()
+  })`],
+  ['own-check-without-await', 1, 'fail', /timer of the script/, `await step('open', () => page.goto('/'))
+    const check = async () => { while (true) await new Promise((done) => setTimeout(done, 50)) }
+    check()`],
+  ['interval-without-end', 1, 'fail', /timer of the script/, `await step('open', () => page.goto('/'))
+    setInterval(() => {}, 20)
+    await page.waitForTimeout(100)`],
+  ['request-with-a-time-limit', 0, 'pass', /^null$/, `await step('open', async () => {
+    await page.goto('/')
+    const reply = await fetch(page.url(), { signal: AbortSignal.timeout(30_000) })
+    expect(await reply.text()).toContain('Test page')
+  })`],
+  ['request-without-await', 1, 'fail', /fetch was still running/, `await step('open', () => page.goto('/'))
+    const check = async () => { await fetch(page.url() + 'slow'); throw new Error('broken') }
+    check()`],
+  ['step-without-await', 1, 'fail', /step was still running/, `await page.goto('/')
+    step('open', () => new Promise((done) => setTimeout(done, 60)))`],
+  ['throw-in-a-listener', 1, 'fail', /outside its own flow.*toBe/, `page.on('response', (response) => expect(response.status()).toBe(404))
+    await step('open', () => page.goto('/'))
+    await step('wait', () => page.getByText('absent').waitFor())`],
+  ['lost-race', 0, 'pass', /^null$/, `await step('open', async () => {
+    await page.goto('/')
+    await Promise.race([expect.poll(() => 1).toBe(1), expect.poll(() => 1).toBe(0)])
+    await new Promise((done) => setTimeout(done, 30))
+  })`],
+  ['late-response-at-timeout', 1, 'timeout', /--timeout/, `await step('open', async () => {
+    page.waitForResponse(/absent/, { timeout: 0 })
+    await page.goto('/')
+    await page.getByText('absent').waitFor({ timeout: 0 })
+  })`, '8'],
+]) {
+  it(`reports ${name} as ${verdict} with exit ${exitCode}`, async () => {
+    const result = await drive(name, body, timeout)
+    assert.equal(result.exitCode, exitCode)
+    assert.equal(result.report.verdict, verdict)
+    assert.match(String(result.report.error), error)
+    if (name === 'step-without-await') assert.deepEqual(result.report.steps.map(({ status, error }) => [status, error]), [['fail', 'did not finish']])
+  })
+}
+
+it('never passes a run without a video', async () => {
+  const script = `await step('open', () => page.goto('/'))
+    const video = page.video()
+    await page.close()
+    await video.delete()`
+  const { exitCode, report } = await drive('no-video', script, '60', { hasVideo: false })
+  assert.equal(exitCode, 2)
+  assert.equal(report.verdict, 'error')
+  assert.match(report.harnessError, /video.webm was not produced/)
+})
+
+it('reports a script that ends the process', async () => {
+  const { exitCode, report } = await drive('process-exit', `await step('open', () => page.goto('/')); process.exit()`, '60', { hasVideo: false })
+  assert.equal(exitCode, 2)
+  assert.equal(report.verdict, 'error')
+  assert.match(report.error, /process\.exit/)
+})
+
+it('cuts query strings and key-like path segments from the network log', async () => {
+  const keys = ['a1b2c3d4e5f6a1b2c3d4e5f6a1b2', 'a1b2c3d4e5f6a1b2c3d4e'] // 28 and 21 characters
+  const name = 'verifymgr1797903807914.eth'
+  const { out } = await drive('redaction', `await step('open', async () => {
+    for (const path of ${JSON.stringify([...keys, name])}) {
+      await page.goto('/v2/' + path + '?key=' + path)
+      await page.evaluate((url) => console.log('cannot load ' + url + '. Refused'), page.url().split('?')[0])
+    }
+  })`)
+  const log = ['network.jsonl', 'console.log'].map((file) => readFileSync(join(out, file), 'utf8')).join('')
+  assert.match(log, /cannot load .*<token>\. Refused/)
+  assert.match(log, new RegExp(`/v2/${name}`))
+  for (const key of keys) assert.doesNotMatch(log, new RegExp(key))
+})
+
+it('refuses a timeout in milliseconds', () => {
+  const { status, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'drive.mjs'), import.meta.filename,
+    '--base-url', baseURL, '--worktree', worktree, '--evidence', root, '--timeout', '3000000'], { encoding: 'utf8' })
+  assert.equal(status, 2)
+  assert.match(stderr, /in seconds/)
+})
+
+for (const [name, end, note] of [
+  ['makes the palette and the GIF in two ffmpeg calls', 'exit 0', null],
+  ['names the signal when ffmpeg crashes', 'kill -SEGV $$', /ended with SIGSEGV/],
+]) {
+  it(name, async () => {
+    const tools = mkdtempSync(join(root, 'tools-'))
+    writeFileSync(join(tools, 'ffmpeg'), `#!/bin/sh
+echo "$*" >> "${tools}/calls"
+case "$*" in *-encoders) echo ' V..... gif GIF'; exit 0 ;; esac
+for output; do :; done
+echo picture > "$output"
+${end}
+`, { mode: 0o755 })
+    const { exitCode, report } = await drive(tools.split('/').at(-1), `await step('open', () => page.goto('/'))`, '60', { gif: 'auto', PATH: `${tools}:${process.env.PATH}` })
+    assert.equal(exitCode, 0)
+    if (note) assert.match(report.gif.note, note)
+    else assert.equal(report.gif.file, 'video.gif')
+    for (const call of readFileSync(join(tools, 'calls'), 'utf8').split('\n')) assert.ok(!(call.includes('palettegen') && call.includes('paletteuse')), call)
+  })
+}
