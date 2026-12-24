@@ -75,17 +75,25 @@ const returnedValues = (
   functionNode: FunctionNode,
   keys: TSESLint.SourceCode.VisitorKeys,
 ): ReadonlyArray<TSESTree.Node> =>
-  functionNode.body.type === AST_NODE_TYPES.BlockStatement
-    ? descendants(
-        functionNode.body,
+  match(functionNode.body)
+    .with({ type: AST_NODE_TYPES.BlockStatement }, (block) =>
+      descendants(
+        block,
         keys,
         (child) => isFunction(child) || child.type === AST_NODE_TYPES.ClassBody,
       ).flatMap((node) =>
-        node.type === AST_NODE_TYPES.ReturnStatement && node.argument !== null
-          ? [node.argument]
-          : [],
-      )
-    : [functionNode.body]
+        match(node)
+          .with(
+            {
+              type: AST_NODE_TYPES.ReturnStatement,
+              argument: P.nonNullable,
+            },
+            (returned) => [returned.argument],
+          )
+          .otherwise(() => []),
+      ),
+    )
+    .otherwise((expression) => [expression])
 
 const isPascalCase = (name: string): boolean => /^[A-Z]/.test(name)
 
