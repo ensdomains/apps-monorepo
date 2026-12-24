@@ -2988,6 +2988,14 @@ describe('a class list glued by hand in className', () => {
       }),
     ).toEqual([])
   })
+
+  it.each([
+    'apps/portal/src/__mocks__/Box.tsx',
+    'apps/portal/src/__tests__/Box.tsx',
+    'apps/manager/.storybook/preview.tsx',
+  ])('passes the glued form in the test support file %s', (path) => {
+    expect(gluedIn({ [path]: component(glued) })).toEqual([])
+  })
 })
 
 describe('when the tool itself cannot run', () => {
