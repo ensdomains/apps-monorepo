@@ -7,8 +7,10 @@ const SWITCHED_ON: ReadonlySet<string> = new Set(RULES.map((entry) => entry.id))
 
 /**
  * Rules that fail in test kinds too: the three suppression checks, whose
- * wiki entry (suppression-with-reason) ends "Also in tests.", and the six
- * rules that exist only for tests, which as warnings could never fail a run.
+ * wiki entry (suppression-with-reason) ends "Also in tests.", the six
+ * rules that exist only for tests, which as warnings could never fail a run,
+ * and agent/test-file-name, whose suites land in test kinds (`*.spec.ts`,
+ * `__tests__/`) more than anywhere.
  */
 export const FAIL_IN_TESTS_TOO: ReadonlySet<string> = new Set([
   'text/eslint-disable-reason',
@@ -20,6 +22,7 @@ export const FAIL_IN_TESTS_TOO: ReadonlySet<string> = new Set([
   'testing-library/prefer-user-event',
   'testing-library/prefer-find-by',
   'agent/find-by-in-wait-for',
+  'agent/test-file-name',
 ])
 
 /**

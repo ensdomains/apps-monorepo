@@ -5605,10 +5605,40 @@ describe('a Vitest suite in a file not named *.test.ts', () => {
     const report = runCli(root, base)
 
     expect(report.errors).toEqual([])
-    expect(ruleFindings(report)).toEqual([['src/flow.spec.ts', 2, 'warning']])
+    expect(ruleFindings(report)).toEqual([['src/flow.spec.ts', 2, 'error']])
     expect(report.findings.find((f) => f.rule === RULE)?.message).toBe(
       'Name this file flow.test.ts: a file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names.',
     )
+  })
+
+  it('fails the run for a Vitest suite added in a spec file, a test kind', () => {
+    const { root, base } = commitRepo(BASE)
+    write(root, { 'src/x.spec.ts': `${FROM_VITEST}${SUITE}` })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(ruleFindings(report)).toEqual([['src/x.spec.ts', 2, 'error']])
+    expect(status).toBe(1)
+  })
+
+  it('passes the run for a Playwright spec of the same name', () => {
+    const { root, base } = commitRepo(BASE)
+    write(root, {
+      'src/x.spec.ts': [
+        "import { expect, test } from '@playwright/test'",
+        "test('opens', async ({ page }) => {",
+        "  await page.goto('/')",
+        "  await expect(page).toHaveTitle('ENS')",
+        '})',
+        '',
+      ].join('\n'),
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+    expect(status).toBe(0)
   })
 
   it('reports a suite on globals, as globals: true gives them', () => {
@@ -5616,7 +5646,7 @@ describe('a Vitest suite in a file not named *.test.ts', () => {
     write(root, { 'src/flow.spec.ts': SUITE })
 
     expect(ruleFindings(runCli(root, base))).toEqual([
-      ['src/flow.spec.ts', 1, 'warning'],
+      ['src/flow.spec.ts', 1, 'error'],
     ])
   })
 
