@@ -5093,4 +5093,71 @@ describe('plugin/no-hand-written-page-links', () => {
     expect(report.errors).toEqual([])
     expect(ruleFindings(report)).toEqual([])
   })
+
+  it('passes each path that is not a page by its first segment, and reports a page that only begins like one', () => {
+    const prefixes = [
+      'api',
+      '.well-known',
+      'cdn-cgi',
+      'og',
+      'rpc',
+      'bundler',
+      'paymaster',
+      'orchestrator',
+      'assets',
+      'icons',
+      'client',
+    ]
+    const report = findingsAfter(
+      { 'apps/portal/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/portal/src/NotPages.tsx': [
+          'export const NotPages = () => (',
+          '  <div>',
+          ...prefixes.map(
+            (prefix) => `    <a href="/${prefix}/target">${prefix}</a>`,
+          ),
+          '    <a href="/apiary">Apiary</a>',
+          '  </div>',
+          ')',
+          "export const signOut = (): void => window.location.assign('/api/auth/logout')",
+          '',
+        ].join('\n'),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([
+      `apps/portal/src/NotPages.tsx:${prefixes.length + 3}`,
+    ])
+  })
+
+  it('passes an anchor in a class error boundary and reports the same anchor in a function component', () => {
+    const report = findingsAfter(
+      { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/ErrorBoundary.tsx': [
+          "import { Component, type ReactNode } from 'react'",
+          'type BoundaryProps = { readonly children: ReactNode }',
+          'type BoundaryState = { readonly failed: boolean }',
+          'export class AppErrorBoundary extends Component<BoundaryProps, BoundaryState> {',
+          '  state: BoundaryState = { failed: false }',
+          '  static getDerivedStateFromError(): BoundaryState {',
+          '    return { failed: true }',
+          '  }',
+          '  render() {',
+          '    return this.state.failed ? <a href="/dashboard">Back</a> : this.props.children',
+          '  }',
+          '}',
+          '',
+        ].join('\n'),
+        'apps/manager/src/ErrorFallback.tsx': component(
+          '<a href="/dashboard">Back</a>',
+        ),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual(['apps/manager/src/ErrorFallback.tsx:2'])
+  })
 })
