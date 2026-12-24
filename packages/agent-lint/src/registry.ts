@@ -696,6 +696,10 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'must-use-result',
   }),
+  rule('agent/exported-plain-return-type', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'exported-plain-return-type',
+  }),
   rule('agent/tagged-error-channel', {
     wiki: [
       'typescript/libraries/neverthrow.md › Specific error classes built from TaggedError',

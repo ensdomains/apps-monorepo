@@ -189,6 +189,9 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       '@tanstack/query/prefer-query-options': 'error',
       // neverthrow.md and core.md: never discard a failure Result.
       'agent/must-use-result': 'error',
+      // TypeScript README "Type-safety: strict and no holes": an exported
+      // function that returns a plain value states its return type.
+      'agent/exported-plain-return-type': 'error',
       // web3.md: on-chain quantities stay bigint.
       'agent/no-number-on-bigint': 'error',
       // styling.md: size icons with size-* classes.
@@ -391,6 +394,7 @@ const TYPED_RULES: ReadonlyArray<string> = [
   'agent/no-effect-on-mutation-result',
   'agent/no-read-in-render',
   'agent/must-use-result',
+  'agent/exported-plain-return-type',
   'agent/no-number-on-bigint',
   'agent/result-query-fn-wrapper',
   'agent/tagged-error-channel',

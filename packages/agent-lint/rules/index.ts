@@ -1,6 +1,7 @@
 import { buttonType } from './buttonType.ts'
 import { clientQueryOptions } from './clientQueryOptions.ts'
 import { ensjsErrorCause } from './ensjsErrorCause.ts'
+import { exportedPlainReturnType } from './exportedPlainReturnType.ts'
 import { findByInWaitFor } from './findByInWaitFor.ts'
 import { hoistPureHelpers } from './hoistPureHelpers.ts'
 import { iconSizeClasses } from './iconSizeClasses.ts'
@@ -39,6 +40,7 @@ export const agentPlugin = {
     'button-type': buttonType,
     'client-query-options': clientQueryOptions,
     'ensjs-error-cause': ensjsErrorCause,
+    'exported-plain-return-type': exportedPlainReturnType,
     'find-by-in-wait-for': findByInWaitFor,
     'hoist-pure-helpers': hoistPureHelpers,
     'icon-size-classes': iconSizeClasses,

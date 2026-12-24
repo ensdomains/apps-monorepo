@@ -2006,7 +2006,7 @@ describe('a use of a deprecated API', () => {
     expect(
       change({
         'src/added.ts':
-          "import { useAccount } from 'wallet-kit'\nexport const useAdded = () => useAccount()\n",
+          "import { useAccount } from 'wallet-kit'\nexport const useAdded = (): string => useAccount()\n",
       }),
     ).toEqual([
       [
@@ -2076,7 +2076,7 @@ describe('a use of a deprecated API', () => {
           '  const { connect } = useConnect()',
           '  return connect',
           '}',
-          'export const useCall = () => useConnect().connect()',
+          'export const useCall = (): void => useConnect().connect()',
           '',
         ].join('\n'),
       }),
@@ -5346,5 +5346,56 @@ describe('the compiler stage holds changed code to strict mode', () => {
 
     expect(report.errors).toEqual([])
     expect(compilerFindings(report)).toEqual([])
+  })
+})
+
+describe('an exported function that returns a plain value', () => {
+  const RULE = 'agent/exported-plain-return-type'
+  const TSCONFIG = JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: 'ES2022',
+      lib: ['ES2023', 'DOM'],
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+    },
+    include: ['src'],
+  })
+  const PASSING = [
+    'export const isWide = (width: number): boolean => width > 1',
+    "export const isText = (value: unknown): value is string => typeof value === 'string'",
+    'export const isTall: (height: number) => boolean = (height) => height > 1',
+    'export const toPair = (count: number) => ({ count })',
+    'export const later = (count: number) => Promise.resolve(count > 1)',
+    'export const Button = () => null',
+  ]
+
+  it('reports one added with no return type, a function declaration too, and passes the stated, the other kinds and test files', () => {
+    const { root, base } = commitRepo({
+      '.gitignore': 'node_modules\n',
+      'tsconfig.json': TSCONFIG,
+      'src/old.ts': 'export const isOld = (count: number) => count > 1\n',
+    })
+    write(root, {
+      'src/old.ts':
+        'export const isOld = (count: number) => count > 1\nexport const limit = 2\n',
+      'src/open.ts': 'export const isOpen = (count: number) => count > 1\n',
+      'src/label.ts':
+        'export function label(count: number) {\n  return String(count)\n}\n',
+      'src/passing.ts': `${PASSING.join('\n')}\n`,
+      'src/open.test.ts':
+        'export const isShut = (count: number) => count > 1\n',
+    })
+
+    const report = runCli(root, base)
+    const found = report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+
+    expect(report.errors).toEqual([])
+    expect(found.toSorted()).toEqual(['src/label.ts:1', 'src/open.ts:1'])
+    expect(
+      report.findings.find((finding) => finding.rule === RULE)?.message,
+    ).toContain("State this exported function's return type")
   })
 })
