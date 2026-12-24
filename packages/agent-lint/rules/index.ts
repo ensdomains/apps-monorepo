@@ -31,6 +31,7 @@ import { resultQueryFnWrapper } from './resultQueryFnWrapper.ts'
 import { routeErrorRecovery } from './routeErrorRecovery.ts'
 import { safeClientAccessorInferred } from './safeClientAccessorInferred.ts'
 import { sharedSchemaTypes } from './sharedSchemaTypes.ts'
+import { tablesThroughRegistry } from './tablesThroughRegistry.ts'
 import { taggedErrorChannel } from './taggedErrorChannel.ts'
 
 /** agent-lint's own ESLint rules, registered under the `agent` prefix. */
@@ -70,6 +71,7 @@ export const agentPlugin = {
     'route-error-recovery': routeErrorRecovery,
     'safe-client-accessor-inferred': safeClientAccessorInferred,
     'shared-schema-types': sharedSchemaTypes,
+    'tables-through-registry': tablesThroughRegistry,
     'tagged-error-channel': taggedErrorChannel,
   },
 }

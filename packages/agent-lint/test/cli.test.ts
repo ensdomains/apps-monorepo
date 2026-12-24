@@ -5399,3 +5399,173 @@ describe('an exported function that returns a plain value', () => {
     ).toContain("State this exported function's return type")
   })
 })
+
+describe('a Drizzle table imported outside the database folder', () => {
+  const RULE = 'agent/tables-through-registry'
+  const WORKER = 'workers/api-worker'
+  const BASE = {
+    [`${WORKER}/package.json`]: JSON.stringify({
+      name: 'worker',
+      imports: { '#*': './src/*' },
+    }),
+    [`${WORKER}/tsconfig.json`]: JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        allowImportingTsExtensions: true,
+        noEmit: true,
+      },
+      include: ['src'],
+    }),
+    [`${WORKER}/node_modules/drizzle-orm/package.json`]: JSON.stringify({
+      name: 'drizzle-orm',
+      exports: {
+        '.': { types: './index.d.ts' },
+        './pg-core': { types: './pg-core/index.d.ts' },
+      },
+    }),
+    [`${WORKER}/node_modules/drizzle-orm/index.d.ts`]: [
+      'export declare class Relations<T = unknown> { private readonly table: T }',
+      'export declare const relations: <T>(table: T, config: () => object) => Relations<T>',
+      '',
+    ].join('\n'),
+    [`${WORKER}/node_modules/drizzle-orm/pg-core/index.d.ts`]: [
+      'export type TableConfig = { readonly name: string; readonly columns: object }',
+      'export declare class PgTable<T extends TableConfig = TableConfig> {',
+      '  private readonly config: T',
+      "  readonly _: { readonly name: T['name'] }",
+      '}',
+      'export type AnyPgTable = PgTable',
+      "export type PgTableWithColumns<T extends TableConfig> = PgTable<T> & T['columns']",
+      'export declare const pgTable: <N extends string, C extends object>(name: N, columns: C) => PgTableWithColumns<{ name: N; columns: C }>',
+      'export declare class PgEnum<V extends ReadonlyArray<string>> { readonly enumValues: V }',
+      'export declare const pgEnum: <const V extends ReadonlyArray<string>>(name: string, values: V) => PgEnum<V>',
+      "export declare const text: (name: string) => { readonly kind: 'text' }",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/schema/auth.ts`]: [
+      "import { relations } from 'drizzle-orm'",
+      "import { pgTable, text } from 'drizzle-orm/pg-core'",
+      "export const shelves = pgTable('shelves', { address: text('address') })",
+      'export const shelvesRelations = relations(shelves, () => ({}))',
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/schema/notifications.ts`]: [
+      "import { pgEnum, pgTable, text } from 'drizzle-orm/pg-core'",
+      "export const deliveryStatus = pgEnum('delivery_status', ['sent', 'failed'])",
+      "export type DeliveryStatus = 'sent' | 'failed'",
+      "export const deliveries = pgTable('deliveries', { status: text('status') })",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/schema/index.ts`]: [
+      "export * from './auth.ts'",
+      "export * from './notifications.ts'",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/index.ts`]: [
+      "import type { AnyPgTable } from 'drizzle-orm/pg-core'",
+      "import * as schema from './schema/index.ts'",
+      'export const TABLE: {',
+      '  [K in keyof typeof schema as (typeof schema)[K] extends AnyPgTable ? K : never]: (typeof schema)[K]',
+      '} = schema',
+      "export * as schema from './schema/index.ts'",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/services/existing.ts`]: [
+      "import { shelves } from '#core/database/schema/auth.js'",
+      'export const existing = shelves',
+      '',
+    ].join('\n'),
+  }
+
+  /** Commits BASE, writes `after` over it: this rule's findings, as path and line. */
+  const change = (after: Readonly<Record<string, string>>) => {
+    const { root, base } = commitRepo(BASE)
+    write(root, after)
+    return runCli(root, base)
+      .findings.filter((f) => f.rule === RULE)
+      .map((f) => [f.path, f.line])
+  }
+
+  it('reports a table imported from its schema file, once', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/favorites.ts`]: [
+          "import { deliveries } from '#core/database/schema/notifications.js'",
+          'export const column = deliveries',
+          '',
+        ].join('\n'),
+      }),
+    ).toEqual([[`${WORKER}/src/services/favorites.ts`, 1]])
+  })
+
+  it('reports no import already there on lines the change leaves alone', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/existing.ts`]: `${BASE[`${WORKER}/src/services/existing.ts`]}export const ADDED = 1\n`,
+      }),
+    ).toEqual([])
+  })
+
+  it('reports a relative path, a renamed import and a namespace import of one schema file', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/relative.ts`]: [
+          "import { shelves as people } from '../core/database/schema/auth.ts'",
+          'export const column = people',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/namespace.ts`]: [
+          "import * as notifications from '#core/database/schema/notifications.js'",
+          'export const column = notifications',
+          '',
+        ].join('\n'),
+      }),
+    ).toEqual([
+      [`${WORKER}/src/services/namespace.ts`, 1],
+      [`${WORKER}/src/services/relative.ts`, 1],
+    ])
+  })
+
+  it('passes TABLE, schema, types, an enum, a relations() value, the schema index and the database folder', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/registry.ts`]: [
+          "import { schema, TABLE } from '#core/database/index.js'",
+          'const { shelves } = schema',
+          'export const columns = [TABLE.shelves, schema.deliveries, shelves]',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/types.ts`]: [
+          "import type { DeliveryStatus } from '#core/database/schema/notifications.js'",
+          "import { type shelves, shelvesRelations } from '#core/database/schema/auth.js'",
+          "import { deliveryStatus } from '#core/database/schema/notifications.js'",
+          "export const status: DeliveryStatus = 'sent'",
+          'export type Shelves = typeof shelves',
+          'export const values = [shelvesRelations, deliveryStatus]',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/barrel.ts`]: [
+          "import * as schema from '#core/database/schema/index.js'",
+          "import { shelves } from '#core/database/schema/index.js'",
+          'export const columns = [schema.shelves, shelves]',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/core/database/schema/favorites.ts`]: [
+          "import { pgTable, text } from 'drizzle-orm/pg-core'",
+          "import { shelves } from './auth.ts'",
+          "export const favorites = pgTable('favorites', { user_id: text('user_id') })",
+          'export const owner = shelves',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/accounts.test.ts`]: [
+          "import { shelves } from '#core/database/schema/auth.js'",
+          'export const column = shelves',
+          '',
+        ].join('\n'),
+      }),
+    ).toEqual([])
+  })
+})

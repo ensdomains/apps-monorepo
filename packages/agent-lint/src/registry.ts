@@ -730,6 +730,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'shared-schema-column-types',
   }),
+  rule('agent/tables-through-registry', {
+    wiki: [
+      'typescript/libraries/drizzle.md › Reference tables through the typed `TABLE` registry or the `schema` namespace',
+    ],
+    wikiRule: 'tables-through-registry',
+  }),
   // Text checks: comments, which no linter reads.
   rule('text/no-a11y-suppression', {
     wiki: [

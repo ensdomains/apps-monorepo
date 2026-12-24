@@ -226,6 +226,14 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     },
   },
   {
+    // drizzle.md: outside its database folder, the API worker reaches a table
+    // as TABLE.name or schema.name from the connection module, never by
+    // importing it from one schema file.
+    files: ['**/workers/api-worker/src/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...TEST_LIKE_GLOBS, '**/workers/api-worker/src/core/database/**'],
+    rules: { 'agent/tables-through-registry': 'error' },
+  },
+  {
     // tanstack-query.md: each query's error is handled on its own, also where
     // a component copied it into a name of its own.
     files: ['**/*.tsx'],
@@ -400,6 +408,7 @@ const TYPED_RULES: ReadonlyArray<string> = [
   'agent/tagged-error-channel',
   'agent/ensjs-error-cause',
   'agent/shared-schema-types',
+  'agent/tables-through-registry',
   'agent/client-query-options',
   'agent/safe-client-accessor-inferred',
   '@typescript-eslint/no-deprecated',

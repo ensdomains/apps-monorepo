@@ -192,6 +192,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `agent/icon-size-classes` | ESLint rule in `rules/` | typescript/libraries/styling.md › Icon sizing through size utilities |
 | `agent/no-arbitrary-tailwind` | ESLint rule in `rules/` | typescript/libraries/styling.md › Design tokens over arbitrary values |
 | `agent/shared-schema-types` | ESLint rule in `rules/` | typescript/libraries/valibot.md › Carry a schema-derived union onto Drizzle columns with .$type |
+| `agent/tables-through-registry` | ESLint rule in `rules/` | typescript/libraries/drizzle.md › Reference tables through the typed `TABLE` registry or the `schema` namespace |
 | `text/no-a11y-suppression` | Text check in `src/text.ts` | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
 | `text/eslint-disable-reason` | Text check in `src/text.ts` | typescript/automated-rules.md › suppression-with-reason |
 | `text/specific-suppression-reason` | Text check in `src/text.ts` | typescript/automated-rules.md › suppression-with-reason<br>typescript/README.md › Type-safety: strict and no holes<br>core.md › Severity tiers |
