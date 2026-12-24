@@ -161,7 +161,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   }),
   rule('lint/nursery/useReactFunctionComponentDefinition', {
     wiki: [
-      'typescript/libraries/react.md › Define components as arrow functions (Default)',
+      'typescript/libraries/react-automated-rules.md › Checked on changed lines',
     ],
     wikiRule: 'arrow-function-components',
   }),
@@ -351,9 +351,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'address-type',
   }),
   rule('plugin/chain-quantity-not-number', {
-    wiki: [
-      'typescript/libraries/web3.md › Use BigInt for every blockchain numeric value',
-    ],
+    wiki: ['typescript/automated-rules.md › Checked on changed lines: Web3'],
     wikiRule: 'chain-quantity-not-number',
   }),
   rule('plugin/no-client-in-function', {
@@ -451,7 +449,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'utilities-over-stylesheet-classes',
   }),
   rule('plugin/no-emoji', {
-    wiki: ['typescript/README.md › No emojis in code, comments or logs'],
+    wiki: ['typescript/automated-rules.md › Checked on changed lines'],
     wikiRule: 'no-emoji-in-logs-and-comments',
   }),
   rule('plugin/no-skipped-tests', {
@@ -513,7 +511,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   }),
   rule('agent/hoist-pure-helpers', {
     wiki: [
-      'typescript/libraries/react.md › Hoist static values and pure functions out of the body (Default)',
+      'typescript/libraries/react-automated-rules.md › Checked on changed lines',
     ],
     wikiRule: 'hoist-pure-helpers',
   }),
@@ -625,7 +623,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   }),
   rule('agent/result-query-fn-wrapper', {
     wiki: [
-      'typescript/libraries/tanstack-query.md › Wrap fallible query functions so the Result is unwrapped at the boundary',
+      'typescript/automated-rules.md › Checked on changed lines: TanStack Query',
     ],
     wikiRule: 'result-query-fn-wrapper',
   }),
@@ -667,14 +665,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'tagged-errors',
   }),
   rule('agent/no-number-on-bigint', {
-    wiki: [
-      'typescript/libraries/web3.md › Use BigInt for every blockchain numeric value',
-    ],
+    wiki: ['typescript/automated-rules.md › Checked on changed lines: Web3'],
     wikiRule: 'no-number-on-bigint',
   }),
   rule('agent/icon-size-classes', {
     wiki: [
-      'typescript/libraries/styling.md › Icon sizing through size utilities',
+      'typescript/libraries/tailwind-automated-rules.md › Checked on changed lines',
     ],
     wikiRule: 'icon-size-classes',
   }),
@@ -710,7 +706,7 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'specific-suppression-reason',
   }),
   rule('text/no-emoji-in-comments', {
-    wiki: ['typescript/README.md › No emojis in code, comments or logs'],
+    wiki: ['typescript/automated-rules.md › Checked on changed lines'],
     wikiRule: 'no-emoji-in-logs-and-comments',
   }),
   // Compiler.

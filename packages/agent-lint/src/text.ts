@@ -275,7 +275,7 @@ export const TEXT_RULES: ReadonlyArray<TextRule> = [
     message: (line) =>
       A11Y_SUPPRESSION.exec(withoutStrings(line))?.groups?.a11y === undefined
         ? 'A suppression with a bare `lint` silences every rule, the accessibility rules too: name the one rule it is for, with a reason specific to its line.'
-        : 'Do not suppress an accessibility rule; fix the markup (STYLEGUIDE.md: never suppress a11y warnings).',
+        : 'Do not suppress an accessibility rule; fix the markup (wiki: no-a11y-suppression).',
     lines: eachLine((line) => A11Y_SUPPRESSION.test(withoutStrings(line))),
   },
   {

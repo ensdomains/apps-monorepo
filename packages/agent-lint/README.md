@@ -93,7 +93,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `lint/a11y/useButtonType` | Biome setting | typescript/libraries/react-automated-rules.md › button-type |
 | `agent/button-type` | ESLint rule in `rules/` | typescript/libraries/react-automated-rules.md › button-type |
 | `lint/nursery/useSortedClasses` | Biome setting | typescript/libraries/tailwind-automated-rules.md › sorted-classes |
-| `lint/nursery/useReactFunctionComponentDefinition` | Biome setting | typescript/libraries/react.md › Define components as arrow functions (Default) |
+| `lint/nursery/useReactFunctionComponentDefinition` | Biome setting | typescript/libraries/react-automated-rules.md › Checked on changed lines |
 | `lint/nursery/noJsRestrictedProperties` | Biome setting | typescript/libraries/neverthrow-automated-rules.md › bare-from-promise |
 | `lint/nursery/noRestrictedDependencies` | Biome setting | typescript/automated-rules.md › no-replaceable-dependencies |
 | `lint/suspicious/noFocusedTests` | Biome setting | typescript/libraries/testing.md › Agent-enforced |
@@ -125,7 +125,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `plugin/no-throwing-parse` | Biome plugin `biome/plugins/no-throwing-parse.grit` | typescript/libraries/valibot.md › Lift parse failures into a Result, never let them throw at non-HTTP boundaries |
 | `plugin/picklist-over-literal-union` | Biome plugin `biome/plugins/picklist-over-literal-union.grit` | typescript/libraries/valibot.md › Model closed string enums with v.picklist and derive the union from it |
 | `plugin/address-type` | Biome plugin `biome/plugins/address-type.grit` | typescript/libraries/web3.md › Use the Address type and validate at the boundary with isAddress |
-| `plugin/chain-quantity-not-number` | Biome plugin `biome/plugins/chain-quantity-not-number.grit` | typescript/libraries/web3.md › Use BigInt for every blockchain numeric value |
+| `plugin/chain-quantity-not-number` | Biome plugin `biome/plugins/chain-quantity-not-number.grit` | typescript/automated-rules.md › Checked on changed lines: Web3 |
 | `plugin/no-client-in-function` | Biome plugin `biome/plugins/no-client-in-function.grit` | typescript/libraries/web3.md › Instantiate clients once; access them through a safe accessor |
 | `plugin/no-client-method-writes` | Biome plugin `biome/plugins/no-client-method-writes.grit` | typescript/libraries/web3.md › Every write goes through the transaction manager |
 | `plugin/no-ensjs-wallet-sends` | Biome plugin `biome/plugins/no-ensjs-wallet-sends.grit` | typescript/libraries/web3.md › Every write goes through the transaction manager |
@@ -144,7 +144,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `plugin/composite-widget-keys` | Biome plugin `biome/plugins/composite-widget-keys.grit` | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
 | `plugin/no-stylesheet-outline-none` | Biome plugin `biome/plugins/no-stylesheet-outline-none.grit` | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
 | `plugin/stylesheet-utility-rules` | Biome plugin `biome/plugins/stylesheet-utility-rules.grit` | typescript/libraries/styling.md › Utility-first markup |
-| `plugin/no-emoji` | Biome plugin `biome/plugins/no-emoji.grit` | typescript/README.md › No emojis in code, comments or logs |
+| `plugin/no-emoji` | Biome plugin `biome/plugins/no-emoji.grit` | typescript/automated-rules.md › Checked on changed lines |
 | `plugin/no-skipped-tests` | Biome plugin `biome/plugins/no-skipped-tests.grit` | typescript/libraries/testing.md › Agent-enforced |
 | `plugin/as-const-literals` | Biome plugin `biome/plugins/as-const-literals.grit` | typescript/README.md › Immutability constructs |
 | `plugin/match-long-branches` | Biome plugin `biome/plugins/match-long-branches.grit` | typescript/README.md › Explicit data flow and branching |
@@ -155,7 +155,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `agent/no-unchecked-cast` | ESLint rule in `rules/` | core.md › Type-safety first<br>typescript/README.md › Type-safety: strict and no holes |
 | `agent/no-shared-mutation` | ESLint rule in `rules/` | core.md › Minimal mutation<br>typescript/README.md › Immutability constructs |
 | `agent/no-reassigned-let` | ESLint rule in `rules/` | core.md › Composition over ad-hoc control flow<br>typescript/README.md › Immutability constructs |
-| `agent/hoist-pure-helpers` | ESLint rule in `rules/` | typescript/libraries/react.md › Hoist static values and pure functions out of the body (Default) |
+| `agent/hoist-pure-helpers` | ESLint rule in `rules/` | typescript/libraries/react-automated-rules.md › Checked on changed lines |
 | `agent/max-component-props` | ESLint rule in `rules/` | typescript/libraries/react.md › Split components by complexity, not by line count (Guideline) |
 | `agent/one-exported-component` | ESLint rule in `rules/` | typescript/libraries/react.md › Split components by complexity, not by line count (Guideline) |
 | `agent/no-effect-helper-io` | ESLint rule in `rules/` | typescript/libraries/tanstack-query.md › TanStack Query owns all server and async state<br>typescript/libraries/xstate.md › Never chain transactions with useEffect<br>typescript/libraries/web3.md › Every write goes through the transaction manager |
@@ -174,21 +174,21 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `agent/no-leaked-branded-number` | ESLint rule in `rules/` | core.md › Explicit over implicit |
 | `agent/match-state-variants` | ESLint rule in `rules/` | typescript/README.md › Explicit data flow and branching |
 | `@tanstack/query/prefer-query-options` | ESLint rule of @tanstack/eslint-plugin-query | typescript/libraries/tanstack-query.md › TanStack Query owns all server and async state |
-| `agent/result-query-fn-wrapper` | ESLint rule in `rules/` | typescript/libraries/tanstack-query.md › Wrap fallible query functions so the Result is unwrapped at the boundary |
+| `agent/result-query-fn-wrapper` | ESLint rule in `rules/` | typescript/automated-rules.md › Checked on changed lines: TanStack Query |
 | `agent/no-wrapper-query-hook` | ESLint rule in `rules/` | typescript/libraries/tanstack-query.md › TanStack Query owns all server and async state |
 | `agent/client-query-options` | ESLint rule in `rules/` | typescript/libraries/tanstack-query.md › TanStack Query owns all server and async state |
 | `agent/independent-query-errors` | ESLint rule in `rules/` | typescript/libraries/tanstack-query.md › Handle each query's loading and error states independently |
 | `agent/route-error-recovery` | ESLint rule in `rules/` | typescript/libraries/react.md › Use route-level error boundaries; they complement Result, not replace it (Default) |
 | `agent/must-use-result` | ESLint rule in `rules/` | core.md › Errors as values<br>typescript/README.md › Errors as values: neverthrow |
 | `agent/tagged-error-channel` | ESLint rule in `rules/` | typescript/libraries/neverthrow.md › Specific error classes built from TaggedError |
-| `agent/no-number-on-bigint` | ESLint rule in `rules/` | typescript/libraries/web3.md › Use BigInt for every blockchain numeric value |
-| `agent/icon-size-classes` | ESLint rule in `rules/` | typescript/libraries/styling.md › Icon sizing through size utilities |
+| `agent/no-number-on-bigint` | ESLint rule in `rules/` | typescript/automated-rules.md › Checked on changed lines: Web3 |
+| `agent/icon-size-classes` | ESLint rule in `rules/` | typescript/libraries/tailwind-automated-rules.md › Checked on changed lines |
 | `agent/no-arbitrary-tailwind` | ESLint rule in `rules/` | typescript/libraries/styling.md › Design tokens over arbitrary values |
 | `agent/shared-schema-types` | ESLint rule in `rules/` | typescript/libraries/valibot.md › Carry a schema-derived union onto Drizzle columns with .$type |
 | `text/no-a11y-suppression` | Text check in `src/text.ts` | typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default) |
 | `text/eslint-disable-reason` | Text check in `src/text.ts` | typescript/automated-rules.md › suppression-with-reason |
 | `text/specific-suppression-reason` | Text check in `src/text.ts` | typescript/automated-rules.md › suppression-with-reason<br>typescript/README.md › Type-safety: strict and no holes<br>core.md › Severity tiers |
-| `text/no-emoji-in-comments` | Text check in `src/text.ts` | typescript/README.md › No emojis in code, comments or logs |
+| `text/no-emoji-in-comments` | Text check in `src/text.ts` | typescript/automated-rules.md › Checked on changed lines |
 | `tsc/noUncheckedIndexedAccess` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
 <!-- agent-lint:rules:end -->
 

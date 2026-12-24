@@ -71,8 +71,10 @@ have preview URLs disabled. See each app's README for provisioning requirements.
 
 ## Conventions
 
-- [STYLEGUIDE.md](STYLEGUIDE.md) is the coding standard; [REVIEW.md](REVIEW.md)
-  and [`.greptile/`](.greptile) define what review flags.
+- The coding standard is the ENS Labs engineering styleguide (see
+  [CLAUDE.md](CLAUDE.md)); [STYLEGUIDE.md](STYLEGUIDE.md) holds what is
+  specific to this repository; [REVIEW.md](REVIEW.md) and
+  [`.greptile/`](.greptile) define what review flags.
 - [docs/PACKAGE_CONTRACT.md](docs/PACKAGE_CONTRACT.md): required package
   scripts and `pre*` hooks.
 - Before touching transactions or the smart account:
