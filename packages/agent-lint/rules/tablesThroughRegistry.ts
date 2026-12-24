@@ -1,87 +1,80 @@
-import { basename } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { ESLintUtils, type TSESTree } from '@typescript-eslint/utils'
 import ts from 'typescript'
 import { createRule } from './create.ts'
 
-/** The API worker's database folder, whose files may import tables directly. */
-const DATABASE_FOLDER = '/src/core/database/'
-
-/** Its schema folder: one file per group of tables, and an index. */
-const SCHEMA_FOLDER = `${DATABASE_FOLDER}schema/`
-
-const PG_CORE = 'drizzle-orm/pg-core'
-
-/** A file of the schema folder other than an index, which holds tables itself. */
-const isSchemaFile = (fileName: string): boolean =>
-  fileName.includes(SCHEMA_FOLDER) &&
-  !/^index\.[cm]?tsx?$/u.test(basename(fileName))
+/** The folder of the nearest package.json above a file. */
+const packageRoot = (file: string): string | undefined => {
+  const directory = dirname(file)
+  if (directory === file) return undefined
+  return ts.sys.fileExists(join(directory, 'package.json'))
+    ? directory
+    : packageRoot(directory)
+}
 
 const targetOf = (checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol =>
   (symbol.flags & ts.SymbolFlags.Alias) === 0
     ? symbol
     : checker.getAliasedSymbol(symbol)
 
-/**
- * The instance type of drizzle-orm's `PgTable` class, `PgTable<any>`, which
- * every Drizzle table and `AnyPgTable` are assignable to, and which neither a
- * `relations()` value nor a `pgEnum` is. Undefined when the program holds no
- * drizzle-orm.
- */
-const pgTableType = (
+const moduleExports = (
   program: ts.Program,
-  fromFile: string,
-): ts.Type | undefined => {
+  fileName: string,
+): ReadonlyArray<ts.Symbol> => {
   const checker = program.getTypeChecker()
-  const fileName = ts.resolveModuleName(
-    PG_CORE,
-    fromFile,
-    program.getCompilerOptions(),
-    ts.sys,
-  ).resolvedModule?.resolvedFileName
-  const sourceFile =
-    fileName === undefined ? undefined : program.getSourceFile(fileName)
+  const sourceFile = program.getSourceFile(fileName)
   const moduleSymbol =
     sourceFile === undefined
       ? undefined
       : checker.getSymbolAtLocation(sourceFile)
-  const pgTable =
-    moduleSymbol === undefined
-      ? undefined
-      : checker
-          .getExportsOfModule(moduleSymbol)
-          .find((symbol) => symbol.getName() === 'PgTable')
-  if (pgTable === undefined) return undefined
-  const constructorType = checker.getTypeOfSymbol(targetOf(checker, pgTable))
-  const prototype = constructorType.getProperty('prototype')
-  return prototype === undefined
-    ? undefined
-    : checker.getTypeOfSymbol(prototype)
+  return moduleSymbol === undefined
+    ? []
+    : checker.getExportsOfModule(moduleSymbol)
 }
 
-/** True when a module exports a value that is a Drizzle table. */
-const exportsTable = (
-  checker: ts.TypeChecker,
-  moduleSymbol: ts.Symbol,
-  isTable: (type: ts.Type) => boolean,
-): boolean =>
-  checker.getExportsOfModule(moduleSymbol).some((symbol) => {
-    const target = targetOf(checker, symbol)
-    return (
-      (target.flags & ts.SymbolFlags.Value) !== 0 &&
-      isTable(checker.getTypeOfSymbol(target))
-    )
-  })
+/**
+ * The tables the registry carries, each under its name in `TABLE`: an export
+ * of the schema's index whose name is a key of the connection module's
+ * `TABLE`, keyed by the declaration it resolves to. `TABLE` keeps only the
+ * schema's `AnyPgTable` members, so a `relations()` value, an enum or a type
+ * is never among them. Empty when either module is missing.
+ */
+const registryTables = (
+  program: ts.Program,
+  databaseFolder: string,
+): ReadonlyMap<ts.Symbol, string> => {
+  const checker = program.getTypeChecker()
+  const registry = moduleExports(
+    program,
+    join(databaseFolder, 'index.ts'),
+  ).find((symbol) => symbol.getName() === 'TABLE')
+  const names = new Set(
+    registry === undefined
+      ? []
+      : checker
+          .getTypeOfSymbol(targetOf(checker, registry))
+          .getProperties()
+          .map((property) => property.getName()),
+  )
+  return new Map(
+    moduleExports(program, join(databaseFolder, 'schema', 'index.ts'))
+      .filter((symbol) => names.has(symbol.getName()))
+      .map((symbol) => [targetOf(checker, symbol), symbol.getName()] as const),
+  )
+}
 
-type Options = [{ readonly anyModule?: boolean }]
+type Options = [{ readonly registryTablesFromAnyModule?: boolean }]
 
 /**
  * drizzle.md "Reference tables through the typed `TABLE` registry or the
  * `schema` namespace" (Guideline): outside the database folder, code reaches
- * a table as `TABLE.name` or `schema.name` from the connection module, not by
- * importing the table from its file. Reports a value import of a Drizzle
- * table, named or default, from one file of the schema folder, and a
- * namespace import of such a file. With `anyModule`, a table imported by name
- * from any other module, the schema's index among them, is reported too.
+ * a table as `TABLE.name` or `schema.name` from the connection module, never
+ * by importing it from the schema file that declares it. Reports a value
+ * import, named or default, of a table the registry carries from one file of
+ * the package's own schema folder, and a namespace import of such a file.
+ * With `registryTablesFromAnyModule`, such a table imported by name from any
+ * module is reported too, the schema's index among them, after following
+ * re-exports.
  */
 export const tablesThroughRegistry = createRule<Options, 'imported' | 'file'>({
   name: 'tables-through-registry',
@@ -89,60 +82,69 @@ export const tablesThroughRegistry = createRule<Options, 'imported' | 'file'>({
     type: 'problem',
     docs: {
       description:
-        'Code outside the database folder reaches a table only as `TABLE.name` or `schema.name` from the connection module, never by importing the table.',
+        'Outside the database folder, code reaches a table as `TABLE.name` or `schema.name` from the connection module, never by importing it from the schema file that declares it.',
     },
     messages: {
       imported:
         'Reach this table as `TABLE.{{name}}` (or `schema.{{name}}`) from `#core/database/index.js`, not by importing it.',
-      file: 'Reach the tables of this file as `TABLE.<name>` (or `schema.<name>`) from `#core/database/index.js`, not by importing the file.',
+      file: 'Reach the tables of this file through `TABLE` (such as `TABLE.{{name}}`) or `schema` from `#core/database/index.js`, not by importing the file.',
     },
     schema: [
       {
         type: 'object',
-        properties: { anyModule: { type: 'boolean' } },
+        properties: { registryTablesFromAnyModule: { type: 'boolean' } },
         additionalProperties: false,
       },
     ],
-    defaultOptions: [{ anyModule: false }],
+    defaultOptions: [{ registryTablesFromAnyModule: false }],
   },
-  create(context, [{ anyModule = false }]) {
-    if (context.physicalFilename.includes(DATABASE_FOLDER)) return {}
+  create(context, [{ registryTablesFromAnyModule = false }]) {
+    const root = packageRoot(context.physicalFilename)
+    if (root === undefined) return {}
+    const databaseFolder = join(root, 'src', 'core', 'database')
+    if (context.physicalFilename.startsWith(`${databaseFolder}/`)) return {}
+    const schemaFolder = join(databaseFolder, 'schema')
+    /** A file of this package's schema folder other than an index. */
+    const isSchemaFile = (fileName: string): boolean =>
+      fileName.startsWith(`${schemaFolder}/`) &&
+      !/^index\.[cm]?tsx?$/u.test(basename(fileName))
     const services = ESLintUtils.getParserServices(context)
     const program = services.program
     const checker = program.getTypeChecker()
-    // Read once per file, at its first import that could bring a table.
-    let tableType: ts.Type | undefined | null = null
-    const isTable = (type: ts.Type): boolean => {
-      if (tableType === null) {
-        tableType = pgTableType(program, context.physicalFilename)
-      }
-      return (
-        tableType !== undefined &&
-        (type.getFlags() & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) === 0 &&
-        checker.isTypeAssignableTo(type, tableType)
-      )
+    // Read once per file, at its first import that is not type-only.
+    let registry: ReadonlyMap<ts.Symbol, string> | null = null
+    const registryName = (symbol: ts.Symbol): string | undefined => {
+      if (registry === null) registry = registryTables(program, databaseFolder)
+      return registry.get(targetOf(checker, symbol))
     }
-    /** Reports one specifier of an import from `moduleSymbol`, if it brings a table. */
+    /** Reports one specifier of an import from `moduleSymbol`, if it brings a registry table. */
     const checkSpecifier = (
       specifier: TSESTree.ImportClause,
       moduleSymbol: ts.Symbol,
       isFromSchemaFile: boolean,
     ): void => {
       if (specifier.type === 'ImportNamespaceSpecifier') {
-        if (isFromSchemaFile && exportsTable(checker, moduleSymbol, isTable)) {
-          context.report({ node: specifier, messageId: 'file' })
+        const name = isFromSchemaFile
+          ? checker
+              .getExportsOfModule(moduleSymbol)
+              .map(registryName)
+              .find((found) => found !== undefined)
+          : undefined
+        if (name !== undefined) {
+          context.report({ node: specifier, messageId: 'file', data: { name } })
         }
         return
       }
       const isTypeOnly =
         specifier.type === 'ImportSpecifier' && specifier.importKind === 'type'
-      if (isTypeOnly || !(isFromSchemaFile || anyModule)) return
-      if (!isTable(services.getTypeAtLocation(specifier.local))) return
-      const name =
-        specifier.type === 'ImportSpecifier' &&
-        specifier.imported.type === 'Identifier'
-          ? specifier.imported.name
-          : specifier.local.name
+      if (isTypeOnly || !(isFromSchemaFile || registryTablesFromAnyModule)) {
+        return
+      }
+      const symbol = checker.getSymbolAtLocation(
+        services.esTreeNodeToTSNodeMap.get(specifier.local),
+      )
+      const name = symbol === undefined ? undefined : registryName(symbol)
+      if (name === undefined) return
       context.report({ node: specifier, messageId: 'imported', data: { name } })
     }
     return {

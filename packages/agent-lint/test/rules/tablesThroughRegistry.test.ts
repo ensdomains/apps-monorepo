@@ -77,9 +77,7 @@ const PROJECT_FILES: Readonly<Record<string, string>> = {
   ].join('\n'),
   'src/core/database/schema/favorites.ts': [
     "import { pgTable, text } from 'drizzle-orm/pg-core'",
-    "import { shelves } from './auth.ts'",
     "export const favorites = pgTable('favorites', { user_id: text('user_id') })",
-    'export const owner = shelves',
     '',
   ].join('\n'),
   'src/core/database/schema/notifications.ts': [
@@ -112,6 +110,33 @@ const PROJECT_FILES: Readonly<Record<string, string>> = {
     'export declare const db: { readonly query: { readonly shelves: { findFirst(): Promise<unknown> } } }',
     '',
   ].join('\n'),
+  // A table of the schema folder that the index leaves out, so the registry lacks it.
+  'src/core/database/schema/hidden.ts': [
+    "import { pgTable, text } from 'drizzle-orm/pg-core'",
+    "export const hidden = pgTable('hidden', { name: text('name') })",
+    '',
+  ].join('\n'),
+  // A table declared outside the schema folder.
+  'src/services/rows.ts': [
+    "import { pgTable, text } from 'drizzle-orm/pg-core'",
+    "export const scratchRows = pgTable('rows', { name: text('name') })",
+    '',
+  ].join('\n'),
+  // Another package, one with the same layout and one without.
+  'other/package.json': JSON.stringify({ name: 'other' }),
+  'other/src/core/database/schema/things.ts': [
+    "import { pgTable, text } from 'drizzle-orm/pg-core'",
+    "export const things = pgTable('things', { name: text('name') })",
+    '',
+  ].join('\n'),
+  // The same layout in another package, re-exporting a table of this one.
+  'other/src/core/database/schema/shared.ts':
+    "export { shelves } from '../../../../../src/core/database/schema/auth.ts'\n",
+  'other/src/schema/items.ts': [
+    "import { pgTable, text } from 'drizzle-orm/pg-core'",
+    "export const items = pgTable('items', { name: text('name') })",
+    '',
+  ].join('\n'),
   'src/services/tables.ts':
     "export { favorites } from '#core/database/schema/favorites.js'\n",
   'src/core/database/schema/more.ts': '',
@@ -138,7 +163,7 @@ const filename = join(project, 'src/services/file.ts')
 /** A case in a service file of the worker, outside the database folder. */
 const inService = (code: string) => ({ code, filename })
 
-const anyModule = [{ anyModule: true }] as const
+const anyModule = [{ registryTablesFromAnyModule: true }] as const
 
 const imported = (name: string) => ({
   messageId: 'imported' as const,
@@ -160,6 +185,13 @@ const PASSING: ReadonlyArray<string> = [
   "import * as schema from '#core/database/schema/index.js'\nexport const column = schema.shelves",
   "import { schema } from '#core/database/index.js'\nconst { shelves } = schema\nexport const column = shelves",
   "import { db } from '#core/database/index.js'\nexport const user = db.query.shelves.findFirst()",
+  // Tables the registry does not carry: no `TABLE.<name>` exists for them.
+  "import { hidden } from '#core/database/schema/hidden.js'\nexport const column = hidden",
+  "import * as hiddenSchema from '#core/database/schema/hidden.js'\nexport const column = hiddenSchema",
+  "import { scratchRows } from './rows.ts'\nexport const column = scratchRows",
+  "import { things } from '../../other/src/core/database/schema/things.ts'\nexport const column = things",
+  "import * as otherSchema from '../../other/src/core/database/schema/things.ts'\nexport const column = otherSchema",
+  "import { items } from '../../other/src/schema/items.ts'\nexport const column = items",
 ]
 
 ruleTester.run('tables-through-registry', tablesThroughRegistry, {
@@ -176,6 +208,10 @@ ruleTester.run('tables-through-registry', tablesThroughRegistry, {
     ),
     inService(
       "import { favorites } from './tables.ts'\nexport const column = favorites",
+    ),
+    // Only this package's own schema folder counts as the file of a table.
+    inService(
+      "import { shelves } from '../../other/src/core/database/schema/shared.ts'\nexport const column = shelves",
     ),
     {
       // The files of the database folder import tables directly.
@@ -200,7 +236,7 @@ ruleTester.run('tables-through-registry', tablesThroughRegistry, {
       ...inService(
         "import owner from '#core/database/schema/auth.js'\nexport const column = owner",
       ),
-      errors: [imported('owner')],
+      errors: [imported('shelves')],
     },
     {
       ...inService(
@@ -212,7 +248,7 @@ ruleTester.run('tables-through-registry', tablesThroughRegistry, {
       ...inService(
         "import * as notifications from '#core/database/schema/notifications.js'\nexport const column = notifications",
       ),
-      errors: [{ messageId: 'file' as const }],
+      errors: [{ messageId: 'file' as const, data: { name: 'deliveries' } }],
     },
     {
       ...inService(
@@ -221,8 +257,8 @@ ruleTester.run('tables-through-registry', tablesThroughRegistry, {
       options: anyModule,
       errors: [imported('favorites')],
     },
-    // With anyModule, a table named from the schema's index, or from a module
-    // that re-exports it.
+    // With registryTablesFromAnyModule, a registry table named from the
+    // schema's index, or from a module that re-exports it.
     {
       ...inService(
         "import { shelves } from '#core/database/schema/index.js'\nexport const column = shelves",
@@ -236,6 +272,13 @@ ruleTester.run('tables-through-registry', tablesThroughRegistry, {
       ),
       options: anyModule,
       errors: [imported('favorites')],
+    },
+    {
+      ...inService(
+        "import { shelves } from '../../other/src/core/database/schema/shared.ts'\nexport const column = shelves",
+      ),
+      options: anyModule,
+      errors: [imported('shelves')],
     },
   ],
 })
