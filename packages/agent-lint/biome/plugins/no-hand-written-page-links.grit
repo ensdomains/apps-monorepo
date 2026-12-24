@@ -1,0 +1,59 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: react.md "Type-safe routing with TanStack Router" (navigate only through the
+// typed Link / navigate APIs rather than constructing path strings by hand). A fixed
+// path into the same app, written by hand into the href of an `<a>` or handed to
+// window.location, skips the router's types. Only a literal is read, and only one that
+// starts with one `/` and whose path, before any `?` or `#`, is not `/` alone, holds no
+// `${…}` and has no `.` in its last segment: a link to a file such as `/terms.pdf`, a
+// link to another origin, an anchor on the same page and a path built at run time pass.
+// An `<a>` with a `download` attribute points at a file and passes too. Scope it with the
+// plugin `includes` glob (the apps' source, tests and stories left out).
+
+// The text of a string or template literal: one `/`, then a path that is not `/`
+// alone, holds no `$` and has no `.` in its last segment, then an optional query
+// or fragment.
+private pattern page_path_literal() {
+  and {
+    r"(?s)^['\x22`]/[^/?#'\x22`].*$",
+    r"(?s)^['\x22`]/(?:[^?#'\x22`$]*/)?[^/.?#'\x22`$]+/?(?:[?#].*)?['\x22`]$"
+  }
+}
+
+private pattern page_path_value() {
+  or {
+    JsStringLiteralExpression() as $literal where { $literal <: page_path_literal() },
+    JsTemplateExpression(tag=$tag) as $literal where {
+      $tag <: .,
+      $literal <: page_path_literal()
+    }
+  }
+}
+
+private pattern anchor_href_value() {
+  or {
+    JsxString() as $literal where { $literal <: page_path_literal() },
+    JsxExpressionAttributeValue(expression=page_path_value())
+  }
+}
+
+or {
+  or { JsxOpeningElement(name=$tag, attributes=$attributes), JsxSelfClosingElement(name=$tag, attributes=$attributes) } where {
+    $tag <: r"^a$",
+    $attributes <: not some JsxAttribute(name=$download) where { $download <: `download` },
+    $attributes <: some JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=$value)) as $bad where {
+      $name <: `href`,
+      $value <: anchor_href_value()
+    }
+  },
+  or {
+    `window.location.assign($argument)`,
+    `window.location.replace($argument)`,
+    `window.location.href = $argument`
+  } as $bad where {
+    $argument <: page_path_value()
+  }
+} where {
+  register_diagnostic(span=$bad, message="[no-hand-written-page-links] Link to this page with the router's typed `Link` (or `navigate`), passing `to`, `search` and `hash`, not a hand-written path.", severity="error")
+}

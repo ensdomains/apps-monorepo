@@ -1100,6 +1100,24 @@
         "!**/test-utils.tsx",
         "!**/_fixtures/**"
       ]
+    },
+    {
+      "path": "./plugins/no-hand-written-page-links.grit",
+      "includes": [
+        "**/apps/manager/src/**/*.ts",
+        "**/apps/manager/src/**/*.tsx",
+        "**/apps/portal/src/**/*.ts",
+        "**/apps/portal/src/**/*.tsx",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/__mocks__/**",
+        "!**/__tests__/**"
+      ]
     }
   ],
   "overrides": [

@@ -4945,3 +4945,133 @@ describe('an effect on a same-function mutation that only moves focus or scrolls
     ).toEqual(['src/Dialog.tsx:9', 'src/Dialog.tsx:12'])
   })
 })
+
+describe('plugin/no-hand-written-page-links', () => {
+  const RULE = 'plugin/no-hand-written-page-links'
+
+  const findingsAfter = (
+    before: Readonly<Record<string, string>>,
+    after: Readonly<Record<string, string>>,
+  ): Report => {
+    const { root, base } = commitRepo(before)
+    write(root, after)
+    return runCli(root, base)
+  }
+
+  const ruleFindings = (report: Report): ReadonlyArray<string> =>
+    report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+
+  /** The text of a `${…}` placeholder around an expression, for code inside a string. */
+  const placeholder = (expression: string): string => `${'$'}{${expression}}`
+
+  const component = (anchor: string): string =>
+    ['export const Links = () => (', `  ${anchor}`, ')', ''].join('\n')
+
+  it('reports an anchor to a page of the app that the change adds, once and by this rule only', () => {
+    const report = findingsAfter(
+      { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/Links.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(
+      report.findings
+        .filter((finding) => finding.path === 'apps/manager/src/Links.tsx')
+        .map((finding) => `${finding.rule} ${finding.line}`),
+    ).toEqual([`${RULE} 2`])
+  })
+
+  it('does not report the same anchor on a line the change does not touch', () => {
+    const report = findingsAfter(
+      {
+        'apps/manager/src/Links.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+      },
+      {
+        'apps/manager/src/Links.tsx': `${component('<a href="/dashboard">Dashboard</a>')}export const NEXT = 2\n`,
+      },
+    )
+
+    expect(ruleFindings(report)).toEqual([])
+  })
+
+  it('reports a page path with a fragment, a built query or written into window.location', () => {
+    const report = findingsAfter(
+      { 'apps/portal/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/Reading.tsx': component(
+          '<a href="/library#reading-list">Reading list</a>',
+        ),
+        'apps/portal/src/Catalogue.tsx': [
+          'declare const name: string',
+          'export const Catalogue = () => (',
+          `  <a href={\`/catalogue?title=${placeholder('encodeURIComponent(name)')}\`}>Catalogue</a>`,
+          ')',
+          '',
+        ].join('\n'),
+        'apps/manager/src/leave.ts': [
+          'export const leave = (): void => {',
+          "  window.location.href = '/garden-plans'",
+          '}',
+          '',
+        ].join('\n'),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect([...ruleFindings(report)].sort()).toEqual([
+      'apps/manager/src/Reading.tsx:2',
+      'apps/manager/src/leave.ts:2',
+      'apps/portal/src/Catalogue.tsx:3',
+    ])
+  })
+
+  it('passes a file, an asset preload, a deep link, another origin, an anchor on the page, a download and the router', () => {
+    const report = findingsAfter(
+      { 'apps/portal/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/portal/src/Links.tsx': [
+          'declare const name: string',
+          'declare const url: string',
+          'declare const Link: (props: { readonly to: string; readonly children: string }) => null',
+          'export const Links = () => (',
+          '  <div>',
+          '    <link rel="preload" href="/art/sunrise.svg" as="image" />',
+          '    <a href="/">Home</a>',
+          '    <a href="https://ens.domains">Site</a>',
+          '    <a href="//cdn.example/x">Cdn</a>',
+          '    <a href="/favicon.ico">Icon</a>',
+          '    <a href="/terms.pdf">Terms</a>',
+          '    <a href="#names">Names</a>',
+          '    <a href="/export/names" download>Export</a>',
+          `    <a href={\`/og/${placeholder('name')}\`}>Image</a>`,
+          '    <a href={url}>Url</a>',
+          '    <Link to="/dashboard">Dashboard</Link>',
+          '  </div>',
+          ')',
+          'export const openWallet = (): void => window.location.assign(url)',
+          '',
+        ].join('\n'),
+        'apps/portal/src/Links.test.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+        'apps/portal/src/Links.stories.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+        'packages/ui/src/Links.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
+})

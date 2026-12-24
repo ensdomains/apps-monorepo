@@ -503,6 +503,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'icon-button-name',
   }),
+  rule('plugin/no-hand-written-page-links', {
+    wiki: [
+      'typescript/libraries/react.md › Type-safe routing with TanStack Router (Default)',
+    ],
+    wikiRule: 'no-hand-written-page-links',
+  }),
   // ESLint: rules that need type information, scope analysis or comments.
   rule('agent/no-unchecked-cast', {
     wiki: [
