@@ -194,6 +194,9 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       'agent/exported-plain-return-type': 'error',
       // web3.md: on-chain quantities stay bigint.
       'agent/no-number-on-bigint': 'error',
+      // tanstack-query.md: a key factory's params are one object type, never a
+      // single value, an array or a tuple.
+      'agent/query-key-params-object': 'error',
       // styling.md: size icons with size-* classes.
       'agent/icon-size-classes': 'error',
       // core.md and the TypeScript README: no let reassigned across several steps.
@@ -411,6 +414,7 @@ const TYPED_RULES: ReadonlyArray<string> = [
   'agent/must-use-result',
   'agent/exported-plain-return-type',
   'agent/no-number-on-bigint',
+  'agent/query-key-params-object',
   'agent/result-query-fn-wrapper',
   'agent/tagged-error-channel',
   'agent/ensjs-error-cause',

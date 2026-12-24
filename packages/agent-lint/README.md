@@ -190,6 +190,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `agent/exported-plain-return-type` | ESLint rule in `rules/` | typescript/README.md › Type-safety: strict and no holes |
 | `agent/tagged-error-channel` | ESLint rule in `rules/` | typescript/libraries/neverthrow.md › Specific error classes built from TaggedError |
 | `agent/no-number-on-bigint` | ESLint rule in `rules/` | typescript/libraries/web3.md › Use BigInt for every blockchain numeric value |
+| `agent/query-key-params-object` | ESLint rule in `rules/` | typescript/libraries/tanstack-query.md › Build query keys with the object-param key factory |
 | `agent/icon-size-classes` | ESLint rule in `rules/` | typescript/libraries/styling.md › Icon sizing through size utilities |
 | `agent/no-arbitrary-tailwind` | ESLint rule in `rules/` | typescript/libraries/styling.md › Design tokens over arbitrary values |
 | `agent/shared-schema-types` | ESLint rule in `rules/` | typescript/libraries/valibot.md › Carry a schema-derived union onto Drizzle columns with .$type |

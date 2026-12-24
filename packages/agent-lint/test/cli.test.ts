@@ -631,6 +631,128 @@ describe('a typed query key, measured against the base', () => {
   })
 })
 
+describe("a key factory's params type", () => {
+  const RULE = 'agent/query-key-params-object'
+  /** A repository with the key factory in its own package and the path apps import it by. */
+  const FACTORY_REPO: Readonly<Record<string, string>> = {
+    'tsconfig.json': JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        paths: { '@ens-apps/utils/*': ['./packages/utils/src/*'] },
+      },
+      include: ['src', 'packages'],
+    }),
+    'packages/utils/src/tanstack-query/queryKey.ts': [
+      'export function createQueryKey<TKey extends string, TVariables = void>(key: TKey) {',
+      '  return (variables?: TVariables) => (variables === undefined ? [key] : [key, variables])',
+      '}',
+      '',
+    ].join('\n'),
+    'src/base.ts': 'export const BASE = 1\n',
+  }
+  const IMPORT =
+    "import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'"
+  /** A template literal type, such as viem's Address: `prefix` and then any string. */
+  const templateLiteralType = (prefix: string): string =>
+    `\`${prefix}\${string}\``
+  /** A module that makes one key factory with `typeArguments`, after `declarations`. */
+  const keyModule = (
+    typeArguments: string,
+    declarations: ReadonlyArray<string> = [],
+  ): string =>
+    [
+      IMPORT,
+      ...declarations,
+      `export const recordsKey = createQueryKey<${typeArguments}>('records')`,
+      '',
+    ].join('\n')
+  const paramsFindings = (
+    found: ReadonlyArray<{
+      readonly path: string
+      readonly rule: string
+      readonly line: number
+    }>,
+  ) =>
+    found
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+      .toSorted()
+
+  it('reports a single value, a tuple, an address and a union with a string, once each', () => {
+    const { root, base } = commitRepo(FACTORY_REPO)
+    write(root, {
+      'src/single.ts': keyModule("'records', string"),
+      'src/tuple.ts': keyModule("'records', [string, number]"),
+      'src/address.ts': keyModule("'records', Address", [
+        `type Address = ${templateLiteralType('0x')}`,
+      ]),
+      'src/union.ts': keyModule("'records', { readonly a: string } | string"),
+      'packages/utils/src/tanstack-query/neverthrow/keys.ts': [
+        "import { createQueryKey } from '../queryKey'",
+        "export const recordsKey = createQueryKey<'records', string>('records')",
+        '',
+      ].join('\n'),
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(paramsFindings(report.findings)).toEqual([
+      'packages/utils/src/tanstack-query/neverthrow/keys.ts:2',
+      'src/address.ts:3',
+      'src/single.ts:2',
+      'src/tuple.ts:2',
+      'src/union.ts:2',
+    ])
+    expect(
+      report.findings.find((finding) => finding.rule === RULE)?.message,
+    ).toContain('Give this key factory one params object with named fields')
+  })
+
+  it('passes object params, a local createQueryKey and a test file', () => {
+    const { root, base } = commitRepo(FACTORY_REPO)
+    write(root, {
+      'src/optional.ts': keyModule(
+        "'records', { readonly name: string } | undefined",
+      ),
+      'src/record.ts': keyModule("'records', Record<string, unknown>"),
+      'src/interface.ts': keyModule("'records', RecordsParams", [
+        'interface RecordsParams { readonly name: string }',
+      ]),
+      'src/local.ts': [
+        'const createQueryKey = <TKey extends string, TVariables>(key: TKey) => [key] as const',
+        "export const recordsKey = createQueryKey<'records', string>('records')",
+        '',
+      ].join('\n'),
+      // Test kinds are exempt, as from agent/no-number-on-bigint.
+      'src/records.test.ts': keyModule("'records', string"),
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(paramsFindings(report.findings)).toEqual([])
+  })
+
+  it('reports no factory on a line the change leaves untouched', () => {
+    const { root, base } = commitRepo({
+      ...FACTORY_REPO,
+      'src/single.ts': keyModule("'records', string"),
+    })
+    write(root, {
+      'src/single.ts': `${keyModule("'records', string")}export const NAMES = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(paramsFindings(report.findings)).toEqual([])
+  })
+})
+
 describe('one finding where a plugin and a typed rule report one fault', () => {
   const PAIRED_RULES: ReadonlySet<string> = new Set([
     'agent/tagged-error-channel',

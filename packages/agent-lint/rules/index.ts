@@ -27,6 +27,7 @@ import { noUncheckedCast } from './noUncheckedCast.ts'
 import { noVagueNames } from './noVagueNames.ts'
 import { noWrapperQueryHook } from './noWrapperQueryHook.ts'
 import { oneExportedComponent } from './oneExportedComponent.ts'
+import { queryKeyParamsObject } from './queryKeyParamsObject.ts'
 import { resultQueryFnWrapper } from './resultQueryFnWrapper.ts'
 import { routeErrorRecovery } from './routeErrorRecovery.ts'
 import { safeClientAccessorInferred } from './safeClientAccessorInferred.ts'
@@ -68,6 +69,7 @@ export const agentPlugin = {
     'no-vague-names': noVagueNames,
     'no-wrapper-query-hook': noWrapperQueryHook,
     'one-exported-component': oneExportedComponent,
+    'query-key-params-object': queryKeyParamsObject,
     'result-query-fn-wrapper': resultQueryFnWrapper,
     'route-error-recovery': routeErrorRecovery,
     'safe-client-accessor-inferred': safeClientAccessorInferred,

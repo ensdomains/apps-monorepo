@@ -716,6 +716,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'no-number-on-bigint',
   }),
+  rule('agent/query-key-params-object', {
+    wiki: [
+      'typescript/libraries/tanstack-query.md › Build query keys with the object-param key factory',
+    ],
+    wikiRule: 'query-key-params-object',
+  }),
   rule('agent/icon-size-classes', {
     wiki: [
       'typescript/libraries/styling.md › Icon sizing through size utilities',
