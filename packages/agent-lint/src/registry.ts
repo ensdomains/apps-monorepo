@@ -742,4 +742,44 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: ['typescript/README.md › Type-safety: strict and no holes'],
     wikiRule: 'no-unchecked-index-access',
   }),
+  rule('tsc/strict', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/noImplicitAny', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictNullChecks', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictFunctionTypes', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictBindCallApply', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictPropertyInitialization', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/noImplicitThis', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/useUnknownInCatchVariables', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/alwaysStrict', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictBuiltinIteratorReturn', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
 ]

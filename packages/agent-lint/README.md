@@ -194,10 +194,21 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `text/specific-suppression-reason` | Text check in `src/text.ts` | typescript/automated-rules.md › suppression-with-reason<br>typescript/README.md › Type-safety: strict and no holes<br>core.md › Severity tiers |
 | `text/no-emoji-in-comments` | Text check in `src/text.ts` | typescript/README.md › No emojis in code, comments or logs |
 | `tsc/noUncheckedIndexedAccess` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/strict` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/noImplicitAny` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/strictNullChecks` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/strictFunctionTypes` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/strictBindCallApply` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/strictPropertyInitialization` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/noImplicitThis` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/useUnknownInCatchVariables` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/alwaysStrict` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
+| `tsc/strictBuiltinIteratorReturn` | Compiler flag | typescript/README.md › Type-safety: strict and no holes |
 <!-- agent-lint:rules:end -->
 
 ## Known limits
 
+- The compiler stage: a tsconfig change alone that switches strict mode or one of its options off is not reported; changed code that compiles only with it off is.
 - The tool's ESLint rules: on the lines below a `/* eslint-disable */` that names no rule, up to an `/* eslint-enable */` if one follows, none of them gives a finding, whatever the change adds there; Biome's rules and plugins, the text checks and the compiler stage still report on those lines, and the comment itself is reported only when the change adds it without a specific reason after `--`.
 - `plugin/no-ensjs-wallet-sends`: a re-export, a dynamic `import()`, a computed key on the namespace and a destructured namespace are not read; a parameter or local that shadows a namespace import of a wallet entry point is taken for the namespace.
 - `plugin/no-raw-wallet-sends`: a method in a variable, a computed key, a spread, and a JSON-RPC body sent by another function are not read.

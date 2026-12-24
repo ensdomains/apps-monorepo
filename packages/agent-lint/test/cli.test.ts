@@ -5166,3 +5166,96 @@ describe('plugin/no-hand-written-page-links', () => {
     ])
   })
 })
+
+describe('the compiler stage holds changed code to strict mode', () => {
+  /** A repo with one package of `compilerOptions`, its TypeScript linked in. */
+  const compiledRepo = (
+    compilerOptions: Readonly<Record<string, boolean>>,
+    files: Readonly<Record<string, string>> = {},
+  ): { readonly root: string; readonly base: string } => {
+    const repo = commitRepo({
+      ...files,
+      '.gitignore': 'node_modules\n',
+      'package.json': '{}',
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          target: 'ES2022',
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          noUncheckedIndexedAccess: true,
+          ...compilerOptions,
+        },
+        include: ['src'],
+      }),
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    mkdirSync(join(repo.root, 'node_modules'))
+    symlinkSync(
+      realpathSync(join(packageDir, 'node_modules', 'typescript')),
+      join(repo.root, 'node_modules', 'typescript'),
+    )
+    return repo
+  }
+
+  const compilerFindings = (report: Report): ReadonlyArray<string> =>
+    report.findings
+      .filter((finding) => /^TS\d+$/u.test(finding.rule))
+      .map((finding) => `${finding.path}:${finding.line} ${finding.rule}`)
+
+  const UNTYPED_PARAMETER = 'export function keep(value) {}\n'
+
+  it('reports an implicit any a change adds where the tsconfig turns strict mode off', () => {
+    const { root, base } = compiledRepo({ strict: false })
+    write(root, {
+      'src/keep.ts': UNTYPED_PARAMETER,
+      'src/twice.ts': 'export const twice = (count: number) => count * 2\n',
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual(['src/keep.ts:1 TS7006'])
+    expect(status).toBe(1)
+  })
+
+  it('leaves the same code alone on a line the change does not touch', () => {
+    const { root, base } = compiledRepo(
+      { strict: false },
+      { 'src/keep.ts': UNTYPED_PARAMETER },
+    )
+    write(root, {
+      'src/keep.ts': `${UNTYPED_PARAMETER}export const ADDED = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual([])
+  })
+
+  it('reports a missing null check where the tsconfig keeps strict mode but turns null checks off', () => {
+    const { root, base } = compiledRepo({
+      strict: true,
+      strictNullChecks: false,
+    })
+    write(root, {
+      'src/size.ts':
+        'export const size = (text: string | null): number => text.length\n',
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual(['src/size.ts:1 TS18047'])
+  })
+
+  it('does not compile a package whose tsconfig is strict', () => {
+    const { root, base } = compiledRepo({ strict: true })
+    write(root, { 'src/keep.ts': UNTYPED_PARAMETER })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual([])
+  })
+})
