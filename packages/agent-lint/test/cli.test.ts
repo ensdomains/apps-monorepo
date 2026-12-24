@@ -3342,6 +3342,14 @@ describe('cn is the one class helper', () => {
     "import { cx } from 'class-variance-authority'",
     "import cn2 from 'classnames'",
     "export { clsx } from 'clsx'",
+    "import { twMerge, type ConfigExtension } from 'tailwind-merge'",
+    "import type * as Clsx from 'clsx'",
+    "import { clsx } from 'clsx/lite'",
+    "import clsx from 'clsx/lite'",
+    "import { twMerge } from 'tailwind-merge/es5'",
+    "import { createClassGroupUtils } from 'tailwind-merge/unstable-do-not-import'",
+    "import bind from 'classnames/bind'",
+    "import { cx } from 'class-variance-authority/types'",
   ])('reports an added `%s` once', (line) => {
     expect(change({}, { [COMPONENT]: text([line]) })).toEqual([
       [COMPONENT, 1, 'error', MESSAGE],
@@ -3370,6 +3378,13 @@ describe('cn is the one class helper', () => {
             "import type { ClassValue } from 'clsx'",
             "import { type ClassValue as Classes } from 'clsx'",
             "import type { ClassNameValue } from 'tailwind-merge'",
+            "import type { ClassDictionary } from 'clsx'",
+            "import { type ClassArray } from 'clsx'",
+            "import type { ConfigExtension } from 'tailwind-merge'",
+            "import type { ClassValue as LiteClasses } from 'clsx/lite'",
+            "import type { Config } from 'tailwind-merge/es5'",
+            "import type { AnyConfig } from 'tailwind-merge/unstable-do-not-import'",
+            "import type { ClassProp } from 'class-variance-authority/types'",
             "import { cva, type VariantProps } from 'class-variance-authority'",
             "import { cn } from '@/lib/utils'",
             'export const variants = cva(cn())',
@@ -3377,6 +3392,13 @@ describe('cn is the one class helper', () => {
             '  readonly a: ClassValue',
             '  readonly b: Classes',
             '  readonly c: ClassNameValue',
+            '  readonly d: ClassDictionary',
+            '  readonly e: ClassArray',
+            '  readonly f: ConfigExtension',
+            '  readonly g: LiteClasses',
+            '  readonly h: Config',
+            '  readonly i: AnyConfig',
+            '  readonly j: ClassProp',
             '}',
           ]),
         },
@@ -3398,6 +3420,40 @@ describe('cn is the one class helper', () => {
       ),
     ).toEqual([])
   })
+
+  it.each([
+    ['packages/transaction-manager/src/lib/utils.ts', 'error'],
+    ['apps/portal/.storybook/src/lib/utils.ts', 'warning'],
+    ['e2e/src/lib/utils.ts', 'warning'],
+    ['packages/test-utils/src/lib/utils.ts', 'warning'],
+  ])(
+    'reports no class library in a file that defines cn at %s, and still the bans of test files',
+    (path, severity) => {
+      expect(
+        change(
+          {},
+          {
+            [path]: text([
+              "import { type ClassValue, clsx } from 'clsx'",
+              "import { twMerge } from 'tailwind-merge'",
+              "import styled from 'styled-components'",
+              "import { queryOptions } from '@tanstack/react-query'",
+              'export const cn = (...inputs: ReadonlyArray<ClassValue>) => twMerge(clsx(inputs))',
+              'export const all = [styled, queryOptions]',
+            ]),
+          },
+        ),
+      ).toEqual([
+        [path, 3, severity, 'Style with Tailwind utilities.'],
+        [
+          path,
+          4,
+          severity,
+          'Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher.',
+        ],
+      ])
+    },
+  )
 
   it("still reports the rule's other bans in a file that defines cn", () => {
     expect(

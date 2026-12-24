@@ -344,36 +344,104 @@ describe('the import ban in the files that define cn', () => {
     'class-variance-authority',
     'classnames',
   ]
-  const importBan = (config: unknown): unknown =>
-    ruleGroups(config).style?.noRestrictedImports
-
-  it("restates every entry of the main block but the class libraries'", () => {
-    const agent = readJsonc(biomeConfig)
-    const main = importBan(agent)
-    const overrides =
-      isRecord(agent) && Array.isArray(agent.overrides) ? agent.overrides : []
-    const cnFiles = overrides.filter(
-      (override: unknown) =>
-        isRecord(override) &&
-        Array.isArray(override.includes) &&
-        override.includes.join(', ') === '**/src/lib/utils.ts',
+  const CN_FILE = 'src/lib/utils.ts'
+  const agent = readJsonc(biomeConfig)
+  const overrides: ReadonlyArray<unknown> =
+    isRecord(agent) && Array.isArray(agent.overrides) ? agent.overrides : []
+  const includes = (block: unknown): ReadonlyArray<unknown> =>
+    isRecord(block) && Array.isArray(block.includes) ? block.includes : []
+  const importBan = (block: unknown): unknown =>
+    ruleGroups(block).style?.noRestrictedImports
+  const options = (block: unknown): Readonly<Record<string, unknown>> => {
+    const setting = importBan(block)
+    return isRecord(setting) && isRecord(setting.options) ? setting.options : {}
+  }
+  /** Whether a path entry or a pattern names a class library or its subpaths. */
+  const isClassEntry = (module: string): boolean =>
+    CLASS_LIBRARIES.some(
+      (library) => module === library || module === `${library}/**`,
     )
-    expect(cnFiles).toHaveLength(1)
-    const options = isRecord(main) && isRecord(main.options) ? main.options : {}
-    const paths = isRecord(options.paths) ? options.paths : {}
-    expect(CLASS_LIBRARIES.filter((library) => library in paths)).toEqual(
-      CLASS_LIBRARIES,
-    )
-    expect(importBan(cnFiles[0])).toEqual({
+  const patternGroup = (pattern: unknown): ReadonlyArray<unknown> =>
+    isRecord(pattern) && Array.isArray(pattern.group) ? pattern.group : []
+  /** A block's import ban without its class libraries' entries. */
+  const withoutClassEntries = (block: unknown): unknown => {
+    const { paths, patterns, ...rest } = options(block)
+    return {
       level: 'error',
       options: {
-        ...options,
+        ...rest,
         paths: Object.fromEntries(
-          Object.entries(paths).filter(
-            ([library]) => !CLASS_LIBRARIES.includes(library),
+          Object.entries(isRecord(paths) ? paths : {}).filter(
+            ([module]) => !isClassEntry(module),
           ),
         ),
+        patterns: (Array.isArray(patterns) ? patterns : []).filter(
+          (pattern: unknown) =>
+            !patternGroup(pattern).some(
+              (module) => typeof module === 'string' && isClassEntry(module),
+            ),
+        ),
       },
-    })
+    }
+  }
+  /** The class libraries a block bans, by path and by subpath. */
+  const classEntries = (block: unknown): ReadonlyArray<string> => {
+    const { paths, patterns } = options(block)
+    return [
+      ...Object.keys(isRecord(paths) ? paths : {}),
+      ...(Array.isArray(patterns) ? patterns : []).flatMap(patternGroup),
+    ].filter(
+      (module): module is string =>
+        typeof module === 'string' && isClassEntry(module),
+    )
+  }
+  const testBlock = overrides.find(
+    (override) =>
+      importBan(override) !== undefined &&
+      includes(override).includes('**/packages/transaction-manager/**'),
+  )
+  const cnOverrides = overrides.filter((override) =>
+    includes(override).some(
+      (glob) => typeof glob === 'string' && glob.endsWith(`/${CN_FILE}`),
+    ),
+  )
+  const ALL_CLASS_ENTRIES = CLASS_LIBRARIES.flatMap((library) => [
+    library,
+    `${library}/**`,
+  ])
+
+  it('bans the class libraries and their subpaths in the main block and the test block', () => {
+    expect(classEntries(agent)).toEqual(ALL_CLASS_ENTRIES.toSorted(byEntry))
+    expect(classEntries(testBlock)).toEqual(ALL_CLASS_ENTRIES.toSorted(byEntry))
+  })
+
+  it("restates every entry of the main block but the class libraries' in the cn files", () => {
+    expect(cnOverrides).toHaveLength(2)
+    expect(includes(cnOverrides[0])).toEqual([`**/${CN_FILE}`])
+    expect(importBan(cnOverrides[0])).toEqual(withoutClassEntries(agent))
+  })
+
+  it("restates every entry of the test block but the class libraries' in the cn files of its folders, after it", () => {
+    const folders = includes(testBlock).filter(
+      (glob): glob is string =>
+        typeof glob === 'string' &&
+        glob.startsWith('**/') &&
+        glob.endsWith('/**'),
+    )
+    const exclusions = includes(testBlock).filter(
+      (glob) => typeof glob === 'string' && glob.startsWith('!'),
+    )
+    expect(includes(cnOverrides[1])).toEqual([
+      ...folders.map((folder) => `${folder}/${CN_FILE}`),
+      ...exclusions,
+    ])
+    expect(overrides.indexOf(cnOverrides[1])).toBeGreaterThan(
+      overrides.indexOf(testBlock),
+    )
+    expect(importBan(cnOverrides[1])).toEqual(withoutClassEntries(testBlock))
   })
 })
+
+/** Orders class entries as the config lists them: paths first, then subpaths. */
+const byEntry = (first: string, second: string): number =>
+  Number(first.endsWith('/**')) - Number(second.endsWith('/**'))

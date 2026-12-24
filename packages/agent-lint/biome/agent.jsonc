@@ -120,14 +120,27 @@
               "@emotion/react": "Style with Tailwind utilities.",
               "@emotion/css": "Style with Tailwind utilities.",
               // styling.md › One class-merge helper, used consistently: the
-              // types stay importable; the override for **/src/lib/utils.ts
-              // lets the files that define cn import the rest.
+              // types stay importable; the two overrides for src/lib/utils.ts
+              // let the files that define cn import the rest.
               "clsx": {
-                "allowImportNames": ["ClassValue"],
+                "allowImportNames": [
+                  "ClassValue",
+                  "ClassDictionary",
+                  "ClassArray"
+                ],
                 "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
               },
               "tailwind-merge": {
-                "allowImportNames": ["ClassNameValue"],
+                "allowImportNames": [
+                  "ClassNameValue",
+                  "ClassValidator",
+                  "Config",
+                  "ConfigExtension",
+                  "DefaultClassGroupIds",
+                  "DefaultThemeGroupIds",
+                  "ExperimentalParseClassNameParam",
+                  "ExperimentalParsedClassName"
+                ],
                 "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
               },
               "class-variance-authority": {
@@ -212,6 +225,30 @@
                 ],
                 "importNamePattern": "useCapabilities|getCapabilities|getCapabilitiesQueryOptions",
                 "message": "Read batch support from `@ens-apps/transaction-manager`: `useAtomicBatchSupport` in a component or hook, `getAtomicBatchSupport` in plain code."
+              },
+              // The packages' subpaths (clsx/lite, tailwind-merge/es5 and the
+              // rest) banned as the packages are; test/classLibraries.test.ts
+              // keeps the type names in step with the installed packages.
+              {
+                "group": ["clsx/**"],
+                "importNamePattern": "ClassValue|ClassDictionary|ClassArray",
+                "invertImportNamePattern": true,
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+              },
+              {
+                "group": ["tailwind-merge/**"],
+                "importNamePattern": "ClassNameValue|ClassValidator|Config|ConfigExtension|DefaultClassGroupIds|DefaultThemeGroupIds|ExperimentalParseClassNameParam|ExperimentalParsedClassName|AnyConfig|ClassGroup|ThemeGetter",
+                "invertImportNamePattern": true,
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+              },
+              {
+                "group": ["class-variance-authority/**"],
+                "importNamePattern": "cx",
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+              },
+              {
+                "group": ["classnames/**"],
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
               }
             ]
           }
@@ -1277,11 +1314,24 @@
                   "@emotion/react": "Style with Tailwind utilities.",
                   "@emotion/css": "Style with Tailwind utilities.",
                   "clsx": {
-                    "allowImportNames": ["ClassValue"],
+                    "allowImportNames": [
+                      "ClassValue",
+                      "ClassDictionary",
+                      "ClassArray"
+                    ],
                     "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
                   },
                   "tailwind-merge": {
-                    "allowImportNames": ["ClassNameValue"],
+                    "allowImportNames": [
+                      "ClassNameValue",
+                      "ClassValidator",
+                      "Config",
+                      "ConfigExtension",
+                      "DefaultClassGroupIds",
+                      "DefaultThemeGroupIds",
+                      "ExperimentalParseClassNameParam",
+                      "ExperimentalParsedClassName"
+                    ],
                     "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
                   },
                   "class-variance-authority": {
@@ -1289,6 +1339,73 @@
                     "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
                   },
                   "classnames": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/*.module.css",
+                      "**/*.module.scss",
+                      "**/*.module.sass",
+                      "**/*.module.less"
+                    ],
+                    "message": "Style with Tailwind utilities, not CSS Modules."
+                  },
+                  {
+                    "group": ["clsx/**"],
+                    "importNamePattern": "ClassValue|ClassDictionary|ClassArray",
+                    "invertImportNamePattern": true,
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  },
+                  {
+                    "group": ["tailwind-merge/**"],
+                    "importNamePattern": "ClassNameValue|ClassValidator|Config|ConfigExtension|DefaultClassGroupIds|DefaultThemeGroupIds|ExperimentalParseClassNameParam|ExperimentalParsedClassName|AnyConfig|ClassGroup|ThemeGetter",
+                    "invertImportNamePattern": true,
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  },
+                  {
+                    "group": ["class-variance-authority/**"],
+                    "importNamePattern": "cx",
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  },
+                  {
+                    "group": ["classnames/**"],
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      // The files that define cn in the folders of the block above: every
+      // entry of that block holds there, restated, but the class libraries'.
+      "includes": [
+        "**/packages/transaction-manager/**/src/lib/utils.ts",
+        "**/e2e/**/src/lib/utils.ts",
+        "**/test-utils/**/src/lib/utils.ts",
+        "**/_fixtures/**/src/lib/utils.ts",
+        "**/__mocks__/**/src/lib/utils.ts",
+        "**/__tests__/**/src/lib/utils.ts",
+        "**/.storybook/**/src/lib/utils.ts",
+        "!**/packages/utils/src/tanstack-query/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tanstack/react-query": {
+                    "importNames": ["queryOptions"],
+                    "message": "Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher."
+                  },
+                  "styled-components": "Style with Tailwind utilities.",
+                  "@emotion/styled": "Style with Tailwind utilities.",
+                  "@emotion/react": "Style with Tailwind utilities.",
+                  "@emotion/css": "Style with Tailwind utilities."
                 },
                 "patterns": [
                   {
