@@ -119,6 +119,22 @@
               "@emotion/styled": "Style with Tailwind utilities.",
               "@emotion/react": "Style with Tailwind utilities.",
               "@emotion/css": "Style with Tailwind utilities.",
+              // styling.md › One class-merge helper, used consistently: the
+              // types stay importable; the override for **/src/lib/utils.ts
+              // lets the files that define cn import the rest.
+              "clsx": {
+                "allowImportNames": ["ClassValue"],
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+              },
+              "tailwind-merge": {
+                "allowImportNames": ["ClassNameValue"],
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+              },
+              "class-variance-authority": {
+                "importNames": ["cx"],
+                "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+              },
+              "classnames": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper.",
               "wagmi": {
                 "importNames": [
                   "useWriteContract",
@@ -1031,6 +1047,108 @@
       }
     },
     {
+      // The files that define cn build it on clsx, tailwind-merge or cx:
+      // every other entry of the main block holds there, restated, since an
+      // override's options replace the main block's.
+      "includes": ["**/src/lib/utils.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tanstack/react-query": {
+                    "importNames": ["queryOptions"],
+                    "message": "Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher."
+                  },
+                  "styled-components": "Style with Tailwind utilities.",
+                  "@emotion/styled": "Style with Tailwind utilities.",
+                  "@emotion/react": "Style with Tailwind utilities.",
+                  "@emotion/css": "Style with Tailwind utilities.",
+                  "wagmi": {
+                    "importNames": [
+                      "useWriteContract",
+                      "useWriteContractSync",
+                      "useSendTransaction",
+                      "useSendTransactionSync",
+                      "useSendCalls",
+                      "useSendCallsSync",
+                      "useDeployContract"
+                    ],
+                    "message": "Send every write through the transaction manager (startTransaction), not a wagmi write hook."
+                  },
+                  "@wagmi/core": {
+                    "importNames": [
+                      "writeContract",
+                      "writeContractSync",
+                      "sendTransaction",
+                      "sendTransactionSync",
+                      "sendCalls",
+                      "sendCallsSync",
+                      "deployContract"
+                    ],
+                    "message": "Send every write through the transaction manager (startTransaction), not a wagmi write action."
+                  },
+                  "wagmi/actions": {
+                    "importNames": [
+                      "writeContract",
+                      "writeContractSync",
+                      "sendTransaction",
+                      "sendTransactionSync",
+                      "sendCalls",
+                      "sendCallsSync",
+                      "deployContract"
+                    ],
+                    "message": "Send every write through the transaction manager (startTransaction), not a wagmi write action."
+                  },
+                  "viem/actions": {
+                    "importNames": [
+                      "writeContract",
+                      "writeContractSync",
+                      "sendTransaction",
+                      "sendTransactionSync",
+                      "sendRawTransaction",
+                      "sendRawTransactionSync",
+                      "sendCalls",
+                      "sendCallsSync",
+                      "deployContract"
+                    ],
+                    "message": "Send every write through the transaction manager (startTransaction), not a viem write action."
+                  }
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/*.module.css",
+                      "**/*.module.scss",
+                      "**/*.module.sass",
+                      "**/*.module.less"
+                    ],
+                    "message": "Style with Tailwind utilities, not CSS Modules."
+                  },
+                  {
+                    "group": [
+                      "wagmi",
+                      "wagmi/actions",
+                      "wagmi/query",
+                      "@wagmi/core",
+                      "@wagmi/core/actions",
+                      "@wagmi/core/query",
+                      "viem/actions",
+                      "viem/experimental"
+                    ],
+                    "importNamePattern": "useCapabilities|getCapabilities|getCapabilitiesQueryOptions",
+                    "message": "Read batch support from `@ens-apps/transaction-manager`: `useAtomicBatchSupport` in a component or hook, `getAtomicBatchSupport` in plain code."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       // The result-aware wrapper itself builds on TanStack's queryOptions.
       "includes": ["**/packages/utils/src/tanstack-query/**"],
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
@@ -1157,7 +1275,20 @@
                   "styled-components": "Style with Tailwind utilities.",
                   "@emotion/styled": "Style with Tailwind utilities.",
                   "@emotion/react": "Style with Tailwind utilities.",
-                  "@emotion/css": "Style with Tailwind utilities."
+                  "@emotion/css": "Style with Tailwind utilities.",
+                  "clsx": {
+                    "allowImportNames": ["ClassValue"],
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  },
+                  "tailwind-merge": {
+                    "allowImportNames": ["ClassNameValue"],
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  },
+                  "class-variance-authority": {
+                    "importNames": ["cx"],
+                    "message": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+                  },
+                  "classnames": "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
                 },
                 "patterns": [
                   {

@@ -71,12 +71,14 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: [
       'typescript/libraries/styling.md › Utility-first markup',
       'typescript/libraries/web3.md › Every write goes through the transaction manager',
+      'typescript/libraries/styling.md › One class-merge helper, used consistently',
     ],
     wikiRule: [
       'no-raw-query-options',
       'no-css-modules-or-css-in-js',
       'writes-through-transaction-manager',
       'batch-support-from-transaction-manager',
+      'one-class-helper',
     ],
   }),
   rule('lint/complexity/noForEach', {

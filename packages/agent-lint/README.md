@@ -75,7 +75,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 | `lint/style/noUselessElse` | Biome setting | typescript/automated-rules.md › no-else-after-return |
 | `lint/style/noUnusedTemplateLiteral` | Biome setting | typescript/automated-rules.md › no-plain-template-literals |
 | `lint/style/useFilenamingConvention` | Biome setting | typescript/automated-rules.md › file-name-case |
-| `lint/style/noRestrictedImports` | Biome setting | typescript/libraries/styling.md › Utility-first markup<br>typescript/libraries/web3.md › Every write goes through the transaction manager |
+| `lint/style/noRestrictedImports` | Biome setting | typescript/libraries/styling.md › Utility-first markup<br>typescript/libraries/web3.md › Every write goes through the transaction manager<br>typescript/libraries/styling.md › One class-merge helper, used consistently |
 | `lint/complexity/noForEach` | Biome setting | typescript/automated-rules.md › for-of-over-foreach |
 | `lint/complexity/noUselessFragments` | Biome setting | typescript/libraries/react-automated-rules.md › no-useless-fragments |
 | `lint/complexity/noExcessiveCognitiveComplexity` | Biome setting | automated-rules.md › complexity-limit |
@@ -198,6 +198,7 @@ Besides Biome's recommended set, which the repo's gate already enforces. Each ru
 - `plugin/no-ensjs-wallet-sends`: a re-export, a dynamic `import()`, a computed key on the namespace and a destructured namespace are not read; a parameter or local that shadows a namespace import of a wallet entry point is taken for the namespace.
 - `plugin/long-and-then-chain`: a chain counts toward the flow only where a step's callback returns it directly; a chain returned from an `if` or ternary branch, or kept in a `const` and returned, is not counted.
 - `lint/style/noRestrictedImports` (batch support): only imports of a capabilities read are reported; a read through a client's own method (`walletClient.getCapabilities()`) or a raw `wallet_getCapabilities` request is not.
+- `lint/style/noRestrictedImports` (one class helper): only imports of `clsx`, `tailwind-merge`, `cx` from `class-variance-authority` and `classnames` are reported; a helper re-exported from a file that defines `cn`, and a hand-written joining function, pass.
 - `agent/no-escaping-rejection` (wagmi actions, `Response.json()`, the clipboard): these are reported only where the promise is dropped (an HTML element's `on…` handler, `void`, `forEach`); a dropped call in a handler given to a component of ours (`<Button onClick>`), and a rejection handed on to a caller, are not reported.
 - `agent/safe-client-accessor-inferred`: a getter imported under another name, an inferred return that mixes a Result with another type (`Result | undefined`), and a getter's client given to `ok` or `okAsync` with no error path are not reported.
 - `agent/safe-client-accessor-inferred` and `plugin/safe-client-accessor`: a getter awaited bare in an `async` Result flow also gets `agent/no-escaping-rejection` on the function's line; lifting the getter with `fromPromise` clears both.

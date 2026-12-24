@@ -3296,6 +3296,165 @@ describe('batch support read anywhere but the transaction manager', () => {
   })
 })
 
+describe('cn is the one class helper', () => {
+  const RULE = 'lint/style/noRestrictedImports'
+  const MESSAGE =
+    "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+  const COMPONENT = 'apps/portal/src/components/Card.tsx'
+  const CN_FILE = 'apps/portal/src/lib/utils.ts'
+  const text = (lines: ReadonlyArray<string>): string => `${lines.join('\n')}\n`
+
+  /** Commits `before`, writes `after` over it: the import ban's findings. */
+  const change = (
+    before: Readonly<Record<string, string>>,
+    after: Readonly<Record<string, string>>,
+  ) => {
+    const { root, base } = commitRepo({ 'README.md': 'base\n', ...before })
+    write(root, after)
+    return runCli(root, base)
+      .findings.filter((finding) => finding.rule === RULE)
+      .map((finding) => [
+        finding.path,
+        finding.line,
+        finding.severity,
+        finding.message,
+      ])
+  }
+
+  it('reports an added import of clsx in a component once', () => {
+    expect(
+      change(
+        {},
+        {
+          [COMPONENT]: text([
+            "import { clsx } from 'clsx'",
+            'export const classes = clsx',
+          ]),
+        },
+      ),
+    ).toEqual([[COMPONENT, 1, 'error', MESSAGE]])
+  })
+
+  it.each([
+    "import clsx from 'clsx'",
+    "import * as classList from 'clsx'",
+    "import { twMerge } from 'tailwind-merge'",
+    "import { cx } from 'class-variance-authority'",
+    "import cn2 from 'classnames'",
+    "export { clsx } from 'clsx'",
+  ])('reports an added `%s` once', (line) => {
+    expect(change({}, { [COMPONENT]: text([line]) })).toEqual([
+      [COMPONENT, 1, 'error', MESSAGE],
+    ])
+  })
+
+  it('reports nothing on an existing import the change leaves alone', () => {
+    const before = text([
+      "import { clsx } from 'clsx'",
+      'export const classes = clsx',
+    ])
+    expect(
+      change(
+        { [COMPONENT]: before },
+        { [COMPONENT]: `${before}export const ADDED = 1\n` },
+      ),
+    ).toEqual([])
+  })
+
+  it('reports nothing for the class types, cva and VariantProps, or cn itself', () => {
+    expect(
+      change(
+        {},
+        {
+          [COMPONENT]: text([
+            "import type { ClassValue } from 'clsx'",
+            "import { type ClassValue as Classes } from 'clsx'",
+            "import type { ClassNameValue } from 'tailwind-merge'",
+            "import { cva, type VariantProps } from 'class-variance-authority'",
+            "import { cn } from '@/lib/utils'",
+            'export const variants = cva(cn())',
+            'export type Props = VariantProps<typeof variants> & {',
+            '  readonly a: ClassValue',
+            '  readonly b: Classes',
+            '  readonly c: ClassNameValue',
+            '}',
+          ]),
+        },
+      ),
+    ).toEqual([])
+  })
+
+  it('reports nothing for a class library added to a file that defines cn', () => {
+    expect(
+      change(
+        {},
+        {
+          [CN_FILE]: text([
+            "import { type ClassValue, clsx } from 'clsx'",
+            "import { twMerge } from 'tailwind-merge'",
+            'export const cn = (...inputs: ReadonlyArray<ClassValue>) => twMerge(clsx(inputs))',
+          ]),
+        },
+      ),
+    ).toEqual([])
+  })
+
+  it("still reports the rule's other bans in a file that defines cn", () => {
+    expect(
+      change(
+        {},
+        {
+          [CN_FILE]: text([
+            "import { useWriteContract } from 'wagmi'",
+            "import styled from 'styled-components'",
+            "import { useCapabilities } from 'wagmi'",
+            "import styles from './utils.module.css'",
+            "import { queryOptions } from '@tanstack/react-query'",
+            'export const all = [useWriteContract, styled, useCapabilities, styles, queryOptions]',
+          ]),
+        },
+      ),
+    ).toEqual([
+      [
+        CN_FILE,
+        1,
+        'error',
+        'Send every write through the transaction manager (startTransaction), not a wagmi write hook.',
+      ],
+      [CN_FILE, 2, 'error', 'Style with Tailwind utilities.'],
+      [
+        CN_FILE,
+        3,
+        'error',
+        'Read batch support from `@ens-apps/transaction-manager`: `useAtomicBatchSupport` in a component or hook, `getAtomicBatchSupport` in plain code.',
+      ],
+      [CN_FILE, 4, 'error', 'Style with Tailwind utilities, not CSS Modules.'],
+      [
+        CN_FILE,
+        5,
+        'error',
+        'Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher.',
+      ],
+    ])
+  })
+
+  it('reports an added import of clsx in a test file, as a warning', () => {
+    expect(
+      change(
+        {},
+        {
+          'apps/portal/src/components/Card.test.tsx': text([
+            "import { clsx } from 'clsx'",
+            'export const classes = clsx',
+          ]),
+        },
+      ),
+    ).toEqual([
+      ['apps/portal/src/components/Card.test.tsx', 1, 'warning', MESSAGE],
+    ])
+  })
+})
+
 describe('agent/no-escaping-rejection on wagmi, Response.json and the clipboard', () => {
   const RULE = 'agent/no-escaping-rejection'
   const SOURCE = 'apps/portal/src/wallet.ts'

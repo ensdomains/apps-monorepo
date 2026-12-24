@@ -336,3 +336,44 @@ describe('the ESLint plugin check', () => {
     ).toEqual([])
   })
 })
+
+describe('the import ban in the files that define cn', () => {
+  const CLASS_LIBRARIES: ReadonlyArray<string> = [
+    'clsx',
+    'tailwind-merge',
+    'class-variance-authority',
+    'classnames',
+  ]
+  const importBan = (config: unknown): unknown =>
+    ruleGroups(config).style?.noRestrictedImports
+
+  it("restates every entry of the main block but the class libraries'", () => {
+    const agent = readJsonc(biomeConfig)
+    const main = importBan(agent)
+    const overrides =
+      isRecord(agent) && Array.isArray(agent.overrides) ? agent.overrides : []
+    const cnFiles = overrides.filter(
+      (override: unknown) =>
+        isRecord(override) &&
+        Array.isArray(override.includes) &&
+        override.includes.join(', ') === '**/src/lib/utils.ts',
+    )
+    expect(cnFiles).toHaveLength(1)
+    const options = isRecord(main) && isRecord(main.options) ? main.options : {}
+    const paths = isRecord(options.paths) ? options.paths : {}
+    expect(CLASS_LIBRARIES.filter((library) => library in paths)).toEqual(
+      CLASS_LIBRARIES,
+    )
+    expect(importBan(cnFiles[0])).toEqual({
+      level: 'error',
+      options: {
+        ...options,
+        paths: Object.fromEntries(
+          Object.entries(paths).filter(
+            ([library]) => !CLASS_LIBRARIES.includes(library),
+          ),
+        ),
+      },
+    })
+  })
+})
