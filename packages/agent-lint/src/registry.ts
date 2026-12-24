@@ -215,6 +215,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'tagged-errors',
   }),
+  rule('agent/ensjs-error-cause', {
+    wiki: [
+      'typescript/libraries/web3.md › Import ENSjs parameter and error types; keep one error channel',
+    ],
+    wikiRule: 'ensjs-error-cause',
+  }),
   rule('plugin/no-json-parse-in-try', {
     wiki: [
       'typescript/libraries/neverthrow.md › Lift throwing code in with fromSync, fromThrowable, fromPromise',

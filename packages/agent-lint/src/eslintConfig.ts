@@ -199,6 +199,9 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       'agent/result-query-fn-wrapper': 'error',
       // neverthrow.md: every member of a Result error channel is a tagged error, also when inferred.
       'agent/tagged-error-channel': 'error',
+      // web3.md: a TaggedError that wraps an ENSjs call types its cause with
+      // the function's ENSjs ErrorType.
+      'agent/ensjs-error-cause': 'error',
       // drizzle.md: a column type that shared-schema exports is imported, not re-spelled.
       'agent/shared-schema-types': 'error',
       // TypeScript README and core.md: names say what a value means, not its
@@ -391,6 +394,7 @@ const TYPED_RULES: ReadonlyArray<string> = [
   'agent/no-number-on-bigint',
   'agent/result-query-fn-wrapper',
   'agent/tagged-error-channel',
+  'agent/ensjs-error-cause',
   'agent/shared-schema-types',
   'agent/client-query-options',
   'agent/safe-client-accessor-inferred',
