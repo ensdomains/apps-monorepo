@@ -108,9 +108,7 @@ src/                    # apps/manager/src and apps/portal/src
 - **Types**: `*.types.ts` (e.g., `MigrationSuccessDialog.types.ts`)
 - **Handlers**: `*.handlers.ts` (e.g., `RpcSettingsDialog.handlers.ts`)
 - **Helpers**: `*.helpers.ts`, pure logic beside the one component that uses it (e.g., `GlobalBackButton.helpers.ts`)
-- **State Machines**: `*.machine.ts` (e.g., `registration.machine.ts`)
 - **Mock Data**: `*.mock.ts` or `MOCK.ts` (e.g., `NameRow.mock.ts`)
-- **Test Files**: `*.test.ts(x)` (e.g., `GlobalBackButton.helpers.test.ts`)
 - **Route Files**: TanStack Router conventions (e.g., `$name.tsx`)
 
 **Co-location with handlers:** a component's event handlers sit beside it, as `apps/portal/src/components/RpcSettingsDialog.handlers.ts` beside `RpcSettingsDialog.tsx`, with its test `RpcSettingsDialog.handlers.test.ts`.
