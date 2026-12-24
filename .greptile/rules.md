@@ -50,8 +50,8 @@ finding. Put regression findings above style findings in the summary.
 - Generated code, lock files, formatting-only diffs.
 - React StrictMode double-execution behaviour — never flag this as a
   bug, never suggest caching or flags to prevent it.
-- `useConnection()` vs `useAccount()` for getting `address` — both are
-  valid wagmi v3 hooks; never flag this distinction.
+- `useConnection()` for getting `address`: it is the wagmi v3 hook;
+  never flag it.
 - Stylistic changes already enforced by Biome — don't restate them
   inline.
 - Cognitive complexity / "this function does too much" — enforced by

@@ -1,145 +1,27 @@
 import {
-  ASTUtils,
   ESLintUtils,
   type TSESLint,
   type TSESTree,
 } from '@typescript-eslint/utils'
 import ts from 'typescript'
+import { type FunctionNode, isAbsent, isFunction, namingNode } from './ast.ts'
 import { createRule } from './create.ts'
-
-type FunctionNode =
-  | TSESTree.ArrowFunctionExpression
-  | TSESTree.FunctionExpression
-  | TSESTree.FunctionDeclaration
-
-const isFunction = (node: TSESTree.Node): node is FunctionNode =>
-  node.type === 'ArrowFunctionExpression' ||
-  node.type === 'FunctionExpression' ||
-  node.type === 'FunctionDeclaration'
-
-/**
- * Option keys whose function fails by throwing: TanStack Query's and
- * Router's, and a Cloudflare Worker's scheduled and queue handlers (a thrown
- * run is marked failed, a thrown batch is retried).
- */
-const THROWING_KEYS: ReadonlySet<string> = new Set([
-  'queryFn',
-  'mutationFn',
-  'loader',
-  'beforeLoad',
-  'scheduled',
-  'queue',
-])
-
-/** XState actor creators whose function fails the actor by throwing. */
-const XSTATE_ACTORS: ReadonlySet<string> = new Set([
-  'fromPromise',
-  'fromCallback',
-])
-
-/** TanStack Start builders whose chained callbacks fail the request by throwing. */
-const SERVER_BUILDERS: ReadonlySet<string> = new Set([
-  'createServerFn',
-  'createMiddleware',
-])
+import {
+  type Imported,
+  importOf,
+  isLibraryCallbackPosition,
+  isTanstackImport,
+} from './libraryCallbacks.ts'
 
 /** TanStack Router's control flow, thrown but not an error. */
 const ROUTER_THROWS: ReadonlySet<string> = new Set(['redirect', 'notFound'])
-
-type Imported = { readonly source: string; readonly name: string }
-
-const importedName = (
-  specifier:
-    | TSESTree.ImportClause
-    | TSESTree.TSImportEqualsDeclaration
-    | TSESTree.ImportSpecifier,
-): string => {
-  if (specifier.type !== 'ImportSpecifier') return 'default'
-  return specifier.imported.type === 'Identifier'
-    ? specifier.imported.name
-    : specifier.imported.value
-}
-
-/** Where `identifier` was imported from, and under which name. */
-const importOf = (
-  sourceCode: Readonly<TSESLint.SourceCode>,
-  identifier: TSESTree.Identifier,
-): Imported | undefined => {
-  const variable = ASTUtils.findVariable(
-    sourceCode.getScope(identifier),
-    identifier.name,
-  )
-  const definition = variable?.defs[0]
-  if (
-    definition?.type !== 'ImportBinding' ||
-    definition.parent.type !== 'ImportDeclaration'
-  ) {
-    return undefined
-  }
-  return {
-    source: definition.parent.source.value,
-    name: importedName(definition.node),
-  }
-}
-
-const isTanstackImport = (
-  imported: Imported | undefined,
-  names: ReadonlySet<string>,
-): boolean =>
-  imported?.source.startsWith('@tanstack/') === true && names.has(imported.name)
-
-/** The first callee of a builder chain such as `createServerFn().handler(fn)`. */
-const chainRoot = (node: TSESTree.Node): TSESTree.Node => {
-  if (node.type === 'CallExpression') return chainRoot(node.callee)
-  if (node.type === 'MemberExpression') return chainRoot(node.object)
-  return node
-}
-
-/** `node` sits where a library calls a function and expects it to throw on failure. */
-const isCallbackPosition = (
-  sourceCode: Readonly<TSESLint.SourceCode>,
-  node: TSESTree.Node,
-): boolean => {
-  const parent = node.parent
-  if (parent?.type === 'Property' && parent.value === node) {
-    return (
-      !parent.computed &&
-      parent.key.type === 'Identifier' &&
-      THROWING_KEYS.has(parent.key.name)
-    )
-  }
-  if (
-    parent?.type !== 'CallExpression' ||
-    !parent.arguments.some((argument) => argument === node)
-  ) {
-    return false
-  }
-  if (parent.callee.type === 'Identifier') {
-    const imported = importOf(sourceCode, parent.callee)
-    return imported?.source === 'xstate' && XSTATE_ACTORS.has(imported.name)
-  }
-  const root = chainRoot(parent.callee)
-  return (
-    root.type === 'Identifier' &&
-    isTanstackImport(importOf(sourceCode, root), SERVER_BUILDERS)
-  )
-}
-
-/** The declaration that names `fn`, when it has a name in this file. */
-const namingNode = (fn: FunctionNode): TSESTree.Node | undefined => {
-  if (fn.type === 'FunctionDeclaration') return fn
-  const parent = fn.parent
-  return parent?.type === 'VariableDeclarator' && parent.init === fn
-    ? parent
-    : undefined
-}
 
 /** A function a library calls and expects to throw: written in place, or passed by its name. */
 const isLibraryCallback = (
   sourceCode: Readonly<TSESLint.SourceCode>,
   fn: FunctionNode,
 ): boolean => {
-  if (isCallbackPosition(sourceCode, fn)) return true
+  if (isLibraryCallbackPosition(sourceCode, fn)) return true
   const named = namingNode(fn)
   if (named === undefined) return false
   return sourceCode
@@ -152,15 +34,10 @@ const isLibraryCallback = (
     )
     .some((variable) =>
       variable.references.some((reference) =>
-        isCallbackPosition(sourceCode, reference.identifier),
+        isLibraryCallbackPosition(sourceCode, reference.identifier),
       ),
     )
 }
-
-/** The root Program's parent is null. */
-const isAbsent = (
-  node: TSESTree.Node | null | undefined,
-): node is null | undefined => node === null || node === undefined
 
 const isInsideLibraryCallback = (
   sourceCode: Readonly<TSESLint.SourceCode>,
@@ -289,7 +166,6 @@ export const noThrow = createRule({
     },
     schema: [],
   },
-  defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode
     const services = ESLintUtils.getParserServices(context)

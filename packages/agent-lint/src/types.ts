@@ -17,12 +17,22 @@ export type LineRange = {
 
 export type FileStatus = 'added' | 'modified' | 'renamed'
 
-/** A file the change touches, with the lines it added or changed. */
+/**
+ * Base lines a hunk removed and added nothing for, and the line of the new
+ * version they followed (0 at its start).
+ */
+export type Deletion = BaseLines & { readonly after: number }
+
+/**
+ * A file the change touches, with the lines it added or changed, and the
+ * hunks that only removed lines, when it has any.
+ */
 export type ChangedFile = {
   readonly path: string
   readonly status: FileStatus
   readonly oldPath?: string
   readonly ranges: ReadonlyArray<LineRange>
+  readonly deletions?: ReadonlyArray<Deletion>
 }
 
 export type Tool = 'biome' | 'eslint' | 'tsc' | 'text'
@@ -51,8 +61,14 @@ export type Diagnostic = {
  * - `file-rule`: a whole-file rule on a file the change added or renamed.
  * - `count-rose`: it sits elsewhere, but the file has more problems of this
  *   rule than it had at the base.
+ * - `new-on-untouched-line`: it sits on lines the change left alone, which
+ *   had no such problem at the base.
  */
-export type Reason = 'changed-line' | 'file-rule' | 'count-rose'
+export type Reason =
+  | 'changed-line'
+  | 'file-rule'
+  | 'count-rose'
+  | 'new-on-untouched-line'
 
 export type Finding = Diagnostic & {
   readonly reason: Reason

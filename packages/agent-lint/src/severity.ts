@@ -6,16 +6,20 @@ import type { Finding, RatedFinding, Severity } from './types.ts'
 const SWITCHED_ON: ReadonlySet<string> = new Set(RULES.map((entry) => entry.id))
 
 /**
- * Rules that fail in test kinds too: the eslint-disable reason check, whose
- * wiki entry (suppression-with-reason) ends "Also in tests.", and the four
+ * Rules that fail in test kinds too: the three suppression checks, whose
+ * wiki entry (suppression-with-reason) ends "Also in tests.", and the six
  * rules that exist only for tests, which as warnings could never fail a run.
  */
 export const FAIL_IN_TESTS_TOO: ReadonlySet<string> = new Set([
   'text/eslint-disable-reason',
+  'text/specific-suppression-reason',
+  '@typescript-eslint/ban-ts-comment',
   'plugin/no-skipped-tests',
+  'lint/suspicious/noFocusedTests',
   'agent/no-foreign-testid',
-  'testing-library/prefer-find-by',
   'testing-library/prefer-user-event',
+  'testing-library/prefer-find-by',
+  'agent/find-by-in-wait-for',
 ])
 
 /**

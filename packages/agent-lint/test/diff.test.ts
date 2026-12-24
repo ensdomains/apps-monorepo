@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { hunkRange, parseDiff } from '../src/diff.ts'
+import { hunkDeletion, hunkRange, parseDiff } from '../src/diff.ts'
+import { baseLineOf } from '../src/filter.ts'
 import { stdoutOf } from '../src/process.ts'
 import type { LineRange } from '../src/types.ts'
 
@@ -50,6 +51,24 @@ describe('hunkRange', () => {
   })
 })
 
+describe('hunkDeletion', () => {
+  it('reads the base lines a hunk only removed and the new line they followed, and nothing else', () => {
+    expect(
+      [
+        '@@ -5,3 +4,0 @@',
+        '@@ -1 +0,0 @@',
+        '@@ -10,2 +10,3 @@',
+        '@@ -7,0 +8,2 @@',
+      ].map(hunkDeletion),
+    ).toEqual([
+      { after: 4, start: 5, count: 3 },
+      { after: 0, start: 1, count: 1 },
+      undefined,
+      undefined,
+    ])
+  })
+})
+
 describe('parseDiff', () => {
   it('reads a modified file with several hunks', () => {
     const diff = [
@@ -78,6 +97,7 @@ describe('parseDiff', () => {
           { start: 10, end: 12, replaces: { start: 10, count: 2 } },
           { start: 41, end: 41, replaces: { start: 40, count: 1 } },
         ],
+        deletions: [{ after: 61, start: 60, count: 2 }],
       },
     ])
   })
@@ -241,6 +261,54 @@ describe('parseDiff', () => {
           l.startsWith('new ') ? [i + 1] : [],
         )
         expect(marked).toEqual(expected)
+      }),
+      { numRuns: 60 },
+    )
+  })
+
+  it('maps every line the change left alone to the base line it was', () => {
+    const edit = fc
+      .tuple(
+        fc.array(fc.boolean(), { maxLength: 25 }),
+        fc.array(fc.nat({ max: 30 }), { maxLength: 10 }),
+      )
+      .map(([keep, inserts]) => ({
+        keep,
+        after: inserts.reduce<ReadonlyArray<string>>(
+          (lines, at, order) => {
+            const index = Math.min(at, lines.length)
+            return [
+              ...lines.slice(0, index),
+              `new ${order}`,
+              ...lines.slice(index),
+            ]
+          },
+          keep.flatMap((isKept, index) => (isKept ? [`old ${index}`] : [])),
+        ),
+      }))
+    const dir = mkdtempSync(join(tmpdir(), 'agent-lint-diff-'))
+    fc.assert(
+      fc.property(edit, ({ keep, after }) => {
+        const before = join(dir, 'before.ts')
+        const changed = join(dir, 'after.ts')
+        writeFileSync(before, keep.map((_, index) => `old ${index}\n`).join(''))
+        writeFileSync(changed, after.map((line) => `${line}\n`).join(''))
+        const file = parseDiff(gitDiffNoIndex(before, changed))[0]
+        const mapped = after.flatMap((line, index) =>
+          line.startsWith('old ')
+            ? [
+                [
+                  line,
+                  file === undefined ? index + 1 : baseLineOf(file, index + 1),
+                ],
+              ]
+            : [],
+        )
+        expect(mapped).toEqual(
+          after.flatMap((line) =>
+            line.startsWith('old ') ? [[line, Number(line.slice(4)) + 1]] : [],
+          ),
+        )
       }),
       { numRuns: 60 },
     )

@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { GUIDANCE, withGuidance } from '../src/guidance.ts'
+import { packageDir } from '../src/paths.ts'
 
 describe('withGuidance', () => {
   it('tells a nested ternary to use match for three or more branches', () => {
@@ -72,6 +75,49 @@ describe('withGuidance', () => {
     ).toBe(
       'Potential leaked value that might cause unintentionally rendered values or rendering crashes. Make the left side of && a boolean, such as `count > 0 && ...` or `value != null && ...`.',
     )
+  })
+
+  it("tells a typed query key to come from the resource's key function", () => {
+    expect(
+      withGuidance({
+        rule: '@tanstack/query/prefer-query-options',
+        message:
+          'Prefer referencing a queryKey from a queryOptions() result instead of typing it manually.',
+      }).message,
+    ).toBe(
+      "Prefer referencing a queryKey from a queryOptions() result instead of typing it manually. Take the key from the resource's key function, made with createQueryKey or qk; do not type the array. For every query of one group, filter on the key function's name, `predicate: (query) => query.queryKey[0] === namesQueryKey.key`, or, for keys made with qk, pass `queryKey: $qk({ $scope: 'names' })`.",
+    )
+  })
+
+  it("gives no-literal-query-keys' finding the words of TanStack's typed-key guidance", () => {
+    const plugin = readFileSync(
+      join(packageDir, 'biome/plugins/no-literal-query-keys.grit'),
+      'utf8',
+    )
+    const pluginMessage =
+      /message="\[no-literal-query-keys\] ([^"]+)"/u.exec(plugin)?.[1] ?? ''
+    const typedKey =
+      'Prefer referencing a queryKey from a queryOptions() result instead of typing it manually.'
+    expect(
+      withGuidance({
+        rule: 'plugin/no-literal-query-keys',
+        message: pluginMessage,
+      }).message,
+    ).toBe(
+      withGuidance({
+        rule: '@tanstack/query/prefer-query-options',
+        message: typedKey,
+      }).message.slice(typedKey.length + 1),
+    )
+  })
+
+  it("leaves prefer-query-options' message on inline options as it is", () => {
+    const message =
+      'Prefer using queryOptions() or infiniteQueryOptions() to co-locate queryKey and queryFn.'
+    expect(
+      withGuidance({ rule: '@tanstack/query/prefer-query-options', message })
+        .message,
+    ).toBe(message)
   })
 
   it('gives every guided message in one line', () => {

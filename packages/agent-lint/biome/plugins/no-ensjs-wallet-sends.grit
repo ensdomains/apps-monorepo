@@ -1,0 +1,52 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: web3.md "Every write goes through the transaction manager" (Must): no ENSjs action
+// that sends the write itself. Flags a value import, under any local name, of an action from
+// @ensdomains/ensjs/wallet, /wallet/v1 or /wallet/v2 that submits a transaction with the
+// wallet client it is given, and a sending action reached on a namespace import of those
+// entry points. The names are ENSjs 6's senders; test/ensjsWalletSends.test.ts fails when an
+// ENSjs upgrade adds an export nobody has sorted. Everything else passes: the
+// …WriteParameters builders, makeCreateSubnameFunctionData, UNLINKED_RECORD_ID, types, and
+// any export not on the list. The paths no-client-method-writes leaves out are left out here.
+// Known limits: a re-export, a dynamic import(), a computed key on the namespace and a
+// destructured namespace are not read; a parameter or local that shadows a namespace import
+// of a wallet entry point is taken for the namespace.
+
+private pattern sender() {
+  r"^(?:commitName|registerName|renewName|setAbiRecord|setAddressRecord|setContentHashRecord|setTextRecord|setChildFuses|setFuses|unwrapName|wrapName|createSubname|deleteSubname|deleteSubnames|setResolver|transferName|clearRecords|setRecords|setPrimaryName|revokeRoles|setParent|setSubregistry|grantResolverRoles|revokeResolverRoles|linkToNode|linkToRecord|deploySubregistry|deployVerifiableProxy)$"
+}
+
+private pattern wallet_entry() {
+  r"^['\x22]@ensdomains/ensjs/wallet(?:/v[12])?['\x22]$"
+}
+
+private pattern value_import() {
+  within JsImport() as $import where { $import <: not r"(?s)^import\s+type\b.*" }
+}
+
+or {
+  or {
+    JsShorthandNamedImportSpecifier() as $bad where { $bad <: sender() },
+    JsNamedImportSpecifier(name=$imported) as $bad where {
+      $imported <: sender(),
+      $bad <: not r"^type\s.*"
+    }
+  } where {
+    $bad <: within JsImportNamedClause(source=$source),
+    $source <: wallet_entry(),
+    $bad <: value_import(),
+    register_diagnostic(span=$bad, message="[no-ensjs-wallet-sends] Take the request from ENSjs and send it through the transaction manager: import the action's `…WriteParameters` form; v1 `createSubname` has `makeCreateSubnameFunctionData` instead, and v2 `deleteSubnames` takes `deleteSubnameWriteParameters` once per label.", severity="error")
+  },
+  JsStaticMemberExpression(object=$namespace, member=$member) as $bad where {
+    $member <: sender(),
+    $bad <: within JsModule() as $file,
+    $file <: contains JsImportNamespaceClause(namespace_specifier=$specifier, source=$source) as $clause where {
+      $source <: wallet_entry(),
+      $clause <: not r"(?s)^type\b.*",
+      $specifier <: JsNamespaceImportSpecifier(local_name=$local),
+      $namespace <: $local
+    },
+    register_diagnostic(span=$bad, message="[no-ensjs-wallet-sends] Take the request from ENSjs and send it through the transaction manager: import the action's `…WriteParameters` form; v1 `createSubname` has `makeCreateSubnameFunctionData` instead, and v2 `deleteSubnames` takes `deleteSubnameWriteParameters` once per label.", severity="error")
+  }
+}

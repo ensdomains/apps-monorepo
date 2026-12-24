@@ -1,11 +1,13 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: Greptile no-emojis-in-code: no emojis in source code. Flags emoji in the arguments of
-// console.* and logger.* calls, the developer log text. Text a user reads (a Telegram message,
-// interface copy in JSX text or an attribute) may carry emoji, so strings elsewhere are left
-// alone. Text glyphs such as a check mark are not emoji. Comments are checked by
-// text/no-emoji-in-comments, because Biome plugins cannot see them.
+// Rule: TypeScript README "No emojis in code, comments or logs", Greptile no-emojis-in-code:
+// log text carries no emojis; text that users read may. Flags emoji in the arguments of a
+// log call: console.*, logger.*, and the logging methods of a `log` object or of any
+// `.logger` or `.log` member (`service.logger.info`, `this.log.warn`). Text a user reads (a
+// Telegram message, interface copy in JSX or in a plain string) may carry emoji, so strings
+// elsewhere are left alone. Text glyphs such as a check mark are not emoji. Comments are
+// checked by text/no-emoji-in-comments, because Biome plugins cannot see them.
 
 or {
   JsStringLiteralExpression(),
@@ -13,7 +15,10 @@ or {
 } as $bad where {
   $bad <: within or {
     `console.$method($...)`,
-    `logger.$method($...)`
+    `logger.$method($...)`,
+    `log.$method($...)` where { $method <: r"^(?:debug|info|warn|error|log|trace|fatal)$" },
+    `$holder.logger.$method($...)` where { $method <: r"^(?:debug|info|warn|error|log|trace|fatal)$" },
+    `$holder.log.$method($...)` where { $method <: r"^(?:debug|info|warn|error|log|trace|fatal)$" }
   },
   $bad <: r"(?s).*(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\x{FE0F}).*",
   register_diagnostic(span=$bad, message="[no-emoji] No emojis in log messages.", severity="error")

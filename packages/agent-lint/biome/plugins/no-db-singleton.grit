@@ -1,0 +1,19 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: drizzle.md "Inject the db through `injectDb`; read it from `c.var.db`, never ambient
+// state": the connection is built per request by getDatabase(env) inside injectDb, so no
+// worker module holds a connection built at module level. A class field that is not static
+// is built per instance from what the instance was given, so it passes.
+
+or {
+  `drizzle($...)`,
+  `getDatabase($...)`
+} as $bad where {
+  $bad <: not within or {
+    JsFunctionBody(),
+    JsArrowFunctionExpression(),
+    JsPropertyClassMember() as $member where { $member <: not r"(?s)^(?:[a-z]+\s+)*static\b.*" }
+  },
+  register_diagnostic(span=$bad, message="[no-db-singleton] Never build a database connection at module level: inject it per request with injectDb and read c.var.db.", severity="error")
+}

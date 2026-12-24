@@ -3,30 +3,262 @@ language js(typescript, jsx)
 
 // Rule: TypeScript README "Immutability constructs" (readonly, Default), react.md "Name and
 // co-locate props types", STYLEGUIDE.md "Use Readonly for Immutability", Greptile
-// readonly-immutable-types. Fields of interfaces and object type aliases are readonly, and
-// array parameters take readonly arrays. Fields already inside Readonly<...> (and other
-// type filters), global augmentations and type constraints are left alone.
+// readonly-immutable-types. Fields of interfaces and of object types anywhere (a type
+// alias, an inline parameter or return type, a type argument) are readonly. A field of an
+// inline object type that is typed as an array also takes a readonly array; a field of an
+// interface or type alias is not asked for its array, because the type is used in other
+// files and a library's signature there can fix the array as mutable. A private class field
+// (`private` or `#`) is readonly unless the file writes or deletes it outside the
+// constructor; other code can write a public or protected field, so those are left alone.
+// A field under a computed key is left alone when the file writes through that key, unless
+// it sits in a cast that is only read through the key on the spot. Three inline fields
+// pass: a direct field of a `TaggedError(…)` or `DataError` payload, which the factory makes
+// readonly; a field of the type after `satisfies` on an `as const` value; and the one field
+// of a ref stand-in, `{ current: T }`, which is written by design.
+// Array parameters take readonly arrays, also as a member of a union such as
+// `string[] | undefined`. Fields already inside Readonly<...> (and other type filters), global
+// augmentations, type constraints and the type arguments of a type test's assertion are left
+// alone. Annotated return types are not judged: a library's signature often fixes where the
+// returned array goes, which a pattern cannot see.
+
+private pattern mutable_array() {
+  or {
+    TsArrayType(),
+    r"(?s)^Array<.*"
+  }
+}
+
+// An array type, or a union with an array type among its members.
+private pattern holds_mutable_array() {
+  or {
+    mutable_array(),
+    TsUnionType(types=$members) where { $members <: some mutable_array() }
+  }
+}
+
+// A type member the rule does not judge: augmentations, constraints and filtered types.
+private pattern left_alone() {
+  or {
+    within TsGlobalDeclaration(),
+    within TsExternalModuleDeclaration(),
+    within TsTypeConstraintClause(),
+    within TsReferenceType() as $wrapper where {
+      $wrapper <: r"(?s)^(?:Readonly|DeepReadonly|Extract|Exclude|Pick|Omit|Equals|Expect)\s*<.*"
+    },
+    // A type assertion in a type test compares types exactly, readonly included.
+    within JsCallExpression(callee=$assertion) where {
+      $assertion <: r"(?s).*(?:expectTypeOf|toEqualTypeOf|toMatchTypeOf|toMatchObjectType|toExtend|assertType)$"
+    }
+  }
+}
+
+// A field of the type after `satisfies` on an `as const` value: that type only checks a
+// value that is readonly already. A field of a function's parameter or result there is
+// judged: `as const` does not reach the objects a function in the value takes.
+private pattern checks_const_value($field) {
+  within TsSatisfiesExpression(expression=TsAsExpression() as $cast, ty=$checked) where {
+    $cast <: r"(?s)^.*\bas\s+const$",
+    $checked <: contains $field,
+    $field <: not within or {
+      TsFunctionType(),
+      TsMethodSignatureTypeMember(),
+      TsCallSignatureTypeMember(),
+      TsConstructSignatureTypeMember()
+    }
+  }
+}
+
+// A direct field of the payload of `TaggedError(…)<{ … }>` or `DataError<{ … }>`, with or
+// without a class: the factory makes the error's fields Readonly<…> already. A field nested
+// deeper is judged.
+private pattern error_payload_field() {
+  and {
+    or {
+      within JsExtendsClause(super_class=$factory, type_arguments=TsTypeArguments()) where {
+        $factory <: or { JsCallExpression(callee=`TaggedError`), `DataError` }
+      },
+      within TsInstantiationExpression(expression=JsCallExpression(callee=`TaggedError`)),
+      within JsNewExpression(callee=`DataError`, type_arguments=TsTypeArguments())
+    },
+    not within TsTypeAnnotation()
+  }
+}
+
+// The one field of a ref stand-in, `{ current: T }`, which React and the code holding the
+// ref write by design.
+private pattern ref_current($name) {
+  within TsObjectType(members=[TsPropertySignatureTypeMember(name=$name)]) where {
+    $name <: r"^current$"
+  }
+}
+
+// The file writes or deletes a member of this name (`x.name = …`, `x.name++`,
+// `delete x.name`); `readonly` there would not compile.
+private pattern member_written($name) {
+  contains or {
+    JsAssignmentExpression(left=JsStaticMemberAssignment(member=$name)),
+    JsPostUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
+    JsPreUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
+    `delete $holder.$name`
+  }
+}
+
+// The file writes or deletes through this computed key (`x[key] = …`, `delete x[key]`).
+private pattern computed_key_written($key) {
+  contains or {
+    JsAssignmentExpression(left=JsComputedMemberAssignment(member=$key)),
+    JsPostUpdateExpression(operand=JsComputedMemberAssignment(member=$key)),
+    JsPreUpdateExpression(operand=JsComputedMemberAssignment(member=$key)),
+    `delete $holder[$key]`
+  }
+}
+
+// The field sits in a cast that is read through its own key on the spot,
+// `(x as { [key]?: T })[key]`, and not deleted: that cast is only read, whatever else
+// the file writes through the key.
+private pattern read_where_cast($field, $key) {
+  within JsComputedMemberExpression(
+    object=JsParenthesizedExpression(expression=TsAsExpression(ty=$cast_type)),
+    member=$key
+  ) as $read where {
+    $cast_type <: contains $field,
+    $read <: not within `delete $gone`
+  }
+}
+
+// A value that is this member: `names`, `props.names`, either before `??` or `||`, or
+// either after `??` or `||` behind a name or member, which the table gets when that is missing.
+private pattern table_value($name) {
+  or {
+    $name,
+    JsStaticMemberExpression(member=$name),
+    `$value ?? $fallback` where { $value <: or { $name, JsStaticMemberExpression(member=$name) } },
+    `$value || $fallback` where { $value <: or { $name, JsStaticMemberExpression(member=$name) } },
+    `$value ?? $fallback` where {
+      $value <: or { JsIdentifierExpression(), JsStaticMemberExpression() },
+      $fallback <: or { $name, JsStaticMemberExpression(member=$name) }
+    },
+    `$value || $fallback` where {
+      $value <: or { JsIdentifierExpression(), JsStaticMemberExpression() },
+      $fallback <: or { $name, JsStaticMemberExpression(member=$name) }
+    }
+  }
+}
+
+// A `data={…}` or `columns={…}` attribute that hands over this member.
+private pattern table_attribute($name) {
+  JsxAttribute(name=r"^(?:data|columns)$", initializer=JsxAttributeInitializerClause(value=JsxExpressionAttributeValue(expression=table_value($name))))
+}
+
+// The file hands a member of this name to TanStack Table, whose `data` and `columns`
+// options take mutable arrays: `useReactTable({ data: names })`, or the Portal's
+// `<DataTable data={names} />`, which passes both props straight to `useReactTable`, or
+// its `<EventsDataTable data={names} />`, which filters `data` into `useReactTable`.
+private pattern given_to_table($name) {
+  or {
+    contains `useReactTable($options)` where {
+      $options <: contains or {
+        JsPropertyObjectMember(name=or { `data`, `columns` }, value=table_value($name)),
+        JsShorthandPropertyObjectMember(name=$name) where { $name <: or { `data`, `columns` } }
+      }
+    },
+    contains JsxSelfClosingElement(name=r"^(?:Events)?DataTable$", attributes=some table_attribute($name)),
+    contains JsxOpeningElement(name=r"^(?:Events)?DataTable$", attributes=some table_attribute($name))
+  }
+}
+
+// The file changes an array held in a member of this name in place (`x.name.push(…)`).
+private pattern member_array_changed($name) {
+  contains or {
+    `$holder.$name.push($...)`,
+    `$holder.$name.pop()`,
+    `$holder.$name.shift()`,
+    `$holder.$name.unshift($...)`,
+    `$holder.$name.splice($...)`,
+    `$holder.$name.sort($...)`,
+    `$holder.$name.reverse()`,
+    `$holder.$name.fill($...)`,
+    `$holder.$name.copyWithin($...)`,
+    JsAssignmentExpression(left=JsComputedMemberAssignment(object=JsStaticMemberExpression(member=$name)))
+  }
+}
 
 or {
-  TsPropertySignatureTypeMember() as $bad where {
-    $bad <: or {
-      within TsInterfaceDeclaration() ,
-      within TsTypeAliasDeclaration()
+  TsPropertySignatureTypeMember(name=$name, type_annotation=$annotation) as $bad where {
+    $bad <: not left_alone(),
+    $bad <: within JsModule() as $file,
+    // A field of an inline object type (outside an interface or type alias) whose file
+    // writes it describes data that changes, so it is not asked to be readonly.
+    $missing_readonly = false,
+    if ($bad <: not r"(?s)^readonly\b.*") {
+      if ($bad <: or { within TsInterfaceDeclaration(), within TsTypeAliasDeclaration() }) {
+        $missing_readonly = true
+      } else if (and {
+        $file <: not member_written($name),
+        $bad <: not error_payload_field(),
+        $bad <: not checks_const_value($bad),
+        $bad <: not ref_current($name)
+      }) {
+        if ($name <: JsComputedMemberName(expression=$key)) {
+          if ($bad <: read_where_cast($bad, $key)) {
+            $missing_readonly = true
+          } else if ($file <: not computed_key_written($key)) {
+            $missing_readonly = true
+          }
+        } else {
+          $missing_readonly = true
+        }
+      }
     },
-    $bad <: not within TsGlobalDeclaration() ,
-    $bad <: not within TsExternalModuleDeclaration() ,
-    $bad <: not within TsTypeConstraintClause() ,
-    $bad <: not within TsReferenceType() as $wrapper where {
-      $wrapper <: r"(?s)^(?:Readonly|DeepReadonly|Extract|Exclude|Pick|Omit|Equals|Expect)\s*<.*"
-    } ,
-    $bad <: not r"(?s)^readonly\b.*",
-    register_diagnostic(span=$bad, message="[readonly-members] Mark this field readonly: write `readonly name: T` and copy the object to change it.", severity="error")
+    // Only a field of an inline object type is asked for a readonly array.
+    $mutable_array = false,
+    if (and {
+      $annotation <: TsTypeAnnotation(ty=holds_mutable_array()),
+      $bad <: not or { within TsInterfaceDeclaration(), within TsTypeAliasDeclaration() },
+      $bad <: not checks_const_value($bad),
+      $bad <: not ref_current($name)
+    }) {
+      if ($file <: and { not member_array_changed($name), not given_to_table($name) }) {
+        $mutable_array = true
+      }
+    },
+    or {
+      and {
+        $missing_readonly <: true,
+        $mutable_array <: true,
+        register_diagnostic(span=$bad, message="[readonly-members] Mark this field and its array readonly: write `readonly name: readonly T[]`.", severity="error")
+      },
+      and {
+        $missing_readonly <: true,
+        $mutable_array <: false,
+        register_diagnostic(span=$bad, message="[readonly-members] Mark this field readonly: write `readonly name: T` and copy the object to change it.", severity="error")
+      },
+      and {
+        $missing_readonly <: false,
+        $mutable_array <: true,
+        register_diagnostic(span=$bad, message="[readonly-members] Type this array field as readonly T[] or ReadonlyArray<T>.", severity="error")
+      }
+    }
+  },
+  JsPropertyClassMember(name=$name) as $bad where {
+    or {
+      $bad <: r"(?s)^(?:\S+\s+)*private\b.*",
+      $name <: JsPrivateClassMemberName()
+    },
+    $bad <: not r"(?s)^(?:\S+\s+)*readonly\b.*",
+    $bad <: within JsModule() as $file,
+    $file <: not contains or {
+      JsAssignmentExpression(left=JsStaticMemberAssignment(member=$name)) as $write where {
+        $write <: not within JsConstructorClassMember()
+      },
+      JsPostUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
+      JsPreUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
+      `delete $holder.$name`
+    },
+    register_diagnostic(span=$bad, message="[readonly-members] Mark this private field readonly: nothing in this file writes it after the constructor.", severity="error")
   },
   JsFormalParameter(type_annotation=TsTypeAnnotation(ty=$type)) as $bad where {
-    $type <: or {
-      TsArrayType(),
-      r"(?s)^Array<.*"
-    },
+    $type <: holds_mutable_array(),
     register_diagnostic(span=$bad, message="[readonly-members] Take array inputs as ReadonlyArray<T> or readonly T[].", severity="error")
   }
 }

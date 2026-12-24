@@ -1,0 +1,21 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: neverthrow.md "Specific error classes built from TaggedError", STYLEGUIDE.md
+// "One tagged error per operation" ("not a new plain `Error` subclass"). A class, declared
+// or as an expression, that extends `Error`, `TypeError`, `RangeError` or
+// `globalThis.Error` itself. Any other base passes, as do an interface and an ambient
+// (`declare`) class, which describes a class built elsewhere. The plugin
+// `includes` keep it to source files of the packages that can import TaggedError, and
+// leave out TaggedError's own base class.
+
+or {
+  JsClassDeclaration(extends_clause=$clause),
+  JsClassExpression(extends_clause=$clause),
+  JsClassExportDefaultDeclaration(extends_clause=$clause)
+} as $class where {
+  $class <: not within or { TsDeclareStatement(), TsExternalModuleDeclaration(), TsGlobalDeclaration() },
+  $clause <: JsExtendsClause(super_class=$base),
+  $base <: r"^(?:Error|TypeError|RangeError|globalThis\.Error)$",
+  register_diagnostic(span=$clause, message="[error-class-from-tagged-error] Build this error class from TaggedError of @ens-apps/utils/neverthrow, with its tag: `class NameError extends TaggedError('NameError')<{ … }>`. Keep the constructor's arguments, so that the places that create the error do not change. A TaggedError can still be thrown where a library wants a throw.", severity="error")
+}

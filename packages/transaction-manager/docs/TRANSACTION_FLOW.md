@@ -48,7 +48,7 @@ import { transactionManager } from '@ens-apps/transaction-manager'
 import type { ENSRenewalTransactionIntent, EOASigner } from '@ens-apps/transaction-manager'
 
 function ENSRenewalExample() {
-  const { address } = useAccount()
+  const { address } = useConnection()
   const { data: walletClient } = useWalletClient()
   const [currentTxId, setCurrentTxId] = useState<string | null>(null)
 
