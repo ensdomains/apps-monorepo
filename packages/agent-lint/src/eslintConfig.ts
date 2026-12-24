@@ -228,10 +228,11 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
   },
   {
     // react.md "Measure before optimising": no useCallback for a function
-    // that only plain HTML elements receive, which are neither a memoised
-    // child nor a hook's dependency list.
+    // that plain DOM elements only get as an event handler, since they are
+    // neither a memoised child nor a hook's dependency list. shadcn's own
+    // components in components/ui are left as generated.
     files: ['**/*.tsx'],
-    ignores: [...TEST_LIKE_GLOBS],
+    ignores: [...TEST_LIKE_GLOBS, '**/components/ui/**'],
     rules: { 'agent/no-callback-for-html': 'error' },
   },
   {

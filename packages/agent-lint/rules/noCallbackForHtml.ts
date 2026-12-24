@@ -2,7 +2,7 @@ import type { TSESLint, TSESTree } from '@typescript-eslint/utils'
 import { createRule } from './create.ts'
 
 /** A tag React renders as a DOM element: one lowercase word, no dot, dash or namespace. */
-const HTML_TAG = /^[a-z][a-z0-9]*$/
+const DOM_TAG = /^[a-z][a-z0-9]*$/
 
 /** The variable a name resolves to from where it is read, looking outwards. */
 const resolve = (
@@ -85,7 +85,7 @@ const isHtmlHandler = (reference: TSESLint.Scope.Reference): boolean => {
   return (
     element.type === 'JSXOpeningElement' &&
     element.name.type === 'JSXIdentifier' &&
-    HTML_TAG.test(element.name.name)
+    DOM_TAG.test(element.name.name)
   )
 }
 
@@ -93,7 +93,7 @@ const isHtmlHandler = (reference: TSESLint.Scope.Reference): boolean => {
  * react.md "Measure before optimising": a callback is wrapped in
  * `useCallback` only when it goes to a memoised child or feeds another hook's
  * dependencies. A `const` bound to `useCallback(...)` whose every read is the
- * whole value of an attribute on a plain HTML element, such as
+ * whole value of an attribute on a plain DOM element, such as
  * `<button onClick={go}>`, gains nothing: a DOM element is neither. Any other
  * read passes it: a dependency list, a call, a component's prop, an object,
  * a return, a ref, a spread. So does a `ref={go}` attribute, since a ref
@@ -105,11 +105,11 @@ export const noCallbackForHtml = createRule({
     type: 'suggestion',
     docs: {
       description:
-        'No useCallback for a function that only plain HTML elements receive',
+        'No useCallback for a function that plain DOM elements only get as an event handler',
     },
     messages: {
       htmlOnly:
-        'Pass a plain function: a useCallback helps only a memoised child or another hook’s dependencies, and HTML elements are neither.',
+        'Pass a plain function: a useCallback helps only a memoised child or another hook’s dependencies, and DOM elements are neither.',
     },
     schema: [],
   },

@@ -97,6 +97,8 @@ ruleTester.run('no-callback-for-html', noCallbackForHtml, {
       `${GO}\nreturn <button onPointerUp={go} onPointerCancel={go} type="button" />`,
     ),
     reported(`${GO}\nreturn <div onScroll={go}><input onBlur={go} /></div>`),
+    // An SVG element is a DOM element too.
+    reported(`${GO}\nreturn <svg><path onClick={go} /></svg>`),
     // An async callback, and one with a type argument.
     reported(
       'const save = useCallback(async () => {}, [])\nreturn <button onClick={save} type="button" />',

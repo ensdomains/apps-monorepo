@@ -125,6 +125,7 @@ describe('agent/no-callback-for-html through the tool', () => {
         path: 'src/Panel.tsx',
         line: 4,
         severity: 'error',
+        message: expect.stringContaining('DOM elements are neither'),
       }),
     ])
   })
@@ -207,5 +208,46 @@ describe('agent/no-callback-for-html through the tool', () => {
     })
 
     expect(findings).toEqual([])
+  })
+
+  it('passes a generated component in components/ui, and reports the same file elsewhere', () => {
+    const carousel = [
+      "import * as React from 'react'",
+      '',
+      'export function Carousel({',
+      '  children,',
+      '  scrollPrev,',
+      '  scrollNext,',
+      '}: {',
+      '  readonly children: React.ReactNode',
+      '  readonly scrollPrev: () => void',
+      '  readonly scrollNext: () => void',
+      '}) {',
+      '  const handleKeyDown = React.useCallback(',
+      '    (event: React.KeyboardEvent<HTMLDivElement>) => {',
+      "      if (event.key === 'ArrowLeft') scrollPrev()",
+      "      if (event.key === 'ArrowRight') scrollNext()",
+      '    },',
+      '    [scrollPrev, scrollNext],',
+      '  )',
+      '  return (',
+      '    <div aria-roledescription="carousel" onKeyDownCapture={handleKeyDown} role="region">',
+      '      {children}',
+      '    </div>',
+      '  )',
+      '}',
+      '',
+    ].join('\n')
+    const findings = lintChange(EMPTY, {
+      'src/components/ui/carousel.tsx': carousel,
+      'src/components/carousel.tsx': carousel,
+    })
+
+    expect(findings).toEqual([
+      expect.objectContaining({
+        path: 'src/components/carousel.tsx',
+        line: 12,
+      }),
+    ])
   })
 })
