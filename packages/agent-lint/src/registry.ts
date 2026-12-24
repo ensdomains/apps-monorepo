@@ -294,6 +294,10 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'no-chained-writes',
   }),
+  rule('plugin/machine-file-name', {
+    styleguide: ['File Structure & Organization › File Naming Conventions'],
+    wikiRule: 'machine-file-name',
+  }),
   rule('plugin/no-copied-mutation-state', {
     wiki: [
       'typescript/libraries/xstate.md › Single transactions do not need a machine',

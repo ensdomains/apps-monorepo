@@ -367,6 +367,30 @@
         "!**/rhinestone-browser-debug/**"
       ]
     },
+    {
+      "path": "./plugins/machine-file-name.grit",
+      "includes": [
+        "**/*.ts",
+        "**/*.tsx",
+        "!**/*.machine.ts",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!**/e2e/**",
+        "!**/*.stories.tsx",
+        "!**/*.mock.ts",
+        "!**/*.mocks.ts",
+        "!**/MOCK.ts",
+        "!**/test-utils/**",
+        "!**/test-utils.tsx",
+        "!**/_fixtures/**",
+        "!**/*.fixture.ts",
+        "!**/*.test-d.ts",
+        "!**/test-db.setup.ts",
+        "!**/__mocks__/**",
+        "!**/__tests__/**",
+        "!**/.storybook/**"
+      ]
+    },
     "./plugins/no-try-in-resultfn.grit",
     {
       "path": "./plugins/jsonb-needs-type.grit",
