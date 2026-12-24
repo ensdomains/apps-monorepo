@@ -1,3 +1,3 @@
-declare function createMachine(config: object): unknown
+import { createMachine } from 'xstate'
 
 export const stubMachine = createMachine({})

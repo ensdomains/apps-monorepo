@@ -88,12 +88,10 @@ const findingsFor = (
   }
 }
 
-const SETUP = `declare function setup(implementations: object): {
-  createMachine: (config: object) => unknown
-}
+const SETUP = `import { setup } from 'xstate'
 `
 
-const CREATE = `declare function createMachine(config: object): unknown
+const CREATE = `import { createMachine } from 'xstate'
 `
 
 describe('plugin/machine-file-name', () => {
@@ -105,7 +103,7 @@ describe('plugin/machine-file-name', () => {
       },
     )
     expect(findings.map((finding) => [finding.path, finding.line])).toEqual([
-      ['src/flow.ts', 4],
+      ['src/flow.ts', 2],
     ])
     expect(findings[0]?.severity).toBe('error')
     expect(findings[0]?.message).toContain('.machine.ts')
@@ -182,6 +180,48 @@ describe('plugin/machine-file-name', () => {
         {},
         {
           'src/flow.test.ts': `${CREATE}export const stubMachine = createMachine({})\n`,
+        },
+      ),
+    ).toEqual([])
+  })
+  it('reports an exported machine whose createMachine is imported from xstate under another name', () => {
+    const findings = findingsFor(
+      {},
+      {
+        'src/flow.ts': `import { createMachine as defineMachine } from 'xstate'\nexport const flowMachine = defineMachine({})\n`,
+      },
+    )
+    expect(findings.map((finding) => finding.line)).toEqual([2])
+  })
+
+  it('reports an exported machine made through a namespace import of xstate', () => {
+    const findings = findingsFor(
+      {},
+      {
+        'src/flow.ts': `import * as xstate from 'xstate'\nexport const flowMachine = xstate.setup({}).createMachine({})\n`,
+      },
+    )
+    expect(findings.map((finding) => finding.line)).toEqual([2])
+  })
+
+  it('reports nothing for an exported value of a local function named createMachine', () => {
+    expect(
+      findingsFor(
+        {},
+        {
+          'src/emulator.ts':
+            'const createMachine = (memorySize: number) => ({ memorySize })\nexport const defaultMachine = createMachine(1024)\n',
+        },
+      ),
+    ).toEqual([])
+  })
+
+  it('reports nothing for a machine of another library', () => {
+    expect(
+      findingsFor(
+        {},
+        {
+          'src/combobox.ts': `import { createMachine } from '@zag-js/core'\nexport const comboboxMachine = createMachine({ id: 'combobox' })\n`,
         },
       ),
     ).toEqual([])

@@ -1,3 +1,3 @@
-declare function setup(implementations: object): { createMachine: (config: object) => unknown }
+import { setup } from 'xstate'
 
 export const checkoutMachine = setup({}).createMachine({})

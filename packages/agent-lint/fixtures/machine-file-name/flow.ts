@@ -1,7 +1,8 @@
-declare function setup(implementations: object): { createMachine: (config: object) => unknown }
-declare function createMachine(config: object): unknown
-declare const machineSetup: { createMachine: (config: object) => unknown }
+import { createMachine, setup } from 'xstate'
+
 declare const settings: number
+
+const machineSetup = setup({})
 
 // Exported machines in a file not named *.machine.ts.
 export const chainedMachine = setup({}).createMachine({}) // expect: machine-file-name
