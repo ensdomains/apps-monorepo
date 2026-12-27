@@ -20,6 +20,14 @@ language js(typescript, jsx)
 // augmentations, type constraints and the type arguments of a type test's assertion are left
 // alone. Annotated return types are not judged: a library's signature often fixes where the
 // returned array goes, which a pattern cannot see.
+//
+// The checks that need the whole file (does it write this field, change its array in place,
+// hand it to TanStack Table, or write this private field after the constructor) read a file
+// that parses once: its first top-level statement, found by its position, gathers what the
+// file writes, changes and hands over, and each field is then looked up in those lists. In a
+// file with code that does not parse, an inline or private field may be reported twice or not
+// at all. A field of an interface or type alias, and an array parameter, needs nothing from
+// the rest of the file and is judged where it stands.
 
 private pattern mutable_array() {
   or {
@@ -92,27 +100,6 @@ private pattern ref_current($name) {
   }
 }
 
-// The file writes or deletes a member of this name (`x.name = …`, `x.name++`,
-// `delete x.name`); `readonly` there would not compile.
-private pattern member_written($name) {
-  contains or {
-    JsAssignmentExpression(left=JsStaticMemberAssignment(member=$name)),
-    JsPostUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
-    JsPreUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
-    `delete $holder.$name`
-  }
-}
-
-// The file writes or deletes through this computed key (`x[key] = …`, `delete x[key]`).
-private pattern computed_key_written($key) {
-  contains or {
-    JsAssignmentExpression(left=JsComputedMemberAssignment(member=$key)),
-    JsPostUpdateExpression(operand=JsComputedMemberAssignment(member=$key)),
-    JsPreUpdateExpression(operand=JsComputedMemberAssignment(member=$key)),
-    `delete $holder[$key]`
-  }
-}
-
 // The field sits in a cast that is read through its own key on the spot,
 // `(x as { [key]?: T })[key]`, and not deleted: that cast is only read, whatever else
 // the file writes through the key.
@@ -126,75 +113,171 @@ private pattern read_where_cast($field, $key) {
   }
 }
 
-// A value that is this member: `names`, `props.names`, either before `??` or `||`, or
-// either after `??` or `||` behind a name or member, which the table gets when that is missing.
-private pattern table_value($name) {
+// Every kind of top-level statement.
+private pattern statement() {
   or {
-    $name,
-    JsStaticMemberExpression(member=$name),
-    `$value ?? $fallback` where { $value <: or { $name, JsStaticMemberExpression(member=$name) } },
-    `$value || $fallback` where { $value <: or { $name, JsStaticMemberExpression(member=$name) } },
-    `$value ?? $fallback` where {
-      $value <: or { JsIdentifierExpression(), JsStaticMemberExpression() },
-      $fallback <: or { $name, JsStaticMemberExpression(member=$name) }
+    JsImport(),
+    JsExport(),
+    JsVariableStatement(),
+    JsExpressionStatement(),
+    JsFunctionDeclaration(),
+    JsClassDeclaration(),
+    TsInterfaceDeclaration(),
+    TsTypeAliasDeclaration(),
+    TsEnumDeclaration(),
+    TsModuleDeclaration(),
+    TsExternalModuleDeclaration(),
+    TsGlobalDeclaration(),
+    TsDeclareFunctionDeclaration(),
+    TsDeclareStatement(),
+    TsImportEqualsDeclaration(),
+    JsBlockStatement(),
+    JsEmptyStatement(),
+    JsIfStatement(),
+    JsForStatement(),
+    JsForInStatement(),
+    JsForOfStatement(),
+    JsWhileStatement(),
+    JsDoWhileStatement(),
+    JsSwitchStatement(),
+    JsTryStatement(),
+    JsTryFinallyStatement(),
+    JsThrowStatement(),
+    JsReturnStatement(),
+    JsBreakStatement(),
+    JsContinueStatement(),
+    JsLabeledStatement(),
+    JsWithStatement(),
+    JsDebuggerStatement()
+  }
+}
+
+// Nothing before this node in its list parses as a statement: it is the first item there, or
+// every item before it is code that does not parse.
+private pattern nothing_parsed_before() {
+  or {
+    not after r"(?s).+",
+    after and { not statement(), nothing_parsed_before() }
+  }
+}
+
+// A value handed to TanStack Table, and the names in it the table gets: the value itself, the
+// member of `props.names`, the operand before `??` or `||`, and the operand after it behind a
+// name or member, which the table gets when that is missing.
+private pattern table_value($table_values) {
+  $value where {
+    $table_values += $value,
+    if ($value <: JsStaticMemberExpression(member=$member)) {
+      $table_values += $member
     },
-    `$value || $fallback` where {
-      $value <: or { JsIdentifierExpression(), JsStaticMemberExpression() },
-      $fallback <: or { $name, JsStaticMemberExpression(member=$name) }
+    if ($value <: or { `$left ?? $right`, `$left || $right` }) {
+      $table_values += $left,
+      if ($left <: JsStaticMemberExpression(member=$left_member)) {
+        $table_values += $left_member
+      },
+      if ($left <: or { JsIdentifierExpression(), JsStaticMemberExpression() }) {
+        $table_values += $right,
+        if ($right <: JsStaticMemberExpression(member=$right_member)) {
+          $table_values += $right_member
+        }
+      }
     }
   }
 }
 
-// A `data={…}` or `columns={…}` attribute that hands over this member.
-private pattern table_attribute($name) {
-  JsxAttribute(name=r"^(?:data|columns)$", initializer=JsxAttributeInitializerClause(value=JsxExpressionAttributeValue(expression=table_value($name))))
+// A `data` or `columns` option of `useReactTable(…)`.
+private pattern table_option($table_values, $table_shorthands) {
+  or {
+    JsPropertyObjectMember(name=or { `data`, `columns` }, value=table_value($table_values)),
+    JsShorthandPropertyObjectMember(name=$shorthand) where { $table_shorthands += $shorthand }
+  }
 }
 
-// The file hands a member of this name to TanStack Table, whose `data` and `columns`
-// options take mutable arrays: `useReactTable({ data: names })`, or the Portal's
-// `<DataTable data={names} />`, which passes both props straight to `useReactTable`, or
-// its `<EventsDataTable data={names} />`, which filters `data` into `useReactTable`.
-private pattern given_to_table($name) {
+// A `data={…}` or `columns={…}` attribute.
+private pattern table_attribute($table_values) {
+  JsxAttribute(name=r"^(?:data|columns)$", initializer=JsxAttributeInitializerClause(value=JsxExpressionAttributeValue(expression=table_value($table_values))))
+}
+
+// One place in the file that writes, deletes or changes a member, or hands one to TanStack
+// Table, whose `data` and `columns` options take mutable arrays: `useReactTable({ data: names })`,
+// or the Portal's `<DataTable data={names} />`, which passes both props straight to
+// `useReactTable`, or its `<EventsDataTable data={names} />`, which filters `data` into
+// `useReactTable`. Each is added to its list. The names a member is written, deleted or changed
+// under are kept as one text, each name between spaces, so that a field is looked up in one step.
+private pattern file_fact($assigned, $assigned_outside_constructor, $updated_or_deleted, $keys_written, $arrays_changed, $table_values, $table_shorthands) {
   or {
-    contains `useReactTable($options)` where {
-      $options <: contains or {
-        JsPropertyObjectMember(name=or { `data`, `columns` }, value=table_value($name)),
-        JsShorthandPropertyObjectMember(name=$name) where { $name <: or { `data`, `columns` } }
+    // `x.name = …`; in a constructor it does not count for a private class field.
+    JsAssignmentExpression(left=JsStaticMemberAssignment(member=$member)) as $write where {
+      $assigned += $member,
+      $assigned += " ",
+      if ($write <: not within JsConstructorClassMember()) {
+        $assigned_outside_constructor += $member,
+        $assigned_outside_constructor += " "
       }
     },
-    contains JsxSelfClosingElement(name=r"^(?:Events)?DataTable$", attributes=some table_attribute($name)),
-    contains JsxOpeningElement(name=r"^(?:Events)?DataTable$", attributes=some table_attribute($name))
+    // `x.name++`, `--x.name`, `delete x.name`.
+    JsPostUpdateExpression(operand=JsStaticMemberAssignment(member=$member)) where {
+      $updated_or_deleted += $member,
+      $updated_or_deleted += " "
+    },
+    JsPreUpdateExpression(operand=JsStaticMemberAssignment(member=$member)) where {
+      $updated_or_deleted += $member,
+      $updated_or_deleted += " "
+    },
+    `delete $holder.$member` where {
+      $updated_or_deleted += $member,
+      $updated_or_deleted += " "
+    },
+    // `x[key] = …`, which also changes the array in `x.name[i] = …`.
+    JsAssignmentExpression(left=JsComputedMemberAssignment(member=$key) as $target) where {
+      $keys_written += $key,
+      if ($target <: JsComputedMemberAssignment(object=JsStaticMemberExpression(member=$array_name))) {
+        $arrays_changed += $array_name,
+        $arrays_changed += " "
+      }
+    },
+    // `x[key]++`, `--x[key]`, `delete x[key]`.
+    JsPostUpdateExpression(operand=JsComputedMemberAssignment(member=$key)) where { $keys_written += $key },
+    JsPreUpdateExpression(operand=JsComputedMemberAssignment(member=$key)) where { $keys_written += $key },
+    `delete $holder[$key]` where { $keys_written += $key },
+    // An array held in a member changed in place (`x.name.push(…)`).
+    or {
+      `$holder.$array_name.push($...)`,
+      `$holder.$array_name.pop()`,
+      `$holder.$array_name.shift()`,
+      `$holder.$array_name.unshift($...)`,
+      `$holder.$array_name.splice($...)`,
+      `$holder.$array_name.sort($...)`,
+      `$holder.$array_name.reverse()`,
+      `$holder.$array_name.fill($...)`,
+      `$holder.$array_name.copyWithin($...)`
+    } where {
+      $arrays_changed += $array_name,
+      $arrays_changed += " "
+    },
+    `useReactTable($options)` where {
+      $options <: contains table_option($table_values, $table_shorthands)
+    },
+    JsxSelfClosingElement(name=r"^(?:Events)?DataTable$", attributes=some table_attribute($table_values)),
+    JsxOpeningElement(name=r"^(?:Events)?DataTable$", attributes=some table_attribute($table_values))
   }
 }
 
-// The file changes an array held in a member of this name in place (`x.name.push(…)`).
-private pattern member_array_changed($name) {
-  contains or {
-    `$holder.$name.push($...)`,
-    `$holder.$name.pop()`,
-    `$holder.$name.shift()`,
-    `$holder.$name.unshift($...)`,
-    `$holder.$name.splice($...)`,
-    `$holder.$name.sort($...)`,
-    `$holder.$name.reverse()`,
-    `$holder.$name.fill($...)`,
-    `$holder.$name.copyWithin($...)`,
-    JsAssignmentExpression(left=JsComputedMemberAssignment(object=JsStaticMemberExpression(member=$name)))
-  }
-}
-
-or {
+// A field of an inline object type, outside an interface or type alias.
+private pattern inline_field($assigned, $updated_or_deleted, $keys_written, $arrays_changed, $table_values, $table_shorthands) {
   TsPropertySignatureTypeMember(name=$name, type_annotation=$annotation) as $bad where {
+    $bad <: not or { within TsInterfaceDeclaration(), within TsTypeAliasDeclaration() },
     $bad <: not left_alone(),
-    $bad <: within JsModule() as $file,
-    // A field of an inline object type (outside an interface or type alias) whose file
-    // writes it describes data that changes, so it is not asked to be readonly.
+    $looked_up = " ",
+    $looked_up += $name,
+    $looked_up += " ",
+    // A field whose file writes it describes data that changes, so it is not asked to be
+    // readonly.
     $missing_readonly = false,
     if ($bad <: not r"(?s)^readonly\b.*") {
-      if ($bad <: or { within TsInterfaceDeclaration(), within TsTypeAliasDeclaration() }) {
-        $missing_readonly = true
-      } else if (and {
-        $file <: not member_written($name),
+      if (and {
+        $assigned <: not includes $looked_up,
+        $updated_or_deleted <: not includes $looked_up,
         $bad <: not error_payload_field(),
         $bad <: not checks_const_value($bad),
         $bad <: not ref_current($name)
@@ -202,7 +285,7 @@ or {
         if ($name <: JsComputedMemberName(expression=$key)) {
           if ($bad <: read_where_cast($bad, $key)) {
             $missing_readonly = true
-          } else if ($file <: not computed_key_written($key)) {
+          } else if ($keys_written <: not some $key) {
             $missing_readonly = true
           }
         } else {
@@ -210,15 +293,17 @@ or {
         }
       }
     },
-    // Only a field of an inline object type is asked for a readonly array.
     $mutable_array = false,
     if (and {
       $annotation <: TsTypeAnnotation(ty=holds_mutable_array()),
-      $bad <: not or { within TsInterfaceDeclaration(), within TsTypeAliasDeclaration() },
       $bad <: not checks_const_value($bad),
       $bad <: not ref_current($name)
     }) {
-      if ($file <: and { not member_array_changed($name), not given_to_table($name) }) {
+      if (and {
+        $arrays_changed <: not includes $looked_up,
+        $table_values <: not some $name,
+        not and { $table_shorthands <: some $name, $name <: or { `data`, `columns` } }
+      }) {
         $mutable_array = true
       }
     },
@@ -239,23 +324,121 @@ or {
         register_diagnostic(span=$bad, message="[readonly-members] Type this array field as readonly T[] or ReadonlyArray<T>.", severity="error")
       }
     }
-  },
+  }
+}
+
+// A private class field (`private` or `#`) that nothing in the file writes after the
+// constructor.
+private pattern private_field($assigned_outside_constructor, $updated_or_deleted) {
   JsPropertyClassMember(name=$name) as $bad where {
     or {
       $bad <: r"(?s)^(?:\S+\s+)*private\b.*",
       $name <: JsPrivateClassMemberName()
     },
     $bad <: not r"(?s)^(?:\S+\s+)*readonly\b.*",
-    $bad <: within JsModule() as $file,
-    $file <: not contains or {
-      JsAssignmentExpression(left=JsStaticMemberAssignment(member=$name)) as $write where {
-        $write <: not within JsConstructorClassMember()
-      },
-      JsPostUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
-      JsPreUpdateExpression(operand=JsStaticMemberAssignment(member=$name)),
-      `delete $holder.$name`
-    },
+    $looked_up = " ",
+    $looked_up += $name,
+    $looked_up += " ",
+    $assigned_outside_constructor <: not includes $looked_up,
+    $updated_or_deleted <: not includes $looked_up,
     register_diagnostic(span=$bad, message="[readonly-members] Mark this private field readonly: nothing in this file writes it after the constructor.", severity="error")
+  }
+}
+
+or {
+  // The file's first top-level statement that parses: nothing before it in the file parses
+  // as a statement, and no statement, function body, static block, namespace body or switch
+  // clause holds it. In a file that parses only its first statement is both, so the lists are
+  // gathered and the fields judged once. In a file with code that does not parse, a field may
+  // be reported twice or not at all. The kinds are those of statement(), written out so that
+  // Biome only visits statements here.
+  or {
+    JsImport(),
+    JsExport(),
+    JsVariableStatement(),
+    JsExpressionStatement(),
+    JsFunctionDeclaration(),
+    JsClassDeclaration(),
+    TsInterfaceDeclaration(),
+    TsTypeAliasDeclaration(),
+    TsEnumDeclaration(),
+    TsModuleDeclaration(),
+    TsExternalModuleDeclaration(),
+    TsGlobalDeclaration(),
+    TsDeclareFunctionDeclaration(),
+    TsDeclareStatement(),
+    TsImportEqualsDeclaration(),
+    JsBlockStatement(),
+    JsEmptyStatement(),
+    JsIfStatement(),
+    JsForStatement(),
+    JsForInStatement(),
+    JsForOfStatement(),
+    JsWhileStatement(),
+    JsDoWhileStatement(),
+    JsSwitchStatement(),
+    JsTryStatement(),
+    JsTryFinallyStatement(),
+    JsThrowStatement(),
+    JsReturnStatement(),
+    JsBreakStatement(),
+    JsContinueStatement(),
+    JsLabeledStatement(),
+    JsWithStatement(),
+    JsDebuggerStatement()
+  } as $statement where {
+    $statement <: not after statement(),
+    $statement <: nothing_parsed_before(),
+    $statement <: not within or {
+      statement(),
+      JsFunctionBody(),
+      JsStaticInitializationBlockClassMember(),
+      TsModuleBlock(),
+      JsCaseClause(),
+      JsDefaultClause()
+    } as $holder where { $holder <: not $statement },
+    $statement <: within JsModule() as $file,
+    $assigned = " ",
+    $assigned_outside_constructor = " ",
+    $updated_or_deleted = " ",
+    $keys_written = [],
+    $arrays_changed = " ",
+    $table_values = [],
+    $table_shorthands = [],
+    maybe $file <: contains and {
+      or {
+        JsAssignmentExpression(),
+        JsPostUpdateExpression(),
+        JsPreUpdateExpression(),
+        JsUnaryExpression(),
+        JsCallExpression(),
+        JsxSelfClosingElement(),
+        JsxOpeningElement()
+      },
+      file_fact($assigned, $assigned_outside_constructor, $updated_or_deleted, $keys_written, $arrays_changed, $table_values, $table_shorthands)
+    },
+    // Each inline field and private class field of the file is judged against those lists.
+    // `not not` keeps the field's diagnostic and drops the variables the field's own match
+    // binds, so no field's bindings reach the next field.
+    $file <: contains or {
+      and {
+        TsPropertySignatureTypeMember(),
+        not not inline_field($assigned, $updated_or_deleted, $keys_written, $arrays_changed, $table_values, $table_shorthands)
+      },
+      and {
+        JsPropertyClassMember(),
+        not not private_field($assigned_outside_constructor, $updated_or_deleted)
+      }
+    }
+  },
+  // A field of an interface or type alias is asked for readonly, not for its array: the type
+  // is used in other files, where a library's signature can fix the array as mutable.
+  TsPropertySignatureTypeMember() as $bad where {
+    $bad <: or { within TsInterfaceDeclaration(), within TsTypeAliasDeclaration() },
+    $bad <: not left_alone(),
+    $bad <: within JsModule(),
+    $bad <: not r"(?s)^readonly\b.*",
+    register_diagnostic(span=$bad, message="[readonly-members] Mark this field readonly: write `readonly name: T` and copy the object to change it.", severity="error")
   },
   JsFormalParameter(type_annotation=TsTypeAnnotation(ty=$type)) as $bad where {
     $type <: holds_mutable_array(),
