@@ -44,6 +44,7 @@ import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
 import { getProfileQueryOptions } from '@/features/profile/hooks/useProfile'
+import { gracePresentation } from '@/features/profile/registrationDecisions'
 import { RegistrationSuccessBanner } from '@/features/register/components/RegistrationSuccessBanner'
 import { readRegistrationSuccessState } from '@/features/register/types/registrationSuccessState'
 import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
@@ -411,10 +412,12 @@ const Profile = ({
   // Suppress the upgrade prompt whenever the name is expired (grace period or
   // fully expired past grace) — the user must extend/renew first. The upgrade
   // banner reappears once the name is active again.
+  const { ownerLabel, hasLeaseStatus } = gracePresentation(grace)
   const showUpgradeBanner =
     resolvedProtocolVersion === 'ENSv1' &&
     isMigratableByConnectedOwner &&
-    !grace.isExpired
+    hasLeaseStatus &&
+    grace.isExpired === false
 
   return (
     <div className="flex flex-col gap-8">
@@ -452,7 +455,11 @@ const Profile = ({
       <div className="flex flex-row justify-between items-center">
         <NameHeading name={name} />
         <div className={cn('flex flex-row flex-wrap justify-end gap-2')}>
-          <SetPrimaryNameButton name={name} isExpired={grace.isExpired} />
+          <SetPrimaryNameButton
+            name={name}
+            isExpired={grace.isExpired}
+            canStart={hasLeaseStatus}
+          />
           <ExtendNameButton
             name={name}
             protocolVersion={resolvedProtocolVersion}
@@ -475,7 +482,7 @@ const Profile = ({
             name={name}
             owner={ownerQuery.data.owner}
             protocolVersion={resolvedProtocolVersion}
-            label={grace.isInGrace ? 'Previous owner' : 'Owner'}
+            label={ownerLabel}
           />
           <DnsManagerRow
             name={name}

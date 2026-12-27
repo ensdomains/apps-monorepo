@@ -60,7 +60,7 @@ vi.mock('@/components/EntityBadge', () => ({
 vi.mock('../hooks/useV1Expiry', () => ({
   getV1ExpiryQueryOptions: () => ({
     queryKey: ['v1Expiry'],
-    queryFn: () => null,
+    queryFn: () => Promise.reject(new Error('offline')),
   }),
 }))
 
@@ -81,6 +81,30 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it('preserves the previous V1 grace end for display after a failed refresh', async () => {
+    const client = createTestQueryClient()
+    const key = ['v1Expiry']
+    const expiry = Math.floor(Date.now() / 1000) - 100
+    client.setQueryData(key, {
+      expiry: BigInt(expiry),
+      gracePeriod: 86400,
+      status: 'gracePeriod',
+    })
+    const { result } = renderHook(
+      () => useGraceStatus({ name: 'legacy.eth', protocolVersion: 'ENSv1' }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    )
+    await act(() => client.refetchQueries({ queryKey: key }))
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error))
+    expect(result.current.cachedGraceEndDate).toEqual(
+      new Date((expiry + 86400) * 1000),
+    )
+    expect(result.current.isInGrace).toBe(false)
+  })
   it('does not use a failed lease refresh for ownership or extension decisions', async () => {
     const client = createTestQueryClient()
     const name = 'unread.eth'
@@ -106,6 +130,9 @@ describe('ExpiryWithRegistrationData', () => {
     )
     expect(result.current.grace.isExpired).toBe(false)
     expect(result.current.grace.isInGrace).toBe(false)
+    expect(result.current.grace.cachedGraceEndDate).toEqual(
+      new Date((now + 86400) * 1000),
+    )
     expect(result.current.parent.firstToExpire).toBeNull()
   })
   it('keeps the grace end from the last successful detail on a failed refresh', async () => {

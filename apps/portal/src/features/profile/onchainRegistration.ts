@@ -23,7 +23,7 @@ type Client = Parameters<typeof resolveEnsOwner>[0]
 export type RegistrationDetail = Pick<
   NameDetail,
   'expiresAt' | 'graceEndsAt' | 'registeredAt' | 'createdAt'
->
+> & { readonly registrationRegistry?: Address }
 
 export async function latestRegistration(
   client: Client,
@@ -63,7 +63,7 @@ export async function latestRegistration(
 }
 
 // Migration also emits LabelRegistered. Only the ETH registrar can corroborate a native grant.
-const nativeRegistrationTime = async (
+export const readNativeRegistration = async (
   client: Client,
   name: string,
   registryAddress: Address,
@@ -92,45 +92,20 @@ const nativeRegistrationTime = async (
     strict: true,
   })
   return isNativeRegistration(log, registrations)
-    ? toDate(String(timestamp))
+    ? { registeredAt: Number(timestamp), transactionHash: log.transactionHash }
     : null
-}
-
-const boundedRegistrationTime = async (
-  client: Client,
-  name: string,
-  registryAddress: Address,
-  signal?: AbortSignal,
-) => {
-  const deadline = new AbortController()
-  const scan = signal
-    ? AbortSignal.any([signal, deadline.signal])
-    : deadline.signal
-  const timer = setTimeout(() => deadline.abort(), 1500)
-  try {
-    return await Promise.race([
-      nativeRegistrationTime(client, name, registryAddress, scan).catch(
-        () => null,
-      ),
-      new Promise<null>((resolve) =>
-        scan.addEventListener('abort', () => resolve(null), { once: true }),
-      ),
-    ])
-  } finally {
-    clearTimeout(timer)
-    deadline.abort()
-  }
 }
 
 const dates = (
   expiry: bigint,
   grace: bigint,
-  registeredAt: Date | null = null,
+  registrationRegistry?: Address,
 ): RegistrationDetail & { unresolvableReason: null; isPartial: true } => ({
   isPartial: true,
   expiresAt: expiry === 0n ? null : toDate(String(expiry)),
   graceEndsAt: expiry === 0n ? null : toDate(String(expiry + grace)),
-  registeredAt,
+  registeredAt: null,
+  registrationRegistry,
   createdAt: null,
   unresolvableReason: null,
 })
@@ -145,12 +120,13 @@ export async function readChainDates(
   const source = expirySource(name, owner)
   if (source.kind === 'active') {
     const { registryAddress } = source
-    const [expiry, registeredAt] = await Promise.all([
-      getExpiry(client, { name, registryAddress }),
-      boundedRegistrationTime(client, name, registryAddress, signal),
-    ])
+    const expiry = await getExpiry(client, { name, registryAddress })
     signal?.throwIfAborted()
-    return dates(expiry, chainGrace(name), registeredAt)
+    return dates(
+      expiry,
+      chainGrace(name),
+      isRegistrable(name) ? registryAddress : undefined,
+    )
   }
   if (source.kind === 'checkExpired') {
     const expired = await getExpiredV2Token(client, name).catch(

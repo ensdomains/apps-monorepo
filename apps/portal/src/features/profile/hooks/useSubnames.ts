@@ -309,7 +309,7 @@ const readSubnames = (
       }),
     )
     .orElse((error) => {
-      if (canRecoverSubnames({ ...query, error, aborted: signal?.aborted })) {
+      if (canRecoverSubnames({ ...query, error, isAborted: signal?.aborted })) {
         const failure = new GetSubnamesError({ cause: error })
         return safeGetClient()
           .asyncAndThen((client) =>

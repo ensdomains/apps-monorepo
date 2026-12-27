@@ -19,6 +19,7 @@ import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
 import { partialDataStaleTime } from '@/utils/queryClient'
+import { canRecoverStale } from '../registrationDecisions'
 import { getRecords } from './useRecords'
 
 class GetProfileError extends TaggedError('GetProfileError')<{
@@ -105,7 +106,8 @@ const getRecordKeys = (name: string, signal?: AbortSignal) =>
       indexedResolver: (data.resolver?.address ?? null) as Address | null,
     }))
     .orElse((error) =>
-      error.code === 'not_found' || (isStale(error) && !signal?.aborted)
+      error.code === 'not_found' ||
+      canRecoverStale({ error, isAborted: signal?.aborted })
         ? okAsync({
             ...parseRecordKeys([]),
             indexedResolver: undefined,
@@ -304,12 +306,23 @@ export const getProfile = ResultFn(async function* (
   if (!legacyResolver) return ok({ records })
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
 
+  const extra = yield* getWildcardRecordKeys({
+    name,
+    signal,
+    isNameStale: keys.isStale,
+    indexedResolver: keys.indexedResolver,
+    answeringResolver: legacyResolver,
+  })
+  if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
   const legacyRecords = yield* getRecords({
-    ...request,
+    ...(withExtraKeys(request, extra) ?? request),
     resolver: { address: legacyResolver },
   })
 
-  return ok({ records: legacyRecords })
+  return ok({
+    records: legacyRecords,
+    ...('isPartial' in extra && extra.isPartial ? { isPartial: true } : {}),
+  })
 })
 
 export const profileQueryKey = createQueryKey<'profile', GetProfileParameters>(

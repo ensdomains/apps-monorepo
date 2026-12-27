@@ -24,6 +24,7 @@ import { ParentName } from '@/features/profile/components/ParentName'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
+import { gracePresentation } from '@/features/profile/registrationDecisions'
 import { EditSubnameExpiry } from '@/features/registry/components/EditSubnameExpiry'
 import { useCanExtend } from '@/features/renew/hooks/useCanExtend'
 import { TransferPrivilegeWarning } from '@/features/roles/components/PrivilegeWarnings'
@@ -94,7 +95,7 @@ function RouteComponent() {
       />
     )
 
-  const ownerLabel = grace.isInGrace ? 'Previous owner' : 'Owner'
+  const { ownerLabel } = gracePresentation(grace)
 
   return (
     <div className="flex flex-col gap-8">

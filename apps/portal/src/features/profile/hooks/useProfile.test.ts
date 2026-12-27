@@ -63,14 +63,17 @@ const inventory = (
     }),
   )
 
-const resolverInventory = (knownKeys: readonly string[]) =>
+const resolverInventory = (
+  knownKeys: readonly string[],
+  resolver = PARENT_RESOLVER,
+) =>
   vi.mocked(bigname.resolverRecords).mockReturnValue(
     okAsync({
       data: {
         namespace: 'ens',
         resolver: {
           chain_id: 1,
-          address: PARENT_RESOLVER.toLowerCase() as Address,
+          address: resolver.toLowerCase() as Address,
         },
         records: {},
         inventory: {
@@ -148,6 +151,20 @@ describe('getProfile', () => {
     expect(
       (await getProfile({ name: 'busy.eth' }))._unsafeUnwrapErr()._tag,
     ).toBe('GetProfileError')
+  })
+
+  it('uses the legacy registry resolver inventory when normal resolution is empty and the name is stale', async () => {
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    mockReadContract.mockResolvedValueOnce(LEGACY_RESOLVER)
+    resolverInventory(['text:legacy', 'addr:2'], LEGACY_RESOLVER)
+    await getProfile({ name: 'lapsed.eth' })
+    const request = vi.mocked(getRecords).mock.calls[1]?.[0]
+    expect(request?.resolver).toEqual({ address: LEGACY_RESOLVER })
+    expect(request?.texts).toContain('legacy')
+    expect(request?.coins).toContain(2)
+    expect(getRecordKeys).not.toHaveBeenCalled()
   })
 
   it('does not show the legacy records of a name held in ENSv2', async () => {

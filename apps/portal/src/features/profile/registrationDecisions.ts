@@ -4,6 +4,7 @@ import {
   type EventType,
   isStale,
 } from '@ens-apps/indexer/bigname'
+import type { IndexerReadError } from '@ens-apps/indexer/reads'
 import {
   SECONDS_PER_DAY,
   V2_GRACE_PERIOD_DAYS,
@@ -12,15 +13,36 @@ import type { Hash } from 'viem'
 import type { ResolvedEnsOwner } from '@/utils/ens/resolveEnsOwner'
 import { isEthName, isRegistrable } from '@/utils/ens/tldHelpers'
 import type { ProtocolVersion } from '@/utils/types'
+import type { UseGraceStatusReturnType } from './hooks/useGraceStatus'
+
+export const gracePresentation = (grace: UseGraceStatusReturnType) =>
+  ({
+    ownerLabel:
+      grace.isInGrace || grace.cachedGraceEndDate ? 'Previous owner' : 'Owner',
+    hasLeaseStatus: Boolean(grace.error || grace.isLoading) === false,
+    graceEndDate: grace.isInGrace
+      ? grace.graceEndDate
+      : grace.cachedGraceEndDate,
+  }) as const
 
 type RecoveryRequest = {
   readonly error: BignameError
-  readonly aborted?: boolean
+  readonly isAborted?: boolean
   readonly cursor?: string
 }
 
-const isStaleFirstPage = ({ error, aborted, cursor }: RecoveryRequest) =>
-  isStale(error) && aborted !== true && Boolean(cursor) === false
+export const canRecoverStale = ({
+  error,
+  isAborted,
+}: {
+  readonly error: BignameError | IndexerReadError
+  readonly isAborted?: boolean
+}) =>
+  isAborted !== true &&
+  ('kind' in error ? error.kind === 'stale' : isStale(error))
+
+const isStaleFirstPage = (request: RecoveryRequest) =>
+  canRecoverStale(request) && Boolean(request.cursor) === false
 
 export const canRecoverRegistration = (
   request: RecoveryRequest & {

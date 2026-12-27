@@ -8,7 +8,7 @@ import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { errAsync, fromPromise } from 'neverthrow'
-import type { Hash } from 'viem'
+import type { Address, Hash } from 'viem'
 import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
@@ -16,7 +16,9 @@ import { missingDataStaleTime } from '@/utils/queryClient'
 import {
   latestRegistration,
   type RegistrationDetail,
+  readNativeRegistration,
 } from '../onchainRegistration'
+import { canRecoverStale } from '../registrationDecisions'
 import { getNameDetailQueryOptions } from './useNameDetail'
 
 type GetRegistrationDataParameters = { readonly name: string }
@@ -29,6 +31,7 @@ const toSeconds = (date: Date | null | undefined): number | null =>
 const toRegistrationData = (detail: RegistrationDetail | null) => ({
   createdAt: toSeconds(detail?.createdAt),
   registeredAt: toSeconds(detail?.registeredAt),
+  registrationRegistry: detail?.registrationRegistry,
   expiry: toSeconds(detail?.expiresAt),
   graceEnd: toSeconds(detail?.graceEndsAt),
 })
@@ -40,6 +43,41 @@ export const getRegistrationDataQueryOptions = (
   ...getNameDetailQueryOptions(params),
   select: toRegistrationData,
 })
+
+class NativeRegistrationError extends TaggedError('NativeRegistrationError')<{
+  readonly cause: unknown
+}> {}
+
+type NativeRegistrationParameters = {
+  readonly name: string
+  readonly registryAddress: Address
+  readonly expiry: number | null
+}
+
+const nativeRegistrationKey = createQueryKey<
+  'native-registration',
+  NativeRegistrationParameters
+>('native-registration')
+
+export const getNativeRegistrationQueryOptions = (
+  params: NativeRegistrationParameters,
+) =>
+  resultQueryOptions({
+    queryKey: nativeRegistrationKey(params),
+    staleTime: missingDataStaleTime,
+    queryFn: ({ signal }) =>
+      safeGetClient().asyncAndThen((client) =>
+        fromPromise(
+          readNativeRegistration(
+            client,
+            params.name,
+            params.registryAddress,
+            signal,
+          ),
+          (cause) => new NativeRegistrationError({ cause }),
+        ),
+      ),
+  })
 
 class GetRegistrationTxError extends TaggedError('GetRegistrationTxError')<{
   cause: BignameError
@@ -77,7 +115,7 @@ const readRegistrationTx = (
   )
     .map(({ data }): Hash | null => data[0]?.transaction_hash ?? null)
     .orElse((error) =>
-      isStale(error) && !signal.aborted
+      canRecoverStale({ error, isAborted: signal.aborted })
         ? safeGetClient()
             .asyncAndThen((client) =>
               fromPromise(

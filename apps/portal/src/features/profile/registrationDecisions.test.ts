@@ -1,8 +1,10 @@
 import { BignameError } from '@ens-apps/indexer/bigname'
+import { IndexerReadError } from '@ens-apps/indexer/reads'
 import { zeroAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
   canRecoverRegistration,
+  canRecoverStale,
   canRecoverSubnames,
   chainGrace,
   expirySource,
@@ -14,10 +16,23 @@ const stale = new BignameError({ code: 'stale', message: 'behind' })
 const missing = new BignameError({ code: 'not_found', message: 'missing' })
 
 it.each([
+  [new IndexerReadError({ kind: 'stale', cause: stale }), false, true],
+  [new IndexerReadError({ kind: 'stale', cause: stale }), true, false],
+  [new IndexerReadError({ kind: 'unavailable', cause: stale }), false, false],
+  [missing, false, false],
+  [stale, true, false],
+] as const)(
+  'checks stale recovery for %o, cancelled %s',
+  (error, isAborted, expected) => {
+    expect(canRecoverStale({ error, isAborted })).toBe(expected)
+  },
+)
+
+it.each([
   [{}, true],
   [{ types: ['registration'], kinds: ['LabelRegistered'] }, true],
   [{ error: missing }, false],
-  [{ aborted: true }, false],
+  [{ isAborted: true }, false],
   [{ cursor: 'next' }, false],
   [{ order: 'asc' }, false],
   [{ types: ['record'] }, false],
@@ -29,7 +44,7 @@ it.each([
 it.each([
   [{}, true],
   [{ error: missing }, false],
-  [{ aborted: true }, false],
+  [{ isAborted: true }, false],
   [{ cursor: 'next' }, false],
   [{ mode: 'count' }, false],
   [{ protocolVersion: 'ENSv1' }, false],

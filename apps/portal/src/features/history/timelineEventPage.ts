@@ -169,7 +169,7 @@ export const fetchNameHistoryPage = ({
           if (
             canRecoverRegistration({
               error: error.cause,
-              aborted: signal?.aborted,
+              isAborted: signal?.aborted,
               cursor,
               order,
               types,

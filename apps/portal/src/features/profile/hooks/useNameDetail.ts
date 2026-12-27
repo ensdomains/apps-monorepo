@@ -8,6 +8,7 @@ import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { partialDataStaleTime } from '@/utils/queryClient'
 import { readChainDates } from '../onchainRegistration'
+import { canRecoverStale } from '../registrationDecisions'
 
 class GetNameDetailError extends TaggedError('GetNameDetailError')<{
   cause: unknown
@@ -32,7 +33,7 @@ export const readIndexedNameDetail = (
 const getNameDetail = (query: GetNameDetailParameters, signal?: AbortSignal) =>
   readIndexedNameDetail(query, signal)
     .orElse((error) =>
-      error.kind === 'stale' && !signal?.aborted
+      canRecoverStale({ error, isAborted: signal?.aborted })
         ? safeGetClient().asyncAndThen((client) =>
             fromPromise(
               readChainDates(client, query.name, signal),

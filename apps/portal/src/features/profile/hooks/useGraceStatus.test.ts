@@ -1,8 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { v2GraceStatus } from './useGraceStatus'
+import { getV2GraceState, v2GraceStatus } from './useGraceStatus'
 
 const EXPIRY = 1_801_373_280
 const DAY = 24 * 60 * 60
+
+it.each([
+  [EXPIRY - DAY, null],
+  [EXPIRY + DAY, new Date((EXPIRY + 2 * DAY) * 1000)],
+  [EXPIRY + 2 * DAY, null],
+] as const)(
+  'uses cached grace for display only at %s',
+  (nowSeconds, expected) => {
+    const error = new Error('offline')
+    expect(
+      getV2GraceState(
+        {
+          data: { expiry: EXPIRY, graceEnd: EXPIRY + 2 * DAY },
+          isLoading: false,
+          error,
+        },
+        nowSeconds,
+      ),
+    ).toMatchObject({
+      cachedGraceEndDate: expected,
+      error,
+      isInGrace: false,
+      isExpired: false,
+    })
+  },
+)
 
 describe('v2GraceStatus', () => {
   it('keeps a .eth name in grace until bigname says it ends', () => {

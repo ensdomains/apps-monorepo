@@ -4,6 +4,7 @@ import { errAsync, okAsync } from 'neverthrow'
 import { describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
 import {
+  getNativeRegistrationQueryOptions,
   getRegistrationDataQueryOptions,
   getRegistrationTxQueryOptions,
 } from './useRegistrationData'
@@ -44,6 +45,66 @@ vi.mock('viem/actions', async (original) => ({
   ) => ({ timestamp: blockNumber === 12344001n ? 1797337152n : 1797337140n }),
 }))
 
+it('returns expiry before a slow native grant and still recovers its date and link', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.mocked(bigname.name).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    owner.mockResolvedValue({
+      protocolVersion: 'ENSv2',
+      registryAddress: '0x1111111111111111111111111111111111111111',
+    })
+    expiry.mockResolvedValue(1828894740n)
+    const grant = {
+      blockNumber: 12344000n,
+      transactionHash: '0x123',
+      args: { tokenId: 1n, label: 'alice' },
+    }
+    logs
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => setTimeout(() => resolve([grant]), 2000)),
+      )
+      .mockResolvedValueOnce([grant])
+    const client = new QueryClient()
+    const name = 'alice.eth'
+    const options = getRegistrationDataQueryOptions({ name })
+    const detail = client.fetchQuery(options).then(options.select)
+    await vi.advanceTimersByTimeAsync(5000)
+    const data = await detail
+    expect(data.expiry).toBe(1828894740)
+    expect(logs).not.toHaveBeenCalled()
+    if (data.registrationRegistry === undefined)
+      throw new Error('Missing registry')
+    const registration = client.fetchQuery(
+      getNativeRegistrationQueryOptions({
+        name,
+        registryAddress: data.registrationRegistry,
+        expiry: data.expiry,
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(await registration).toEqual({
+      registeredAt: 1797337140,
+      transactionHash: '0x123',
+    })
+    const nextGrant = { ...grant, transactionHash: '0x456' }
+    logs.mockResolvedValueOnce([nextGrant]).mockResolvedValueOnce([nextGrant])
+    expect(
+      await client.fetchQuery(
+        getNativeRegistrationQueryOptions({
+          name,
+          registryAddress: data.registrationRegistry,
+          expiry: 1900000000,
+        }),
+      ),
+    ).toMatchObject({ transactionHash: '0x456' })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('returns expiry while optional registration logs are stalled', async () => {
   vi.useFakeTimers()
   try {
@@ -57,13 +118,25 @@ it('returns expiry while optional registration logs are stalled', async () => {
     expiry.mockResolvedValue(1828894740n)
     logs.mockImplementationOnce(() => new Promise(() => {}))
     const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
-    const detail = new QueryClient().fetchQuery(options).then(options.select)
+    const client = new QueryClient()
+    const detail = client.fetchQuery(options).then(options.select)
     await vi.advanceTimersByTimeAsync(5000)
-    expect(logs).toHaveBeenCalled()
     expect(await Promise.race([detail, 'pending'])).toMatchObject({
       expiry: 1828894740,
       registeredAt: null,
     })
+    const { registrationRegistry, expiry: leaseExpiry } = await detail
+    if (registrationRegistry === undefined) throw new Error('Missing registry')
+    const scan = getNativeRegistrationQueryOptions({
+      expiry: leaseExpiry,
+      name: 'alice.eth',
+      registryAddress: registrationRegistry,
+    })
+    void client.prefetchQuery(scan)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(logs).toHaveBeenCalled()
+    expect(client.getQueryState(scan.queryKey)?.fetchStatus).toBe('fetching')
+    await client.cancelQueries()
   } finally {
     vi.useRealTimers()
   }
@@ -92,9 +165,20 @@ it('links a native grant when both indexed reads are stale', async () => {
   })
   const client = new QueryClient()
   const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
-  const { registeredAt } = options.select(await client.fetchQuery(options))
-  expect(registeredAt).toBe(1797337140)
-  if (registeredAt === null) throw new Error('Missing native registration date')
+  const { registrationRegistry, expiry: leaseExpiry } = options.select(
+    await client.fetchQuery(options),
+  )
+  if (registrationRegistry === undefined) throw new Error('Missing registry')
+  const grantData = await client.fetchQuery(
+    getNativeRegistrationQueryOptions({
+      name: 'alice.eth',
+      registryAddress: registrationRegistry,
+      expiry: leaseExpiry,
+    }),
+  )
+  expect(grantData?.registeredAt).toBe(1797337140)
+  if (grantData == null) throw new Error('Missing native registration date')
+  const { registeredAt } = grantData
   expect(
     await client.fetchQuery(
       getRegistrationTxQueryOptions({ name: 'alice.eth', registeredAt }),
@@ -106,7 +190,10 @@ it('does not date a migrated name by its V2 grant and retries partial detail', a
   vi.mocked(bigname.name).mockReturnValue(
     errAsync(new BignameError({ code: 'stale', message: 'behind' })),
   )
-  owner.mockResolvedValue({ protocolVersion: 'ENSv2' })
+  owner.mockResolvedValue({
+    protocolVersion: 'ENSv2',
+    registryAddress: '0x1111111111111111111111111111111111111111',
+  })
   expiry.mockResolvedValue(1828894740n)
   logs.mockImplementation(async (_client, { event }) =>
     event.name === 'NameRegistered'
@@ -129,6 +216,17 @@ it('does not date a migrated name by its V2 grant and retries partial detail', a
     expiry: 1828894740,
   })
   expect(detail).toMatchObject({ isPartial: true })
+  const { registrationRegistry, expiry: leaseExpiry } = options.select(detail)
+  if (registrationRegistry === undefined) throw new Error('Missing registry')
+  expect(
+    await client.fetchQuery(
+      getNativeRegistrationQueryOptions({
+        name: 'alice.eth',
+        registryAddress: registrationRegistry,
+        expiry: leaseExpiry,
+      }),
+    ),
+  ).toBeNull()
   expiry.mockResolvedValue(1828894741n)
   expect(options.select(await client.fetchQuery(options)).expiry).toBe(
     1828894741,

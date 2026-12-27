@@ -11,6 +11,7 @@ let routeName = 'alice.eth'
 let hasOwner = true
 let profile: { records: unknown } | undefined
 let isInGrace = false
+let graceError: Error | null = null
 let migrationStatus: {
   isMigratableByConnectedOwner: boolean
   isWrapped: boolean
@@ -65,6 +66,8 @@ vi.mock('wagmi', async (importOriginal) => {
 vi.mock('@/features/profile/hooks/useGraceStatus', () => ({
   useGraceStatus: () => ({
     isInGrace,
+    error: graceError,
+    cachedGraceEndDate: graceError ? new Date('2030-01-01') : null,
     isExpired: isInGrace,
     graceEndDate: isInGrace ? new Date('2030-01-01') : null,
   }),
@@ -126,10 +129,12 @@ vi.mock('@/features/renew/components/ExtendNameButton', () => ({
   }) => <div data-testid="renew-button">{protocolVersion}</div>,
 }))
 // Its eligibility is covered in primaryNamePlan.test.ts.
-vi.mock(
-  '@/features/reverse-resolution/components/SetPrimaryNameButton',
-  () => ({ SetPrimaryNameButton: () => null }),
-)
+vi.mock('@/features/reverse-resolution/hooks/useSetPrimaryNameFlow', () => ({
+  useSetPrimaryNameFlow: () => ({ isOffered: true, transactions: [] }),
+}))
+vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
+  TransactionModal: () => <div data-testid="primary-modal" />,
+}))
 
 // The row's own V1-vs-V2 behaviour is covered in NameOwnerRow.test.tsx.
 vi.mock('@/features/ownership/components/NameOwnerRow', () => ({
@@ -186,6 +191,27 @@ const renderRoute = () =>
   render(<NameRoute />, { wrapper: createTestWrapper() })
 
 describe('name route — Owner row', () => {
+  it('keeps the previous owner and withholds primary selection on a failed grace refresh', () => {
+    protocolVersion = 'ENSv2'
+    const { rerender } = renderRoute()
+    const modal = screen.getByTestId('primary-modal')
+    expect(
+      screen.getByRole('button', { name: 'Set primary name' }),
+    ).toBeVisible()
+    graceError = new Error('offline')
+    try {
+      rerender(<NameRoute />)
+      expect(
+        screen.queryByRole('button', { name: 'Set primary name' }),
+      ).toBeNull()
+      expect(screen.getByTestId('primary-modal')).toBe(modal)
+      expect(screen.getByTestId('owner-row')).toHaveTextContent(
+        '"label":"Previous owner"',
+      )
+    } finally {
+      graceError = null
+    }
+  })
   // WEB-1468: this page and the ownership page must not name different
   // addresses for the same V1 name, so both go through NameOwnerRow.
   it('delegates the V1 owner row to the shared component', () => {

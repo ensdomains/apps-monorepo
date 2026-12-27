@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { CalendarIcon, ClockIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { match } from 'ts-pattern'
+import type { Address, Hash } from 'viem'
 import { EntityBadge } from '@/components/EntityBadge'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -17,11 +18,13 @@ import {
 } from '@/utils/names/addressNames'
 import type { ProtocolVersion } from '@/utils/types'
 import { useFirstToExpire } from '../hooks/useFirstToExpire'
-import { useGraceStatus, v2GraceStatus } from '../hooks/useGraceStatus'
+import { useGraceStatus } from '../hooks/useGraceStatus'
 import {
+  getNativeRegistrationQueryOptions,
   getRegistrationDataQueryOptions,
   getRegistrationTxQueryOptions,
 } from '../hooks/useRegistrationData'
+import { gracePresentation } from '../registrationDecisions'
 import { InfoRow } from './InfoRow'
 import { Timestamp } from './Timestamp'
 
@@ -29,7 +32,7 @@ import { Timestamp } from './Timestamp'
  * "Registered" row: bigname's `registered_at`, linked to the registration
  * transaction when history has it.
  */
-const RegisteredRow = ({
+const IndexedRegistration = ({
   name,
   registeredAt,
 }: {
@@ -39,6 +42,35 @@ const RegisteredRow = ({
   const { data: registrationTxHash } = useQuery(
     getRegistrationTxQueryOptions({ name, registeredAt }),
   )
+  return (
+    <RegisteredRow
+      registeredAt={registeredAt}
+      registrationTxHash={registrationTxHash}
+    />
+  )
+}
+
+const NativeRegistration = (params: {
+  readonly name: string
+  readonly registryAddress: Address
+  readonly expiry: number | null
+}) => {
+  const { data } = useQuery(getNativeRegistrationQueryOptions(params))
+  return data ? (
+    <RegisteredRow
+      registeredAt={data.registeredAt}
+      registrationTxHash={data.transactionHash}
+    />
+  ) : null
+}
+
+const RegisteredRow = ({
+  registeredAt,
+  registrationTxHash,
+}: {
+  readonly registeredAt: number
+  readonly registrationTxHash: Hash | null | undefined
+}) => {
   const registrationTxUrl = useBlockExplorerTxUrl(
     registrationTxHash ?? undefined,
   )
@@ -150,16 +182,7 @@ export const ExpiryWithRegistrationData = ({
 
   if (!data) return null
 
-  const displayGrace =
-    protocolVersion === 'ENSv2' && error && data.expiry !== null
-      ? v2GraceStatus(
-          { expiry: data.expiry, graceEnd: data.graceEnd },
-          Math.floor(Date.now() / 1000),
-        )
-      : grace
-  const graceEndDate = displayGrace.isInGrace
-    ? displayGrace.graceEndDate
-    : undefined
+  const { graceEndDate } = gracePresentation(grace)
   const showsExpiry = protocolVersion === 'ENSv1' || !graceEndDate
   const resolving = getResolvingExpiry({
     expiryDate,
@@ -179,9 +202,15 @@ export const ExpiryWithRegistrationData = ({
         ) : (
           <ExpiresRow resolving={resolving} action={expiryAction} />
         ))}
-      {data.registeredAt !== null && (
-        <RegisteredRow name={name} registeredAt={data.registeredAt} />
-      )}
+      {data.registeredAt !== null ? (
+        <IndexedRegistration name={name} registeredAt={data.registeredAt} />
+      ) : data.registrationRegistry ? (
+        <NativeRegistration
+          name={name}
+          registryAddress={data.registrationRegistry}
+          expiry={data.expiry}
+        />
+      ) : null}
       {graceEndDate && <GraceEndsRow graceEndDate={graceEndDate} />}
     </>
   )
