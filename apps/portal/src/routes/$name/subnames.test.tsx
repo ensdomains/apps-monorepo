@@ -225,10 +225,14 @@ vi.mock(
 
 /** The parent's own expiry, which every ENSv2 subname here lapses with. */
 const PARENT_EXPIRY_SECONDS = Date.UTC(2029, 9, 13, 12) / 1000
+let parentExpiryFails = false
 vi.mock('@/features/profile/hooks/useRegistrationData', () => ({
   getRegistrationDataQueryOptions: ({ name }: { name: string }) => ({
     queryKey: ['registrationData', name],
-    queryFn: () => ({ expiry: PARENT_EXPIRY_SECONDS }),
+    queryFn: () => {
+      if (parentExpiryFails) throw new Error('offline')
+      return { expiry: PARENT_EXPIRY_SECONDS }
+    },
   }),
 }))
 
@@ -292,6 +296,7 @@ beforeEach(() => {
   v1State = null
   isV1Unowned = false
   subnamesFail = false
+  parentExpiryFails = false
   subregistryIsRegistry = true
   isRegistryParams.mockReset()
   registriesFail = false
@@ -472,6 +477,22 @@ describe('V1 subname deletion', () => {
     owner,
     v1Wrapping: { isWrapped: false },
     subnameCount,
+  })
+
+  it('retries a failed refresh after creating the first V1 child', async () => {
+    holdUnwrapped(CONNECTED)
+    subnames = []
+    const client = createTestQueryClient()
+    renderRoute(client)
+    await screen.findByText('No subnames yet')
+    subnamesFail = true
+    await act(() => client.refetchQueries({ queryKey: ['subnames', NAME] }))
+    const retry = await screen.findByRole('button', { name: /retry/i })
+    subnamesFail = false
+    subnames = [v1Row('leaf', 0)]
+    await userEvent.click(retry)
+    await screen.findByRole('table')
+    expect(retry).not.toBeInTheDocument()
   })
 
   it('keeps the V1 table mounted across a failed list refresh', async () => {
@@ -921,6 +942,30 @@ describe('subnames route role checks', () => {
       )
     },
   )
+
+  it('keeps the cached date but drops the extension advice on a failed parent refresh', async () => {
+    hasRootRenew = true
+    subnames = [
+      {
+        name: `undated.${NAME}`,
+        labelhash: labelhash('undated'),
+        owner: CONNECTED,
+        protocol: 'v2',
+        expiryDate: null,
+      },
+    ]
+    const client = createTestQueryClient()
+    renderRoute(client)
+    const table = within(await screen.findByRole('table'))
+    const advice = new RegExp(`extend ${NAME}`)
+    await table.findByLabelText(advice)
+    parentExpiryFails = true
+    await act(() => client.refetchQueries({ queryKey: ['registrationData'] }))
+    await waitFor(() => expect(table.queryByLabelText(advice)).toBeNull())
+    expect(table.getByText(`undated.${NAME}`).closest('tr')).toHaveTextContent(
+      `October 13, 2029 · Expires with ${NAME}`,
+    )
+  })
 
   it('shows a subname with no expiry of its own as lapsing with this name', async () => {
     subnames = [

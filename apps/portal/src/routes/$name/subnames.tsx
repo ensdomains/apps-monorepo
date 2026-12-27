@@ -347,11 +347,10 @@ const SubregistrySubnames = ({
   const parentExpiry = toParentExpiry({
     isLoading: ancestorExpiry.isLoading,
     namesAbove,
-    firstToExpire: ancestorExpiry.firstToExpire,
+    firstToExpire: ancestorExpiry.displayExpiry,
   })
   // A subname with no expiry of its own lasts until the first name above it expires, so that's what to extend.
-  const expiresWithName =
-    parentExpiry.status === 'ready' ? parentExpiry.parentExpiryName : undefined
+  const expiresWithName = ancestorExpiry.firstToExpire?.name
 
   const unregisterResources = useMemo(
     () =>

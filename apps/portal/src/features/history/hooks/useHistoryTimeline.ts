@@ -49,6 +49,7 @@ export type HistoryTimelineModel = {
   readonly isLoadMoreError: boolean
   readonly isLoading: boolean
   readonly error: TimelineQueryError | null
+  readonly refreshError: TimelineQueryError | null
   /** The anchor read failed, so the pinned first row may be missing. */
   readonly sourcesError: TimelineQueryError | null
   readonly openIds: ReadonlySet<string>
@@ -194,6 +195,7 @@ const useTimelineModel = (
     isLoadMoreError: pagesQuery.isFetchNextPageError,
     isLoading: pagesQuery.isLoading,
     error: pagesQuery.data ? null : pagesQuery.error,
+    refreshError: pagesQuery.isRefetchError ? pagesQuery.error : null,
     sourcesError,
   }
 }

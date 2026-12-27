@@ -72,6 +72,17 @@ const renderFeed = (pages: readonly TimelinePage[]) => {
 }
 
 describe('useTimelinePagesModel', () => {
+  it('reports a failed refresh of an empty page without blocking the feed', async () => {
+    const { result, queryFn, client } = renderFeed([page([])])
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    const error = new Error('offline')
+    queryFn.mockImplementationOnce(() => {
+      throw error
+    })
+    await act(() => client.refetchQueries())
+    await waitFor(() => expect(result.current.refreshError).toBe(error))
+    expect(result.current.error).toBeNull()
+  })
   it('keeps the recovered actions visible after a failed refresh', async () => {
     const { result, queryFn, client, rerender } = renderFeed([
       { ...page(events(1)), isPartial: true },

@@ -1,11 +1,49 @@
+import { BignameError } from '@ens-apps/indexer/bigname'
 import { zeroAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
+  canRecoverRegistration,
+  canRecoverSubnames,
   chainGrace,
   expirySource,
   isNativeRegistration,
   registrationStep,
 } from './registrationDecisions'
+
+const stale = new BignameError({ code: 'stale', message: 'behind' })
+const missing = new BignameError({ code: 'not_found', message: 'missing' })
+
+it.each([
+  [{}, true],
+  [{ types: ['registration'], kinds: ['LabelRegistered'] }, true],
+  [{ error: missing }, false],
+  [{ aborted: true }, false],
+  [{ cursor: 'next' }, false],
+  [{ order: 'asc' }, false],
+  [{ types: ['record'] }, false],
+  [{ kinds: [] }, false],
+] as const)('checks registration recovery for %o', (overrides, expected) => {
+  expect(canRecoverRegistration({ error: stale, ...overrides })).toBe(expected)
+})
+
+it.each([
+  [{}, true],
+  [{ error: missing }, false],
+  [{ aborted: true }, false],
+  [{ cursor: 'next' }, false],
+  [{ mode: 'count' }, false],
+  [{ protocolVersion: 'ENSv1' }, false],
+  [{ includeExpired: true }, false],
+] as const)('checks subname recovery for %o', (overrides, expected) => {
+  expect(
+    canRecoverSubnames({
+      error: stale,
+      mode: 'list',
+      protocolVersion: 'ENSv2',
+      ...overrides,
+    }),
+  ).toBe(expected)
+})
 
 it.each([
   ['0x123', 'alice', 1n, true],

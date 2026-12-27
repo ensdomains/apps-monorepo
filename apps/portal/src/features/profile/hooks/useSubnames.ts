@@ -66,6 +66,7 @@ import {
   isNormalizedLabel,
 } from '@/utils/token/isNormalized'
 import type { ProtocolVersion } from '@/utils/types'
+import { canRecoverSubnames } from '../registrationDecisions'
 
 class GetSubnamesError extends TaggedError('GetSubnamesError')<{
   cause: BignameError
@@ -308,14 +309,7 @@ const readSubnames = (
       }),
     )
     .orElse((error) => {
-      if (
-        query.mode === 'list' &&
-        isStale(error) &&
-        !signal?.aborted &&
-        query.protocolVersion === 'ENSv2' &&
-        !query.cursor &&
-        !query.includeExpired
-      ) {
+      if (canRecoverSubnames({ ...query, error, aborted: signal?.aborted })) {
         const failure = new GetSubnamesError({ cause: error })
         return safeGetClient()
           .asyncAndThen((client) =>

@@ -1,7 +1,15 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient } from '@/test-utils/providers'
+import { useFirstToExpire } from '../hooks/useFirstToExpire'
+import { useGraceStatus } from '../hooks/useGraceStatus'
 import { ExpiryWithRegistrationData } from './ExpiryWithRegistrationData'
 
 const PARENT_EXPIRY = Date.UTC(2030, 5, 15) / 1000
@@ -73,6 +81,33 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it('does not use a failed lease refresh for ownership or extension decisions', async () => {
+    const client = createTestQueryClient()
+    const name = 'unread.eth'
+    const key = ['registrationData', name]
+    const now = Math.floor(Date.now() / 1000)
+    client.setQueryData(key, { expiry: now - 100, graceEnd: now + 86400 })
+    const { result } = renderHook(
+      () => ({
+        grace: useGraceStatus({ name, protocolVersion: 'ENSv2' }),
+        parent: useFirstToExpire([name]),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    )
+    expect(result.current.grace.isInGrace).toBe(true)
+    expect(result.current.parent.firstToExpire?.name).toBe(name)
+    await act(() => client.refetchQueries({ queryKey: key }))
+    await waitFor(() =>
+      expect(result.current.grace.error).toBeInstanceOf(Error),
+    )
+    expect(result.current.grace.isExpired).toBe(false)
+    expect(result.current.grace.isInGrace).toBe(false)
+    expect(result.current.parent.firstToExpire).toBeNull()
+  })
   it('keeps the grace end from the last successful detail on a failed refresh', async () => {
     const client = createTestQueryClient()
     const key = ['registrationData', 'unread.eth']

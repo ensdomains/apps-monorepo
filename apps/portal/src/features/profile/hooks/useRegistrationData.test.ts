@@ -44,6 +44,31 @@ vi.mock('viem/actions', async (original) => ({
   ) => ({ timestamp: blockNumber === 12344001n ? 1797337152n : 1797337140n }),
 }))
 
+it('returns expiry while optional registration logs are stalled', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.mocked(bigname.name).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    owner.mockResolvedValue({
+      protocolVersion: 'ENSv2',
+      registryAddress: '0x1111111111111111111111111111111111111111',
+    })
+    expiry.mockResolvedValue(1828894740n)
+    logs.mockImplementationOnce(() => new Promise(() => {}))
+    const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
+    const detail = new QueryClient().fetchQuery(options).then(options.select)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(logs).toHaveBeenCalled()
+    expect(await Promise.race([detail, 'pending'])).toMatchObject({
+      expiry: 1828894740,
+      registeredAt: null,
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('links a native grant when both indexed reads are stale', async () => {
   const stale = errAsync(new BignameError({ code: 'stale', message: 'behind' }))
   vi.mocked(bigname.name).mockReturnValue(stale)

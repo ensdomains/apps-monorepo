@@ -15,6 +15,7 @@ import { errAsync, fromPromise, okAsync, type ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { envConfig } from '@/config'
 import { latestRegistration } from '@/features/profile/onchainRegistration'
+import { canRecoverRegistration } from '@/features/profile/registrationDecisions'
 import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
@@ -166,12 +167,14 @@ export const fetchNameHistoryPage = ({
           if (error.cause.code === 'not_found' && !cursor)
             return okAsync<TimelinePage, GetTimelineEventPageError>(EMPTY_PAGE)
           if (
-            !isStale(error.cause) ||
-            signal?.aborted ||
-            cursor ||
-            order === 'asc' ||
-            (types && !types.includes('registration')) ||
-            (kinds && !kinds.includes('LabelRegistered'))
+            canRecoverRegistration({
+              error: error.cause,
+              aborted: signal?.aborted,
+              cursor,
+              order,
+              types,
+              kinds,
+            }) === false
           )
             return errAsync(error)
           return safeGetClient()

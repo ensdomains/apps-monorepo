@@ -16,8 +16,12 @@ export const useFirstToExpire = (names: readonly string[]) => {
       return [[name, expiry === null ? null : new Date(expiry * 1000)] as const]
     }),
   )
+  const displayExpiry = getFirstToExpire(names, expiryOf)
   return {
-    firstToExpire: getFirstToExpire(names, expiryOf),
+    displayExpiry,
+    firstToExpire: queries.some((query) => query.isError)
+      ? null
+      : displayExpiry,
     isLoading: queries.some((query) => query.isLoading),
   }
 }

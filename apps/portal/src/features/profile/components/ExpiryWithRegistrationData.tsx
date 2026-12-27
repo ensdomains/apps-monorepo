@@ -17,7 +17,7 @@ import {
 } from '@/utils/names/addressNames'
 import type { ProtocolVersion } from '@/utils/types'
 import { useFirstToExpire } from '../hooks/useFirstToExpire'
-import { useGraceStatus } from '../hooks/useGraceStatus'
+import { useGraceStatus, v2GraceStatus } from '../hooks/useGraceStatus'
 import {
   getRegistrationDataQueryOptions,
   getRegistrationTxQueryOptions,
@@ -150,13 +150,22 @@ export const ExpiryWithRegistrationData = ({
 
   if (!data) return null
 
-  const graceEndDate = grace.isInGrace ? grace.graceEndDate : undefined
+  const displayGrace =
+    protocolVersion === 'ENSv2' && error && data.expiry !== null
+      ? v2GraceStatus(
+          { expiry: data.expiry, graceEnd: data.graceEnd },
+          Math.floor(Date.now() / 1000),
+        )
+      : grace
+  const graceEndDate = displayGrace.isInGrace
+    ? displayGrace.graceEndDate
+    : undefined
   const showsExpiry = protocolVersion === 'ENSv1' || !graceEndDate
   const resolving = getResolvingExpiry({
     expiryDate,
     ...(ancestors.length > 0 && {
-      parentExpiryDate: ancestorExpiry.firstToExpire?.date ?? null,
-      parentExpiryName: ancestorExpiry.firstToExpire?.name,
+      parentExpiryDate: ancestorExpiry.displayExpiry?.date ?? null,
+      parentExpiryName: ancestorExpiry.displayExpiry?.name,
     }),
   })
 

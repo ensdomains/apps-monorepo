@@ -96,6 +96,32 @@ const nativeRegistrationTime = async (
     : null
 }
 
+const boundedRegistrationTime = async (
+  client: Client,
+  name: string,
+  registryAddress: Address,
+  signal?: AbortSignal,
+) => {
+  const deadline = new AbortController()
+  const scan = signal
+    ? AbortSignal.any([signal, deadline.signal])
+    : deadline.signal
+  const timer = setTimeout(() => deadline.abort(), 1500)
+  try {
+    return await Promise.race([
+      nativeRegistrationTime(client, name, registryAddress, scan).catch(
+        () => null,
+      ),
+      new Promise<null>((resolve) =>
+        scan.addEventListener('abort', () => resolve(null), { once: true }),
+      ),
+    ])
+  } finally {
+    clearTimeout(timer)
+    deadline.abort()
+  }
+}
+
 const dates = (
   expiry: bigint,
   grace: bigint,
@@ -121,9 +147,7 @@ export async function readChainDates(
     const { registryAddress } = source
     const [expiry, registeredAt] = await Promise.all([
       getExpiry(client, { name, registryAddress }),
-      nativeRegistrationTime(client, name, registryAddress, signal).catch(
-        () => null,
-      ),
+      boundedRegistrationTime(client, name, registryAddress, signal),
     ])
     signal?.throwIfAborted()
     return dates(expiry, chainGrace(name), registeredAt)

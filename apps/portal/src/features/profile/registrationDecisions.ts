@@ -1,10 +1,50 @@
 import {
+  type BignameError,
+  type EventKind,
+  type EventType,
+  isStale,
+} from '@ens-apps/indexer/bigname'
+import {
   SECONDS_PER_DAY,
   V2_GRACE_PERIOD_DAYS,
 } from '@ens-apps/utils/gracePeriod'
 import type { Hash } from 'viem'
 import type { ResolvedEnsOwner } from '@/utils/ens/resolveEnsOwner'
 import { isEthName, isRegistrable } from '@/utils/ens/tldHelpers'
+import type { ProtocolVersion } from '@/utils/types'
+
+type RecoveryRequest = {
+  readonly error: BignameError
+  readonly aborted?: boolean
+  readonly cursor?: string
+}
+
+const isStaleFirstPage = ({ error, aborted, cursor }: RecoveryRequest) =>
+  isStale(error) && aborted !== true && Boolean(cursor) === false
+
+export const canRecoverRegistration = (
+  request: RecoveryRequest & {
+    readonly order?: 'asc' | 'desc'
+    readonly types?: readonly EventType[]
+    readonly kinds?: readonly EventKind[]
+  },
+) =>
+  isStaleFirstPage(request) &&
+  request.order !== 'asc' &&
+  (request.types?.includes('registration') ?? true) &&
+  (request.kinds?.includes('LabelRegistered') ?? true)
+
+export const canRecoverSubnames = (
+  request: RecoveryRequest & {
+    readonly mode: 'count' | 'list'
+    readonly protocolVersion: ProtocolVersion
+    readonly includeExpired?: boolean
+  },
+) =>
+  isStaleFirstPage(request) &&
+  request.mode === 'list' &&
+  request.protocolVersion === 'ENSv2' &&
+  request.includeExpired !== true
 
 export const chainGrace = (name: string) =>
   isRegistrable(name) ? BigInt(V2_GRACE_PERIOD_DAYS * SECONDS_PER_DAY) : 0n

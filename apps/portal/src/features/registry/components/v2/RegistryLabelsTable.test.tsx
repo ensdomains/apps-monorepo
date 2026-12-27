@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SECONDS_PER_DAY } from '@/lib/constants/duration'
@@ -82,6 +82,23 @@ describe('RegistryLabelsTable expiry', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('retains the displayed parent date when its refresh fails', async () => {
+    const client = createTestQueryClient()
+    const view = () => (
+      <QueryClientProvider client={client}>
+        <RegistryLabelsTable address="0x0000000000000000000000000000000000000001" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view())
+    await screen.findByText('beep')
+    isParentReadFailing = true
+    await act(() => client.refetchQueries({ queryKey: ['registrationData'] }))
+    rerender(view())
+    expect(rowText('beep')).toContain(
+      'February 13, 2027 · Expires with parent.eth',
+    )
   })
 
   it('dates each label by when it stops resolving, naming its registry’s name when that comes first', async () => {

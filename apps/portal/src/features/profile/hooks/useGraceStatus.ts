@@ -95,7 +95,7 @@ export function useGraceStatus({
         error: null,
       }
     }
-    if (v2Query.error && !v2Query.data) {
+    if (v2Query.error) {
       return {
         isInGrace: false,
         isExpired: false,

@@ -118,6 +118,12 @@ export const HistoryTimelineView = ({
   )
 
   const showBreak = hasMore && breakContent != null
+  const refreshWarning = model.refreshError && (
+    <ErrorMessage
+      compact
+      description="Couldn’t refresh history. Events may be missing."
+    />
+  )
 
   const breakRow =
     breakContent === 'load-more' ? (
@@ -155,11 +161,13 @@ export const HistoryTimelineView = ({
     return (
       <div className="flex w-full min-w-0 flex-col gap-4">
         {header}
-        <EmptyTimelineMessage
-          canLoadMore={showBreak}
-          title={emptyTitle}
-          description={emptyDescription}
-        />
+        {refreshWarning ?? (
+          <EmptyTimelineMessage
+            canLoadMore={showBreak}
+            title={emptyTitle}
+            description={emptyDescription}
+          />
+        )}
         {showBreak && <TimelineFrame>{breakRow}</TimelineFrame>}
         {disclosures}
       </div>
@@ -177,6 +185,7 @@ export const HistoryTimelineView = ({
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 sm:gap-6">
       {header}
+      {refreshWarning}
 
       <TimelineFrame>
         <ActionTimeline
