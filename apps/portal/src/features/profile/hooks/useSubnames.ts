@@ -53,7 +53,7 @@ import {
 } from 'viem'
 import { getLogs, readContract } from 'viem/actions'
 import { getAction } from 'viem/utils'
-import { readV2LogWindows } from '@/lib/v2Logs'
+import { ROLES_FROM_BLOCK } from '@/lib/roles/rolesFromBlock'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import {
   missingDataStaleTime,
@@ -244,21 +244,18 @@ const readChainSubnames = async (
   if (!address) return null
   if (address === zeroAddress) return toChainSubnames(name, [])
   const labels = new Map<Hex, string>()
-  const windows = readV2LogWindows(client, signal, (range) =>
-    getLogs(client, {
-      address,
-      event: labelRegisteredEventSnippet[0],
-      strict: true,
-      ...range,
-    }),
-  )
-  for await (const logs of windows) {
-    if (logs.isErr()) return null
-    for (const { args } of logs.value) {
-      labels.set(args.labelHash, args.label)
-      // Never pass a truncated scan off as a total or fan out over an entire large registry.
-      if (labels.size > SUBNAMES_PAGE_SIZE) return null
-    }
+  signal?.throwIfAborted()
+  const logs = await getLogs(client, {
+    address,
+    event: labelRegisteredEventSnippet[0],
+    strict: true,
+    fromBlock: ROLES_FROM_BLOCK,
+    toBlock: 'latest',
+  })
+  for (const { args } of logs) {
+    labels.set(args.labelHash, args.label)
+    // Never pass a truncated scan off as a total or fan out over an entire large registry.
+    if (labels.size > SUBNAMES_PAGE_SIZE) return null
   }
   signal?.throwIfAborted()
   const read = getAction(client, readContract, 'readContract')

@@ -9,7 +9,6 @@ const listEvents = vi.fn()
 const { logs } = vi.hoisted(() => ({ logs: vi.fn() }))
 vi.mock('viem/actions', async (original) => ({
   ...(await original<typeof import('viem/actions')>()),
-  getBlockNumber: async () => 12344228n,
   getLogs: logs,
   getBlock: async (
     _client: unknown,
@@ -134,7 +133,7 @@ describe('fetchNameHistoryPage', () => {
         new BignameError({ code, message: 'no snapshot' }),
       )
       logs.mockImplementation(async (_client, { fromBlock, toBlock }) =>
-        fromBlock <= 12344000n && toBlock >= 12344000n
+        fromBlock <= 12344000n && toBlock === 'latest'
           ? [
               {
                 blockNumber: 12344000n,

@@ -2,19 +2,16 @@ import { expect, it } from 'vitest'
 import { resolverKeyFallback, shouldRetryLegacy } from './resolverKeyDecisions'
 
 it.each([
-  [true, true, 'network', true, 'stop'],
-  [false, false, 'not_found', true, 'legacy'],
-  [false, true, 'not_found', false, 'windowed'],
-  [false, false, 'network', false, 'windowed'],
-  [false, false, 'not_found', false, 'direct'],
+  [true, true, 'stop'],
+  [true, false, 'stop'],
+  [false, true, 'legacy'],
+  [false, false, 'direct'],
 ] as const)(
-  'chooses resolver discovery for cancelled=%s missing=%s error=%s public=%s',
-  (isAborted, isInventoryUnavailable, code, isPublicResolver, expected) => {
+  'chooses resolver discovery for cancelled=%s public=%s',
+  (isAborted, isPublicResolver, expected) => {
     expect(
       resolverKeyFallback({
         isAborted,
-        isInventoryUnavailable,
-        code,
         isPublicResolver,
       }),
     ).toBe(expected)

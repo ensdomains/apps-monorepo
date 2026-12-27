@@ -37,7 +37,6 @@ vi.mock('@ensdomains/ensjs/public/v2', async (original) => ({
 }))
 vi.mock('viem/actions', async (original) => ({
   ...(await original<typeof import('viem/actions')>()),
-  getBlockNumber: async () => 12344228n,
   getLogs: logs,
   getBlock: async (
     _client: unknown,
@@ -227,8 +226,13 @@ it.each([
       args: { tokenId: 1n, label: 'alice' },
     }
     logs.mockImplementation(async (_client, { event, fromBlock, toBlock }) => {
-      if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
-      if (fromBlock > blockNumber || toBlock < blockNumber) return []
+      if (
+        fromBlock > blockNumber ||
+        (toBlock !== 'latest' && toBlock < blockNumber)
+      )
+        return []
+      if (event.name === 'LabelRegistered' && toBlock !== 'latest')
+        throw new Error('Expected a single read through latest')
       if (event.name === 'NameRegistered' && fromBlock !== toBlock) return []
       return [grant]
     })

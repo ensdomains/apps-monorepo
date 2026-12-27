@@ -40,7 +40,6 @@ vi.mock('@ensdomains/ensjs/public/v2', () => ({
 }))
 vi.mock('viem/actions', async (original) => ({
   ...(await original<typeof import('viem/actions')>()),
-  getBlockNumber: async () => 12344228n,
   getLogs: logs,
 }))
 
@@ -369,8 +368,7 @@ describe('getSubnamePagesQueryOptions', () => {
         args: { label, labelHash: labelhash(label) },
       })
       logs.mockImplementation(async (_client, { fromBlock, toBlock }) => {
-        if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
-        return fromBlock <= 12340000n && toBlock >= 12340000n
+        return fromBlock <= 12340000n && toBlock === 'latest'
           ? [child('one'), child('one'), child('old')]
           : []
       })

@@ -16,7 +16,6 @@ import { match } from 'ts-pattern'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
 import { isOfficialPublicResolver } from '@/lib/constants/universalResolver'
-import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
 import { partialDataStaleTime } from '@/utils/queryClient'
@@ -142,83 +141,30 @@ export const isUnindexedResolver = ({
 const NO_RECORD_KEYS = parseRecordKeys([])
 const INCOMPLETE_KEYS = { ...NO_RECORD_KEYS, isPartial: true }
 
-async function* resolverKeyWindows(
-  client: Parameters<typeof getResolverRecordKeys>[0],
+/** The keys read from the resolver's own logs, for when bigname can't answer. */
+const getRecordKeysOnChain = (
   name: string,
   resolverAddress: Address,
-  mode: 'legacy' | 'windowed',
-  signal?: AbortSignal,
-) {
-  if (mode === 'legacy') {
-    yield* legacyResolverKeys(client, name, resolverAddress, signal)
-    return
-  }
-  const windows = readV2LogWindows(client, signal, (range) =>
-    getResolverRecordKeys(client, { name, resolverAddress, ...range }),
-  )
-  for await (const result of windows) {
-    if (
-      result.isErr() &&
-      shouldRetryLegacy(result.error, signal?.aborted ?? false)
-    ) {
-      yield* legacyResolverKeys(client, name, resolverAddress, signal)
-      return
-    }
-    yield result
-  }
-}
-
-const readResolverKeys = async (
-  client: Parameters<typeof getResolverRecordKeys>[0],
-  name: string,
-  resolverAddress: Address,
-  mode: 'legacy' | 'windowed',
-  signal?: AbortSignal,
-) => {
-  const keys: string[] = []
-  let isPartial = false
-  const windows = resolverKeyWindows(
-    client,
-    name,
-    resolverAddress,
-    mode,
-    signal,
-  )
-  for await (const result of windows) {
-    if (result.isErr()) {
-      isPartial = true
-      break
-    }
-    keys.push(...result.value.texts.map((key) => `text:${key}`))
-    keys.push(...result.value.coinTypes.map((coin) => `addr:${coin}`))
-  }
-  return { ...parseRecordKeys(unique(keys)), isPartial }
-}
-
-const getWindowedRecordKeys = (
-  name: string,
-  resolver: Address,
-  mode: 'legacy' | 'windowed',
+  mode: 'legacy' | 'direct',
   signal?: AbortSignal,
 ) =>
   safeGetClient()
-    .asyncAndThen((client) =>
-      fromPromise(
-        readResolverKeys(client, name, resolver, mode, signal),
+    .asyncAndThen((client) => {
+      const readLegacy = () =>
+        fromPromise(
+          legacyResolverKeys(client, name, resolverAddress),
+          (cause) => cause,
+        )
+      if (mode === 'legacy') return readLegacy()
+      return fromPromise(
+        getResolverRecordKeys(client, { resolverAddress, name }),
         (cause) => cause,
-      ),
-    )
-    .orElse(() => okAsync(INCOMPLETE_KEYS))
-
-/** The keys read from the resolver's own logs, for when bigname can't answer. */
-const getRecordKeysOnChain = (name: string, resolver: Address) =>
-  safeGetClient()
-    .asyncAndThen((client) =>
-      fromPromise(
-        getResolverRecordKeys(client, { resolverAddress: resolver, name }),
-        (cause) => cause,
-      ),
-    )
+      ).orElse((error) =>
+        shouldRetryLegacy(error, signal?.aborted ?? false)
+          ? readLegacy()
+          : errAsync(error),
+      )
+    })
     .map(({ texts, coinTypes }) =>
       parseRecordKeys([
         ...texts.map((key) => `text:${key}`),
@@ -280,19 +226,14 @@ const getWildcardRecordKeys = ({
             ...(data.inventory ?? NO_KEYS).unsupported_keys,
           ]),
         )
-        .orElse((error) => {
+        .orElse(() => {
           const mode = resolverKeyFallback({
             isAborted: signal?.aborted ?? false,
-            isInventoryUnavailable,
-            code: error.code,
             isPublicResolver: isOfficialPublicResolver(answeringResolver),
           })
-          return match(mode)
-            .with('stop', () => okAsync(NO_RECORD_KEYS))
-            .with('direct', () => getRecordKeysOnChain(name, answeringResolver))
-            .otherwise((strategy) =>
-              getWindowedRecordKeys(name, answeringResolver, strategy, signal),
-            )
+          return mode === 'stop'
+            ? okAsync(NO_RECORD_KEYS)
+            : getRecordKeysOnChain(name, answeringResolver, mode, signal)
         })
     : okAsync(NO_RECORD_KEYS)
 

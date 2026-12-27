@@ -7,7 +7,7 @@ import { ethRegistrarNameRegisteredEventSnippet } from '@ensdomains/ensjs-abi/v2
 import { labelRegisteredEventSnippet } from '@ensdomains/ensjs-abi/v2/userRegistry'
 import { type Address, labelhash, zeroAddress } from 'viem'
 import { getBlock, getLogs } from 'viem/actions'
-import { readV2LogWindows } from '@/lib/v2Logs'
+import { ROLES_FROM_BLOCK } from '@/lib/roles/rolesFromBlock'
 import { getExpiredV2Token, resolveEnsOwner } from '@/utils/ens/resolveEnsOwner'
 import { isRegistrable } from '@/utils/ens/tldHelpers'
 import { isContractRevert } from '@/utils/errors/isContractRevert'
@@ -37,27 +37,24 @@ export async function latestRegistration(
     registryAddress ?? (await getNameRegistries(client, { name }))[1]
   if (!address || address === zeroAddress) return null
   const label = name.split('.')[0]
-  const windows = readV2LogWindows(client, signal, (range) =>
-    getLogs(client, {
-      ...range,
-      address,
-      event: labelRegisteredEventSnippet[0],
-      args: { labelHash: labelhash(label) },
-      strict: true,
-    }),
-  )
-  for await (const logs of windows) {
-    if (logs.isErr()) return Promise.reject(logs.error)
-    for (const log of logs.value.toReversed()) {
-      signal?.throwIfAborted()
-      const { timestamp } = await getBlock(client, {
-        blockNumber: log.blockNumber,
-      })
-      const step = registrationStep(timestamp, bounds)
-      if (step === 'stop') return null
-      if (step === 'skip') continue
-      return { log, timestamp, address }
-    }
+  signal?.throwIfAborted()
+  const logs = await getLogs(client, {
+    fromBlock: ROLES_FROM_BLOCK,
+    toBlock: 'latest',
+    address,
+    event: labelRegisteredEventSnippet[0],
+    args: { labelHash: labelhash(label) },
+    strict: true,
+  })
+  for (const log of logs.toReversed()) {
+    signal?.throwIfAborted()
+    const { timestamp } = await getBlock(client, {
+      blockNumber: log.blockNumber,
+    })
+    const step = registrationStep(timestamp, bounds)
+    if (step === 'stop') return null
+    if (step === 'skip') continue
+    return { log, timestamp, address }
   }
   return null
 }

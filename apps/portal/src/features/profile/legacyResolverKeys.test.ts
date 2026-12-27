@@ -10,7 +10,7 @@ import {
 import { expect, it } from 'vitest'
 import { legacyResolverKeys } from './legacyResolverKeys'
 
-it('decodes both three-argument TextChanged layouts in the same window', async () => {
+it('decodes both three-argument TextChanged layouts in the same response', async () => {
   const address = '0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63'
   const name = 'alice.eth'
   const topics = [
@@ -47,9 +47,6 @@ it('decodes both three-argument TextChanged layouts in the same window', async (
       },
     }),
   })
-  const keys = []
-  for await (const result of legacyResolverKeys(client, name, address)) {
-    if (result.isOk()) keys.push(...result.value.texts)
-  }
-  expect(keys.sort()).toEqual(['early', 'later'])
+  const { texts } = await legacyResolverKeys(client, name, address)
+  expect(texts.toSorted()).toEqual(['early', 'later'])
 })
