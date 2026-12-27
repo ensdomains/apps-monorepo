@@ -77,26 +77,40 @@ it('returns expiry before a slow native grant and still recovers its date and li
     expect(logs).not.toHaveBeenCalled()
     if (data.registrationRegistry === undefined)
       throw new Error('Missing registry')
+    const lease = {
+      name,
+      registryAddress: data.registrationRegistry,
+      tokenId: '1',
+      expiry: data.expiry,
+    }
     const registration = client.fetchQuery(
-      getNativeRegistrationQueryOptions({
-        name,
-        registryAddress: data.registrationRegistry,
-        expiry: data.expiry,
-      }),
+      getNativeRegistrationQueryOptions(lease),
     )
     await vi.advanceTimersByTimeAsync(2000)
     expect(await registration).toEqual({
       registeredAt: 1797337140,
       transactionHash: '0x123',
     })
-    const nextGrant = { ...grant, transactionHash: '0x456' }
+    const renewed = { ...lease, expiry: 1850000000 }
+    expect(
+      await client.fetchQuery(getNativeRegistrationQueryOptions(renewed)),
+    ).toEqual({
+      registeredAt: 1797337140,
+      transactionHash: '0x123',
+    })
+    expect(logs).toHaveBeenCalledTimes(2)
+    const nextGrant = {
+      ...grant,
+      args: { ...grant.args, tokenId: 2n },
+      transactionHash: '0x456',
+    }
     logs.mockResolvedValueOnce([nextGrant]).mockResolvedValueOnce([nextGrant])
     expect(
       await client.fetchQuery(
         getNativeRegistrationQueryOptions({
           name,
           registryAddress: data.registrationRegistry,
-          expiry: 1900000000,
+          tokenId: '2',
         }),
       ),
     ).toMatchObject({ transactionHash: '0x456' })
@@ -104,6 +118,36 @@ it('returns expiry before a slow native grant and still recovers its date and li
     vi.useRealTimers()
   }
 })
+
+it.each(['failed', 'stale', 'unsupported', 'mismatch'] as const)(
+  'reads chain dates for an HTTP 200 with read_status %s',
+  async (read_status) => {
+    vi.mocked(bigname.name).mockReturnValue(
+      okAsync({
+        data: {
+          name: 'alice.eth',
+          display_name: 'alice.eth',
+          namehash: '0xabc',
+          namespace: 'ens',
+          read_status,
+        },
+        meta: { as_of: {} },
+      }),
+    )
+    owner.mockResolvedValue({
+      protocolVersion: 'ENSv2',
+      registryAddress: '0x1111111111111111111111111111111111111111',
+    })
+    expiry.mockResolvedValue(1828894740n)
+    const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
+    expect(
+      options.select(await new QueryClient().fetchQuery(options)),
+    ).toMatchObject({
+      expiry: 1828894740,
+      registrationRegistry: '0x1111111111111111111111111111111111111111',
+    })
+  },
+)
 
 it('returns expiry while optional registration logs are stalled', async () => {
   vi.useFakeTimers()
@@ -125,10 +169,10 @@ it('returns expiry while optional registration logs are stalled', async () => {
       expiry: 1828894740,
       registeredAt: null,
     })
-    const { registrationRegistry, expiry: leaseExpiry } = await detail
+    const { registrationRegistry } = await detail
     if (registrationRegistry === undefined) throw new Error('Missing registry')
     const scan = getNativeRegistrationQueryOptions({
-      expiry: leaseExpiry,
+      tokenId: '1',
       name: 'alice.eth',
       registryAddress: registrationRegistry,
     })
@@ -142,49 +186,59 @@ it('returns expiry while optional registration logs are stalled', async () => {
   }
 })
 
-it('links a native grant when both indexed reads are stale', async () => {
-  const stale = errAsync(new BignameError({ code: 'stale', message: 'behind' }))
-  vi.mocked(bigname.name).mockReturnValue(stale)
-  vi.mocked(bigname.nameHistory).mockReturnValue(stale)
-  owner.mockResolvedValue({
-    protocolVersion: 'ENSv2',
-    registryAddress: '0x1111111111111111111111111111111111111111',
-  })
-  expiry.mockResolvedValue(1828894740n)
-  const blockNumber = 12340000n
-  const grant = {
-    blockNumber,
-    transactionHash: '0x123',
-    args: { tokenId: 1n, label: 'alice' },
-  }
-  logs.mockImplementation(async (_client, { event, fromBlock, toBlock }) => {
-    if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
-    if (fromBlock > blockNumber || toBlock < blockNumber) return []
-    if (event.name === 'NameRegistered' && fromBlock !== toBlock) return []
-    return [grant]
-  })
-  const client = new QueryClient()
-  const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
-  const { registrationRegistry, expiry: leaseExpiry } = options.select(
-    await client.fetchQuery(options),
-  )
-  if (registrationRegistry === undefined) throw new Error('Missing registry')
-  const grantData = await client.fetchQuery(
-    getNativeRegistrationQueryOptions({
-      name: 'alice.eth',
-      registryAddress: registrationRegistry,
-      expiry: leaseExpiry,
-    }),
-  )
-  expect(grantData?.registeredAt).toBe(1797337140)
-  if (grantData == null) throw new Error('Missing native registration date')
-  const { registeredAt } = grantData
-  expect(
-    await client.fetchQuery(
-      getRegistrationTxQueryOptions({ name: 'alice.eth', registeredAt }),
-    ),
-  ).toBe('0x123')
-})
+it.each([
+  'stale',
+  'network',
+  'internal_error',
+  'request_timeout',
+  'malformed_response',
+  'unsupported',
+] as const)(
+  'links a native grant when both indexed reads fail: %s',
+  async (code) => {
+    const failure = errAsync(new BignameError({ code, message: 'unavailable' }))
+    vi.mocked(bigname.name).mockReturnValue(failure)
+    vi.mocked(bigname.nameHistory).mockReturnValue(failure)
+    owner.mockResolvedValue({
+      protocolVersion: 'ENSv2',
+      registryAddress: '0x1111111111111111111111111111111111111111',
+    })
+    expiry.mockResolvedValue(1828894740n)
+    const blockNumber = 12340000n
+    const grant = {
+      blockNumber,
+      transactionHash: '0x123',
+      args: { tokenId: 1n, label: 'alice' },
+    }
+    logs.mockImplementation(async (_client, { event, fromBlock, toBlock }) => {
+      if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
+      if (fromBlock > blockNumber || toBlock < blockNumber) return []
+      if (event.name === 'NameRegistered' && fromBlock !== toBlock) return []
+      return [grant]
+    })
+    const client = new QueryClient()
+    const options = getRegistrationDataQueryOptions({ name: 'alice.eth' })
+    const { registrationRegistry } = options.select(
+      await client.fetchQuery(options),
+    )
+    if (registrationRegistry === undefined) throw new Error('Missing registry')
+    const grantData = await client.fetchQuery(
+      getNativeRegistrationQueryOptions({
+        name: 'alice.eth',
+        registryAddress: registrationRegistry,
+        tokenId: '1',
+      }),
+    )
+    expect(grantData?.registeredAt).toBe(1797337140)
+    if (grantData == null) throw new Error('Missing native registration date')
+    const { registeredAt } = grantData
+    expect(
+      await client.fetchQuery(
+        getRegistrationTxQueryOptions({ name: 'alice.eth', registeredAt }),
+      ),
+    ).toBe('0x123')
+  },
+)
 
 it('does not date a migrated name by its V2 grant and retries partial detail', async () => {
   vi.mocked(bigname.name).mockReturnValue(
@@ -216,14 +270,14 @@ it('does not date a migrated name by its V2 grant and retries partial detail', a
     expiry: 1828894740,
   })
   expect(detail).toMatchObject({ isPartial: true })
-  const { registrationRegistry, expiry: leaseExpiry } = options.select(detail)
+  const { registrationRegistry } = options.select(detail)
   if (registrationRegistry === undefined) throw new Error('Missing registry')
   expect(
     await client.fetchQuery(
       getNativeRegistrationQueryOptions({
         name: 'alice.eth',
         registryAddress: registrationRegistry,
-        expiry: leaseExpiry,
+        tokenId: '1',
       }),
     ),
   ).toBeNull()

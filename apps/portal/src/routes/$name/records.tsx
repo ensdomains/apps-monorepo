@@ -42,7 +42,7 @@ export const Route = createFileRoute('/$name/records')({
   component: App,
   notFoundComponent: () => <NotFoundMessage />,
   loader: ({ params }) => {
-    return queryClient.prefetchQuery(
+    void queryClient.prefetchQuery(
       getProfileQueryOptions({ name: params.name }),
     )
   },

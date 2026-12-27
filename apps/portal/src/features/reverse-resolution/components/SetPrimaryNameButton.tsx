@@ -89,6 +89,7 @@ export const SetPrimaryNameButton = ({
 }) => {
   const {
     isOffered,
+    canResume,
     shouldShowResolverSetup,
     setupReason,
     checkAgain,
@@ -132,7 +133,7 @@ export const SetPrimaryNameButton = ({
           </DialogContent>
         </Dialog>
       )}
-      {canStart && isOffered && (
+      {(canResume || (canStart && isOffered)) && (
         <Button
           type="button"
           size={size}

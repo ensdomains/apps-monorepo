@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { CalendarIcon, ClockIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { match } from 'ts-pattern'
+import { match, P } from 'ts-pattern'
 import type { Address, Hash } from 'viem'
 import { EntityBadge } from '@/components/EntityBadge'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -24,6 +24,7 @@ import {
   getRegistrationDataQueryOptions,
   getRegistrationTxQueryOptions,
 } from '../hooks/useRegistrationData'
+import { getTokenIdQueryOptions } from '../hooks/useTokenId'
 import { gracePresentation } from '../registrationDecisions'
 import { InfoRow } from './InfoRow'
 import { Timestamp } from './Timestamp'
@@ -50,12 +51,28 @@ const IndexedRegistration = ({
   )
 }
 
-const NativeRegistration = (params: {
+const NativeRegistration = ({
+  name,
+  registryAddress,
+  expiry,
+}: {
   readonly name: string
   readonly registryAddress: Address
   readonly expiry: number | null
 }) => {
-  const { data } = useQuery(getNativeRegistrationQueryOptions(params))
+  const token = useQuery({
+    ...getTokenIdQueryOptions({ label: name.split('.')[0], registryAddress }),
+    refetchOnMount: 'always',
+  })
+  const { data } = useQuery({
+    ...getNativeRegistrationQueryOptions({
+      name,
+      registryAddress,
+      tokenId: token.data?.toString(),
+      expiry,
+    }),
+    enabled: token.isPending === false,
+  })
   return data ? (
     <RegisteredRow
       registeredAt={data.registeredAt}
@@ -202,15 +219,22 @@ export const ExpiryWithRegistrationData = ({
         ) : (
           <ExpiresRow resolving={resolving} action={expiryAction} />
         ))}
-      {data.registeredAt !== null ? (
-        <IndexedRegistration name={name} registeredAt={data.registeredAt} />
-      ) : data.registrationRegistry ? (
-        <NativeRegistration
-          name={name}
-          registryAddress={data.registrationRegistry}
-          expiry={data.expiry}
-        />
-      ) : null}
+      {match(data)
+        .with({ registeredAt: P.number }, ({ registeredAt }) => (
+          <IndexedRegistration name={name} registeredAt={registeredAt} />
+        ))
+        .with(
+          { registrationRegistry: P.string },
+          ({ registrationRegistry }) => (
+            <NativeRegistration
+              key={data.expiry}
+              expiry={data.expiry}
+              name={name}
+              registryAddress={registrationRegistry}
+            />
+          ),
+        )
+        .otherwise(() => null)}
       {graceEndDate && <GraceEndsRow graceEndDate={graceEndDate} />}
     </>
   )

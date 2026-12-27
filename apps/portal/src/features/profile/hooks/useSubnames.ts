@@ -53,7 +53,6 @@ import {
 } from 'viem'
 import { getLogs, readContract } from 'viem/actions'
 import { getAction } from 'viem/utils'
-import { bigname } from '@/lib/bigname'
 import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import {
@@ -66,7 +65,11 @@ import {
   isNormalizedLabel,
 } from '@/utils/token/isNormalized'
 import type { ProtocolVersion } from '@/utils/types'
-import { canRecoverSubnames } from '../registrationDecisions'
+import { profileIndexer } from '../profileIndexer'
+import {
+  canOmitSubnameCount,
+  canRecoverSubnames,
+} from '../registrationDecisions'
 
 class GetSubnamesError extends TaggedError('GetSubnamesError')<{
   cause: BignameError
@@ -286,7 +289,7 @@ const readSubnames = (
 ) =>
   retryStale(
     (requestSignal) =>
-      bigname.subnames(
+      profileIndexer.subnames(
         name,
         {
           namespace: 'ens',
@@ -386,7 +389,11 @@ export const getSubnamesCount = (
     .map(({ totalCount }) => totalCount ?? null)
     // Keep failed inclusive checks explicit for the V1 delete preflight.
     .orElse((error) =>
-      !includeExpired && !signal?.aborted && isStale(error.cause)
+      canOmitSubnameCount({
+        includeExpired,
+        isAborted: signal?.aborted,
+        error: error.cause,
+      })
         ? okAsync(null)
         : errAsync(error),
     )

@@ -12,6 +12,7 @@ let hasOwner = true
 let profile: { records: unknown } | undefined
 let isInGrace = false
 let graceError: Error | null = null
+let canResume = false
 let migrationStatus: {
   isMigratableByConnectedOwner: boolean
   isWrapped: boolean
@@ -130,7 +131,11 @@ vi.mock('@/features/renew/components/ExtendNameButton', () => ({
 }))
 // Its eligibility is covered in primaryNamePlan.test.ts.
 vi.mock('@/features/reverse-resolution/hooks/useSetPrimaryNameFlow', () => ({
-  useSetPrimaryNameFlow: () => ({ isOffered: true, transactions: [] }),
+  useSetPrimaryNameFlow: () => ({
+    isOffered: canResume === false,
+    canResume,
+    transactions: [],
+  }),
 }))
 vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
   TransactionModal: () => <div data-testid="primary-modal" />,
@@ -205,11 +210,17 @@ describe('name route — Owner row', () => {
         screen.queryByRole('button', { name: 'Set primary name' }),
       ).toBeNull()
       expect(screen.getByTestId('primary-modal')).toBe(modal)
+      canResume = true
+      rerender(<NameRoute />)
+      expect(
+        screen.getByRole('button', { name: 'Set primary name' }),
+      ).toBeVisible()
       expect(screen.getByTestId('owner-row')).toHaveTextContent(
         '"label":"Previous owner"',
       )
     } finally {
       graceError = null
+      canResume = false
     }
   })
   // WEB-1468: this page and the ownership page must not name different

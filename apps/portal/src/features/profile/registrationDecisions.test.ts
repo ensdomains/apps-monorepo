@@ -3,8 +3,9 @@ import { IndexerReadError } from '@ens-apps/indexer/reads'
 import { zeroAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import {
+  canOmitSubnameCount,
+  canRecoverFromIndexer,
   canRecoverRegistration,
-  canRecoverStale,
   canRecoverSubnames,
   chainGrace,
   expirySource,
@@ -16,15 +17,31 @@ const stale = new BignameError({ code: 'stale', message: 'behind' })
 const missing = new BignameError({ code: 'not_found', message: 'missing' })
 
 it.each([
+  [stale, false, false, true],
+  [new BignameError({ code: 'network', message: 'down' }), false, false, true],
+  [stale, true, false, false],
+  [stale, false, true, false],
+  [missing, false, false, false],
+] as const)(
+  'checks omitted count for %o, inclusive %s, cancelled %s',
+  (error, includeExpired, isAborted, expected) => {
+    expect(canOmitSubnameCount({ error, includeExpired, isAborted })).toBe(
+      expected,
+    )
+  },
+)
+
+it.each([
   [new IndexerReadError({ kind: 'stale', cause: stale }), false, true],
   [new IndexerReadError({ kind: 'stale', cause: stale }), true, false],
-  [new IndexerReadError({ kind: 'unavailable', cause: stale }), false, false],
+  [new IndexerReadError({ kind: 'unavailable', cause: stale }), false, true],
+  [new IndexerReadError({ kind: 'rejected', cause: stale }), false, true],
   [missing, false, false],
   [stale, true, false],
 ] as const)(
-  'checks stale recovery for %o, cancelled %s',
+  'checks indexer recovery for %o, cancelled %s',
   (error, isAborted, expected) => {
-    expect(canRecoverStale({ error, isAborted })).toBe(expected)
+    expect(canRecoverFromIndexer({ error, isAborted })).toBe(expected)
   },
 )
 

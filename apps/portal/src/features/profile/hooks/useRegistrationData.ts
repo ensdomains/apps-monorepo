@@ -9,7 +9,6 @@ import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { errAsync, fromPromise } from 'neverthrow'
 import type { Address, Hash } from 'viem'
-import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { normalizeOrLower } from '@/utils/ens/normalizeOrLower'
 import { missingDataStaleTime } from '@/utils/queryClient'
@@ -18,7 +17,8 @@ import {
   type RegistrationDetail,
   readNativeRegistration,
 } from '../onchainRegistration'
-import { canRecoverStale } from '../registrationDecisions'
+import { profileIndexer } from '../profileIndexer'
+import { canRecoverFromIndexer } from '../registrationDecisions'
 import { getNameDetailQueryOptions } from './useNameDetail'
 
 type GetRegistrationDataParameters = { readonly name: string }
@@ -51,7 +51,8 @@ class NativeRegistrationError extends TaggedError('NativeRegistrationError')<{
 type NativeRegistrationParameters = {
   readonly name: string
   readonly registryAddress: Address
-  readonly expiry: number | null
+  readonly tokenId: string | undefined
+  readonly expiry?: number | null
 }
 
 const nativeRegistrationKey = createQueryKey<
@@ -59,21 +60,24 @@ const nativeRegistrationKey = createQueryKey<
   NativeRegistrationParameters
 >('native-registration')
 
-export const getNativeRegistrationQueryOptions = (
-  params: NativeRegistrationParameters,
-) =>
+export const getNativeRegistrationQueryOptions = ({
+  name,
+  registryAddress,
+  tokenId,
+  expiry,
+}: NativeRegistrationParameters) =>
   resultQueryOptions({
-    queryKey: nativeRegistrationKey(params),
+    queryKey: nativeRegistrationKey({
+      name,
+      registryAddress,
+      tokenId,
+      ...(tokenId === undefined && { expiry }),
+    }),
     staleTime: missingDataStaleTime,
     queryFn: ({ signal }) =>
       safeGetClient().asyncAndThen((client) =>
         fromPromise(
-          readNativeRegistration(
-            client,
-            params.name,
-            params.registryAddress,
-            signal,
-          ),
+          readNativeRegistration(client, name, registryAddress, signal),
           (cause) => new NativeRegistrationError({ cause }),
         ),
       ),
@@ -99,7 +103,7 @@ const readRegistrationTx = (
 ) =>
   retryStale(
     (requestSignal) =>
-      bigname.nameHistory(
+      profileIndexer.nameHistory(
         normalizeOrLower(name),
         {
           namespace: 'ens',
@@ -115,7 +119,7 @@ const readRegistrationTx = (
   )
     .map(({ data }): Hash | null => data[0]?.transaction_hash ?? null)
     .orElse((error) =>
-      canRecoverStale({ error, isAborted: signal.aborted })
+      canRecoverFromIndexer({ error, isAborted: signal.aborted })
         ? safeGetClient()
             .asyncAndThen((client) =>
               fromPromise(

@@ -1,8 +1,7 @@
-import {
-  type BignameError,
-  type EventKind,
-  type EventType,
-  isStale,
+import type {
+  BignameError,
+  EventKind,
+  EventType,
 } from '@ens-apps/indexer/bigname'
 import type { IndexerReadError } from '@ens-apps/indexer/reads'
 import {
@@ -31,18 +30,26 @@ type RecoveryRequest = {
   readonly cursor?: string
 }
 
-export const canRecoverStale = ({
+export const canRecoverFromIndexer = ({
   error,
   isAborted,
 }: {
   readonly error: BignameError | IndexerReadError
   readonly isAborted?: boolean
-}) =>
-  isAborted !== true &&
-  ('kind' in error ? error.kind === 'stale' : isStale(error))
+}) => isAborted !== true && ('kind' in error || error.code !== 'not_found')
 
-const isStaleFirstPage = (request: RecoveryRequest) =>
-  canRecoverStale(request) && Boolean(request.cursor) === false
+const canRecoverFirstPage = (request: RecoveryRequest) =>
+  canRecoverFromIndexer(request) && Boolean(request.cursor) === false
+
+export const canOmitSubnameCount = ({
+  error,
+  includeExpired,
+  isAborted,
+}: {
+  readonly error: BignameError
+  readonly includeExpired?: boolean
+  readonly isAborted?: boolean
+}) => includeExpired !== true && canRecoverFromIndexer({ error, isAborted })
 
 export const canRecoverRegistration = (
   request: RecoveryRequest & {
@@ -51,7 +58,7 @@ export const canRecoverRegistration = (
     readonly kinds?: readonly EventKind[]
   },
 ) =>
-  isStaleFirstPage(request) &&
+  canRecoverFirstPage(request) &&
   request.order !== 'asc' &&
   (request.types?.includes('registration') ?? true) &&
   (request.kinds?.includes('LabelRegistered') ?? true)
@@ -63,7 +70,7 @@ export const canRecoverSubnames = (
     readonly includeExpired?: boolean
   },
 ) =>
-  isStaleFirstPage(request) &&
+  canRecoverFirstPage(request) &&
   request.mode === 'list' &&
   request.protocolVersion === 'ENSv2' &&
   request.includeExpired !== true

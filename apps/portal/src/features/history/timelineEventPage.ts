@@ -15,6 +15,7 @@ import { errAsync, fromPromise, okAsync, type ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { envConfig } from '@/config'
 import { latestRegistration } from '@/features/profile/onchainRegistration'
+import { profileIndexer } from '@/features/profile/profileIndexer'
 import { canRecoverRegistration } from '@/features/profile/registrationDecisions'
 import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
@@ -131,7 +132,7 @@ export const fetchNameHistoryPage = ({
     ? okAsync<TimelinePage, GetTimelineEventPageError>(EMPTY_PAGE)
     : wrap(
         (requestSignal) =>
-          bigname
+          profileIndexer
             .nameHistory(
               normalizeOrLower(name),
               {

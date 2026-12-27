@@ -18,15 +18,16 @@ export async function* readV2LogWindows<T>(
   client: Client,
   signal: AbortSignal | undefined,
   read: (range: BlockRange) => Promise<T>,
+  firstBlock = ROLES_FROM_BLOCK,
 ) {
   signal?.throwIfAborted()
   let end = await getBlockNumber(client)
   let size = INITIAL_LOG_WINDOW_BLOCKS
   let limit = MAX_LOG_WINDOW_BLOCKS
-  while (end >= ROLES_FROM_BLOCK) {
+  while (end >= firstBlock) {
     signal?.throwIfAborted()
     const start = end - size + 1n
-    const fromBlock = start < ROLES_FROM_BLOCK ? ROLES_FROM_BLOCK : start
+    const fromBlock = start < firstBlock ? firstBlock : start
     const result = await fromPromise(
       read({ fromBlock, toBlock: end }),
       (cause) => cause,

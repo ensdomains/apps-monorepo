@@ -130,3 +130,13 @@ export const isPlannedSigner = (
   scope: FlowScope | null,
   address: Address | undefined,
 ): boolean => !!scope && !!address && isAddressEqual(scope.account, address)
+
+export const canResumePrimaryName = ({
+  scope,
+  account,
+  isInFlight,
+}: {
+  readonly scope: FlowScope | null
+  readonly account: Address | undefined
+  readonly isInFlight: boolean
+}) => isInFlight && isPlannedSigner(scope, account)

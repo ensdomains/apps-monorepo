@@ -358,42 +358,45 @@ describe('getSubnamePagesQueryOptions', () => {
     expect(await client.fetchQuery(count)).toBe(1)
   })
 
-  it('lists current registrations once after stale retries, excluding released labels', async () => {
-    vi.mocked(bigname.subnames).mockReturnValue(
-      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
-    )
-    registries.mockResolvedValue([OWNER])
-    const child = (label: string) => ({
-      args: { label, labelHash: labelhash(label) },
-    })
-    logs.mockImplementation(async (_client, { fromBlock, toBlock }) => {
-      if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
-      return fromBlock <= 12340000n && toBlock >= 12340000n
-        ? [child('one'), child('one'), child('old')]
-        : []
-    })
-    mockReadContract.mockImplementation(async ({ args }) => ({
-      status: args[0] === BigInt(labelhash('one')) ? 2 : 0,
-      latestOwner: OWNER,
-      expiry: 1850000000n,
-    }))
-    const client = new QueryClient()
-    const data = await client.fetchInfiniteQuery({
-      ...options,
-      retry: false,
-    })
-    expect(data.pages[0]).toMatchObject({
-      totalCount: undefined,
-      isPartial: true,
-      subnames: [{ name: 'one.test.eth', protocol: 'v2' }],
-    })
-    vi.mocked(bigname.subnames).mockReturnValue(
-      page([row('one'), row('legacy')], { total: 2 }),
-    )
-    expect(
-      (await client.fetchInfiniteQuery(options)).pages[0]?.totalCount,
-    ).toBe(2)
-  })
+  it.each(['stale', 'network', 'overloaded', 'malformed_response'] as const)(
+    'lists current registrations after %s, excluding released labels',
+    async (code) => {
+      vi.mocked(bigname.subnames).mockReturnValue(
+        errAsync(new BignameError({ code, message: 'unavailable' })),
+      )
+      registries.mockResolvedValue([OWNER])
+      const child = (label: string) => ({
+        args: { label, labelHash: labelhash(label) },
+      })
+      logs.mockImplementation(async (_client, { fromBlock, toBlock }) => {
+        if (toBlock - fromBlock >= 2000n) throw new Error('range too large')
+        return fromBlock <= 12340000n && toBlock >= 12340000n
+          ? [child('one'), child('one'), child('old')]
+          : []
+      })
+      mockReadContract.mockImplementation(async ({ args }) => ({
+        status: args[0] === BigInt(labelhash('one')) ? 2 : 0,
+        latestOwner: OWNER,
+        expiry: 1850000000n,
+      }))
+      const client = new QueryClient()
+      const data = await client.fetchInfiniteQuery({
+        ...options,
+        retry: false,
+      })
+      expect(data.pages[0]).toMatchObject({
+        totalCount: undefined,
+        isPartial: true,
+        subnames: [{ name: 'one.test.eth', protocol: 'v2' }],
+      })
+      vi.mocked(bigname.subnames).mockReturnValue(
+        page([row('one'), row('legacy')], { total: 2 }),
+      )
+      expect(
+        (await client.fetchInfiniteQuery(options)).pages[0]?.totalCount,
+      ).toBe(2)
+    },
+  )
 
   it('loads one page with the name’s total', async () => {
     vi.mocked(bigname.subnames).mockReturnValue(
@@ -433,7 +436,7 @@ describe('getSubnamePagesQueryOptions', () => {
     ).toBeUndefined()
   })
 
-  it('is empty for a name bigname has not indexed, and fails on other errors', async () => {
+  it('is empty for an unindexed name and fails when both sources fail', async () => {
     vi.mocked(bigname.subnames).mockReturnValueOnce(
       errAsync(new BignameError({ code: 'not_found', message: 'gone' })),
     )
@@ -444,6 +447,7 @@ describe('getSubnamePagesQueryOptions', () => {
       nextCursor: null,
     })
 
+    registries.mockRejectedValueOnce(new Error('offline'))
     vi.mocked(bigname.subnames).mockReturnValueOnce(
       errAsync(new BignameError({ code: 'overloaded', message: 'busy' })),
     )

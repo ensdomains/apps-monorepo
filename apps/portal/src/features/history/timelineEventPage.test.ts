@@ -71,6 +71,18 @@ const page = (data: NameHistoryRow[], over = {}) => ({
 })
 
 describe('fetchNameHistoryPage', () => {
+  it.each([null, [row({ timestamp: 'garbage' })]])(
+    'uses the node when a successful history envelope contains unusable data %o',
+    async (data) => {
+      getNameHistory.mockResolvedValue({ data, meta: { as_of: {} } })
+      logs.mockResolvedValue([
+        { blockNumber: 12344000n, transactionHash: '0xabc', logIndex: 1 },
+      ])
+      expect(await fetchNameHistoryPage({ name: 'alice.eth' })).toMatchObject({
+        value: { isPartial: true, events: [{ transactionHash: '0xabc' }] },
+      })
+    },
+  )
   it('skips later grants and replaces the partial page when the index recovers', async () => {
     getNameHistory.mockRejectedValue(
       new BignameError({ code: 'stale', message: 'behind' }),
@@ -110,38 +122,46 @@ describe('fetchNameHistoryPage', () => {
     })
     expect(result.isErr()).toBe(true)
   })
-  it('recovers a partial registration timeline after stale retries', async () => {
-    getNameHistory.mockRejectedValue(
-      new BignameError({ code: 'stale', message: 'no snapshot' }),
-    )
-    logs.mockImplementation(async (_client, { fromBlock, toBlock }) =>
-      fromBlock <= 12344000n && toBlock >= 12344000n
-        ? [
+  it.each([
+    'stale',
+    'network',
+    'request_timeout',
+    'malformed_response',
+  ] as const)(
+    'recovers a partial registration timeline after %s',
+    async (code) => {
+      getNameHistory.mockRejectedValue(
+        new BignameError({ code, message: 'no snapshot' }),
+      )
+      logs.mockImplementation(async (_client, { fromBlock, toBlock }) =>
+        fromBlock <= 12344000n && toBlock >= 12344000n
+          ? [
+              {
+                blockNumber: 12344000n,
+                logIndex: 3,
+                transactionHash: '0xabc',
+                args: { label: 'alice' },
+              },
+            ]
+          : [],
+      )
+      const result = await fetchNameHistoryPage({ name: 'alice.eth' })
+      expect(logs).toHaveBeenCalled()
+      expect(result).toMatchObject({
+        value: {
+          isPartial: true,
+          events: [
             {
-              blockNumber: 12344000n,
-              logIndex: 3,
+              type: 'registration',
+              name: 'alice.eth',
+              timestamp: 1797337140,
               transactionHash: '0xabc',
-              args: { label: 'alice' },
             },
-          ]
-        : [],
-    )
-    const result = await fetchNameHistoryPage({ name: 'alice.eth' })
-    expect(logs).toHaveBeenCalled()
-    expect(result).toMatchObject({
-      value: {
-        isPartial: true,
-        events: [
-          {
-            type: 'registration',
-            name: 'alice.eth',
-            timestamp: 1797337140,
-            transactionHash: '0xabc',
-          },
-        ],
-      },
-    })
-  })
+          ],
+        },
+      })
+    },
+  )
   beforeEach(() => {
     getNameHistory.mockReset()
     getNameHistory.mockResolvedValue(page([row()]))
@@ -241,7 +261,8 @@ describe('fetchNameHistoryPage', () => {
     expect(result._unsafeUnwrap()).toMatchObject({ events: [], totalCount: 0 })
   })
 
-  it('surfaces a bigname failure as an error result', async () => {
+  it('surfaces a bigname failure when the node also fails', async () => {
+    logs.mockRejectedValue(new Error('offline'))
     getNameHistory.mockRejectedValue(new Error('stale'))
     const result = await fetchNameHistoryPage({ name: 'alice.eth' })
     expect(result.isErr()).toBe(true)

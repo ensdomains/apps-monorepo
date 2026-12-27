@@ -42,6 +42,7 @@ import { DEFAULT_REVERSE_REGISTRAR_ADDRESS } from '../config'
 import { getNameReach } from '../helpers/getNameReach'
 import { buildPrimaryNameIntent } from '../helpers/primaryNameIntents'
 import {
+  canResumePrimaryName,
   getPrimaryNamePlan,
   getResolverSetupReason,
   isPlannedSigner,
@@ -297,12 +298,13 @@ export const useSetPrimaryNameFlow = ({
     if (scope && !isPlannedSigner(scope, account)) closeModal()
   }, [scope, account, closeModal])
 
+  const canResume = canResumePrimaryName({ scope, account, isInFlight })
   const start = async () => {
-    if (attempt.scope && isInFlight) {
+    if (canResume) {
       openModal()
       return
     }
-    if (plan.kind !== 'ready' || !account) return
+    if (isInFlight || plan.kind !== 'ready' || account === undefined) return
     if (isWrongChain) {
       try {
         await switchChainAsync(getSwitchToRequiredNetworkRequest())
@@ -333,6 +335,7 @@ export const useSetPrimaryNameFlow = ({
     planInput,
   )
   return {
+    canResume,
     shouldShowResolverSetup: shouldShowSetup,
     setupReason: getResolverSetupReason(addressAuthority.resolverAddress),
     checkAgain: recheck.mutate,
@@ -342,7 +345,7 @@ export const useSetPrimaryNameFlow = ({
     isOffered:
       plan.kind === 'ready' &&
       shouldShowSetup === false &&
-      (isInFlight === false || scope !== null),
+      isInFlight === false,
     start,
     // Empty while idle: the page's other flows share the one modal.
     transactions: match({ isActive: !!attempt.scope, shouldBundle })

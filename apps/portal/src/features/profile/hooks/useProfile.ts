@@ -9,17 +9,21 @@ import { ResultFn, TaggedError } from '@ens-apps/utils/neverthrow'
 import { resultQueryOptions } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
 import { coinNameToTypeMap } from '@ensdomains/address-encoder'
+import type { GetRecordsReturnType } from '@ensdomains/ensjs/public'
 import { getRecordKeys as getResolverRecordKeys } from '@ensdomains/ensjs/public/v2'
 import { err, errAsync, fromPromise, ok, okAsync } from 'neverthrow'
 import { match } from 'ts-pattern'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { envConfig } from '@/config'
-import { bigname } from '@/lib/bigname'
+import { isOfficialPublicResolver } from '@/lib/constants/universalResolver'
 import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
+import { isContractRevert } from '@/utils/errors/isContractRevert'
 import { partialDataStaleTime } from '@/utils/queryClient'
-import { canRecoverStale } from '../registrationDecisions'
+import { legacyResolverKeys } from '../legacyResolverKeys'
+import { profileIndexer as bigname } from '../profileIndexer'
+import { canRecoverFromIndexer } from '../registrationDecisions'
 import { getRecords } from './useRecords'
 
 class GetProfileError extends TaggedError('GetProfileError')<{
@@ -98,7 +102,7 @@ const getRecordKeys = (name: string, signal?: AbortSignal) =>
     { signal },
   )
     .map(({ data }) => ({
-      isStale: false,
+      isInventoryUnavailable: false,
       ...parseRecordKeys([
         ...(data.inventory ?? NO_KEYS).known_keys,
         ...(data.inventory ?? NO_KEYS).unsupported_keys,
@@ -107,11 +111,11 @@ const getRecordKeys = (name: string, signal?: AbortSignal) =>
     }))
     .orElse((error) =>
       error.code === 'not_found' ||
-      canRecoverStale({ error, isAborted: signal?.aborted })
+      canRecoverFromIndexer({ error, isAborted: signal?.aborted })
         ? okAsync({
             ...parseRecordKeys([]),
             indexedResolver: undefined,
-            isStale: error.code === 'stale',
+            isInventoryUnavailable: error.code !== 'not_found',
           })
         : errAsync(new GetProfileError({ cause: error })),
     )
@@ -138,7 +142,29 @@ export const isUnindexedResolver = ({
 const NO_RECORD_KEYS = parseRecordKeys([])
 const INCOMPLETE_KEYS = { ...NO_RECORD_KEYS, isPartial: true }
 
-const readStaleKeys = async (
+async function* resolverKeyWindows(
+  client: Parameters<typeof getResolverRecordKeys>[0],
+  name: string,
+  resolverAddress: Address,
+  signal?: AbortSignal,
+) {
+  if (isOfficialPublicResolver(resolverAddress)) {
+    yield* legacyResolverKeys(client, name, resolverAddress, signal)
+    return
+  }
+  const windows = readV2LogWindows(client, signal, (range) =>
+    getResolverRecordKeys(client, { name, resolverAddress, ...range }),
+  )
+  for await (const result of windows) {
+    if (result.isErr() && isContractRevert(result.error)) {
+      yield* legacyResolverKeys(client, name, resolverAddress, signal)
+      return
+    }
+    yield result
+  }
+}
+
+const readResolverKeys = async (
   client: Parameters<typeof getResolverRecordKeys>[0],
   name: string,
   resolverAddress: Address,
@@ -146,9 +172,7 @@ const readStaleKeys = async (
 ) => {
   const keys: string[] = []
   let isPartial = false
-  const windows = readV2LogWindows(client, signal, (range) =>
-    getResolverRecordKeys(client, { name, resolverAddress, ...range }),
-  )
+  const windows = resolverKeyWindows(client, name, resolverAddress, signal)
   for await (const result of windows) {
     if (result.isErr()) {
       isPartial = true
@@ -160,7 +184,7 @@ const readStaleKeys = async (
   return { ...parseRecordKeys(unique(keys)), isPartial }
 }
 
-const getStaleRecordKeys = (
+const getWindowedRecordKeys = (
   name: string,
   resolver: Address,
   signal?: AbortSignal,
@@ -168,7 +192,7 @@ const getStaleRecordKeys = (
   safeGetClient()
     .asyncAndThen((client) =>
       fromPromise(
-        readStaleKeys(client, name, resolver, signal),
+        readResolverKeys(client, name, resolver, signal),
         (cause) => cause,
       ),
     )
@@ -196,17 +220,18 @@ const getWildcardRecordKeys = ({
   name,
   indexedResolver,
   answeringResolver,
-  isNameStale,
+  isInventoryUnavailable,
   signal,
 }: {
   readonly name: string
   readonly indexedResolver: Address | null | undefined
   readonly answeringResolver: Address | undefined
-  readonly isNameStale: boolean
+  readonly isInventoryUnavailable: boolean
   readonly signal?: AbortSignal
 }) =>
   answeringResolver &&
-  (isNameStale || isUnindexedResolver({ indexedResolver, answeringResolver }))
+  (isInventoryUnavailable ||
+    isUnindexedResolver({ indexedResolver, answeringResolver }))
     ? retryStale(
         (requestSignal) =>
           bigname.resolverRecords(
@@ -230,8 +255,10 @@ const getWildcardRecordKeys = ({
         )
         .orElse((error) => {
           if (signal?.aborted) return okAsync(NO_RECORD_KEYS)
-          return isNameStale || isStale(error)
-            ? getStaleRecordKeys(name, answeringResolver, signal)
+          return isInventoryUnavailable ||
+            error.code !== 'not_found' ||
+            isOfficialPublicResolver(answeringResolver)
+            ? getWindowedRecordKeys(name, answeringResolver, signal)
             : getRecordKeysOnChain(name, answeringResolver)
         })
     : okAsync(NO_RECORD_KEYS)
@@ -260,6 +287,7 @@ const withExtraKeys = <
 export const getProfile = ResultFn(async function* (
   { name }: GetProfileParameters,
   signal?: AbortSignal,
+  onLegacyDefaults?: (records: GetRecordsReturnType) => void,
 ) {
   const keys = yield* getRecordKeys(name, signal)
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
@@ -279,7 +307,7 @@ export const getProfile = ResultFn(async function* (
     const extra = yield* getWildcardRecordKeys({
       name,
       signal,
-      isNameStale: keys.isStale,
+      isInventoryUnavailable: keys.isInventoryUnavailable,
       indexedResolver: keys.indexedResolver,
       answeringResolver: records.resolverAddress,
     })
@@ -303,26 +331,41 @@ export const getProfile = ResultFn(async function* (
     getLegacyRegistryResolver(client, name),
     (cause) => new GetLegacyResolverError({ cause }),
   )
-  if (!legacyResolver) return ok({ records })
+  if (legacyResolver === null)
+    return ok({
+      records,
+      ...(keys.isInventoryUnavailable && { isPartial: true }),
+    })
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
 
+  const direct = {
+    ...request,
+    texts: DEFAULT_TEXTS,
+    coins: DEFAULT_COINS,
+    resolver: { address: legacyResolver },
+  }
+  const legacyRecords = yield* getRecords(direct)
+  if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
+  onLegacyDefaults?.(legacyRecords)
   const extra = yield* getWildcardRecordKeys({
     name,
     signal,
-    isNameStale: keys.isStale,
+    isInventoryUnavailable: keys.isInventoryUnavailable,
     indexedResolver: keys.indexedResolver,
     answeringResolver: legacyResolver,
   })
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
-  const legacyRecords = yield* getRecords({
-    ...(withExtraKeys(request, extra) ?? request),
-    resolver: { address: legacyResolver },
+  const expanded = withExtraKeys(direct, {
+    texts: [...keys.texts, ...extra.texts],
+    coins: [...keys.coins, ...extra.coins],
   })
-
-  return ok({
-    records: legacyRecords,
-    ...('isPartial' in extra && extra.isPartial ? { isPartial: true } : {}),
-  })
+  const partial =
+    'isPartial' in extra && extra.isPartial ? { isPartial: true } : {}
+  if (expanded)
+    return await getRecords(expanded)
+      .map((records) => ({ records, ...partial }))
+      .orElse(() => okAsync({ records: legacyRecords, isPartial: true }))
+  return ok({ records: legacyRecords, ...partial })
 })
 
 export const profileQueryKey = createQueryKey<'profile', GetProfileParameters>(
@@ -333,5 +376,9 @@ export const getProfileQueryOptions = ({ name }: GetProfileParameters) =>
   resultQueryOptions({
     queryKey: profileQueryKey({ name }),
     staleTime: partialDataStaleTime,
-    queryFn: ({ queryKey: [, params], signal }) => getProfile(params, signal),
+    queryFn: ({ client, queryKey, signal }) =>
+      getProfile(queryKey[1], signal, (records) => {
+        if (client.getQueryData(queryKey) === undefined)
+          client.setQueryData(queryKey, { records, isPartial: true })
+      }),
   })
