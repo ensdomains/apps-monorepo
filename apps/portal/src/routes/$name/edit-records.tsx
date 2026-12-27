@@ -226,6 +226,7 @@ function EditRecordsPage() {
       name={name}
       owner={ownerQuery.data.owner}
       records={profileQuery.data.records}
+      isPartial={profileQuery.data.isPartial === true}
       resolverAddress={resolverAddress}
       editableTypes={editableTypes}
     />
@@ -238,6 +239,7 @@ const EditRecordsContent = ({
   name,
   owner,
   records: rawRecords,
+  isPartial,
   resolverAddress,
   editableTypes,
 }: {
@@ -246,6 +248,7 @@ const EditRecordsContent = ({
   readonly name: string
   readonly owner: Address
   readonly records: GetRecordsReturnType
+  readonly isPartial: boolean
   readonly resolverAddress: Address
   readonly editableTypes: EditableTypes
 }) => {
@@ -271,7 +274,13 @@ const EditRecordsContent = ({
   const [valueInput, setValueInput] = useState('')
   // Set when the value field is left, so an address is not flagged while it is still being typed.
   const [isValueTouched, setIsValueTouched] = useState(false)
+  const originalRecords = useMemo(
+    () => recordsToTableData(rawRecords),
+    [rawRecords],
+  )
   const addRecordStatus = getAddRecordStatus({
+    existing: originalRecords,
+    isPartial,
     type: selectedType,
     key: keyInput,
     value: valueInput,
@@ -292,12 +301,6 @@ const EditRecordsContent = ({
   // UI state
   const [activeTab, setActiveTab] = useState<string>('all')
   const [globalFilter, setGlobalFilter] = useState('')
-
-  // Convert raw records to table data
-  const originalRecords = useMemo(
-    () => recordsToTableData(rawRecords),
-    [rawRecords],
-  )
 
   // Change tracking state (extracted to custom hook)
   const {
@@ -425,9 +428,15 @@ const EditRecordsContent = ({
           Edit records
         </PageHeading>
 
+        {isPartial && (
+          <p role="status">
+            Only some records are available. You can edit listed records, but
+            adding new ones requires the full list.
+          </p>
+        )}
         <div
           className="flex flex-col gap-3 sm:flex-row sm:flex-wrap"
-          inert={isEditorLocked}
+          inert={isEditorLocked || isPartial}
         >
           {/* Type Select */}
           <div className="flex flex-col gap-1 min-w-[140px]">

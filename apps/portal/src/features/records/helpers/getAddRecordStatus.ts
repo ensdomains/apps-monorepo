@@ -4,11 +4,14 @@ import {
   type RecordType,
 } from '@/utils/records/editRecordUtils'
 import { validateRecord } from '@/utils/records/validateRecord'
+import type { NameRecord } from '../components/RecordsTable/columns'
 
 type AddRecordInput = {
   readonly type: RecordType | ''
   readonly key: string
   readonly value: string
+  readonly isPartial?: boolean
+  readonly existing?: readonly NameRecord[]
 }
 
 /** Incomplete rows are still being filled in; invalid rows hold input that can never be added. */
@@ -24,7 +27,16 @@ const incomplete = (reason: string): AddRecordStatus => ({
   reason,
 })
 
-const getAddressStatus = (key: string, value: string): AddRecordStatus => {
+const duplicate: AddRecordStatus = {
+  status: 'invalid',
+  message: 'This record already exists. Edit its value in the table.',
+}
+
+const getAddressStatus = (
+  key: string,
+  value: string,
+  existing: readonly NameRecord[],
+): AddRecordStatus => {
   const coinType = getAddressRecordCoinType(key)
   if (coinType.isErr()) {
     const { kind, message } = coinType.error
@@ -32,6 +44,12 @@ const getAddressStatus = (key: string, value: string): AddRecordStatus => {
       ? incomplete(message)
       : { status: 'invalid', message }
   }
+  if (
+    existing.some(
+      (record) => record.type === 'address' && record.id === coinType.value,
+    )
+  )
+    return duplicate
   if (!value.trim()) return incomplete('Enter an address.')
 
   // The same check the table runs once the row is added, so the two cannot disagree.
@@ -49,17 +67,26 @@ export const getAddRecordStatus = ({
   type,
   key,
   value,
-}: AddRecordInput): AddRecordStatus =>
-  match(type)
+  isPartial,
+  existing = [],
+}: AddRecordInput): AddRecordStatus => {
+  if (isPartial)
+    return incomplete('Adding records requires a complete record list.')
+  return match(type)
     .with('', () => incomplete('Select a record type.'))
     .with('text', () => {
       if (!key.trim()) return incomplete('Enter a key.')
+      if (
+        existing.some((record) => record.type === 'text' && record.key === key)
+      )
+        return duplicate
       if (!value.trim()) return incomplete('Enter a value.')
       return READY
     })
-    .with('address', () => getAddressStatus(key, value))
+    .with('address', () => getAddressStatus(key, value, existing))
     .with('abi', 'contentHash', () => READY)
     .exhaustive()
+}
 
 export type AddRecordFeedback = {
   /** Why Add record is disabled, for its tooltip; null when it can be added. */

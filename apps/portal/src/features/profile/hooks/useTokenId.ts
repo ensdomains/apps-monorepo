@@ -32,11 +32,13 @@ export const getEnsTokenId = ResultFn(async function* ({
   return ok(tokenId)
 })
 
-const getTokenIdQueryKey = createQueryKey<'get-token-id', GetTokenIdParameters>(
+type TokenLookup = GetTokenIdParameters & { readonly expiry?: number | null }
+
+const getTokenIdQueryKey = createQueryKey<'get-token-id', TokenLookup>(
   'get-token-id',
 )
 
-export const getTokenIdQueryOptions = (params: GetTokenIdParameters) =>
+export const getTokenIdQueryOptions = (params: TokenLookup) =>
   resultQueryOptions({
     queryKey: getTokenIdQueryKey(params),
     queryFn: () => getEnsTokenId(params),

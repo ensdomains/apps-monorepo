@@ -10,7 +10,8 @@ const RESOLVER = '0x2222222222222222222222222222222222222222'
 let protocolVersion: 'ENSv1' | 'ENSv2' = 'ENSv1'
 let routeName = 'alice.eth'
 let hasOwner = true
-let profile: { records: unknown } | undefined
+let profile: { records: unknown; isPartial?: boolean } | undefined
+let isFetchingProfile = false
 let isInGrace = false
 let graceError: Error | null = null
 let canResume = false
@@ -171,7 +172,12 @@ vi.mock('@tanstack/react-query', async () => {
             error: null,
           }
         case 'profile':
-          return { data: profile, isLoading: false, error: null }
+          return {
+            data: profile,
+            isLoading: false,
+            isFetching: isFetchingProfile,
+            error: null,
+          }
         case 'check-name-availability':
           return {
             data: { isAvailable: false },
@@ -303,6 +309,31 @@ describe('name route — ownerless subname', () => {
     routeName = 'alice.eth'
     hasOwner = true
     profile = undefined
+    isFetchingProfile = false
+  })
+
+  it('waits for custom keys before deciding an ownerless name is missing', () => {
+    routeName = 'jesse.base.eth'
+    hasOwner = false
+    profile = { records: { texts: [], coins: [] }, isPartial: true }
+    isFetchingProfile = true
+    const { rerender } = renderRoute()
+    expect(screen.queryByText('Name not found')).toBeNull()
+    expect(screen.getByText('Loading profile...')).toBeVisible()
+    isFetchingProfile = false
+    profile = {
+      records: { texts: [{ key: 'custom', value: 'gm' }], coins: [] },
+    }
+    rerender(<NameRoute />)
+    expect(screen.getByRole('heading', { name: routeName })).toBeVisible()
+  })
+
+  it('reports incomplete discovery rather than absence when the scan fails', () => {
+    routeName = 'jesse.base.eth'
+    hasOwner = false
+    profile = { records: { texts: [], coins: [] }, isPartial: true }
+    renderRoute()
+    expect(screen.getByText('Records unavailable')).toBeVisible()
   })
 
   // An offchain (CCIP-Read) subname has no registry owner.

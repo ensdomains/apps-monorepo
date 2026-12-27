@@ -6,6 +6,7 @@ import {
   useParams,
   useRouterState,
 } from '@tanstack/react-router'
+import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConnection, useEnsResolver } from 'wagmi'
 import { AvailableNameMessage } from '@/components/AvailableNameMessage'
@@ -118,6 +119,18 @@ const OffchainNameProfile = ({
     </div>
   </div>
 )
+
+const offchainProfileState = (input: {
+  readonly hasRecords: boolean
+  readonly isPartial: boolean
+  readonly isFetching: boolean
+  readonly isError: boolean
+}) =>
+  match(input)
+    .with({ hasRecords: true }, () => 'resolved' as const)
+    .with({ isPartial: true, isFetching: true }, () => 'loading' as const)
+    .with({ isPartial: true }, { isError: true }, () => 'unavailable' as const)
+    .otherwise(() => 'missing' as const)
 
 const Profile = ({
   name,
@@ -252,25 +265,38 @@ const Profile = ({
     // Case 2: a 3LD+ with no registry entry. An offchain (CCIP-Read) subname
     // still resolves, so show its records read-only, as ens-app-v3 does.
     if (!is2LD(name)) {
-      if (hasResolvedRecords(profileQuery.data?.records)) {
-        return (
+      const state = offchainProfileState({
+        hasRecords: hasResolvedRecords(profileQuery.data?.records),
+        isPartial: profileQuery.data?.isPartial === true,
+        isFetching: profileQuery.isFetching,
+        isError: profileQuery.isError,
+      })
+      return match(state)
+        .with('resolved', () => (
           <OffchainNameProfile
             name={name}
             resolverAddress={resolverAddress}
             records={profileQuery.data?.records}
           />
-        )
-      }
-      return (
-        <NotFoundMessage
-          title="Name not found"
-          description={
-            <>
-              <strong>{name}</strong> does not exist.
-            </>
-          }
-        />
-      )
+        ))
+        .with('loading', () => <LoadingSpinner title="Loading profile..." />)
+        .with('unavailable', () => (
+          <ErrorMessage
+            title="Records unavailable"
+            description="Could not confirm whether this name resolves. Try again later."
+          />
+        ))
+        .with('missing', () => (
+          <NotFoundMessage
+            title="Name not found"
+            description={
+              <>
+                <strong>{name}</strong> does not exist.
+              </>
+            }
+          />
+        ))
+        .exhaustive()
     }
 
     // Case 3: A DNS 2LD with no registry entry — offer the import flow, or

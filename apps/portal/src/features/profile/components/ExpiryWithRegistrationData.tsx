@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarIcon, ClockIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { match, P } from 'ts-pattern'
@@ -60,19 +60,33 @@ const NativeRegistration = ({
   readonly registryAddress: Address
   readonly expiry: number | null
 }) => {
-  const token = useQuery({
-    ...getTokenIdQueryOptions({ label: name.split('.')[0], registryAddress }),
-    refetchOnMount: 'always',
-  })
-  if (token.fetchStatus !== 'idle' || token.isPending) return null
-  return (
-    <NativeGrant
-      name={name}
-      registryAddress={registryAddress}
-      expiry={expiry}
-      tokenId={token.isSuccess ? token.data.toString() : undefined}
-    />
+  const client = useQueryClient()
+  const token = useQuery(
+    getTokenIdQueryOptions({
+      label: name.split('.')[0],
+      registryAddress,
+      expiry,
+    }),
   )
+  const params = {
+    name,
+    registryAddress,
+    expiry,
+    tokenId: token.isSuccess ? token.data.toString() : undefined,
+  }
+  if (token.fetchStatus !== 'idle' || token.isPending) {
+    // Display verified data during refresh without starting a scan under a stale token.
+    const cached = client.getQueryData(
+      getNativeRegistrationQueryOptions(params).queryKey,
+    )
+    return cached ? (
+      <RegisteredRow
+        registeredAt={cached.registeredAt}
+        registrationTxHash={cached.transactionHash}
+      />
+    ) : null
+  }
+  return <NativeGrant {...params} />
 }
 
 const NativeGrant = (

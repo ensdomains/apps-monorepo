@@ -96,6 +96,35 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it.each([60000, 0])(
+    'keeps a verified grant visible when navigating with the same lease (freshness %s)',
+    async (staleTime) => {
+      const client = createTestQueryClient()
+      client.setQueryDefaults(['token'], { staleTime })
+      client.setQueryDefaults(['grant'], { staleTime: 60000 })
+      client.setQueryData(['token'], 1n)
+      client.setQueryData(['grant', '1'], {
+        registeredAt: REGISTERED_AT,
+        transactionHash: '0x1234567890abcdef',
+      })
+      tokenRead.mockClear().mockImplementation(() => new Promise(() => {}))
+      const page = () =>
+        render(
+          <QueryClientProvider client={client}>
+            <ExpiryWithRegistrationData
+              name="native.eth"
+              protocolVersion="ENSv2"
+            />
+          </QueryClientProvider>,
+        )
+      const overview = page()
+      expect(await screen.findByText('Registered')).toBeVisible()
+      overview.unmount()
+      page()
+      expect(screen.getByText('Registered')).toBeVisible()
+      expect(tokenRead).toHaveBeenCalledTimes(staleTime === 0 ? 1 : 0)
+    },
+  )
   it.each([2n, undefined])(
     'waits for token refresh and ignores the prior token when the result is %s',
     async (id) => {
