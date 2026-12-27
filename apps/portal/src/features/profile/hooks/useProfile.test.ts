@@ -316,6 +316,18 @@ describe('getProfile with a resolver bigname does not attribute', () => {
     expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain('custom')
   })
 
+  it('tries the answering resolver when the name has no indexed entry', async () => {
+    answer()
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'not_found', message: 'unindexed' })),
+    )
+    resolverInventory(['text:custom', 'addr:2'])
+    await getProfile({ name: 'child.alice.eth' })
+    expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain('custom')
+    expect(vi.mocked(getRecords).mock.lastCall?.[0].coins).toContain(2)
+    expect(getRecordKeys).not.toHaveBeenCalled()
+  })
+
   it('uses the resolver inventory for records predating the V2 registry', async () => {
     answer()
     vi.mocked(bigname.nameRecords).mockReturnValue(

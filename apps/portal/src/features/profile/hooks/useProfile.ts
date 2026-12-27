@@ -89,7 +89,7 @@ const unique = <T>(values: readonly T[]): T[] => Array.from(new Set(values))
 
 // bigname lists the keys a resolver has set, across both eras; the values are
 // read on-chain. A key it cannot serve is still read, and a name it has not
-// indexed reads only the defaults.
+// indexed starts with defaults and checks the answering resolver.
 const getRecordKeys = (name: string, signal?: AbortSignal) =>
   retryStale(
     (requestSignal) => {
@@ -114,7 +114,7 @@ const getRecordKeys = (name: string, signal?: AbortSignal) =>
       canRecoverFromIndexer({ error, isAborted: signal?.aborted })
         ? okAsync({
             ...parseRecordKeys([]),
-            indexedResolver: undefined,
+            indexedResolver: null,
             isInventoryUnavailable: error.code !== 'not_found',
           })
         : errAsync(new GetProfileError({ cause: error })),

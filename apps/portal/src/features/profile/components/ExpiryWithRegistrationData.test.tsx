@@ -28,7 +28,7 @@ const EXPIRIES: Readonly<Record<string, number | null>> = {
 }
 
 const tokenRead = vi.fn<() => Promise<bigint>>()
-const scan = vi.fn<(id: string | undefined) => null>(() => null)
+const scan = vi.fn<(id: string | undefined) => null | Promise<null>>(() => null)
 vi.mock('../hooks/useTokenId', () => ({
   getTokenIdQueryOptions: () => ({ queryKey: ['token'], queryFn: tokenRead }),
 }))
@@ -96,6 +96,23 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it('keeps the verified grant while recovering from a failed token refresh', async () => {
+    const client = createTestQueryClient()
+    client.setQueryData(['token'], 1n)
+    client.setQueryData(['grant', '1'], {
+      registeredAt: REGISTERED_AT,
+      transactionHash: '0x1234567890abcdef',
+    })
+    tokenRead.mockRejectedValueOnce(new Error('offline'))
+    scan.mockClear().mockImplementationOnce(() => new Promise<null>(() => {}))
+    render(
+      <QueryClientProvider client={client}>
+        <ExpiryWithRegistrationData name="native.eth" protocolVersion="ENSv2" />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(scan).toHaveBeenCalledWith(undefined))
+    expect(screen.getByText('Registered')).toBeVisible()
+  })
   it.each([60000, 0])(
     'keeps a verified grant visible when navigating with the same lease (freshness %s)',
     async (staleTime) => {

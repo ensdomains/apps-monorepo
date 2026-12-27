@@ -72,34 +72,45 @@ const NativeRegistration = ({
     name,
     registryAddress,
     expiry,
-    tokenId: token.isSuccess ? token.data.toString() : undefined,
+    tokenId: token.data?.toString(),
   }
-  if (token.fetchStatus !== 'idle' || token.isPending) {
-    // Display verified data during refresh without starting a scan under a stale token.
-    const cached = client.getQueryData(
-      getNativeRegistrationQueryOptions(params).queryKey,
-    )
-    return cached ? (
-      <RegisteredRow
-        registeredAt={cached.registeredAt}
-        registrationTxHash={cached.transactionHash}
-      />
-    ) : null
-  }
-  return <NativeGrant {...params} />
+  // Display verified data during refresh without starting a scan under a stale token.
+  const cached = client.getQueryData(
+    getNativeRegistrationQueryOptions(params).queryKey,
+  )
+  if (token.fetchStatus !== 'idle' || token.isPending)
+    return <GrantRow grant={cached} />
+  return (
+    <NativeGrant
+      {...params}
+      tokenId={token.isSuccess ? params.tokenId : undefined}
+      fallback={token.isError ? cached : undefined}
+    />
+  )
 }
 
-const NativeGrant = (
-  params: Parameters<typeof getNativeRegistrationQueryOptions>[0],
-) => {
+type Grant =
+  | { readonly registeredAt: number; readonly transactionHash: Hash }
+  | null
+  | undefined
+
+const NativeGrant = ({
+  fallback,
+  ...params
+}: Parameters<typeof getNativeRegistrationQueryOptions>[0] & {
+  readonly fallback: Grant
+}) => {
   const { data } = useQuery(getNativeRegistrationQueryOptions(params))
-  return data ? (
+  return <GrantRow grant={data === undefined ? fallback : data} />
+}
+
+const GrantRow = ({ grant }: { readonly grant: Grant }) =>
+  grant ? (
     <RegisteredRow
-      registeredAt={data.registeredAt}
-      registrationTxHash={data.transactionHash}
+      registeredAt={grant.registeredAt}
+      registrationTxHash={grant.transactionHash}
     />
   ) : null
-}
 
 const RegisteredRow = ({
   registeredAt,

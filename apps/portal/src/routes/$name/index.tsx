@@ -28,6 +28,7 @@ import { DnsManagerRow } from '@/features/ownership/components/DnsManagerRow'
 import { NameOwnerRow } from '@/features/ownership/components/NameOwnerRow'
 import { ExpiryWithRegistrationData } from '@/features/profile/components/ExpiryWithRegistrationData'
 import { GraceBanner } from '@/features/profile/components/GraceBanner'
+import { IncompleteProfile } from '@/features/profile/components/IncompleteProfile'
 import { NameProfileCard } from '@/features/profile/components/NameProfileCard'
 import { ParentName } from '@/features/profile/components/ParentName'
 import {
@@ -123,12 +124,10 @@ const OffchainNameProfile = ({
 const offchainProfileState = (input: {
   readonly hasRecords: boolean
   readonly isPartial: boolean
-  readonly isFetching: boolean
   readonly isError: boolean
 }) =>
   match(input)
     .with({ hasRecords: true }, () => 'resolved' as const)
-    .with({ isPartial: true, isFetching: true }, () => 'loading' as const)
     .with({ isPartial: true }, { isError: true }, () => 'unavailable' as const)
     .otherwise(() => 'missing' as const)
 
@@ -268,7 +267,6 @@ const Profile = ({
       const state = offchainProfileState({
         hasRecords: hasResolvedRecords(profileQuery.data?.records),
         isPartial: profileQuery.data?.isPartial === true,
-        isFetching: profileQuery.isFetching,
         isError: profileQuery.isError,
       })
       return match(state)
@@ -279,12 +277,8 @@ const Profile = ({
             records={profileQuery.data?.records}
           />
         ))
-        .with('loading', () => <LoadingSpinner title="Loading profile..." />)
         .with('unavailable', () => (
-          <ErrorMessage
-            title="Records unavailable"
-            description="Could not confirm whether this name resolves. Try again later."
-          />
+          <IncompleteProfile isFetching={profileQuery.isFetching} />
         ))
         .with('missing', () => (
           <NotFoundMessage
