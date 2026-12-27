@@ -1,4 +1,12 @@
-import { type Address, type Client, namehash, parseAbiItem } from 'viem'
+import { fromThrowable } from 'neverthrow'
+import {
+  type Address,
+  type Client,
+  decodeAbiParameters,
+  type Hex,
+  namehash,
+  parseAbiItem,
+} from 'viem'
 import { getBlockNumber, getCode, getLogs } from 'viem/actions'
 import { readV2LogWindows } from '@/lib/v2Logs'
 
@@ -12,6 +20,25 @@ const ADDRESS_CHANGED = parseAbiItem(
   'event AddressChanged(bytes32 indexed node, uint256 coinType, bytes newAddress)',
 )
 const DEPLOYMENT_PRECISION_BLOCKS = 40_000n
+
+const decodeUnindexedKey = fromThrowable(
+  (data: Hex) =>
+    decodeAbiParameters([{ type: 'string' }, { type: 'string' }], data)[1],
+)
+
+// Both three-argument layouts share a signature; two topics means both strings are in data.
+const oldTextKey = ({
+  topics,
+  data,
+  args,
+}: {
+  readonly topics: readonly Hex[]
+  readonly data: Hex
+  readonly args: { readonly key?: string }
+}) => {
+  if (topics?.length !== 2) return args.key ?? []
+  return decodeUnindexedKey(data).unwrapOr([])
+}
 
 // Bound the scan by the resolver's code history, not the unrelated V2 registry deployment.
 const resolverFloor = async (
@@ -49,11 +76,14 @@ export async function* legacyResolverKeys(
       const filter = { ...range, address, args, strict: true } as const
       const [texts, oldTexts, coins] = await Promise.all([
         getLogs(client, { ...filter, event: TEXT_CHANGED }),
-        getLogs(client, { ...filter, event: OLD_TEXT_CHANGED }),
+        getLogs(client, { ...filter, event: OLD_TEXT_CHANGED, strict: false }),
         getLogs(client, { ...filter, event: ADDRESS_CHANGED }),
       ])
       return {
-        texts: [...texts, ...oldTexts].map(({ args }) => args.key),
+        texts: [
+          ...texts.map(({ args }) => args.key),
+          ...oldTexts.flatMap(oldTextKey),
+        ],
         coinTypes: coins.map(({ args }) => args.coinType),
       }
     },

@@ -149,6 +149,22 @@ it.each(['failed', 'stale', 'unsupported', 'mismatch'] as const)(
   },
 )
 
+it('does not store a newer grant under the token observed before the scan', async () => {
+  const grant = {
+    blockNumber: 12344000n,
+    transactionHash: '0x456',
+    args: { tokenId: 2n, label: 'alice' },
+  }
+  logs.mockResolvedValue([grant])
+  const client = new QueryClient()
+  const options = getNativeRegistrationQueryOptions({
+    name: 'alice.eth',
+    registryAddress: '0x1111111111111111111111111111111111111111',
+    tokenId: '1',
+  })
+  expect(await client.fetchQuery(options)).toBeNull()
+})
+
 it('returns expiry while optional registration logs are stalled', async () => {
   vi.useFakeTimers()
   try {

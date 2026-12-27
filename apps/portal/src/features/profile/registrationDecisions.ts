@@ -86,7 +86,10 @@ type RegistrationLog = {
 export const isNativeRegistration = (
   grant: RegistrationLog,
   registrations: readonly RegistrationLog[],
+  expectedTokenId?: string,
 ) =>
+  (expectedTokenId === undefined ||
+    grant.args.tokenId.toString() === expectedTokenId) &&
   registrations.some(
     ({ transactionHash, args }) =>
       transactionHash === grant.transactionHash &&

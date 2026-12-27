@@ -64,15 +64,21 @@ const NativeRegistration = ({
     ...getTokenIdQueryOptions({ label: name.split('.')[0], registryAddress }),
     refetchOnMount: 'always',
   })
-  const { data } = useQuery({
-    ...getNativeRegistrationQueryOptions({
-      name,
-      registryAddress,
-      tokenId: token.data?.toString(),
-      expiry,
-    }),
-    enabled: token.isPending === false,
-  })
+  if (token.fetchStatus !== 'idle' || token.isPending) return null
+  return (
+    <NativeGrant
+      name={name}
+      registryAddress={registryAddress}
+      expiry={expiry}
+      tokenId={token.isSuccess ? token.data.toString() : undefined}
+    />
+  )
+}
+
+const NativeGrant = (
+  params: Parameters<typeof getNativeRegistrationQueryOptions>[0],
+) => {
+  const { data } = useQuery(getNativeRegistrationQueryOptions(params))
   return data ? (
     <RegisteredRow
       registeredAt={data.registeredAt}

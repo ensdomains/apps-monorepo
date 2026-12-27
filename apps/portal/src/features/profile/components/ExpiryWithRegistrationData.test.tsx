@@ -27,12 +27,27 @@ const EXPIRIES: Readonly<Record<string, number | null>> = {
   'sub.slow.eth': null,
 }
 
+const tokenRead = vi.fn<() => Promise<bigint>>()
+const scan = vi.fn<(id: string | undefined) => null>(() => null)
+vi.mock('../hooks/useTokenId', () => ({
+  getTokenIdQueryOptions: () => ({ queryKey: ['token'], queryFn: tokenRead }),
+}))
 vi.mock('../hooks/useRegistrationData', () => ({
+  getNativeRegistrationQueryOptions: ({ tokenId }: { tokenId?: string }) => ({
+    queryKey: ['grant', tokenId],
+    queryFn: () => scan(tokenId),
+  }),
   getRegistrationDataQueryOptions: ({ name }: { name: string }) => ({
     queryKey: ['registrationData', name],
     queryFn: () => {
       if (name === 'unread.eth') throw new Error('read failed')
       if (name === 'slow.eth') return new Promise(() => {})
+      if (name === 'native.eth')
+        return {
+          registeredAt: null,
+          expiry: OWN_EXPIRY,
+          registrationRegistry: '0x1111111111111111111111111111111111111111',
+        }
       return {
         createdAt: null,
         registeredAt: REGISTERED_AT,
@@ -81,6 +96,36 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it.each([2n, undefined])(
+    'waits for token refresh and ignores the prior token when the result is %s',
+    async (id) => {
+      const client = createTestQueryClient()
+      client.setQueryData(['token'], 1n)
+      let finish = () => {}
+      scan.mockClear()
+      tokenRead.mockReturnValueOnce(
+        new Promise<bigint>((resolve, reject) => {
+          finish = () =>
+            id === undefined ? reject(new Error('offline')) : resolve(id)
+        }),
+      )
+      render(
+        <QueryClientProvider client={client}>
+          <ExpiryWithRegistrationData
+            name="native.eth"
+            protocolVersion="ENSv2"
+          />
+        </QueryClientProvider>,
+      )
+      await waitFor(() =>
+        expect(client.getQueryState(['token'])?.fetchStatus).toBe('fetching'),
+      )
+      expect(scan).not.toHaveBeenCalled()
+      finish()
+      await waitFor(() => expect(scan).toHaveBeenCalledWith(id?.toString()))
+      expect(scan).toHaveBeenCalledOnce()
+    },
+  )
   it('preserves the previous V1 grace end for display after a failed refresh', async () => {
     const client = createTestQueryClient()
     const key = ['v1Expiry']

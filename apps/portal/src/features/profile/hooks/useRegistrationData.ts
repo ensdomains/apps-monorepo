@@ -77,7 +77,13 @@ export const getNativeRegistrationQueryOptions = ({
     queryFn: ({ signal }) =>
       safeGetClient().asyncAndThen((client) =>
         fromPromise(
-          readNativeRegistration(client, name, registryAddress, signal),
+          readNativeRegistration(
+            client,
+            name,
+            registryAddress,
+            signal,
+            tokenId,
+          ),
           (cause) => new NativeRegistrationError({ cause }),
         ),
       ),

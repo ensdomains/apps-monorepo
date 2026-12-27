@@ -19,11 +19,11 @@ import { isOfficialPublicResolver } from '@/lib/constants/universalResolver'
 import { readV2LogWindows } from '@/lib/v2Logs'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { getLegacyRegistryResolver } from '@/utils/ens/getLegacyRegistryResolver'
-import { isContractRevert } from '@/utils/errors/isContractRevert'
 import { partialDataStaleTime } from '@/utils/queryClient'
 import { legacyResolverKeys } from '../legacyResolverKeys'
 import { profileIndexer as bigname } from '../profileIndexer'
 import { canRecoverFromIndexer } from '../registrationDecisions'
+import { resolverKeyFallback, shouldRetryLegacy } from '../resolverKeyDecisions'
 import { getRecords } from './useRecords'
 
 class GetProfileError extends TaggedError('GetProfileError')<{
@@ -146,9 +146,10 @@ async function* resolverKeyWindows(
   client: Parameters<typeof getResolverRecordKeys>[0],
   name: string,
   resolverAddress: Address,
+  mode: 'legacy' | 'windowed',
   signal?: AbortSignal,
 ) {
-  if (isOfficialPublicResolver(resolverAddress)) {
+  if (mode === 'legacy') {
     yield* legacyResolverKeys(client, name, resolverAddress, signal)
     return
   }
@@ -156,7 +157,10 @@ async function* resolverKeyWindows(
     getResolverRecordKeys(client, { name, resolverAddress, ...range }),
   )
   for await (const result of windows) {
-    if (result.isErr() && isContractRevert(result.error)) {
+    if (
+      result.isErr() &&
+      shouldRetryLegacy(result.error, signal?.aborted ?? false)
+    ) {
       yield* legacyResolverKeys(client, name, resolverAddress, signal)
       return
     }
@@ -168,11 +172,18 @@ const readResolverKeys = async (
   client: Parameters<typeof getResolverRecordKeys>[0],
   name: string,
   resolverAddress: Address,
+  mode: 'legacy' | 'windowed',
   signal?: AbortSignal,
 ) => {
   const keys: string[] = []
   let isPartial = false
-  const windows = resolverKeyWindows(client, name, resolverAddress, signal)
+  const windows = resolverKeyWindows(
+    client,
+    name,
+    resolverAddress,
+    mode,
+    signal,
+  )
   for await (const result of windows) {
     if (result.isErr()) {
       isPartial = true
@@ -187,12 +198,13 @@ const readResolverKeys = async (
 const getWindowedRecordKeys = (
   name: string,
   resolver: Address,
+  mode: 'legacy' | 'windowed',
   signal?: AbortSignal,
 ) =>
   safeGetClient()
     .asyncAndThen((client) =>
       fromPromise(
-        readResolverKeys(client, name, resolver, signal),
+        readResolverKeys(client, name, resolver, mode, signal),
         (cause) => cause,
       ),
     )
@@ -215,6 +227,19 @@ const getRecordKeysOnChain = (name: string, resolver: Address) =>
     )
     .orElse(() => okAsync(INCOMPLETE_KEYS))
 
+const needsResolverInventory = (
+  {
+    isInventoryUnavailable,
+    indexedResolver,
+  }: {
+    readonly isInventoryUnavailable: boolean
+    readonly indexedResolver: Address | null | undefined
+  },
+  answeringResolver: Address,
+) =>
+  isInventoryUnavailable ||
+  isUnindexedResolver({ indexedResolver, answeringResolver })
+
 /** Keys a wildcard resolver (e.g. an upgraded parent's) holds for the name; bigname serves them per resolver. */
 const getWildcardRecordKeys = ({
   name,
@@ -230,8 +255,10 @@ const getWildcardRecordKeys = ({
   readonly signal?: AbortSignal
 }) =>
   answeringResolver &&
-  (isInventoryUnavailable ||
-    isUnindexedResolver({ indexedResolver, answeringResolver }))
+  needsResolverInventory(
+    { isInventoryUnavailable, indexedResolver },
+    answeringResolver,
+  )
     ? retryStale(
         (requestSignal) =>
           bigname.resolverRecords(
@@ -254,12 +281,18 @@ const getWildcardRecordKeys = ({
           ]),
         )
         .orElse((error) => {
-          if (signal?.aborted) return okAsync(NO_RECORD_KEYS)
-          return isInventoryUnavailable ||
-            error.code !== 'not_found' ||
-            isOfficialPublicResolver(answeringResolver)
-            ? getWindowedRecordKeys(name, answeringResolver, signal)
-            : getRecordKeysOnChain(name, answeringResolver)
+          const mode = resolverKeyFallback({
+            isAborted: signal?.aborted ?? false,
+            isInventoryUnavailable,
+            code: error.code,
+            isPublicResolver: isOfficialPublicResolver(answeringResolver),
+          })
+          return match(mode)
+            .with('stop', () => okAsync(NO_RECORD_KEYS))
+            .with('direct', () => getRecordKeysOnChain(name, answeringResolver))
+            .otherwise((strategy) =>
+              getWindowedRecordKeys(name, answeringResolver, strategy, signal),
+            )
         })
     : okAsync(NO_RECORD_KEYS)
 
@@ -287,7 +320,7 @@ const withExtraKeys = <
 export const getProfile = ResultFn(async function* (
   { name }: GetProfileParameters,
   signal?: AbortSignal,
-  onLegacyDefaults?: (records: GetRecordsReturnType) => void,
+  onDefaults?: (records: GetRecordsReturnType) => void,
 ) {
   const keys = yield* getRecordKeys(name, signal)
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
@@ -304,6 +337,8 @@ export const getProfile = ResultFn(async function* (
   const records = yield* getRecords(request)
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
   if (records.resolverAddress && records.resolverAddress !== zeroAddress) {
+    if (needsResolverInventory(keys, records.resolverAddress))
+      onDefaults?.(records)
     const extra = yield* getWildcardRecordKeys({
       name,
       signal,
@@ -346,7 +381,7 @@ export const getProfile = ResultFn(async function* (
   }
   const legacyRecords = yield* getRecords(direct)
   if (signal?.aborted) return err(new ProfileAborted({ cause: signal.reason }))
-  onLegacyDefaults?.(legacyRecords)
+  onDefaults?.(legacyRecords)
   const extra = yield* getWildcardRecordKeys({
     name,
     signal,

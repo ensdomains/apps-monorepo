@@ -68,6 +68,7 @@ export const readNativeRegistration = async (
   name: string,
   registryAddress: Address,
   signal?: AbortSignal,
+  expectedTokenId?: string,
 ) => {
   if (!isRegistrable(name)) return null
   const grant = await latestRegistration(
@@ -91,7 +92,7 @@ export const readNativeRegistration = async (
     toBlock: log.blockNumber,
     strict: true,
   })
-  return isNativeRegistration(log, registrations)
+  return isNativeRegistration(log, registrations, expectedTokenId)
     ? { registeredAt: Number(timestamp), transactionHash: log.transactionHash }
     : null
 }

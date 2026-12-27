@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestWrapper } from '@/test-utils'
+import { queryClient } from '@/utils/queryClient'
 
 const CONTROLLER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const REGISTRY = '0x1111111111111111111111111111111111111111'
@@ -186,6 +187,34 @@ vi.mock('@tanstack/react-query', async () => {
 
 // See the note in ./ownership/index.test.tsx — `Route` is the mocked options object.
 const { Route } = await import('./index')
+const { Route: EditRoute } = await import('./edit-records')
+
+it.each([
+  ['overview', Route],
+  ['editor', EditRoute],
+] as const)(
+  'opens the %s before the profile scan finishes',
+  async (_, route) => {
+    const prefetch = vi
+      .spyOn(queryClient, 'prefetchQuery')
+      .mockImplementation(() => new Promise<void>(() => {}))
+    try {
+      if ('loader' in route && typeof route.loader === 'function') {
+        const loaded = route.loader({ params: { name: 'alice.eth' } })
+        expect(prefetch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            queryKey: ['profile', { name: 'alice.eth' }],
+          }),
+        )
+        expect(
+          await Promise.race([loaded, Promise.resolve('blocked')]),
+        ).not.toBe('blocked')
+      } else throw new Error('Missing route loader')
+    } finally {
+      prefetch.mockRestore()
+    }
+  },
+)
 const NameRoute = (Route as unknown as { component: () => React.ReactElement })
   .component
 

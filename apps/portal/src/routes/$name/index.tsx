@@ -68,16 +68,14 @@ import { validateNameLength } from '@/utils/token/nameValidation'
 export const Route = createFileRoute('/$name/')({
   component: App,
   notFoundComponent: () => <NotFoundMessage />,
-  // The loader waits on the profile, so show a shell instead of a blank page.
   pendingComponent: () => <LoadingSpinner title="Loading profile..." />,
   loader: ({ params }) => {
     const tld = getTLD(params.name)
-    return Promise.all([
-      queryClient.prefetchQuery(getProfileQueryOptions({ name: params.name })),
-      ...(tld !== 'eth'
-        ? [queryClient.prefetchQuery(getDnsSecEnabledQueryOptions({ tld }))]
-        : []),
-    ])
+    void queryClient.prefetchQuery(
+      getProfileQueryOptions({ name: params.name }),
+    )
+    if (tld !== 'eth')
+      return queryClient.prefetchQuery(getDnsSecEnabledQueryOptions({ tld }))
   },
 })
 

@@ -57,7 +57,7 @@ export const Route = createFileRoute('/$name/edit-records')({
   component: EditRecordsPage,
   notFoundComponent: () => <NotFoundMessage />,
   loader: ({ params }) => {
-    return queryClient.prefetchQuery(
+    void queryClient.prefetchQuery(
       getProfileQueryOptions({ name: params.name }),
     )
   },

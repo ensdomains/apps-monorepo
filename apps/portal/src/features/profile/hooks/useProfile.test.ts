@@ -292,6 +292,30 @@ describe('getProfile with a resolver bigname does not attribute', () => {
       }),
     )
 
+  it('publishes the answering resolver defaults while log discovery is still running', async () => {
+    answer()
+    const failure = errAsync<never, BignameError>(
+      new BignameError({ code: 'network', message: 'offline' }),
+    )
+    vi.mocked(bigname.nameRecords).mockReturnValue(failure)
+    vi.mocked(bigname.resolverRecords).mockReturnValue(failure)
+    vi.mocked(getBlockNumber).mockResolvedValue(12_344_228n)
+    const client = new QueryClient()
+    const options = getProfileQueryOptions({ name: 'alice.eth' })
+    let initial: unknown
+    vi.mocked(getRecordKeys).mockImplementation(async () => {
+      initial = client.getQueryData(options.queryKey)
+      return { texts: ['custom'], coinTypes: [] }
+    })
+    const result = await client.fetchQuery(options)
+    expect(initial).toMatchObject({
+      records: { resolverAddress: PARENT_RESOLVER },
+      isPartial: true,
+    })
+    expect(result.isPartial).toBeFalsy()
+    expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain('custom')
+  })
+
   it('uses the resolver inventory for records predating the V2 registry', async () => {
     answer()
     vi.mocked(bigname.nameRecords).mockReturnValue(
