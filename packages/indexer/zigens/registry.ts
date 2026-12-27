@@ -1,6 +1,7 @@
 import type {
   BoundName,
   NameRef,
+  RecordResource,
   Registry,
   RegistryLabel,
   ResolverLink,
@@ -10,6 +11,7 @@ import type {
 import { toPowerName } from '../shared/powers'
 import { secondsToDate, toAccount, toHash } from '../shared/values'
 import type {
+  NamedResource,
   RegistryRow,
   ResolverActivity,
   ResolverBinding,
@@ -82,26 +84,65 @@ export const toResolverLink = ({
 const toDecimal = (hex: string) =>
   /^0x[0-9a-f]+$/i.test(hex) ? BigInt(hex).toString() : null
 
-export const toResolverRoleGrant = (
+const toRecordResource = ({
+  resource,
+  recordKind,
+  recordKey,
+  coinType,
+}: NamedResource): RecordResource | null => {
+  const hash = toHash(resource)
+  const number = /^\d+$/.test(coinType) ? BigInt(coinType) : null
+  switch (recordKind) {
+    case 'addr':
+      return { hash, kind: 'address', coinType: number }
+    case 'abi':
+      return { hash, kind: 'abi', contentType: number }
+    case 'interface':
+      return /^0x[\da-f]{8}$/i.test(recordKey)
+        ? { hash, kind: 'interface', interfaceId: toHash(recordKey) }
+        : null
+    case 'text':
+    case 'data':
+      return { hash, kind: recordKind, key: recordKey }
+    default:
+      return null
+  }
+}
+
+export const toResolverRoleGrants = (
   role: RoleAssignment,
-): ResolverRoleGrant | null => {
+  resources: readonly NamedResource[],
+): readonly ResolverRoleGrant[] => {
   const account = toAccount(role.account)
-  return (
-    account && {
-      account,
-      // zigens has no registration handle; the EAC resource identifies the grant.
-      registrationId: null,
-      powers: role.permissions.map(toPowerName),
-      eacResource: toDecimal(role.resource),
-      recordResource: null,
-      name: role.name,
-      grantedAt: {
-        blockNumber: role.blockNumber,
-        timestamp: secondsToDate(role.timestamp),
-        transactionHash: toHash(role.transactionHash),
-      },
-    }
+  if (!account) return []
+  const powers = role.permissions.map(toPowerName)
+  const eacResource = toDecimal(role.resource)
+  const matches = resources.flatMap((entry) =>
+    entry.protocol === 'v2' &&
+    eacResource !== null &&
+    toDecimal(entry.resource) === eacResource &&
+    powers.some(
+      (power) =>
+        power === `set_${entry.recordKind}` ||
+        power === `admin_set_${entry.recordKind}`,
+    )
+      ? (toRecordResource(entry) ?? [])
+      : [],
   )
+  return (matches.length ? matches : [null]).map((recordResource) => ({
+    account,
+    // zigens has no registration handle; the EAC resource identifies the grant.
+    registrationId: null,
+    powers,
+    eacResource,
+    recordResource,
+    name: role.name,
+    grantedAt: {
+      blockNumber: role.blockNumber,
+      timestamp: secondsToDate(role.timestamp),
+      transactionHash: toHash(role.transactionHash),
+    },
+  }))
 }
 
 export const toRootRoleGrant = (role: RoleAssignment): RootRoleGrant | null => {
@@ -111,28 +152,32 @@ export const toRootRoleGrant = (role: RoleAssignment): RootRoleGrant | null => {
     : null
 }
 
-/** Each name `account` holds a label role on, with every power it holds there. */
-export const toPowersByName = (
+export const groupRoles = (
   roles: readonly RoleAssignment[],
-): ReadonlyMap<string, readonly string[]> =>
-  new Map(
-    roles
-      .filter((role) => role.name !== null && !isRootResource(role.resource))
-      .map((role) => role.name ?? '')
-      .filter((name, index, names) => names.indexOf(name) === index)
-      .map((name) => [
-        name,
-        [
-          ...new Set(
-            roles
-              .filter(
-                (role) => role.name === name && !isRootResource(role.resource),
-              )
-              .flatMap((role) => role.permissions.map(toPowerName)),
-          ),
-        ],
-      ]),
+): ReadonlyMap<string, readonly RoleAssignment[]> => {
+  const groups = new Map<string, RoleAssignment[]>()
+  for (const role of roles) {
+    if (role.name === null || isRootResource(role.resource)) continue
+    groups.set(role.name, [...(groups.get(role.name) ?? []), role])
+  }
+  return groups
+}
+
+// Zigens selects the latest EAC generation; its low 32 bits are independent of the token version.
+export const labelPowers = (
+  domain: V2Domain,
+  roles: readonly RoleAssignment[],
+) => {
+  const registry = domain.parent?.subregistry?.address.toLowerCase()
+  const powers = roles.flatMap((role) =>
+    role.contractAddress.toLowerCase() === registry &&
+    /^0x[\da-f]+$/i.test(role.resource) &&
+    BigInt(role.resource) >> 32n === BigInt(domain.labelhash) >> 32n
+      ? role.permissions.map(toPowerName)
+      : [],
   )
+  return [...new Set(powers)]
+}
 
 /** Indexed when either source has seen the contract act as a resolver: an event, a role, or a name bound to it. */
 export const isIndexedResolver = (

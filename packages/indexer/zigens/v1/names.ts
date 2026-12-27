@@ -10,6 +10,7 @@ import {
   toAccount,
   toHash,
 } from '../../shared/values'
+import { countRecords } from '../records'
 import type { V1Domain } from './types'
 
 /** What an ENSv1 row needs besides itself. */
@@ -137,7 +138,10 @@ export const toV1NameSummary = (
   graceEndsAt: domain.registration ? secondsToDate(domain.expiryDate) : null,
   registeredAt: secondsToDate(domain.registration?.registrationDate),
   createdAt: secondsToDate(domain.createdAt),
-  ...(includeCounts && { subnameCount: domain.subdomainCount }),
+  ...(includeCounts && {
+    subnameCount: domain.subdomainCount,
+    recordCount: countRecords(domain.resolver),
+  }),
   // ENSv1 has no roles.
   ...(includeRoles && { heldPowers: [] }),
 })

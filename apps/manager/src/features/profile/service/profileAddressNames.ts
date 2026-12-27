@@ -233,7 +233,10 @@ export const toProfileNamesPage = (
   const isComplete = chunks.at(-1)?.nextCursor === null
   const total = isComplete
     ? names.length
-    : (chunks[0]?.totalCount ?? names.length + hiddenCount) - hiddenCount
+    : Math.max(
+        names.length + Number(chunks.length > 0),
+        (chunks[0]?.totalCount ?? 0) - hiddenCount,
+      )
   const lastPage = Math.max(1, Math.ceil(total / pageSize))
   const needed = Math.min(page, lastPage) * pageSize
   return {

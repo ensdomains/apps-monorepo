@@ -1,25 +1,19 @@
 import type { RecentActivityEvent } from '../hooks/useRecentActivity'
-import { formatActivityEvent } from './formatActivityEvent'
 
-/** What a row shows, scoped to its transaction and name. */
-const activityKey = (event: RecentActivityEvent): string => {
-  const { text, actor, entityFromData, value } = formatActivityEvent(event)
-  return JSON.stringify([
-    event.transactionHash,
-    event.name,
-    text,
-    actor,
-    entityFromData,
-    value,
-  ])
-}
-
-/** Keeps the first of a transaction's rows for one name that render identically. */
+// Renewals fan out across deployments with different log IDs for the same action.
+const activityKey = (event: RecentActivityEvent) =>
+  event.name && (event.type === 'renewal' || event.type === 'expiry')
+    ? JSON.stringify([event.transactionHash, event.name, event.type])
+    : event.id
 export const collapseRepeatedActivity = (
   events: readonly RecentActivityEvent[],
 ): RecentActivityEvent[] => {
-  const keys = events.map(activityKey)
-  return events.filter(
-    (event, index) => keys.indexOf(activityKey(event)) === index,
-  )
+  const seen = new Set<string>()
+  return events.filter((event) => {
+    const key = activityKey(event)
+    if (key === undefined) return true
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }

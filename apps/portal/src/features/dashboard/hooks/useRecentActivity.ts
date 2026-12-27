@@ -25,6 +25,7 @@ type RecentActivityPayload = {
 }[HistoryEventType]
 
 export type RecentActivityEvent = RecentActivityPayload & {
+  readonly id?: string
   readonly name: string | null
   readonly transactionHash: Hash
   readonly timestamp: number

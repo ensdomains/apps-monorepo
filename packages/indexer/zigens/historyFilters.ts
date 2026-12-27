@@ -9,6 +9,37 @@ import { toUnixSeconds } from '../shared/values'
 import { parseEventData, toZigensTypes, toZigensTypesForKinds } from './history'
 import type { Connection, ZigensEvent } from './zigens.types'
 
+/** One server cursor across direct activity, held names, and account-indexed permission blocks. */
+export const addressSubjects = (
+  address: string,
+  nodes: ReadonlySet<string>,
+  blocks: readonly bigint[],
+) => ({
+  or: [
+    { involved: address.toLowerCase() },
+    ...Array.from(nodes, (node) => ({ namehash: node })),
+    ...Array.from(new Set(blocks), (block) => ({
+      type: 'EACRolesChanged',
+      blockNumber_gte: Number(block),
+      blockNumber_lte: Number(block),
+    })),
+  ],
+})
+
+export const isAddressEvent =
+  (address: string, nodes: ReadonlySet<string>) => (event: ZigensEvent) => {
+    if (
+      event.type !== 'EACRolesChanged' ||
+      nodes.has(event.namehash ?? event.domain?.id ?? '')
+    )
+      return true
+    const { account } = parseEventData(event.data)
+    return (
+      typeof account === 'string' &&
+      account.toLowerCase() === address.toLowerCase()
+    )
+  }
+
 // `involved` covers owner/from/to, but an EAC grant or revoke names its grantee in `account`.
 export const addressRoleFilter = (where: Readonly<Record<string, unknown>>) => {
   const { involved, ...filters } = where

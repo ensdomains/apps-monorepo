@@ -30,6 +30,20 @@ const urlLater = event({
 const bobRenewal = event({ type: 'renewal', name: 'bob.eth' })
 
 describe('collapseRepeatedActivity', () => {
+  it('keeps distinct address logs while dropping an overlapping page row', () => {
+    const base = {
+      ...event({ type: 'record', key: 'addr:2147492101' }),
+      id: 'log-1',
+    }
+    const op = {
+      ...event({ type: 'record', key: 'addr:2147483658' }),
+      id: 'log-2',
+    }
+    expect(collapseRepeatedActivity([base, op, { ...base }])).toEqual([
+      base,
+      op,
+    ])
+  })
   it.each<{
     readonly label: string
     readonly events: readonly RecentActivityEvent[]

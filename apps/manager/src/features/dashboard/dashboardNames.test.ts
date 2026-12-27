@@ -273,6 +273,11 @@ describe('mergeDashboardChunks', () => {
     graceNames: readonly DashboardName[] = [],
   ) => mergeDashboardChunks({ chunks, graceNames, field: 'name', dir: 'asc' })
 
+  it('lets the pager request the next full page with an unknown total', () => {
+    const result = merge([chunk(EOA, ['a.eth', 'b.eth'], 'more')])
+    expect(toDashboardPage(result, 2, 2).needed).toBe(4)
+  })
+
   it('interleaves addresses in order once both are read to the end', () => {
     const result = merge([
       chunk(EOA, ['a.eth', 'c.eth'], null),

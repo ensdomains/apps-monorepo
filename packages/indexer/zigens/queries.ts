@@ -1,6 +1,6 @@
 // zigens GraphQL: lists hide unreachable and non-normalized rows by default; connections page by Relay cursor.
 
-const DOMAIN_FIELDS = /* GraphQL */ `
+const domainFields = (resolverFields: string) => /* GraphQL */ `
   id
   name
   labelName
@@ -9,7 +9,7 @@ const DOMAIN_FIELDS = /* GraphQL */ `
   protocol
   owner { id }
   registrant { id }
-  resolver { address }
+  resolver { ${resolverFields} }
   resolvedAddress { id }
   subregistry { address }
   expiryDate
@@ -23,7 +23,9 @@ const DOMAIN_FIELDS = /* GraphQL */ `
   parent { subregistry { address } }
 `
 
-const RESOLVER_RECORD_FIELDS = /* GraphQL */ `
+const DOMAIN_FIELDS = domainFields('address')
+
+export const RESOLVER_RECORD_FIELDS = /* GraphQL */ `
   address
   texts
   dataKeys
@@ -38,6 +40,10 @@ const PAGE_FIELDS = /* GraphQL */ `
   totalCount
 `
 
+export const DOMAIN_BY_ID = /* GraphQL */ `
+  query DomainById($id: String!) { domain(id: $id) { ${DOMAIN_FIELDS} } }
+`
+
 export const DOMAINS_BY_NAMES = /* GraphQL */ `
   query DomainsByNames($names: [String!]!, $first: Int!) {
     domains(
@@ -47,7 +53,7 @@ export const DOMAINS_BY_NAMES = /* GraphQL */ `
   }
 `
 
-export const DOMAIN_CONNECTION = /* GraphQL */ `
+export const domainConnectionQuery = (counts = false) => /* GraphQL */ `
   query DomainConnection(
     $where: DomainFilter!
     $first: Int!
@@ -63,10 +69,12 @@ export const DOMAIN_CONNECTION = /* GraphQL */ `
       orderDirection: $orderDirection
     ) {
       ${PAGE_FIELDS}
-      edges { cursor node { ${DOMAIN_FIELDS} } }
+      edges { cursor node { ${counts ? domainFields(RESOLVER_RECORD_FIELDS) : DOMAIN_FIELDS} } }
     }
   }
 `
+
+export const DOMAIN_CONNECTION = domainConnectionQuery()
 
 const ROLE_FIELDS = /* GraphQL */ `
   id
@@ -97,6 +105,18 @@ export const ROLE_CONNECTION = /* GraphQL */ `
       resource: $resource
       protocol: "v2"
     ) {
+      ${PAGE_FIELDS}
+      edges { cursor node { ${ROLE_FIELDS} } }
+    }
+  }
+`
+
+export const RESOLVER_ROLES = /* GraphQL */ `
+  query ResolverRoles($first: Int!, $after: String, $contract: String!) {
+    resolver(id: $contract) {
+      namedResources { protocol resource recordKind recordKey coinType }
+    }
+    roleConnection(first: $first, after: $after, contract: $contract, protocol: "v2") {
       ${PAGE_FIELDS}
       edges { cursor node { ${ROLE_FIELDS} } }
     }

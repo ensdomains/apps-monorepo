@@ -1,6 +1,17 @@
 import type { RecordKeys } from '../reads/records.types'
 import { toAccount } from '../shared/values'
 
+export const countRecords = (
+  resolver: ResolverRecords | Readonly<{ address: string }> | null,
+) => {
+  if (resolver === null || !('texts' in resolver)) return 0
+  const { inventory } = toRecordKeys(resolver)
+  return (
+    (inventory?.knownKeys.length ?? 0) +
+    (inventory?.abiContentTypes?.length ?? 0)
+  )
+}
+
 /** A resolver's record fields, as both zigens deployments serve them. */
 export type ResolverRecords = Readonly<{
   address: string

@@ -1,4 +1,6 @@
-const DOMAIN_FIELDS = /* GraphQL */ `
+import { RESOLVER_RECORD_FIELDS } from '../queries'
+
+const domainFields = (counts = false) => /* GraphQL */ `
   id
   name
   isLegacy
@@ -7,7 +9,7 @@ const DOMAIN_FIELDS = /* GraphQL */ `
   owner { id }
   registrant { id }
   wrappedOwner { id }
-  resolver { address }
+  resolver { ${counts ? RESOLVER_RECORD_FIELDS : 'address'} }
   resolvedAddress { id }
   expiryDate
   registrationDate
@@ -18,13 +20,19 @@ const DOMAIN_FIELDS = /* GraphQL */ `
   wrappedDomain { expiryDate fuses }
 `
 
+const DOMAIN_FIELDS = domainFields()
+
+export const DOMAIN_BY_ID = /* GraphQL */ `
+  query DomainById($id: String!) { domain(id: $id) { ${DOMAIN_FIELDS} } }
+`
+
 export const DOMAINS_BY_NAMES = /* GraphQL */ `
   query DomainsByNames($names: [String!]!, $first: Int!) {
     domains(first: $first, where: { name_in: $names, includeUnreachable: true, includeUnnormalized: true }) { ${DOMAIN_FIELDS} }
   }
 `
 
-export const DOMAINS = /* GraphQL */ `
+export const domainsQuery = (counts = false) => /* GraphQL */ `
   query Domains(
     $where: DomainFilter!
     $first: Int!
@@ -38,9 +46,11 @@ export const DOMAINS = /* GraphQL */ `
       skip: $skip
       orderBy: $orderBy
       orderDirection: $orderDirection
-    ) { ${DOMAIN_FIELDS} }
+    ) { ${domainFields(counts)} }
   }
 `
+
+export const DOMAINS = domainsQuery()
 
 export const SUBDOMAINS = /* GraphQL */ `
   query Subdomains($id: String!, $first: Int!, $skip: Int!) {

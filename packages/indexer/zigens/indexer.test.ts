@@ -1,5 +1,7 @@
+import { errAsync, okAsync } from 'neverthrow'
 import { namehash } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
+import { IndexerReadError } from '../reads/errors'
 import { ZIGENS_NAME_LIMIT } from './filters'
 import { createZigensIndexer, type ZigensIndexerOptions } from './indexer'
 import type { V1Domain } from './v1/types'
@@ -130,6 +132,359 @@ const events = (
 })
 
 describe('createZigensIndexer', () => {
+  it('uses the node for an encoded parent and hides expired children from the total', async () => {
+    const name = `[${'1'.repeat(64)}].eth`
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainById`]: ({ id }) => ({
+        domain:
+          id === namehash(name)
+            ? { ...v2('known.eth'), id, subregistry: { address: ADDRESS } }
+            : null,
+      }),
+      [`${ZIGENS_V1} DomainById`]: () => ({ domain: null }),
+      [`${ZIGENS} RegistryLabels`]: ({ after, first }) => ({
+        registry: {
+          labelConnection: connection(
+            ['live.known.eth', 'old.known.eth'],
+            after,
+            first,
+            2,
+            (child) =>
+              child.startsWith('old')
+                ? { ...v2(child), expiryDate: 1 }
+                : v2(child),
+          ).domainConnection,
+        },
+      }),
+    })
+    expect(
+      await indexer.getSubnames({
+        name,
+        includeExpired: false,
+        includeTotal: true,
+        pageSize: 1,
+      }),
+    ).toMatchObject({
+      value: { items: [{ name: 'live.known.eth' }], totalCount: 1 },
+    })
+  })
+
+  it('lists ENSv1 children when an encoded ancestor has a known preimage', async () => {
+    const name = `parent.[${'1'.repeat(64)}].eth`
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainById`]: () => ({ domain: null }),
+      [`${ZIGENS_V1} DomainById`]: ({ id }) => ({
+        domain:
+          id === namehash(name) ? { ...v1('parent.known.eth'), id } : null,
+      }),
+      [`${ZIGENS_V1} Subdomains`]: ({ id }) => ({
+        domain: {
+          subdomains: id === namehash(name) ? [v1('a.parent.known.eth')] : [],
+        },
+      }),
+    })
+    expect(await indexer.getSubnames({ name })).toMatchObject({
+      value: { items: [{ name: 'a.parent.known.eth' }] },
+    })
+  })
+
+  it('counts only distinct held direct children across both versions before slicing', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+        connection(
+          ['a.eth', 'child.a.eth', 'old.eth'],
+          after,
+          first,
+          3,
+          (name) =>
+            name === 'old.eth' ? { ...v2(name), expiryDate: 1 } : v2(name),
+        ),
+      [`${ZIGENS_V1} Domains`]: ({ skip, first }) => ({
+        domains: ['a.eth', 'b.eth']
+          .slice(Number(skip), Number(skip) + Number(first))
+          .map(v1),
+      }),
+      [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+    })
+    const query = {
+      address: ADDRESS,
+      parent: 'eth',
+      relations: ['owner'],
+      pageSize: 1,
+    } as const
+    const first = (
+      await indexer.getNamesForAddress({ ...query, includeTotal: true })
+    )._unsafeUnwrap()
+    expect(first).toMatchObject({
+      totalCount: 2,
+      items: [{ name: 'a.eth', protocol: 'v2' }],
+    })
+    expect(
+      await indexer.getNamesForAddress({
+        ...query,
+        cursor: first.nextCursor ?? undefined,
+      }),
+    ).toMatchObject({
+      value: { items: [{ name: 'b.eth' }], nextCursor: null },
+    })
+  })
+
+  it('resumes after the last ordered name despite insertions, rejecting foreign cursors', async () => {
+    let names = ['b.eth', 'c.eth']
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+        connection(names, after, first),
+    })
+    const query = {
+      address: ADDRESS,
+      protocol: 'v2',
+      relations: ['owner'],
+      includeTotal: true,
+      pageSize: 1,
+    } as const
+    const first = (await indexer.getNamesForAddress(query))._unsafeUnwrap()
+    names = ['a.eth', ...names]
+    expect(
+      await indexer.getNamesForAddress({
+        ...query,
+        cursor: first.nextCursor ?? undefined,
+      }),
+    ).toMatchObject({
+      value: { items: [{ name: 'c.eth' }] },
+    })
+    expect(
+      await indexer.getNamesForAddress({ ...query, cursor: 'ordered:bad' }),
+    ).toMatchObject({ error: { kind: 'rejected' } })
+  })
+
+  it.each([true, false])(
+    'sorts the full dashboard stream before releasing the first page (includeTotal: %s)',
+    async (includeTotal) => {
+      const { indexer } = indexerWith({
+        [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+          connection(['-z.eth', 'a.eth'], after, Math.min(Number(first), 1)),
+      })
+      expect(
+        await indexer.getNamesForAddress({
+          address: ADDRESS,
+          protocol: 'v2',
+          relations: ['owner'],
+          sort: 'name',
+          includeTotal,
+          pageSize: 1,
+        }),
+      ).toMatchObject({
+        value: { items: [{ name: 'a.eth' }] },
+      })
+    },
+  )
+
+  it('orders a registrar lease before a wrapped subname expiring during its grace', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS_V1} Domains`]: ({ skip, first }) => ({
+        domains: [
+          {
+            ...v1('sub.a.eth'),
+            registration: null,
+            owner: { id: '0x0635513f179d50a207757e05759cbd106d7dfce8' },
+            wrappedOwner: { id: ADDRESS },
+            wrappedDomain: { expiryDate: '2010000000', fuses: 0 },
+            expiryDate: '2010000000',
+          },
+          v1('lease.eth'),
+        ].slice(Number(skip), Number(skip) + Number(first)),
+      }),
+      [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+    })
+    expect(
+      await indexer.getNamesForAddress({
+        address: ADDRESS,
+        protocol: 'v1',
+        sort: 'expiry',
+        pageSize: 1,
+      }),
+    ).toMatchObject({
+      value: { items: [{ name: 'lease.eth' }] },
+    })
+  })
+
+  it('counts ENSv1 configured records alongside subnames', async () => {
+    const { indexer, fetch } = indexerWith({
+      [`${ZIGENS_V1} Domains`]: () => ({
+        domains: [
+          {
+            ...v1('legacy.eth'),
+            resolver: {
+              address: ADDRESS,
+              texts: ['avatar'],
+              coinTypes: ['60'],
+              abis: [1],
+            },
+          },
+        ],
+      }),
+      [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+    })
+    expect(
+      await indexer.getNamesForAddress({
+        address: ADDRESS,
+        protocol: 'v1',
+        includeCounts: true,
+      }),
+    ).toMatchObject({
+      value: {
+        items: [{ name: 'legacy.eth', recordCount: 3, subnameCount: 0 }],
+      },
+    })
+    expect(String(fetch.mock.calls[0]?.[1]?.body)).toContain('coinTypes')
+  })
+
+  it('counts configured records alongside subnames', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+        connection(['a.eth'], after, first, 1, (name) => ({
+          ...v2(name),
+          resolver: {
+            address: ADDRESS,
+            texts: ['url'],
+            coinTypes: ['60', '2147492101'],
+          },
+        })),
+    })
+    expect(
+      await indexer.getNamesForAddress({
+        address: ADDRESS,
+        protocol: 'v2',
+        relations: ['owner'],
+        includeCounts: true,
+      }),
+    ).toMatchObject({
+      value: { items: [{ recordCount: 3, subnameCount: 0 }] },
+    })
+  })
+
+  const resource = `0x${'1'.repeat(56)}00000002`
+  const grant = {
+    account: ADDRESS,
+    resource,
+    contractAddress: ADDRESS,
+    permissions: ['SET_TEXT'],
+    name: 'a.eth',
+    timestamp: 1,
+    blockNumber: 1,
+    transactionHash: '0x01',
+  }
+  const rolePage = (nodes: readonly object[]) => ({
+    roleConnection: {
+      pageInfo: { hasNextPage: false, endCursor: null },
+      totalCount: nodes.length,
+      edges: nodes.map((node) => ({ node })),
+    },
+  })
+
+  it('only assigns powers on the current registry and label', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} RoleConnection`]: () =>
+        rolePage([
+          { ...grant, contractAddress: '0x02' },
+          { ...grant, name: 'resolver-only.eth', contractAddress: '0x02' },
+          { ...grant, resource: '0x1234' },
+          { ...grant, permissions: ['RENEW'] },
+        ]),
+      [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+        connection(['a.eth', 'resolver-only.eth'], after, first, 2, (name) => ({
+          ...v2(name),
+          owner: { id: '0x0000000000000000000000000000000000000002' },
+          parent: { subregistry: { address: ADDRESS } },
+        })),
+    })
+    expect(
+      await indexer.getNamesForAddress({
+        address: ADDRESS,
+        protocol: 'v2',
+        relations: ['role_holder'],
+        includeRoles: true,
+      }),
+    ).toMatchObject({
+      value: {
+        items: [
+          { name: 'a.eth', relations: ['role_holder'], heldPowers: ['renew'] },
+        ],
+        totalCount: null,
+      },
+    })
+  })
+
+  it('does not attach another holder’s selector on the same resource', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} ResolverRoles`]: () => ({
+        ...rolePage([
+          grant,
+          {
+            ...grant,
+            account: '0x0000000000000000000000000000000000000002',
+            permissions: ['SET_DATA'],
+          },
+        ]),
+        resolver: {
+          namedResources: ['text', 'data'].map((recordKind) => ({
+            resource,
+            protocol: 'v2',
+            recordKind,
+            recordKey: 'url',
+            coinType: '-1',
+          })),
+        },
+      }),
+    })
+    expect(await indexer.getResolverRoles({ address: ADDRESS })).toMatchObject({
+      value: {
+        items: [
+          { recordResource: { kind: 'text' } },
+          { recordResource: { kind: 'data' } },
+        ],
+      },
+    })
+  })
+
+  it.each([
+    ['text', 'url', '-1', { kind: 'text', key: 'url' }],
+    ['data', 'avatar', '-1', { kind: 'data', key: 'avatar' }],
+    [
+      'interface',
+      '0x12345678',
+      '-1',
+      { kind: 'interface', interfaceId: '0x12345678' },
+    ],
+    ['addr', '', '2147492101', { kind: 'address', coinType: 2147492101n }],
+    ['abi', '', '2', { kind: 'abi', contentType: 2n }],
+  ])(
+    'links a %s grant to its argument',
+    async (recordKind, recordKey, coinType, expected) => {
+      const { indexer } = indexerWith({
+        [`${ZIGENS} ResolverRoles`]: () => ({
+          ...rolePage([
+            {
+              ...grant,
+              permissions: [
+                `SET_${recordKind === 'addr' ? 'ADDRESS' : recordKind.toUpperCase()}`,
+              ],
+            },
+          ]),
+          resolver: {
+            namedResources: [
+              { resource, protocol: 'v2', recordKind, recordKey, coinType },
+            ],
+          },
+        }),
+      })
+      expect(
+        await indexer.getResolverRoles({ address: ADDRESS }),
+      ).toMatchObject({
+        value: { items: [{ recordResource: { ...expected, hash: resource } }] },
+      })
+    },
+  )
   it('keeps only direct ENSv1 children in a parent-filtered address page', async () => {
     const { indexer } = indexerWith({
       [`${ZIGENS_V1} Domains`]: () => ({
@@ -196,6 +551,131 @@ describe('createZigensIndexer', () => {
       { data: { key: 'data:binary', record_id: '4' } },
       { data: { key: 'data:legacy', value: '0xab' } },
     ])
+  })
+
+  it.each(['unavailable RPC', 'oversized scope'])(
+    'keeps paged relation history for an %s',
+    async (scenario) => {
+      const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+        if (String(url).startsWith('https://bigname.example')) {
+          return Response.json({
+            data: [],
+            page: { has_more: true, next_cursor: 'older' },
+            meta: { as_of: {} },
+          })
+        }
+        const { query } = JSON.parse(String(init?.body))
+        const data = query.includes('RoleConnection')
+          ? rolePage([])
+          : query.includes('DomainConnection')
+            ? connection([], null, 1)
+            : query.includes('EventConnection')
+              ? events([])
+              : { domains: [] }
+        return Response.json({ data })
+      })
+      const { indexer } = indexerWith(
+        {},
+        {
+          fetch,
+          bignameApi: 'https://bigname.example',
+          readRoleBlocks: () =>
+            scenario === 'unavailable RPC'
+              ? errAsync(
+                  new IndexerReadError({ kind: 'unavailable', cause: 'RPC' }),
+                )
+              : okAsync(Array.from({ length: 150 }, (_, i) => BigInt(i))),
+        },
+      )
+      const first = (
+        await indexer.getAddressHistory({ address: ADDRESS })
+      )._unsafeUnwrap()
+      await indexer.getAddressHistory({
+        address: ADDRESS,
+        cursor: first.nextCursor ?? undefined,
+      })
+      expect(String(fetch.mock.calls.at(-1)?.[0])).toContain('cursor=older')
+      expect(String(fetch.mock.calls.at(-1)?.[0])).toContain('relation=any')
+    },
+  )
+
+  it('includes held-name writes and past grants and revokes without other grantees in the same block', async () => {
+    const grant = {
+      account: ADDRESS,
+      resource: '0x0',
+      oldRoleBitmap: '0x0',
+      newRoleBitmap: '0x1',
+    }
+    const { indexer } = indexerWith(
+      {
+        [`${ZIGENS} RoleConnection`]: () => rolePage([]),
+        [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+          connection(['held.eth'], after, first),
+        [`${ZIGENS_V1} Domains`]: () => ({ domains: [v1('legacy.eth')] }),
+        [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+        [`${ZIGENS} RoleEmitters`]: () => ({ r0: { address: ADDRESS } }),
+        [`${ZIGENS_V1} EventConnection`]: ({ where }) => {
+          expect(where).toMatchObject({
+            or: expect.arrayContaining([{ namehash: namehash('legacy.eth') }]),
+          })
+          return events([
+            {
+              ...event('TextChanged', 3970145, { key: 'avatar' }),
+              domain: { name: 'legacy.eth' },
+            },
+          ])
+        },
+        [`${ZIGENS} EventConnection`]: ({ where }) => {
+          expect(where).toMatchObject({
+            or: expect.arrayContaining([
+              { involved: ADDRESS },
+              { namehash: namehash('held.eth') },
+              {
+                type: 'EACRolesChanged',
+                blockNumber_gte: 3970147,
+                blockNumber_lte: 3970147,
+              },
+            ]),
+          })
+          return events([
+            {
+              ...event('TextChanged', 3970148, { key: 'url' }),
+              namehash: namehash('held.eth'),
+              domain: { name: 'held.eth' },
+            },
+            event('EACRolesChanged', 3970147, {
+              ...grant,
+              oldRoleBitmap: '0x1',
+              newRoleBitmap: '0x0',
+            }),
+            event(
+              'EACRolesChanged',
+              3970147,
+              {
+                ...grant,
+                account: '0x0000000000000000000000000000000000000002',
+              },
+              2,
+            ),
+            event('EACRolesChanged', 3970146, grant),
+          ])
+        },
+      },
+      { readRoleBlocks: () => okAsync([3970147n, 3970146n]) },
+    )
+    expect(await indexer.getAddressHistory({ address: ADDRESS })).toMatchObject(
+      {
+        value: {
+          items: [
+            { name: 'held.eth', type: 'record' },
+            { data: { removed_powers: ['registrar'] } },
+            { data: { added_powers: ['registrar'] } },
+            { name: 'legacy.eth', type: 'record' },
+          ],
+          totalCount: null,
+        },
+      },
+    )
   })
 
   it('keeps the first page of general address activity scoped to that address', async () => {

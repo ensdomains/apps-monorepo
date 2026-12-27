@@ -13,6 +13,7 @@ import {
   toHash,
   V2_GRACE_MS,
 } from '../shared/values'
+import { countRecords } from './records'
 import { toV1NameDetail, type V1Context } from './v1/names'
 import type { V1Domain } from './v1/types'
 import type { V2Domain } from './zigens.types'
@@ -105,7 +106,10 @@ export const toV2NameSummary = (
   graceEndsAt: isEth2ld(toName(domain)) ? toGraceEndsAt(domain) : null,
   registeredAt: secondsToDate(domain.registrationDate),
   createdAt: secondsToDate(domain.createdAt),
-  ...(context.includeCounts && { subnameCount: domain.subdomainCount }),
+  ...(context.includeCounts && {
+    subnameCount: domain.subdomainCount,
+    recordCount: countRecords(domain.resolver),
+  }),
   ...(context.includeRoles && {
     heldPowers: context.powersByName.get(toName(domain)) ?? [],
   }),

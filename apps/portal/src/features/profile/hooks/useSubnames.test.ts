@@ -212,7 +212,10 @@ describe('subname pages', () => {
     expect(asked()[0]).toMatchObject({ includeExpired: true })
 
     await getSubnamesCount({ name: 'test.eth', protocolVersion: 'ENSv1' })
-    expect(asked(1)[0]).toMatchObject({ includeExpired: false })
+    expect(asked(1)[0]).toMatchObject({
+      includeExpired: false,
+      includeTotal: true,
+    })
   })
 
   it('carries the era the indexer serves each subname from', async () => {

@@ -1,3 +1,4 @@
+import type { ResolverRecords } from '../records'
 import type { AccountRef } from '../zigens.types'
 
 export type V1Domain = Readonly<{
@@ -12,7 +13,7 @@ export type V1Domain = Readonly<{
   registrant: AccountRef | null
   /** The NameWrapper token holder. */
   wrappedOwner: AccountRef | null
-  resolver: Readonly<{ address: string }> | null
+  resolver: Readonly<{ address: string }> | ResolverRecords | null
   resolvedAddress: AccountRef | null
   /** For a `.eth` 2LD, the lease plus the 90-day grace (subgraph semantics). */
   expiryDate: number | string | null

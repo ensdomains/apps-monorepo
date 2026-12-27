@@ -233,6 +233,12 @@ describe('toProfileNamesPage', () => {
     ...extra,
   })
 
+  it('can request the page beyond a full chunk with no count', () => {
+    expect(
+      toProfileNamesPage([chunk(['a.eth', 'b.eth'], 'more')], 2, 2).needed,
+    ).toBe(4)
+  })
+
   it('counts bigname totals less hidden rows until every chunk is read, then exactly', () => {
     expect(
       toProfileNamesPage(

@@ -28,6 +28,8 @@ export type SubnamesQuery = PageQuery &
     /** List expired children too. */
     includeExpired?: boolean
     includeCounts?: boolean
+    /** Request a count after filtering expired children. */
+    includeTotal?: boolean
   }>
 
 /** The ENSv1 NameWrapper state of a name; `unknown` when the backend cannot tell. */

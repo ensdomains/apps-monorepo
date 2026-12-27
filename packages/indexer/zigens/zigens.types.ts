@@ -13,7 +13,7 @@ export type V2Domain = Readonly<{
   protocol: string
   owner: AccountRef
   registrant: AccountRef | null
-  resolver: Readonly<{ address: string }> | null
+  resolver: Readonly<{ address: string }> | V2Resolver | null
   resolvedAddress: AccountRef | null
   subregistry: RegistryRef | null
   expiryDate: number | null
@@ -46,6 +46,14 @@ export type V2Resolver = Readonly<{
   abis: readonly number[] | null
   dataKeys: readonly string[] | null
   interfaces: readonly Readonly<{ interfaceId: string }>[] | null
+}>
+
+export type NamedResource = Readonly<{
+  protocol: string
+  resource: string
+  recordKind: string
+  recordKey: string
+  coinType: string
 }>
 
 export type RoleAssignment = Readonly<{

@@ -157,6 +157,7 @@ const readSubnames = (
     readonly pageSize: number
     readonly cursor?: string
     readonly withCounts?: boolean
+    readonly includeTotal?: boolean
     readonly includeExpired?: boolean
   },
   signal?: AbortSignal,
@@ -171,6 +172,7 @@ const readSubnames = (
           pageSize: query.pageSize,
           ...(query.cursor && { cursor: query.cursor }),
           ...(query.withCounts && { includeCounts: true }),
+          ...(query.includeTotal && { includeTotal: true }),
         },
         { signal: requestSignal },
       ),
@@ -236,9 +238,11 @@ export const getSubnamesCount = (
   signal?: AbortSignal,
 ) =>
   // A query cannot resolve to undefined, so an uncounted list reads as null.
-  readSubnames(name, { pageSize: 1, includeExpired }, signal).map(
-    ({ totalCount }) => totalCount ?? null,
-  )
+  readSubnames(
+    name,
+    { pageSize: 1, includeExpired, includeTotal: true },
+    signal,
+  ).map(({ totalCount }) => totalCount ?? null)
 
 export const getSubnamesCountQueryOptions = (params: GetSubnamesParameters) =>
   resultQueryOptions({

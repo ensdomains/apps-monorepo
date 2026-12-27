@@ -6,7 +6,7 @@ import {
 } from '@ens-apps/indexer'
 import { match } from 'ts-pattern'
 import { getChainContractAddress } from 'viem'
-import { chain, indexerSelection } from '@/config'
+import { chain, envConfig, indexerSelection } from '@/config'
 
 /** The indexer this build reads, picked in `@/config` (`VITE_INDEXER`). */
 export const indexer: IndexerClient = match(indexerSelection)
@@ -18,6 +18,7 @@ export const indexer: IndexerClient = match(indexerSelection)
   )
   .with({ backend: 'zigens' }, ({ zigensGraphql, zigensV1Graphql }) =>
     createZigensIndexer({
+      bignameApi: envConfig.endpoints.bignameApi,
       zigensGraphql,
       zigensV1Graphql,
       chainId: chain.id,
