@@ -1,10 +1,9 @@
 import { okAsync, ResultAsync } from 'neverthrow'
-import { namehash } from 'viem'
 import type { IndexerClient } from '../reads/client.types'
 import type { Page } from '../reads/common.types'
 import type { Subname, SubnamesQuery } from '../reads/names.types'
 import { readAllPages } from '../shared/paging'
-import type { DomainReaders, ReadContext } from './domains'
+import { type DomainReaders, encodedNode, type ReadContext } from './domains'
 import { isRegisteredV2, pickNameDetail, toV2Subname } from './names'
 import {
   isNeverStale,
@@ -37,13 +36,15 @@ export const nameReads = (
       readV2Domains(names, signal),
       readV1Domains(names, signal),
     ]).map(([v2, v1]) =>
-      names.map((name) =>
-        pickNameDetail(
-          v2.find((domain) => domain.name === name),
-          v1.find((domain) => domain.name === name),
-          { now: now(), nameWrapper },
-        ),
-      ),
+      names.map((name) => {
+        const node = encodedNode(name)
+        const matches = (domain: V1Domain | V2Domain) =>
+          node ? domain.id === node : domain.name === name
+        return pickNameDetail(v2.find(matches), v1.find(matches), {
+          now: now(),
+          nameWrapper,
+        })
+      }),
     )
 
   const readV2Subnames = (
@@ -117,24 +118,10 @@ export const nameReads = (
     getNames: ({ names }, options) => readNames(names, options?.signal),
 
     getSubnames: (query, options) => {
-      const id = namehash(query.name)
-      const parents = /(?:^|\.)\[[0-9a-f]{64}\](?:\.|$)/i.test(query.name)
-        ? ResultAsync.combine([
-            zigens<{ domain: V2Domain | null }>(
-              V2.DOMAIN_BY_ID,
-              { id },
-              options?.signal,
-            ).map(({ domain }) => (domain?.protocol === 'v2' ? [domain] : [])),
-            zigensV1<{ domain: V1Domain | null }>(
-              V1.DOMAIN_BY_ID,
-              { id },
-              options?.signal,
-            ).map(({ domain }) => (domain ? [domain] : [])),
-          ])
-        : ResultAsync.combine([
-            readV2Domains([query.name], options?.signal),
-            readV1Domains([query.name], options?.signal),
-          ])
+      const parents = ResultAsync.combine([
+        readV2Domains([query.name], options?.signal),
+        readV1Domains([query.name], options?.signal),
+      ])
       return parents.andThen(([[v2], [v1]]) => {
         const read = (page: SubnamesQuery) => {
           if (v2 && isRegisteredV2(v2)) {

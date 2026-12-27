@@ -105,12 +105,9 @@ export type RegistryRow = RegistryInfo &
   }>
 
 export type ResolverBinding = Readonly<{
-  recordId: string | null
-  domain: Readonly<{
-    id: string
-    name: string | null
-    owner: AccountRef
-  }> | null
+  linkedNames:
+    | readonly Readonly<{ name: string; namehash: string; recordId: string }>[]
+    | null
 }>
 
 export type ResolverActivity = Readonly<{

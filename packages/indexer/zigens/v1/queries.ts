@@ -23,7 +23,10 @@ const domainFields = (counts = false) => /* GraphQL */ `
 const DOMAIN_FIELDS = domainFields()
 
 export const DOMAIN_BY_ID = /* GraphQL */ `
-  query DomainById($id: String!) { domain(id: $id) { ${DOMAIN_FIELDS} } }
+  query DomainById($id: String!, $names: [String!]!) {
+    domain(id: $id) { ${DOMAIN_FIELDS} }
+    domains(first: 1, where: { name_in: $names, includeUnreachable: true, includeUnnormalized: true }) { ${DOMAIN_FIELDS} }
+  }
 `
 
 export const DOMAINS_BY_NAMES = /* GraphQL */ `
@@ -64,21 +67,18 @@ export const SUBDOMAINS = /* GraphQL */ `
 
 /** The names currently pointing at a resolver contract. */
 export const RESOLVER_BINDINGS = /* GraphQL */ `
-  query ResolverBindings($address: String!, $first: Int!, $skip: Int!) {
-    resolvers(
-      where: { address: $address }
+  query ResolverBindings($address: String!, $first: Int!, $after: String) {
+    domainConnection(
+      where: { resolver: $address }
       first: $first
-      skip: $skip
-      orderBy: id
+      after: $after
+      orderBy: name
+      orderDirection: asc
     ) {
-      domain {
-        id
-        name
-        owner { id }
-        registrant { id }
-        wrappedOwner { id }
-        resolver { address }
-      }
+      pageInfo { hasNextPage endCursor }
+      edges { cursor node {
+        id name owner { id } registrant { id } wrappedOwner { id } resolver { address }
+      } }
     }
   }
 `

@@ -187,6 +187,35 @@ const readSubnames = (
     )
     .mapErr((cause) => new GetSubnamesError({ cause }))
 
+// Skip reservation-only pages, leaving long runs to the Load more button.
+const readListedSubnames = ResultFn(async function* (
+  { name, protocolVersion }: GetSubnamesParameters,
+  cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  const read = (after?: string) =>
+    readSubnames(
+      name,
+      {
+        pageSize: SUBNAMES_PAGE_SIZE,
+        cursor: after,
+        // V1 deletes are refused for a subname with subnames of its own.
+        withCounts: protocolVersion === 'ENSv1',
+      },
+      signal,
+    )
+  let page = yield* read(cursor)
+  const totalCount = page.totalCount
+  for (
+    let i = 1;
+    i < 3 && page.subnames.length === 0 && page.nextCursor !== null;
+    i++
+  ) {
+    page = yield* read(page.nextCursor)
+  }
+  return ok({ ...page, totalCount: totalCount ?? page.totalCount })
+})
+
 /**
  * Every subnames query for a name sits under this key — the V1 list, the V2
  * pages, the count and the label lookup each add one field to it — so
@@ -212,16 +241,7 @@ export const getSubnamePagesQueryOptions = ({
   resultInfiniteQueryOptions({
     queryKey: getSubnamesQueryKey({ name, protocolVersion, only: 'pages' }),
     queryFn: ({ pageParam, signal }) =>
-      readSubnames(
-        name,
-        {
-          pageSize: SUBNAMES_PAGE_SIZE,
-          cursor: pageParam,
-          // V1 deletes are refused for a subname with subnames of its own.
-          withCounts: protocolVersion === 'ENSv1',
-        },
-        signal,
-      ),
+      readListedSubnames({ name, protocolVersion }, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: SubnamesPage) => last.nextCursor ?? undefined,
   })

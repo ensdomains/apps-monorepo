@@ -105,6 +105,14 @@ const createMockSubname = (
 })
 
 describe('SubnamesTable', () => {
+  it('offers the next page without declaring an empty list when loaded rows are hidden', () => {
+    render(<SubnamesTable subnames={[]} name="test.eth" onLoadMore={vi.fn()} />)
+    expect(screen.queryByText('No subnames yet')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Load more subnames' }),
+    ).toBeEnabled()
+  })
+
   it('renders the header with title and search input', () => {
     render(
       <SubnamesTable

@@ -41,7 +41,10 @@ const PAGE_FIELDS = /* GraphQL */ `
 `
 
 export const DOMAIN_BY_ID = /* GraphQL */ `
-  query DomainById($id: String!) { domain(id: $id) { ${DOMAIN_FIELDS} } }
+  query DomainById($id: String!, $names: [String!]!) {
+    domain(id: $id) { ${DOMAIN_FIELDS} }
+    domains(first: 1, where: { name_in: $names, includeUnreachable: true, includeUnnormalized: true }) { ${DOMAIN_FIELDS} }
+  }
 `
 
 export const DOMAINS_BY_NAMES = /* GraphQL */ `
@@ -188,16 +191,24 @@ export const RESOLVER_AT = /* GraphQL */ `
   }
 `
 
-/** Every name bound to a resolver contract, with the record it reads. */
+/** Resolver.domain is canonical per contract, not the domain of each binding. */
 export const RESOLVER_BINDINGS = /* GraphQL */ `
-  query ResolverBindings($address: String!, $first: Int!, $skip: Int!) {
+  query ResolverBindings($address: String!, $first: Int!, $after: String) {
+    domainConnection(where: { resolver: $address }, first: $first, after: $after, orderBy: name, orderDirection: asc) {
+      pageInfo { hasNextPage endCursor }
+      edges { cursor node { id name protocol owner { id } } }
+    }
+  }
+`
+
+export const RESOLVER_LINKS = /* GraphQL */ `
+  query ResolverLinks($address: String!, $first: Int!, $skip: Int!) {
     resolvers(
       where: { address: $address, protocol: "v2" }
       first: $first
       skip: $skip
     ) {
-      recordId
-      domain { id name owner { id } }
+      linkedNames { name namehash recordId }
     }
   }
 `

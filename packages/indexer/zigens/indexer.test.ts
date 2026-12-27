@@ -133,6 +133,225 @@ const events = (
 })
 
 describe('createZigensIndexer', () => {
+  it('keeps unreachable encoded names visible in detail and history', async () => {
+    const name = `[${'1'.repeat(64)}].eth`
+    const domain = { ...v2(name), isReachable: false }
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainById`]: ({ names }) => ({
+        domain: null,
+        domains: Array.isArray(names) && names.includes(name) ? [domain] : [],
+      }),
+      [`${ZIGENS_V1} DomainById`]: () => ({ domain: null, domains: [] }),
+      [`${ZIGENS} EventConnection`]: () =>
+        events([
+          { ...event('ResolverUpdate', 3970144), namehash: namehash(name) },
+        ]),
+    })
+    expect(await indexer.getNameDetail({ name })).toMatchObject({
+      value: { namehash: domain.id },
+    })
+    expect(await indexer.getNameHistory({ name })).toMatchObject({
+      value: { items: [{ type: 'resolver' }] },
+    })
+  })
+
+  it.each(['v1', 'v2'] as const)(
+    'reads %s details and history by node after an encoded ancestor is healed',
+    async (protocol) => {
+      const name = `parent.[${'1'.repeat(64)}].eth`
+      const node = namehash(name)
+      const source = protocol === 'v1' ? ZIGENS_V1 : ZIGENS
+      const domain = {
+        ...(protocol === 'v1' ? v1 : v2)('parent.known.eth'),
+        id: node,
+      }
+      const { indexer } = indexerWith({
+        [`${ZIGENS} DomainById`]: ({ id }) => ({
+          domain: id === node && protocol === 'v2' ? domain : null,
+        }),
+        [`${ZIGENS_V1} DomainById`]: ({ id }) => ({
+          domain: id === node && protocol === 'v1' ? domain : null,
+        }),
+        [`${source} EventConnection`]: ({ where }) => {
+          expect(where).toMatchObject({ namehash: node })
+          return events([
+            { ...event('ResolverUpdate', 3970144), namehash: node },
+          ])
+        },
+      })
+      expect(await indexer.getNameDetail({ name })).toMatchObject({
+        value: { namehash: node, protocol },
+      })
+      expect(await indexer.getNameHistory({ name })).toMatchObject({
+        value: { items: [{ type: 'resolver' }] },
+      })
+    },
+  )
+
+  it.each([true, false])(
+    'does not repeat a renewed boundary name (renew before second page: %s)',
+    async (early) => {
+      let expiry = 1826469384
+      const { indexer } = indexerWith({
+        [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+          connection(
+            ['a.eth', 'b.eth', 'c.eth'],
+            after,
+            first,
+            null,
+            (name) => ({
+              ...v2(name),
+              expiryDate:
+                name === 'a.eth'
+                  ? expiry
+                  : name === 'b.eth'
+                    ? 1826469484
+                    : 1826469684,
+            }),
+          ),
+      })
+      const query = {
+        address: ADDRESS,
+        protocol: 'v2',
+        relations: ['owner'],
+        sort: 'expiry',
+        order: 'asc',
+        pageSize: 1,
+      } as const
+      const first = await indexer.getNamesForAddress(query)
+      if (first.isErr() || first.value.nextCursor === null)
+        return expect.fail('Missing cursor')
+      if (early) expiry = 1826469584
+      const second = await indexer.getNamesForAddress({
+        ...query,
+        cursor: first.value.nextCursor,
+      })
+      if (second.isErr() || second.value.nextCursor === null)
+        return expect.fail('Missing second cursor')
+      expiry = 1826469584
+      expect(
+        await indexer.getNamesForAddress({
+          ...query,
+          cursor: second.value.nextCursor,
+        }),
+      ).toMatchObject({
+        value: { items: [{ name: 'c.eth' }], nextCursor: null },
+      })
+      expect(
+        await indexer.getNamesForAddress({
+          ...query,
+          pageSize: 2,
+          cursor: first.value.nextCursor,
+        }),
+      ).toMatchObject({
+        value: {
+          items: [{ name: 'b.eth' }, { name: 'c.eth' }],
+          nextCursor: null,
+        },
+      })
+    },
+  )
+
+  it('merges current resolver domains across pages and prefers the v2 owner for shared nodes', async () => {
+    const bindings =
+      (names: string[], version: 'v1' | 'v2'): Answer =>
+      ({ after, first, address }) => {
+        expect(address).toBe(ADDRESS)
+        const page = connection(names, after, first).domainConnection
+        return {
+          domainConnection: {
+            ...page,
+            edges: page.edges.map(({ cursor: name }) => ({
+              cursor: name,
+              node:
+                version === 'v2'
+                  ? v2(name)
+                  : {
+                      ...v1(name),
+                      registrant: null,
+                      owner: { id: `0x${'1'.repeat(40)}` },
+                      resolver: { address: ADDRESS },
+                    },
+            })),
+          },
+        }
+      }
+    const newer = ['b.eth', 'c.eth']
+    const { indexer } = indexerWith({
+      [`${ZIGENS} ResolverActivity`]: () => ({
+        resolver: null,
+        resolvers: [{}],
+      }),
+      [`${ZIGENS_V1} ResolverExists`]: () => ({ resolvers: [{}] }),
+      [`${ZIGENS} ResolverBindings`]: bindings(newer, 'v2'),
+      [`${ZIGENS_V1} ResolverBindings`]: bindings(['a.eth', 'b.eth'], 'v1'),
+    })
+    const first = await indexer.getResolver({ address: ADDRESS, pageSize: 2 })
+    if (first.isErr() || !first.value?.boundNames.nextCursor)
+      return expect.fail('Missing resolver cursor')
+    expect(first.value.boundNames.items).toMatchObject([
+      { name: 'a.eth' },
+      { name: 'b.eth', owner: ADDRESS },
+    ])
+    newer.unshift('aa.eth')
+    expect(
+      await indexer.getResolver({
+        address: ADDRESS,
+        pageSize: 2,
+        cursor: first.value.boundNames.nextCursor,
+      }),
+    ).toMatchObject({ value: { boundNames: { items: [{ name: 'c.eth' }] } } })
+  })
+
+  it('uses explicit resolver links rather than the canonical domain or inherited default', async () => {
+    const node = namehash('b.eth')
+    const linkedNames = [{ name: 'b.eth', namehash: node, recordId: '7' }]
+    const { indexer } = indexerWith({
+      [`${ZIGENS} ResolverLinks`]: ({ skip, first }) => ({
+        resolvers: [node, namehash('other.eth')]
+          .map((hash) => ({
+            id: `11155111-v2-${ADDRESS}-${hash}`,
+            linkedNames,
+          }))
+          .slice(Number(skip), Number(skip) + Number(first)),
+      }),
+    })
+    expect(await indexer.getResolverLinks({ address: ADDRESS })).toMatchObject({
+      value: { items: [{ namehash: node, name: 'b.eth', recordId: '7' }] },
+    })
+    const first = await indexer.getResolverLinks({
+      address: ADDRESS,
+      pageSize: 1,
+    })
+    if (first.isErr() || !first.value.nextCursor)
+      return expect.fail('Missing links cursor')
+    expect(
+      await indexer.getResolverLinks({
+        address: ADDRESS,
+        cursor: first.value.nextCursor,
+      }),
+    ).toMatchObject({
+      value: { items: [], nextCursor: null, completeness: 'partial' },
+    })
+  })
+
+  it('retains a default link even without a zero-node resolver entity', async () => {
+    const zero = `0x${'0'.repeat(64)}`
+    const { indexer } = indexerWith({
+      [`${ZIGENS} ResolverLinks`]: () => ({
+        resolvers: [
+          {
+            id: `11155111-v2-${ADDRESS}-${namehash('a.eth')}`,
+            linkedNames: [{ name: '', recordId: '2', namehash: zero }],
+          },
+        ],
+      }),
+    })
+    expect(await indexer.getResolverLinks({ address: ADDRESS })).toMatchObject({
+      value: { items: [{ namehash: zero, isDefault: true, name: null }] },
+    })
+  })
+
   it.each([ZIGENS, ZIGENS_V1])(
     'does not report a synced block when %s has indexing errors',
     async (failed) => {

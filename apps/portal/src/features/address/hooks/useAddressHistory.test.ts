@@ -140,6 +140,33 @@ describe('getAddressHistoryQueryOptions', () => {
     expect(await read(5)).toMatchObject({ history: [{ name: 'sub.held.eth' }] })
     expect(getAddressHistory).toHaveBeenCalledTimes(2)
   })
+
+  it('skips resolver lookups for assigned records before reading older activity', async () => {
+    getAddressHistory
+      .mockResolvedValueOnce(
+        page(
+          [row({ name: 'other.eth', type: 'record', data: { key: 'text:x' } })],
+          'older',
+        ),
+      )
+      .mockResolvedValueOnce(page([row({})]))
+    expect(await read(5)).toMatchObject({ history: [{ name: 'held.eth' }] })
+  })
+
+  it('does not request history without a registrar root', async () => {
+    listAddressNames.mockResolvedValue(page([{ name: 'assigned.other.eth' }]))
+    getAddressHistory.mockResolvedValue(page([]))
+    expect(await read(5)).toMatchObject({ history: [] })
+    expect(getAddressHistory).not.toHaveBeenCalled()
+  })
+
+  it('bounds the overview even when every page contains only assigned names', async () => {
+    getAddressHistory.mockImplementation(async ({ cursor }) =>
+      page([row({ name: 'other.eth' })], String(Number(cursor ?? 0) + 1)),
+    )
+    expect(await read(5)).toMatchObject({ history: [] })
+    expect(getAddressHistory).toHaveBeenCalledTimes(3)
+  })
 })
 
 describe('getAddressHistoryPagesQueryOptions', () => {

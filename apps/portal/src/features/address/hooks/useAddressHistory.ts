@@ -11,6 +11,7 @@ import {
   resultQueryOptions,
 } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
+import { okAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { dropUnassignedRecords } from '@/features/history/assignedResolvers'
 import { indexer } from '@/lib/indexer'
@@ -24,7 +25,11 @@ import {
   type AddressNameHistory,
   groupAddressHistoryByName,
 } from '@/utils/history/transformAddressHistory'
-import { selectAcquiredNames } from '../nameAttribution'
+import {
+  belongsToHeldRoot,
+  heldRegistrarNames,
+  selectAcquiredNames,
+} from '../nameAttribution'
 
 class GetAddressHistoryError extends TaggedError('GetAddressHistoryError')<{
   cause: IndexerReadError
@@ -44,6 +49,7 @@ const readHistoryPage = (
   pageSize: number,
   cursor: string | undefined,
   signal: AbortSignal | undefined,
+  teaserRoots?: ReadonlySet<string>,
 ) =>
   indexer
     .getAddressHistory(
@@ -56,7 +62,17 @@ const readHistoryPage = (
       { signal },
     )
     .andThen((page) =>
-      dropUnassignedRecords(page.items, signal).map((items) => ({
+      dropUnassignedRecords(
+        teaserRoots
+          ? page.items.filter(
+              (row) =>
+                row.type !== 'record' ||
+                !row.name ||
+                belongsToHeldRoot(row.name, teaserRoots),
+            )
+          : page.items,
+        signal,
+      ).map((items) => ({
         ...page,
         items,
       })),
@@ -129,6 +145,9 @@ const getAddressHistoryQueryKey = createQueryKey<
   GetAddressHistoryParameters
 >('get-address-history')
 
+// Bound automatic lookahead on the overview; full history pages on demand.
+const MAX_TEASER_PAGES = 3
+
 /** The newest `pageSize` rows of an address's history, for the overview teaser. */
 export const getAddressHistoryQueryOptions = (
   params: GetAddressHistoryParameters,
@@ -136,15 +155,24 @@ export const getAddressHistoryQueryOptions = (
   resultQueryOptions({
     queryKey: getAddressHistoryQueryKey(params),
     queryFn: ({ queryKey: [, { address, pageSize }], signal }) =>
-      readHeldNames(address, signal).andThen((heldNames) =>
-        readAllItems(
+      readHeldNames(address, signal).andThen((heldNames) => {
+        const roots = heldRegistrarNames([], address, heldNames)
+        if (roots.size === 0)
+          return okAsync({
+            history: [] as readonly AddressNameHistory[],
+            heldNames,
+          })
+        let remaining = MAX_TEASER_PAGES
+        return readAllItems(
           (cursor, requestSignal) =>
             readHistoryPage(
               address,
               cursor ? ADDRESS_HISTORY_PAGE_SIZE : pageSize,
               cursor,
               requestSignal,
+              roots,
             ).map(({ items, nextCursor }) => {
+              remaining -= 1
               const history = toAddressNameHistory(address, items, heldNames)
               const acquired = selectAcquiredNames(
                 groupAddressHistoryByName(history),
@@ -154,7 +182,7 @@ export const getAddressHistoryQueryOptions = (
               )
               return {
                 items: acquired.length ? history : [],
-                nextCursor: heldNames.size === 0 ? null : nextCursor,
+                nextCursor: remaining > 0 ? nextCursor : null,
                 totalCount: null,
               }
             }),
@@ -162,8 +190,8 @@ export const getAddressHistoryQueryOptions = (
           { limit: 0, signal },
         )
           .mapErr(toError)
-          .map((history) => ({ history, heldNames })),
-      ),
+          .map((history) => ({ history, heldNames }))
+      }),
   })
 
 const txOf = (row: HistoryEvent): string | null =>

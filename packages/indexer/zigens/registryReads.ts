@@ -5,14 +5,14 @@ import type { ResolverOverview } from '../reads/registry.types'
 import { toAccount } from '../shared/values'
 import type { ReadContext } from './domains'
 import { isRegisteredV2 } from './names'
-import { fromSkipPage, readMerged, toPageSize, toSkip } from './paging'
+import { fromConnection, readMerged, toPageSize, toSkip } from './paging'
 import * as V2 from './queries'
 import { type ResolverRecords, toRecordKeys } from './records'
 import {
   isIndexedResolver,
+  resolverLinkPage,
   toRegistry,
   toRegistryLabel,
-  toResolverLink,
   toResolverRoleGrants,
   toRootRoleGrant,
   toV2BoundName,
@@ -146,10 +146,10 @@ export const registryReads = ({
     getResolver: ({ address, pageSize, cursor }, options) => {
       const signal = options?.signal
       const size = toPageSize(pageSize)
-      const variables = (skip: number) => ({
+      const variables = (after?: string) => ({
         address: address.toLowerCase(),
         first: size,
-        skip,
+        after,
       })
       const isIndexed = ResultAsync.combine([
         zigens<ResolverActivity>(
@@ -167,30 +167,31 @@ export const registryReads = ({
         cursor,
         pageSize: size,
         readFirst: (after) =>
-          zigens<{ resolvers: readonly ResolverBinding[] }>(
-            V2.RESOLVER_BINDINGS,
-            variables(toSkip(after)),
-            signal,
-          ).map(({ resolvers }) =>
-            fromSkipPage(resolvers, toSkip(after), size, toV2BoundName),
+          zigens<{
+            domainConnection: Connection<Parameters<typeof toV2BoundName>[0]>
+          }>(V2.RESOLVER_BINDINGS, variables(after), signal).map(
+            ({ domainConnection }) =>
+              fromConnection(
+                { ...domainConnection, totalCount: null },
+                toV2BoundName,
+              ),
           ),
         readSecond: (after) =>
           zigensV1<{
-            resolvers: readonly {
-              domain: Parameters<typeof toV1BoundName>[0] | null
-            }[]
-          }>(V1.RESOLVER_BINDINGS, variables(toSkip(after)), signal).map(
-            ({ resolvers }) =>
-              fromSkipPage(
-                resolvers,
-                toSkip(after),
-                size,
-                ({ domain }) =>
-                  domain && toV1BoundName(domain, address, nameWrapper),
+            domainConnection: Connection<Parameters<typeof toV1BoundName>[0]>
+          }>(V1.RESOLVER_BINDINGS, variables(after), signal).map(
+            ({ domainConnection }) =>
+              fromConnection(
+                { ...domainConnection, totalCount: null },
+                (domain) => toV1BoundName(domain, address, nameWrapper),
               ),
           ),
-        // ENSv2 bindings first, then ENSv1; neither schema orders them alike.
-        compare: () => -1,
+        compare: (a, b) =>
+          a.name === b.name
+            ? a.namehash.localeCompare(b.namehash)
+            : a.name < b.name
+              ? -1
+              : 1,
         keyOf: (bound) => bound.namehash,
       })
       return ResultAsync.combine([isIndexed, boundNames]).map(
@@ -207,17 +208,23 @@ export const registryReads = ({
 
     getResolverLinks: ({ address, pageSize, cursor }, options) => {
       const size = toPageSize(pageSize)
-      const skip = toSkip(cursor)
+      const [offset, ...previous] = cursor?.split(':') ?? []
+      const skip = toSkip(offset)
       return zigens<{ resolvers: readonly ResolverBinding[] }>(
-        V2.RESOLVER_BINDINGS,
+        V2.RESOLVER_LINKS,
         { address: address.toLowerCase(), first: size, skip },
         options?.signal,
-      ).map(({ resolvers }) => ({
-        items: resolvers.flatMap((binding) => toResolverLink(binding) ?? []),
-        nextCursor: resolvers.length === size ? String(skip + size) : null,
-        totalCount: null,
-        completeness: 'full',
-      }))
+      ).map(({ resolvers }) => {
+        const { items, seen } = resolverLinkPage(resolvers, previous)
+        return {
+          items,
+          nextCursor:
+            resolvers.length === size ? [skip + size, ...seen].join(':') : null,
+          totalCount: null,
+          // A record with no corresponding resolver entity cannot be discovered.
+          completeness: 'partial' as const,
+        }
+      })
     },
 
     getResolverRoles: ({ address, pageSize, cursor }, options) =>

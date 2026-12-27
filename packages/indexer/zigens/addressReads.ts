@@ -118,19 +118,28 @@ const cursorPosition = (
   cursor: string,
   prefix: string,
   query: NamesForAddressQuery,
-): Position | null => {
+): (Position & { skipped: readonly string[] }) | null => {
   if (!cursor.startsWith(prefix)) return null
-  const match = /^(0x[\da-f]{64}(?:\.v[12])?):(.*)$/su.exec(
-    cursor.slice(prefix.length),
+  const separator = cursor.indexOf(':', prefix.length)
+  if (separator < 0) return null
+  const keys = cursor.slice(prefix.length, separator).split(',')
+  const key = keys[0]
+  if (
+    !key ||
+    keys.some(
+      (id) =>
+        !/^0x[\da-f]{64}(?:\.v[12])?$/.test(id) ||
+        id.includes('.') !== (query.distinctBy === 'registration'),
+    )
   )
-  if (match?.[1] === undefined || match[2] === undefined) return null
-  const [, key, value] = match
-  if (key.includes('.') !== (query.distinctBy === 'registration')) return null
+    return null
+  const value = cursor.slice(separator + 1)
   const { sort } = toOrder(query)
   if (sort === 'name' ? value === '' : !/^(?:-?\d{1,78})?$/.test(value))
     return null
   return {
     key,
+    skipped: keys,
     name: value,
     expiry: sort === 'expiry' && value !== '' ? BigInt(value) : null,
     created: sort === 'created' && value !== '' ? BigInt(value) : null,
@@ -165,17 +174,27 @@ const orderedPage = (
     const at = positionOf(query, row)
     if (!distinct.has(at.key)) distinct.set(at.key, { row, at })
   }
+  const skipped = new Set(boundary?.skipped)
   const rows = [...distinct.values()]
-    .filter(({ at }) => boundary === undefined || compare(at, boundary) > 0)
+    .filter(
+      ({ at }) =>
+        boundary === undefined ||
+        (!skipped.has(at.key) && compare(at, boundary) > 0),
+    )
     .sort((a, b) => compare(a.at, b.at))
   const page = acceptAll ? rows : rows.slice(0, toPageSize(query.pageSize))
   const last = page.at(-1)?.at
+  // An earlier page's names can renew into a later ascending expiry window.
+  const seen =
+    sort === 'expiry' && order === 'asc'
+      ? [...skipped, ...page.slice(0, -1).map(({ at }) => at.key)]
+      : []
   return ok({
     items: page.map(({ row }) => row),
     totalCount: distinct.size,
     nextCursor:
       last && page.length < rows.length
-        ? `${prefix}${last.key}:${last[sort] ?? ''}`
+        ? `${prefix}${[last.key, ...seen].join(',')}:${last[sort] ?? ''}`
         : null,
   })
 }

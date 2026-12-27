@@ -503,7 +503,7 @@ export const SubnamesTable = ({
         )}
       </header>
 
-      {subnames.length === 0 && (
+      {subnames.length === 0 && !onLoadMore && (
         <NoResultsMessage
           title="No subnames yet"
           description="Create a subname to divide this name into its own namespace."

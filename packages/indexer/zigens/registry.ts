@@ -63,26 +63,39 @@ export const toRegistryLabel = (
   ...(includeCounts && { roleHolderCount: domain.roleHolderCount }),
 })
 
-export const toV2BoundName = ({ domain }: ResolverBinding): BoundName | null =>
-  domain && {
-    name: domain.name ?? domain.id,
-    namehash: toHash(domain.id),
-    owner: toAccount(domain.owner.id),
-  }
-
-/** Only record-model resolvers link names to records. */
-export const toResolverLink = ({
-  recordId,
-  domain,
-}: ResolverBinding): ResolverLink | null =>
-  recordId === null || !domain
+export const toV2BoundName = (
+  domain: Pick<V2Domain, 'id' | 'name' | 'owner' | 'protocol'>,
+): BoundName | null =>
+  domain.protocol !== 'v2'
     ? null
     : {
-        recordId,
+        name: domain.name ?? domain.id,
         namehash: toHash(domain.id),
-        isDefault: ZERO_RESOURCE.test(domain.id),
-        name: domain.name || null,
+        owner: toAccount(domain.owner.id),
       }
+
+/** Each binding repeats every explicit link on its effective record, including the default node. */
+export const resolverLinkPage = (
+  bindings: readonly ResolverBinding[],
+  previous: readonly string[],
+) => {
+  const seen = new Set(previous)
+  const items: ResolverLink[] = []
+  for (const { linkedNames } of bindings) {
+    const record = linkedNames?.[0]
+    if (!record || seen.has(record.recordId)) continue
+    seen.add(record.recordId)
+    for (const link of linkedNames ?? []) {
+      items.push({
+        recordId: link.recordId,
+        namehash: toHash(link.namehash),
+        isDefault: ZERO_RESOURCE.test(link.namehash),
+        name: link.name || null,
+      })
+    }
+  }
+  return { items, seen: [...seen] }
+}
 
 const toDecimal = (hex: string) =>
   /^0x[0-9a-f]+$/i.test(hex) ? BigInt(hex).toString() : null

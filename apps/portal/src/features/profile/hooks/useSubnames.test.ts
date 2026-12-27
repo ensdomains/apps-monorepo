@@ -299,6 +299,20 @@ describe('getSubnamePagesQueryOptions', () => {
     expect(data.pages[0]?.totalCount).toBe(2)
   })
 
+  it('continues past reservations and unlistable rows before showing the first page', async () => {
+    vi.mocked(indexer.getSubnames)
+      .mockReturnValueOnce(page([], { total: 2, next: 'reserved' }))
+      .mockReturnValueOnce(
+        page([row('unknown', { owner: null })], { total: 2, next: 'unknown' }),
+      )
+      .mockReturnValueOnce(page([row('owned')], { total: 2, next: 'more' }))
+    const data = await new QueryClient().fetchInfiniteQuery(options)
+    expect(data.pages[0]).toMatchObject({
+      subnames: [{ name: 'owned.test.eth' }],
+      nextCursor: 'more',
+    })
+  })
+
   it('reads the next page from the indexer’s cursor', async () => {
     vi.mocked(indexer.getSubnames)
       .mockReturnValueOnce(page([row('a')], { total: 2, next: 'next' }))
@@ -313,6 +327,15 @@ describe('getSubnamePagesQueryOptions', () => {
     expect(
       data.pages.flatMap((p) => p.subnames.map((s) => s.labelName)),
     ).toEqual(['a', 'b'])
+  })
+
+  it('returns a resumable cursor instead of scanning a large reserved registry', async () => {
+    vi.mocked(indexer.getSubnames).mockImplementation(({ cursor }) =>
+      page([], { total: 0, next: String(Number(cursor ?? 0) + 1) }),
+    )
+    const data = await new QueryClient().fetchInfiniteQuery(options)
+    expect(data.pages[0]?.nextCursor).toBe('3')
+    expect(indexer.getSubnames).toHaveBeenCalledTimes(3)
   })
 
   it('has no next page once the indexer has no cursor', () => {
