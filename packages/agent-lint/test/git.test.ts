@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   mkdirSync,
   mkdtempSync,
@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { changedFiles, resolveBase } from '../src/git.ts'
+import { packageDir } from '../src/paths.ts'
 
 const git = (root: string, args: ReadonlyArray<string>): string =>
   execFileSync(
@@ -56,6 +57,41 @@ const repoWithOldFile = (): {
 
 const indexPath = (root: string): string =>
   git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'index'])
+
+it('fast lint separates staged files from committed changes and runs GritQL on both', () => {
+  const { root, base } = repoWithOldFile()
+  const source =
+    'export function run(unused: string) { try { run("") } catch {} }\n'
+  write(root, 'src/committed.ts', source)
+  git(root, ['add', 'src/committed.ts'])
+  git(root, ['commit', '-qm', 'change'])
+  write(root, 'src/staged.ts', source)
+  git(root, ['add', 'src/staged.ts'])
+  write(root, 'src/old.ts', source)
+
+  const lint = (...args: string[]) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        join(packageDir, 'src', 'fast.ts'),
+        ...args,
+      ],
+      { cwd: root, encoding: 'utf8' },
+    )
+    expect(result.stderr).toContain('[no-empty-catch]')
+    expect(result.stderr).toContain('noUnusedFunctionParameters')
+    expect(result.stderr).not.toContain('old.ts')
+    return result.stderr
+  }
+  const staged = lint('--staged')
+  expect(lint()).toContain('staged.ts')
+  expect(staged).toContain('staged.ts')
+  expect(staged).not.toContain('committed.ts')
+  const changed = lint('--changed', `--since=${base}`)
+  expect(changed).toContain('committed.ts')
+  expect(changed).not.toContain('staged.ts')
+})
 
 describe('changedFiles', () => {
   it('counts a file moved with plain mv, untracked at its new path, as renamed with no new lines', () => {
