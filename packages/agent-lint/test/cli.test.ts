@@ -88,8 +88,6 @@ const runCliWithStatus = (
   const run = spawnSync(
     process.execPath,
     [
-      '--experimental-strip-types',
-      '--disable-warning=ExperimentalWarning',
       join(packageDir, 'src', 'cli.ts'),
       '--repo',
       root,
@@ -420,14 +418,7 @@ describe('the command from any folder of the repository', () => {
 
     const run = spawnSync(
       process.execPath,
-      [
-        '--experimental-strip-types',
-        '--disable-warning=ExperimentalWarning',
-        join(packageDir, 'src', 'cli.ts'),
-        '--base',
-        base,
-        '--json',
-      ],
+      [join(packageDir, 'src', 'cli.ts'), '--base', base, '--json'],
       {
         encoding: 'utf8',
         cwd: tmpdir(),
@@ -744,16 +735,9 @@ describe('only what the change added counts', () => {
 
 describe('when the tool itself cannot run', () => {
   const runRaw = (args: ReadonlyArray<string>) =>
-    spawnSync(
-      process.execPath,
-      [
-        '--experimental-strip-types',
-        '--disable-warning=ExperimentalWarning',
-        join(packageDir, 'src', 'cli.ts'),
-        ...args,
-      ],
-      { encoding: 'utf8' },
-    )
+    spawnSync(process.execPath, [join(packageDir, 'src', 'cli.ts'), ...args], {
+      encoding: 'utf8',
+    })
 
   it('prints one line and exits 2 for a base that does not exist', () => {
     const { root } = commitRepo({ 'src/base.ts': 'export const BASE = 1\n' })
@@ -783,8 +767,6 @@ describe('temporary folders', () => {
     const run = spawnSync(
       process.execPath,
       [
-        '--experimental-strip-types',
-        '--disable-warning=ExperimentalWarning',
         join(packageDir, 'src', 'cli.ts'),
         '--repo',
         root,

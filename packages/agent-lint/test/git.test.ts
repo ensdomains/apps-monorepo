@@ -72,11 +72,7 @@ it('fast lint separates staged files from committed changes and runs GritQL on b
   const lint = (...args: string[]) => {
     const result = spawnSync(
       process.execPath,
-      [
-        '--experimental-strip-types',
-        join(packageDir, 'src', 'fast.ts'),
-        ...args,
-      ],
+      [join(packageDir, 'src', 'fast.ts'), ...args],
       { cwd: root, encoding: 'utf8' },
     )
     expect(result.stderr).toContain('[no-empty-catch]')

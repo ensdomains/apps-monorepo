@@ -17,7 +17,7 @@ pre-commit:
       priority: 2
     # Agent rules check whole files, so existing findings are advisory.
     agent-lint:
-      run: node --experimental-strip-types packages/agent-lint/src/fast.ts --staged || true
+      run: node packages/agent-lint/src/fast.ts --staged || true
       priority: 3
     agent-checks:
       run: node scripts/agent-checks/run.mjs check-diff --report-only --agent lefthook --event pre-commit >/dev/null; true
@@ -31,7 +31,7 @@ pre-push:
     biome-ci:
       run: pnpm biome ci --formatter-enabled=true --linter-enabled=true
     agent-lint:
-      run: node --experimental-strip-types packages/agent-lint/src/fast.ts --changed --since=origin/main || true
+      run: node packages/agent-lint/src/fast.ts --changed --since=origin/main || true
     # Report-only. A justified exception stays a warning, and a crash here
     # must not block a push. Stop can still block. See scripts/agent-checks/run.mjs.
     agent-checks:
