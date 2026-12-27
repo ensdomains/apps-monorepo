@@ -67,15 +67,18 @@ export const nameReads = (
       const at = now()
       const items = (connection?.edges ?? [])
         .map(({ node }) => toV2Subname(node, { now: at, includeCounts }))
-        .filter((subname) => includeExpired || isUnexpired(subname, at))
+        .filter(
+          (subname) =>
+            subname.owner !== null &&
+            (includeExpired || isUnexpired(subname, at)),
+        )
       return {
         items,
         nextCursor: connection?.pageInfo.hasNextPage
           ? connection.pageInfo.endCursor
           : null,
-        totalCount: includeExpired
-          ? (connection?.totalCount ?? null)
-          : cursor === undefined && connection?.pageInfo.hasNextPage === false
+        totalCount:
+          cursor === undefined && connection?.pageInfo.hasNextPage === false
             ? items.length
             : null,
       }

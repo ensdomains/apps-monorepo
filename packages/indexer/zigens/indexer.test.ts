@@ -2,6 +2,7 @@ import { errAsync, okAsync } from 'neverthrow'
 import { namehash } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { IndexerReadError } from '../reads/errors'
+import { readAllNames } from '../reads/paging'
 import { ZIGENS_NAME_LIMIT } from './filters'
 import { createZigensIndexer, type ZigensIndexerOptions } from './indexer'
 import type { V1Domain } from './v1/types'
@@ -132,6 +133,222 @@ const events = (
 })
 
 describe('createZigensIndexer', () => {
+  it.each([ZIGENS, ZIGENS_V1])(
+    'does not report a synced block when %s has indexing errors',
+    async (failed) => {
+      const meta = (source: string) => () => ({
+        _meta: { block: { number: 55 }, hasIndexingErrors: source === failed },
+      })
+      const { indexer } = indexerWith({
+        [`${ZIGENS} Meta`]: meta(ZIGENS),
+        [`${ZIGENS_V1} Meta`]: meta(ZIGENS_V1),
+      })
+      expect(await indexer.getSyncStatus()).toMatchObject({
+        value: { indexedBlock: null },
+      })
+    },
+  )
+
+  it('returns an encoded label rather than a full node for a missing registry name', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} RegistryLabels`]: () => ({
+        registry: {
+          labelConnection: connection(['a.eth'], null, 1, 1, (name) => ({
+            ...v2(name),
+            name: null,
+            normalizedName: null,
+          })).domainConnection,
+        },
+      }),
+    })
+    const placeholder = `[${'1'.repeat(64)}]`
+    expect(await indexer.getRegistryLabels({ address: ADDRESS })).toMatchObject(
+      {
+        value: {
+          items: [
+            {
+              name: placeholder,
+              displayName: placeholder,
+              namehash: namehash('a.eth'),
+            },
+          ],
+        },
+      },
+    )
+  })
+
+  it('omits ownerless reservations from subname pages and the filtered total', async () => {
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainsByNames`]: () => ({
+        domains: [{ ...v2('test.eth'), subregistry: { address: ADDRESS } }],
+      }),
+      [`${ZIGENS_V1} DomainsByNames`]: () => ({ domains: [] }),
+      [`${ZIGENS} RegistryLabels`]: ({ after, first }) => ({
+        registry: {
+          labelConnection: connection(
+            ['a.test.eth', 'b.test.eth'],
+            after,
+            first,
+            2,
+            (name) =>
+              name.startsWith('a')
+                ? { ...v2(name), owner: { id: `0x${'0'.repeat(40)}` } }
+                : v2(name),
+          ).domainConnection,
+        },
+      }),
+    })
+    expect(
+      await indexer.getSubnames({
+        name: 'test.eth',
+        includeTotal: true,
+        pageSize: 1,
+      }),
+    ).toMatchObject({
+      value: { items: [], nextCursor: 'a.test.eth', totalCount: 1 },
+    })
+  })
+
+  it.each(['name', 'expiry', 'created', 'registered'] as const)(
+    'resumes %s order after the boundary name disappears',
+    async (sort) => {
+      let names = ['a.eth', 'b.eth', 'c.eth']
+      const { indexer } = indexerWith({
+        [`${ZIGENS} DomainConnection`]: ({ after, first }) =>
+          connection(names, after, first),
+      })
+      const query = {
+        address: ADDRESS,
+        protocol: 'v2',
+        relations: ['owner'],
+        sort,
+        order: 'desc',
+        pageSize: 1,
+      } as const
+      const all = await indexer.getNamesForAddress({ ...query, pageSize: 3 })
+      const first = await indexer.getNamesForAddress(query)
+      if (all.isErr() || first.isErr() || first.value.nextCursor === null)
+        return expect.fail('Missing first page')
+      names = names.filter((name) => name !== first.value.items[0]?.name)
+      const next = await indexer.getNamesForAddress({
+        ...query,
+        cursor: first.value.nextCursor,
+      })
+      expect(next).toMatchObject({
+        value: { items: all.value.items.slice(1, 2) },
+      })
+    },
+  )
+
+  it('loads all dashboard roles in one pass across source pages', async () => {
+    const names = Array.from({ length: 105 }, (_, i) => `a${i}.eth`)
+    const roles = vi.fn(() => rolePage([]))
+    const domains = vi.fn<Answer>(({ after, first }) =>
+      connection(names, after, first),
+    )
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainConnection`]: domains,
+      [`${ZIGENS} RoleConnection`]: roles,
+    })
+    const result = await readAllNames(
+      indexer.getNamesForAddress,
+      { address: ADDRESS, protocol: 'v2', includeRoles: true },
+      { pageSize: 50 },
+    )
+    expect(
+      result.map((rows) => new Set(rows.map((row) => row.name)).size),
+    ).toMatchObject({ value: 105 })
+    expect(roles).toHaveBeenCalledTimes(1)
+    expect(domains).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([ZIGENS, ZIGENS_V1])(
+    'filters lifecycle events before slicing name history on %s',
+    async (source) => {
+      const name = 'test.eth'
+      const { indexer } = indexerWith({
+        [`${ZIGENS} DomainsByNames`]: () => ({
+          domains: source === ZIGENS ? [v2(name)] : [],
+        }),
+        [`${ZIGENS_V1} DomainsByNames`]: () => ({
+          domains: source === ZIGENS_V1 ? [v1(name)] : [],
+        }),
+        [`${source} EventConnection`]: ({ where, first }) => {
+          const excluded =
+            typeof where === 'object' &&
+            where !== null &&
+            'type_not_in' in where &&
+            Array.isArray(where.type_not_in)
+              ? where.type_not_in
+              : []
+          return events(
+            [
+              event('NameRegistered', 3970148),
+              event('NameRenewed', 3970147),
+              event('TextChanged', 3970146, { key: 'url' }),
+            ]
+              .filter((row) => !excluded.includes(row.type))
+              .slice(0, Number(first)),
+          )
+        },
+      })
+      expect(
+        await indexer.getNameHistory({ name, scope: 'name', pageSize: 1 }),
+      ).toMatchObject({ value: { items: [{ type: 'record' }] } })
+      expect(
+        await indexer.getNameHistory({ name, scope: 'both', pageSize: 1 }),
+      ).toMatchObject({ value: { items: [{ type: 'registration' }] } })
+    },
+  )
+
+  it('skips stale wrapped holders but retains current token holders for lapsed names', async () => {
+    const wrapper = '0x0635513f179d50a207757e05759cbd106d7dfce8'
+    const other = { id: `0x${'2'.repeat(40)}` }
+    const former = {
+      ...v1('former.eth'),
+      owner: other,
+      registrant: other,
+      wrappedOwner: { id: ADDRESS },
+      registration: {
+        registrationDate: '1762113756',
+        expiryDate: '1793649756',
+      },
+      expiryDate: '1801425756',
+    }
+    const domains = vi.fn(() => ({
+      domains: [
+        former,
+        {
+          ...former,
+          name: 'wrapped.eth',
+          id: namehash('wrapped.eth'),
+          owner: { id: wrapper },
+        },
+      ],
+    }))
+    const { indexer } = indexerWith({
+      [`${ZIGENS} DomainConnection`]: () => connection([], null, 100),
+      [`${ZIGENS_V1} Domains`]: domains,
+      [`${ZIGENS} DomainsByNames`]: () => ({ domains: [] }),
+    })
+    expect(
+      await indexer.getLapsedNames({
+        address: ADDRESS,
+        now: new Date('2026-11-17'),
+        since: new Date('2026-10-18'),
+      }),
+    ).toMatchObject({ value: [{ name: 'wrapped.eth' }] })
+    expect(domains).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          or: [
+            { registrant: ADDRESS },
+            { and: [{ wrappedOwner: ADDRESS }, { owner: wrapper }] },
+          ],
+        }),
+      }),
+    )
+  })
   it('uses the node for an encoded parent and hides expired children from the total', async () => {
     const name = `[${'1'.repeat(64)}].eth`
     const { indexer } = indexerWith({

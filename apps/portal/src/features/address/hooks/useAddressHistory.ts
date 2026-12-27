@@ -1,6 +1,7 @@
 import {
   type HistoryEvent,
   type IndexerReadError,
+  readAllItems,
   readAllNames,
   retryStaleRead,
 } from '@ens-apps/indexer/reads'
@@ -10,7 +11,6 @@ import {
   resultQueryOptions,
 } from '@ens-apps/utils/tanstack-query/neverthrow'
 import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'
-import { ResultAsync } from 'neverthrow'
 import type { Address } from 'viem'
 import { dropUnassignedRecords } from '@/features/history/assignedResolvers'
 import { indexer } from '@/lib/indexer'
@@ -19,10 +19,12 @@ import {
   historyEventLogId,
 } from '@/utils/history/historyEventsToTableEvents'
 import { mergeRegistrationTwins } from '@/utils/history/registrationTwins'
-import type {
-  AddressHistoryEvent,
-  AddressNameHistory,
+import {
+  type AddressHistoryEvent,
+  type AddressNameHistory,
+  groupAddressHistoryByName,
 } from '@/utils/history/transformAddressHistory'
+import { selectAcquiredNames } from '../nameAttribution'
 
 class GetAddressHistoryError extends TaggedError('GetAddressHistoryError')<{
   cause: IndexerReadError
@@ -30,7 +32,7 @@ class GetAddressHistoryError extends TaggedError('GetAddressHistoryError')<{
 
 type GetAddressHistoryParameters = {
   readonly address: Address
-  /** Rows the recent-history teaser reads: its first page only. */
+  /** Rows per page of the recent-history teaser. */
   readonly pageSize: number
 }
 
@@ -134,13 +136,34 @@ export const getAddressHistoryQueryOptions = (
   resultQueryOptions({
     queryKey: getAddressHistoryQueryKey(params),
     queryFn: ({ queryKey: [, { address, pageSize }], signal }) =>
-      ResultAsync.combine([
-        readHistoryPage(address, pageSize, undefined, signal).mapErr(toError),
-        readHeldNames(address, signal),
-      ]).map(([{ items }, heldNames]) => ({
-        history: toAddressNameHistory(address, items, heldNames),
-        heldNames,
-      })),
+      readHeldNames(address, signal).andThen((heldNames) =>
+        readAllItems(
+          (cursor, requestSignal) =>
+            readHistoryPage(
+              address,
+              cursor ? ADDRESS_HISTORY_PAGE_SIZE : pageSize,
+              cursor,
+              requestSignal,
+            ).map(({ items, nextCursor }) => {
+              const history = toAddressNameHistory(address, items, heldNames)
+              const acquired = selectAcquiredNames(
+                groupAddressHistoryByName(history),
+                address,
+                undefined,
+                heldNames,
+              )
+              return {
+                items: acquired.length ? history : [],
+                nextCursor: heldNames.size === 0 ? null : nextCursor,
+                totalCount: null,
+              }
+            }),
+          // Keep the first visible batch, following cursors only while nothing can render.
+          { limit: 0, signal },
+        )
+          .mapErr(toError)
+          .map((history) => ({ history, heldNames })),
+      ),
   })
 
 const txOf = (row: HistoryEvent): string | null =>

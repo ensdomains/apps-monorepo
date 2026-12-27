@@ -9,6 +9,10 @@ import { nameReads } from './nameReads'
 import * as V2 from './queries'
 import { registryReads } from './registryReads'
 
+type Metadata = {
+  _meta: { block: { number: number }; hasIndexingErrors: boolean }
+}
+
 export type ZigensIndexerOptions = Readonly<{
   /** Same-network source for cross-chain resolution. */
   bignameApi?: string | null
@@ -70,19 +74,14 @@ export const createZigensIndexer = ({
     ...registryReads(context),
     getSyncStatus: (_, options) =>
       ResultAsync.combine([
-        zigens<{ _meta: { block: { number: number } } }>(
-          V2.META,
-          {},
-          options?.signal,
-        ),
-        zigensV1<{ _meta: { block: { number: number } } }>(
-          V2.META,
-          {},
-          options?.signal,
-        ),
+        zigens<Metadata>(V2.META, {}, options?.signal),
+        zigensV1<Metadata>(V2.META, {}, options?.signal),
       ]).map(([v2, v1]) => ({
         // Synced means both sources are past the block.
-        indexedBlock: Math.min(v2._meta.block.number, v1._meta.block.number),
+        indexedBlock:
+          v2._meta.hasIndexingErrors || v1._meta.hasIndexingErrors
+            ? null
+            : Math.min(v2._meta.block.number, v1._meta.block.number),
       })),
   }
 }

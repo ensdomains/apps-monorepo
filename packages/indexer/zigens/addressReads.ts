@@ -79,43 +79,79 @@ const collectCandidates = (
     signal,
   })
 
-const position = ({ item }: Candidate) => ({
+const positionOf = (query: NamesForAddressQuery, { item, key }: Candidate) => ({
+  key:
+    query.distinctBy === 'registration'
+      ? `${item.namehash}.${item.protocol}`
+      : item.namehash,
   name: item.name,
-  key: item.namehash,
-  servedExpiry: item.servedExpiry,
-  createdAt: item.createdAt && toUnixSeconds(item.createdAt),
+  expiry: item.servedExpiry,
+  created: item.createdAt && toUnixSeconds(item.createdAt),
+  registered: typeof key === 'number' ? key : null,
 })
+
+type Position = ReturnType<typeof positionOf>
+
+const comparePositions = (query: NamesForAddressQuery) => {
+  const { sort, order } = toOrder(query)
+  const registered = toSortedComparator(query)
+  const compare = compareNamePositions(
+    sort === 'registered' ? 'created' : sort,
+    order,
+  )
+  const asName = (at: Position) => ({
+    key: at.key,
+    name: at.name,
+    servedExpiry: at.expiry,
+    createdAt: at.created,
+  })
+  const asRegistration = (at: Position) => ({ key: at.registered, item: null })
+  return (a: Position, b: Position) =>
+    sort === 'registered'
+      ? registered(asRegistration(a), asRegistration(b)) ||
+        a.key.localeCompare(b.key)
+      : compare(asName(a), asName(b))
+}
+
+// Store the sort boundary itself: the previous row can leave the wallet between reads.
+const cursorPosition = (
+  cursor: string,
+  prefix: string,
+  query: NamesForAddressQuery,
+): Position | null => {
+  if (!cursor.startsWith(prefix)) return null
+  const match = /^(0x[\da-f]{64}(?:\.v[12])?):(.*)$/su.exec(
+    cursor.slice(prefix.length),
+  )
+  if (match?.[1] === undefined || match[2] === undefined) return null
+  const [, key, value] = match
+  if (key.includes('.') !== (query.distinctBy === 'registration')) return null
+  const { sort } = toOrder(query)
+  if (sort === 'name' ? value === '' : !/^(?:-?\d{1,78})?$/.test(value))
+    return null
+  return {
+    key,
+    name: value,
+    expiry: sort === 'expiry' && value !== '' ? BigInt(value) : null,
+    created: sort === 'created' && value !== '' ? BigInt(value) : null,
+    registered: sort === 'registered' && value !== '' ? Number(value) : null,
+  }
+}
 
 // Exact totals and dashboard cutoffs need the filtered union in served order, not source order.
 const orderedPage = (
   sources: readonly (readonly Candidate[])[],
   query: NamesForAddressQuery,
+  acceptAll = false,
 ): Result<Page<Candidate>, IndexerReadError> => {
   const { sort, order } = toOrder(query)
-  const compare = compareNamePositions(
-    sort === 'registered' ? 'created' : sort,
-    order,
-  )
-  const distinct = new Map<string, Candidate>()
-  for (const row of sources.flat()) {
-    const key =
-      query.distinctBy === 'registration'
-        ? `${row.item.protocol}:${row.item.namehash}`
-        : row.item.namehash
-    if (!distinct.has(key)) distinct.set(key, row)
-  }
-  const rows = [...distinct.values()].sort(
-    sort === 'registered'
-      ? toSortedComparator(query)
-      : (a, b) => compare(position(a), position(b)),
-  )
-  const cursorOf = ({ item }: Candidate) =>
-    `ordered:${sort}:${order}:${item.protocol}:${item.namehash}`
-  const start =
+  const compare = comparePositions(query)
+  const prefix = `ordered:${sort}:${order}:`
+  const boundary =
     query.cursor === undefined
-      ? 0
-      : rows.findIndex((row) => cursorOf(row) === query.cursor) + 1
-  if (query.cursor !== undefined && start === 0) {
+      ? undefined
+      : cursorPosition(query.cursor, prefix, query)
+  if (boundary === null) {
     return err(
       new IndexerReadError({
         kind: 'rejected',
@@ -124,13 +160,23 @@ const orderedPage = (
       }),
     )
   }
-  const items = rows.slice(start, start + toPageSize(query.pageSize))
-  const last = items.at(-1)
+  const distinct = new Map<string, { row: Candidate; at: Position }>()
+  for (const row of sources.flat()) {
+    const at = positionOf(query, row)
+    if (!distinct.has(at.key)) distinct.set(at.key, { row, at })
+  }
+  const rows = [...distinct.values()]
+    .filter(({ at }) => boundary === undefined || compare(at, boundary) > 0)
+    .sort((a, b) => compare(a.at, b.at))
+  const page = acceptAll ? rows : rows.slice(0, toPageSize(query.pageSize))
+  const last = page.at(-1)?.at
   return ok({
-    items,
-    totalCount: rows.length,
+    items: page.map(({ row }) => row),
+    totalCount: distinct.size,
     nextCursor:
-      last && start + items.length < rows.length ? cursorOf(last) : null,
+      last && page.length < rows.length
+        ? `${prefix}${last.key}:${last[sort] ?? ''}`
+        : null,
   })
 }
 
@@ -310,7 +356,7 @@ export const addressReads = (
             (cursor) => readV1NamePage(batch, cursor, signal),
             signal,
           ),
-        ]).andThen((sources) => orderedPage(sources, query))
+        ]).andThen((sources) => orderedPage(sources, query, options?.acceptAll))
         return pages.map((page) => ({
           ...page,
           totalCount: query.includeTotal ? page.totalCount : null,
@@ -403,7 +449,15 @@ export const addressReads = (
             {
               where: {
                 name_ends_with: '.eth',
-                or: [{ registrant: account }, { wrappedOwner: account }],
+                or: [
+                  { registrant: account },
+                  {
+                    and: [
+                      { wrappedOwner: account },
+                      { owner: nameWrapper.toLowerCase() },
+                    ],
+                  },
+                ],
                 expiryDate_gt: Number(toUnixSeconds(since) + V1_GRACE_SECONDS),
                 expiryDate_lte: Number(toUnixSeconds(at) + V1_GRACE_SECONDS),
                 includeUnreachable: true,
@@ -416,17 +470,23 @@ export const addressReads = (
             pageSignal,
           ).map(({ domains }) => domains),
         signal,
-      ).andThen((domains) =>
-        readReservations(namesOf(domains), signal).map((reservations) =>
-          domains.map((domain) =>
-            withReservation(
-              toV1NameSummary(domain, { address, now: at, nameWrapper }),
-              reservations.get(domain.name ?? ''),
-              at,
+      )
+        .map((domains) =>
+          domains.filter((domain) =>
+            toV1Relations(domain, address, nameWrapper).includes('owner'),
+          ),
+        )
+        .andThen((domains) =>
+          readReservations(namesOf(domains), signal).map((reservations) =>
+            domains.map((domain) =>
+              withReservation(
+                toV1NameSummary(domain, { address, now: at, nameWrapper }),
+                reservations.get(domain.name ?? ''),
+                at,
+              ),
             ),
           ),
-        ),
-      )
+        )
       return ResultAsync.combine([v2, v1]).map((sources) =>
         sources
           .flat()

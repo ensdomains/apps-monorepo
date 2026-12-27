@@ -47,12 +47,15 @@ export const toRegistry = (registry: RegistryRow): Registry => ({
   },
 })
 
+const registryName = (domain: V2Domain) =>
+  domain.name || `[${toHash(domain.labelhash).slice(2)}]`
+
 export const toRegistryLabel = (
   domain: V2Domain,
   includeCounts: boolean | undefined,
 ): RegistryLabel => ({
-  name: domain.name ?? domain.id,
-  displayName: domain.normalizedName ?? domain.name ?? domain.id,
+  name: registryName(domain),
+  displayName: domain.normalizedName || registryName(domain),
   namehash: toHash(domain.id),
   labelhash: toHash(domain.labelhash),
   owner: toAccount(domain.owner.id),

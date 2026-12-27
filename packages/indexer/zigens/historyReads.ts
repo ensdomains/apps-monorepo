@@ -207,7 +207,18 @@ export const historyReads = (
     const base = toEventWhere(query)
     if (domain === undefined || base === null)
       return okAsync<SourcePage<HistoryEvent>, IndexerReadError>(EMPTY_PAGE)
-    const parent = { namehash: domain.id }
+    // Keep this exclusion on the parent: explicit child registrations are independent of scope.
+    const parent = {
+      namehash: domain.id,
+      ...(query.scope === 'name' && {
+        type_not_in: toZigensTypes([
+          'registration',
+          'renewal',
+          'expiry',
+          'release',
+        ]),
+      }),
+    }
     const read = (
       subject: Readonly<Record<string, unknown>>,
       context: Omit<EventContext, 'roleContract'>,

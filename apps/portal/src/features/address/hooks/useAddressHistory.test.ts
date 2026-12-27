@@ -79,6 +79,19 @@ describe('getAddressHistoryQueryOptions', () => {
     expect(getAddressHistory).toHaveBeenCalledTimes(1)
   })
 
+  it('continues past filtered and transactionless pages to the first visible transaction', async () => {
+    getAddressHistory
+      .mockResolvedValueOnce(page([], 'empty'))
+      .mockResolvedValueOnce(page([row({ transactionHash: null })], 'later'))
+      .mockResolvedValueOnce(page([row({})], 'more'))
+    expect(await read(5)).toMatchObject({
+      history: [{ name: 'held.eth', events: [{ transactionHash: '0xabc' }] }],
+    })
+    expect(getAddressHistory.mock.calls.map(([query]) => query.cursor)).toEqual(
+      [undefined, 'empty', 'later'],
+    )
+  })
+
   it('groups by name, marking the names whose token the address holds', async () => {
     getAddressHistory.mockResolvedValue(
       page([
@@ -118,6 +131,14 @@ describe('getAddressHistoryQueryOptions', () => {
       expect.objectContaining({ name: 'assigned.eth', registrarHolder: null }),
       expect.objectContaining({ name: null, registrarHolder: null }),
     ])
+  })
+
+  it('continues past assigned names without showing their events as acquired', async () => {
+    getAddressHistory
+      .mockResolvedValueOnce(page([row({ name: 'foreign.eth' })], 'older'))
+      .mockResolvedValueOnce(page([row({ name: 'sub.held.eth' })], 'more'))
+    expect(await read(5)).toMatchObject({ history: [{ name: 'sub.held.eth' }] })
+    expect(getAddressHistory).toHaveBeenCalledTimes(2)
   })
 })
 

@@ -44,7 +44,7 @@ export const readAllNames = (
           pageSize,
           ...(cursor !== undefined && { cursor }),
         },
-        { signal },
+        cursor === undefined ? { signal, acceptAll: true } : { signal },
       ).map(({ items, nextCursor }) => ({ rows: items, nextCursor })),
     isStaleError: isStaleRead,
     toStopError: toReadStopError,

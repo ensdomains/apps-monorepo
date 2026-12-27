@@ -16,7 +16,7 @@ import type {
   Subname,
   SubnamesQuery,
 } from './names.types'
-import type { NameSummary, NamesForAddressQuery } from './namesForAddress.types'
+import type { NameSummary, ReadNamesForAddress } from './namesForAddress.types'
 import type { RecordKeys, RecordKeysQuery } from './records.types'
 import type {
   PermissionsQuery,
@@ -44,7 +44,7 @@ export type IndexerClient = Readonly<{
   getNameDetail: Read<NameDetailQuery, NameDetail | null>
   /** Null for a name the backend has not indexed or could not fully read. */
   getNames: Read<NamesQuery, NamesResult>
-  getNamesForAddress: Read<NamesForAddressQuery, Page<NameSummary>>
+  getNamesForAddress: ReadNamesForAddress
   /** Every ENSv2 `.eth` name the address held and can still renew in grace. */
   getGraceNames: Read<GraceNamesQuery, readonly NameSummary[]>
   /** `.eth` names in either era the address held until they lapsed, and nobody has registered since. */

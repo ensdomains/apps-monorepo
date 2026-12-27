@@ -76,5 +76,9 @@ export type NameSummary = Readonly<{
 
 export type ReadNamesForAddress = (
   query: NamesForAddressQuery,
-  options?: ReadOptions,
+  options?: ReadOptions &
+    Readonly<{
+      /** A full walk can accept all rows at once if the backend already materialized them. */
+      acceptAll?: boolean
+    }>,
 ) => ResultAsync<Page<NameSummary>, IndexerReadError>
