@@ -30,7 +30,8 @@ const toWrapper = (facts: EnsV1Facts | undefined): Subname['wrapper'] => {
         ? state
         : 'unknown',
     fuses: facts.wrapper_fuses?.fuses ?? 0,
-    parentCannotControl: facts.wrapper_fuses?.parent_cannot_control ?? false,
+    hasParentCannotControlFuse:
+      facts.wrapper_fuses?.parent_cannot_control ?? false,
     expiresAt: toDate(facts.wrapper_expires_at),
   }
 }

@@ -116,7 +116,7 @@ const toV1Wrapping = ({ wrapper }: IndexedSubname): V1SubnameWrapping | null =>
     .with('unwrapped', () => ({ isWrapped: false }) as const)
     .with('wrapped', () => ({
       isWrapped: true,
-      parentCannotControl: wrapper?.parentCannotControl ?? false,
+      parentCannotControl: wrapper?.hasParentCannotControlFuse ?? false,
       isLocked: false,
     }))
     .with(P.union('emancipated', 'locked'), (state) => ({

@@ -255,7 +255,7 @@ vi.mock('@/features/registry/hooks/useDeleteSubname', () => ({
 
 vi.mock('@/features/registry/hooks/useDeleteV1Subname', () => ({
   useDeleteV1Subname: () => ({
-    checkAsync: vi.fn(),
+    checkAsync: vi.fn().mockResolvedValue(undefined),
     isChecking: false,
     deleteStepAsync: vi.fn(),
     isDeleting: false,
@@ -264,11 +264,14 @@ vi.mock('@/features/registry/hooks/useDeleteV1Subname', () => ({
 }))
 
 vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
-  TransactionModal: () => null,
+  TransactionModal: () => (
+    <div role="dialog" aria-label="Delete transactions" />
+  ),
 }))
 
 vi.mock('@/features/transaction-manager/hooks/useTransactionModal', () => ({
   useTransactionModal: () => ({
+    isOpen: true,
     openModal: vi.fn(),
     closeModal: vi.fn(),
     clearTransaction: vi.fn(),
@@ -330,6 +333,21 @@ describe('subnames route with a subregistry that is not a registry', () => {
         protocol: 'v2',
       },
     ]
+  })
+
+  it('does not append from a cached cursor after the subregistry refresh fails', async () => {
+    expiringCursor = true
+    const client = createTestQueryClient()
+    renderRoute(client)
+    await screen.findByRole('button', { name: 'Load more subnames' })
+    subnamesFail = true
+    await act(() => client.invalidateQueries({ queryKey: ['subnames', NAME] }))
+    expect(
+      await screen.findByText('Failed to load subnames'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Load more subnames' }),
+    ).toBeNull()
   })
 
   it('asks the subregistry whether it is an IRegistry', async () => {
@@ -601,6 +619,35 @@ describe('subnames of a name that is not registered', () => {
     expect(notice()).toBeInTheDocument()
   })
 
+  it('distinguishes a failed V1 refresh from a failed continuation', async () => {
+    expiringCursor = true
+    subnames = [row('survivor', 'v1')]
+    const client = createTestQueryClient()
+    renderRoute(client)
+    await screen.findByRole('button', { name: 'Load more subnames' })
+    const user = userEvent.setup()
+    const [remove] = screen.getAllByRole('button', {
+      name: `Delete survivor.${NAME}`,
+    })
+    if (!remove) return expect.fail('Missing delete action')
+    await user.click(remove)
+    const [confirm] = screen.getAllByRole('button', { name: 'Confirm' })
+    if (!confirm) return expect.fail('Missing confirmation')
+    await user.click(confirm)
+    const modal = await screen.findByRole('dialog', {
+      name: 'Delete transactions',
+    })
+    subnamesFail = true
+    await act(() => client.invalidateQueries({ queryKey: ['subnames', NAME] }))
+    expect(
+      await screen.findByText('Failed to load subnames'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Load more subnames' }),
+    ).toBeNull()
+    expect(modal).toBeInTheDocument()
+  })
+
   it('keeps loaded rows and the retry button when restarting a stale cursor fails', async () => {
     expiringCursor = true
     subnames = [row('survivor', 'v1')]
@@ -618,13 +665,32 @@ describe('subnames of a name that is not registered', () => {
       screen.getAllByRole('button', { name: `Delete survivor.${NAME}` })[0],
     ).toBeInTheDocument()
     subnamesFail = false
+    expiringCursor = false
     subnames = [row('next', 'v1')]
+    const readsAfterFailure = firstPageReads
     await user.click(screen.getByRole('button', { name: 'Load more subnames' }))
     expect(
       (
         await screen.findAllByRole('button', { name: `Delete next.${NAME}` })
       )[0],
     ).toBeInTheDocument()
+    expect(firstPageReads).toBeGreaterThan(readsAfterFailure)
+  })
+
+  it('does not report an empty deleted parent when its unfinished lookup fails to refresh', async () => {
+    hasEmptyFirstPage = true
+    const client = createTestQueryClient()
+    renderRoute(client)
+    await screen.findByRole('button', { name: 'Load more subnames' })
+    subnamesFail = true
+    await act(() => client.invalidateQueries({ queryKey: ['subnames', NAME] }))
+    expect(
+      await screen.findByText('Failed to load subnames'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(notRegistered)).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Load more subnames' }),
+    ).toBeNull()
   })
 
   it('refreshes the cursor from page one when the continuation has expired', async () => {

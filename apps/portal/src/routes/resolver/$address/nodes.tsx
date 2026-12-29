@@ -12,7 +12,6 @@ import {
 } from '@tanstack/react-table'
 import { ArrowRightFromLineIcon, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { CopyButton } from '@/components/CopyButton'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { ListLoader } from '@/components/ListLoader/ListLoader'
 import { LoadingMessage } from '@/components/LoadingMessage'
@@ -36,6 +35,7 @@ import {
 } from '@/components/ui/table'
 import { NameAvatar } from '@/features/profile/components/NameAvatar'
 import { NodeDetailSheet } from '@/features/resolver/components/NodeDetailSheet'
+import { ResolverNodeName } from '@/features/resolver/components/ResolverNodeName'
 import { toNodeRolesStatus } from '@/features/resolver/helpers/nodeRolesStatus'
 import {
   hasNodeName,
@@ -77,10 +77,7 @@ const createNodesColumns = (
               rounded="rounded-sm"
             />
           )}
-          <span className="text-entity-base break-all">
-            {node.displayName ?? node.name}
-          </span>
-          <CopyButton value={node.displayName ?? node.name} />
+          <ResolverNodeName node={node} className="break-all" />
         </div>
       )
     },
@@ -170,11 +167,7 @@ function RouteComponent() {
   })
 
   if (nodesQuery.isLoading) return <LoadingMessage />
-  if (
-    nodesQuery.error &&
-    !nodesQuery.isFetchNextPageError &&
-    loader.status === 'idle'
-  )
+  if (nodesQuery.error)
     return (
       <ErrorMessage
         compact
@@ -250,10 +243,7 @@ function RouteComponent() {
                           rounded="rounded-sm"
                         />
                       )}
-                      <span className="text-entity-base truncate">
-                        {node.displayName ?? node.name}
-                      </span>
-                      <CopyButton value={node.displayName ?? node.name} />
+                      <ResolverNodeName node={node} className="truncate" />
                     </div>
                     <Badge variant={active ? 'success' : 'destructive'}>
                       {active ? 'Active' : 'Inactive'}

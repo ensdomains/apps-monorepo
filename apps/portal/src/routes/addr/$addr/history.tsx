@@ -17,6 +17,7 @@ import {
   getAddressHistoryPagesQueryOptions,
   toAddressNameHistory,
 } from '@/features/address/hooks/useAddressHistory'
+import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { queryClient } from '@/utils/queryClient'
 
@@ -36,8 +37,8 @@ export const Route = createFileRoute('/addr/$addr/history')({
 function RouteComponent() {
   const { addr } = Route.useParams() as { addr: Address }
 
-  const pages = useInfiniteQuery(
-    getAddressHistoryPagesQueryOptions({ address: addr }),
+  const pages = useIndexerPages(
+    useInfiniteQuery(getAddressHistoryPagesQueryOptions({ address: addr })),
   )
   const heldNames = useQuery(getAddressHeldNamesQueryOptions({ address: addr }))
 
@@ -70,8 +71,7 @@ function RouteComponent() {
   )
 
   // A failed Load more keeps the rows; the loader says it failed.
-  const historyError =
-    pages.isFetchNextPageError || loader.status !== 'idle' ? null : pages.error
+  const historyError = pages.error
   // Errors before loading, so a slow ownership read never hides a history error.
   const error = historyError ?? heldNames.error
   if (error) {

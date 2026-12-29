@@ -71,6 +71,9 @@ export const toResolverOverview = (
   boundNames: {
     items: overview.bound_names.data.map((record) => ({
       name: record.name,
+      ...(record.display_name !== record.name && {
+        displayName: record.display_name,
+      }),
       namehash: record.namehash,
       owner: toAddress(record.owner),
     })),

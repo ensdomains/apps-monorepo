@@ -6,7 +6,7 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NoResultsMessage } from '@/components/NoResultsMessage'
 import { timelineBreakActionClassName } from '@/features/history/components/TimelineBreak'
-import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import { cn } from '@/lib/utils'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import { truncateName } from '@/utils/formatting/truncateName'
@@ -25,7 +25,8 @@ export const RecentActivityTable = () => {
     hasNextPage,
     fetchNextPage,
     isFetching: isFetchingNextPage,
-  } = useInfiniteQuery(getRecentActivityQueryOptions())
+    isLoadMoreError,
+  } = useIndexerPages(useInfiniteQuery(getRecentActivityQueryOptions()))
   // Across pages: one transaction's repeats can straddle a page boundary.
   const events = collapseRepeatedActivity(
     data?.pages.flatMap((page) => page.events) ?? [],
@@ -39,7 +40,7 @@ export const RecentActivityTable = () => {
       {match({
         isLoading,
         // A failed Load more keeps the events already shown.
-        error: hasNextPage ? null : error,
+        error,
         count: events.length,
         hasNextPage,
       })
@@ -122,15 +123,15 @@ export const RecentActivityTable = () => {
             )
           }),
         )}
-      {error && hasNextPage && !isFetchingNextPage && (
+      {isLoadMoreError && !isFetchingNextPage && (
         <p role="alert" className="py-2.5 text-p text-neutral-7">
           Couldn’t load more events.
         </p>
       )}
-      {hasNextPage && (
+      {hasNextPage && !error && (
         <button
           type="button"
-          onClick={() => void fetchNextIndexerPage(fetchNextPage)}
+          onClick={() => void fetchNextPage()}
           disabled={isFetchingNextPage}
           className={cn(
             timelineBreakActionClassName,

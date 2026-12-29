@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -47,6 +47,7 @@ const eventsRef = vi.hoisted(() => ({
   current: [] as readonly RecentActivityEvent[],
   // A second page that fails to load.
   hasFailingPage: false,
+  isRefreshFailing: false,
   nextPage: null as readonly RecentActivityEvent[] | null,
 }))
 
@@ -54,6 +55,8 @@ vi.mock('../hooks/useRecentActivity', () => ({
   getRecentActivityQueryOptions: () => ({
     queryKey: ['recent-activity-mock'],
     queryFn: async ({ pageParam }: { pageParam?: string }) => {
+      if (!pageParam && eventsRef.isRefreshFailing)
+        throw new Error('refresh failed')
       if (pageParam && eventsRef.nextPage)
         return {
           events: eventsRef.nextPage,
@@ -90,20 +93,21 @@ const primaryNameEvent = (
 
 afterEach(() => {
   eventsRef.hasFailingPage = false
+  eventsRef.isRefreshFailing = false
   eventsRef.nextPage = null
 })
 
 const renderRows = (events: readonly RecentActivityEvent[]) => {
   eventsRef.current = events
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <RecentActivityTable />
     </QueryClientProvider>,
   )
+  return client
 }
 
 const renderTable = async (events: readonly RecentActivityEvent[]) => {
@@ -121,6 +125,20 @@ const linkedNames = () =>
   )
 
 describe('RecentActivityTable', () => {
+  it('surfaces a failed poll separately from a continuation error', async () => {
+    eventsRef.hasFailingPage = true
+    const client = renderRows([primaryNameEvent('alice.eth')])
+    await screen.findByText('Primary name updated')
+    eventsRef.isRefreshFailing = true
+    await act(() => client.refetchQueries())
+    expect(
+      await screen.findByText(/Error fetching recent activity/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/couldn’t load more events/i)).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Load more events' }),
+    ).toBeNull()
+  })
   it('renders a claimed primary name as an unlinked pill, not a name badge', async () => {
     await renderTable([primaryNameEvent('vitalik.eth')])
 

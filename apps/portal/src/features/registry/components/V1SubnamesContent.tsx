@@ -12,7 +12,7 @@ import { getSubnamePagesQueryOptions } from '@/features/profile/hooks/useSubname
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
 import { getV1NameStateQueryOptions } from '@/features/transfer/v1/getV1NameState'
-import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { useDeleteV1Subname } from '../hooks/useDeleteV1Subname'
 import {
@@ -39,9 +39,12 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
     error,
     hasNextPage,
     isFetching: isFetchingNextPage,
+    isLoadMoreError,
     fetchNextPage,
-  } = useInfiniteQuery(
-    getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
+  } = useIndexerPages(
+    useInfiniteQuery(
+      getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
+    ),
   )
   const subnames = useMemo(
     () => (data?.pages ?? []).flatMap((page) => page.subnames),
@@ -157,16 +160,6 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
 
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
-  // A failed Load more keeps the subnames already shown.
-  if (error && !hasNextPage) {
-    return (
-      <ErrorMessage
-        title="Failed to load subnames"
-        description={extractErrorMessage(error, '')}
-      />
-    )
-  }
-
   const canDeleteSubname = rows.some(
     (row) => row.canDelete || row.deleteBlockedReason !== undefined,
   )
@@ -179,34 +172,38 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
 
   return (
     <>
-      <SubnamesTable
-        subnames={visibleRows}
-        totalCount={
-          data?.pages[0]?.totalCount === undefined
-            ? undefined
-            : data.pages[0].totalCount - (rows.length - visibleRows.length)
-        }
-        onLoadMore={
-          hasNextPage
-            ? () => void fetchNextIndexerPage(fetchNextPage)
-            : undefined
-        }
-        isLoadingMore={isFetchingNextPage}
-        isLoadMoreError={Boolean(error && hasNextPage)}
-        name={name}
-        canCreateSubname={canCreateSubname}
-        creationGate="open"
-        onDeleteSubname={
-          canDeleteSubname ? (row) => void handleDelete([row]) : undefined
-        }
-        onClearSelected={
-          canDeleteSubname
-            ? (selected) => void handleDelete(selected)
-            : undefined
-        }
-        isDeleting={isChecking || isDeleting}
-        pendingNames={pendingNames}
-      />
+      {/* Keep the transaction queue mounted when a delete triggers a failed refresh. */}
+      {error ? (
+        <ErrorMessage
+          title="Failed to load subnames"
+          description={extractErrorMessage(error, '')}
+        />
+      ) : (
+        <SubnamesTable
+          subnames={visibleRows}
+          totalCount={
+            data?.pages[0]?.totalCount === undefined
+              ? undefined
+              : data.pages[0].totalCount - (rows.length - visibleRows.length)
+          }
+          onLoadMore={hasNextPage ? () => void fetchNextPage() : undefined}
+          isLoadingMore={isFetchingNextPage}
+          isLoadMoreError={isLoadMoreError}
+          name={name}
+          canCreateSubname={canCreateSubname}
+          creationGate="open"
+          onDeleteSubname={
+            canDeleteSubname ? (row) => void handleDelete([row]) : undefined
+          }
+          onClearSelected={
+            canDeleteSubname
+              ? (selected) => void handleDelete(selected)
+              : undefined
+          }
+          isDeleting={isChecking || isDeleting}
+          pendingNames={pendingNames}
+        />
+      )}
       {stateQuery.isError && (
         <ErrorMessage
           compact

@@ -171,7 +171,7 @@ const toWrapperState = (fuses: number): WrapperState =>
 const UNWRAPPED: NonNullable<Subname['wrapper']> = {
   state: 'unwrapped',
   fuses: 0,
-  parentCannotControl: false,
+  hasParentCannotControlFuse: false,
   expiresAt: null,
 }
 
@@ -180,7 +180,7 @@ const toWrapper = (domain: V1Domain, nameWrapper: string) =>
     ? {
         state: toWrapperState(domain.wrappedDomain.fuses),
         fuses: domain.wrappedDomain.fuses,
-        parentCannotControl: !!(
+        hasParentCannotControlFuse: !!(
           domain.wrappedDomain.fuses & PARENT_CANNOT_CONTROL
         ),
         expiresAt: secondsToDate(domain.wrappedDomain.expiryDate),

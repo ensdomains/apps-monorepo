@@ -53,11 +53,11 @@ const row = (label: string, overrides: Partial<Subname> = {}): Subname => ({
 
 const wrapper = (
   state: WrapperState,
-  parentCannotControl = false,
+  hasParentCannotControlFuse = false,
 ): Subname['wrapper'] => ({
   state,
   fuses: 0,
-  parentCannotControl,
+  hasParentCannotControlFuse,
   expiresAt: null,
 })
 

@@ -14,6 +14,7 @@ import { NoResultsMessage } from '@/components/NoResultsMessage'
 import { SortButton } from '@/components/table/SortButton'
 import { SubnameExpiryText } from '@/features/names/components/NameExpiry'
 import { useFirstToExpire } from '@/features/profile/hooks/useFirstToExpire'
+import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import {
   getEthNamesAbove,
@@ -129,14 +130,10 @@ const columns: ColumnDef<LabelRow>[] = [
 ]
 
 export const RegistryLabelsTable = ({ address }: { address: Address }) => {
-  const {
-    data,
-    isLoading,
-    error,
-    isFetchNextPageError,
-    hasNextPage,
-    fetchNextPage,
-  } = useInfiniteQuery(getRegistryLabelsQueryOptions({ address }))
+  const { data, isLoading, error, hasNextPage, fetchNextPage } =
+    useIndexerPages(
+      useInfiniteQuery(getRegistryLabelsQueryOptions({ address })),
+    )
 
   const labels = data?.pages.flatMap((page) => page.labels) ?? []
   // Every label here lapses with the registry's own name and the names above it.
@@ -160,7 +157,7 @@ export const RegistryLabelsTable = ({ address }: { address: Address }) => {
 
   if (isLoading) return <LoadingSpinner title="Loading labels..." />
 
-  if (error && !isFetchNextPageError && loader.status === 'idle') {
+  if (error) {
     return (
       <ErrorMessage
         compact

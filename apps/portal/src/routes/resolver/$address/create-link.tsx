@@ -25,6 +25,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { NameAvatar } from '@/features/profile/components/NameAvatar'
 import { getHasRolesQueryOptions } from '@/features/registry/hooks/useHasRoles'
 import { ResolverCollectionNotice } from '@/features/resolver/components/ResolverCollectionNotice'
+import { ResolverNodeName } from '@/features/resolver/components/ResolverNodeName'
 import { prepareLinkToNodeTransaction } from '@/features/resolver/helpers/linkRecords'
 import {
   hasNodeName,
@@ -88,8 +89,7 @@ const NodeOption = ({ node }: NodeOptionProps) => (
       height="28px"
       rounded="rounded-sm"
     />
-    <span className="text-entity-base">{node.displayName ?? node.name}</span>
-    <CopyButton value={node.displayName ?? node.name} />
+    <ResolverNodeName node={node} />
   </div>
 )
 
@@ -252,11 +252,7 @@ function RouteComponent() {
   }
 
   if (nodesQuery.isLoading) return <LoadingMessage />
-  if (
-    nodesQuery.error &&
-    !nodesQuery.isFetchNextPageError &&
-    loader.status === 'idle'
-  )
+  if (nodesQuery.error)
     return (
       <ErrorMessage
         title="Failed to load resolver"
@@ -328,10 +324,7 @@ function RouteComponent() {
               />
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-entity-base">
-                    {optionLabel(selectedFromNode.name)}
-                  </span>
-                  <CopyButton value={optionLabel(selectedFromNode.name)} />
+                  <ResolverNodeName node={selectedFromNode} />
                 </div>
                 {selectedFromNode.owner?.id && (
                   <div className="flex items-center gap-2">
@@ -412,10 +405,7 @@ function RouteComponent() {
               />
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-entity-base">
-                    {optionLabel(selectedToNode.name)}
-                  </span>
-                  <CopyButton value={optionLabel(selectedToNode.name)} />
+                  <ResolverNodeName node={selectedToNode} />
                 </div>
                 {selectedToNode.owner?.id && (
                   <div className="flex items-center gap-2">

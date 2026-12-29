@@ -1,4 +1,5 @@
 import type { ResultAsync } from 'neverthrow'
+import { labelhash, namehash } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import type { IndexerClient } from '../reads/client.types'
 import type { IndexerReadError } from '../reads/errors'
@@ -25,6 +26,37 @@ const indexerWith = (
 }
 
 describe('createBignameIndexer', () => {
+  it('retains the original resolver spelling separately from the copyable route', async () => {
+    const name = `[${labelhash('zZ').slice(2)}].eth`
+    const { indexer } = indexerWith(
+      createBignameIndexer,
+      envelope({
+        address: RESOLVER,
+        bound_names: {
+          data: [
+            { name, display_name: 'zZ.eth', namehash: namehash('zZ.eth') },
+            {
+              name: 'zz.eth',
+              display_name: 'zz.eth',
+              namehash: namehash('zz.eth'),
+            },
+          ],
+          page: { has_more: false, total_count: 2 },
+        },
+      }),
+    )
+    const result = await indexer.getResolver({ address: RESOLVER })
+    if (result.isErr()) return expect.fail(result.error.message)
+    expect(result.value?.boundNames.items).toEqual([
+      {
+        name,
+        displayName: 'zZ.eth',
+        namehash: namehash('zZ.eth'),
+        owner: null,
+      },
+      { name: 'zz.eth', namehash: namehash('zz.eth'), owner: null },
+    ])
+  })
   it.each<{
     read: string
     call: (indexer: IndexerClient) => ResultAsync<unknown, IndexerReadError>

@@ -310,7 +310,7 @@ export const historyReads = (
           ),
         )
         const filter = { ...query, from }
-        const currentOnly = query.scope === 'registration'
+        const isRegistrationScope = query.scope === 'registration'
         return readMerged({
           cursor: query.cursor,
           pageSize,
@@ -318,7 +318,7 @@ export const historyReads = (
             readNameEvents(
               filter,
               'v2',
-              currentOnly && protocol === 'v1' ? undefined : v2,
+              isRegistrationScope && protocol === 'v1' ? undefined : v2,
               after,
               signal,
             ),
@@ -326,7 +326,7 @@ export const historyReads = (
             readNameEvents(
               filter,
               'v1',
-              currentOnly && protocol === 'v2' ? undefined : v1,
+              isRegistrationScope && protocol === 'v2' ? undefined : v1,
               after,
               signal,
             ),

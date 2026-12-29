@@ -67,10 +67,22 @@ const renderFeed = (pages: readonly TimelinePage[]) => {
       },
     ),
     queryFn,
+    client,
   }
 }
 
 describe('useTimelinePagesModel', () => {
+  it('exposes refresh failures even when a preview has another page', async () => {
+    const { result, queryFn, client } = renderFeed([page(events(2), '1')])
+    await waitFor(() => expect(result.current.hasMore).toBe(true))
+    const failure = new Error('refresh failed')
+    queryFn.mockImplementationOnce(() => {
+      throw failure
+    })
+    await act(() => client.refetchQueries())
+    await waitFor(() => expect(result.current.error).toBe(failure))
+    expect(result.current.isLoadMoreError).toBe(false)
+  })
   it('windows a fully-loaded feed that is still too long to render', async () => {
     // The case the network cannot page: everything is in hand and the list is
     // still too long to render.

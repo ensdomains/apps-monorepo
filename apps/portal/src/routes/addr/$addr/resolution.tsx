@@ -31,6 +31,7 @@ import {
   getResolvedNamesForAddressQueryOptions,
   RESOLVED_NAMES_PAGE_SIZE,
 } from '@/features/forward-resolution/components/hooks/useNamesForResolvedAddress'
+import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { queryClient } from '@/utils/queryClient'
 
@@ -56,8 +57,8 @@ function RouteComponent() {
 
   const [sorting, setSorting] = useState<SortingState>([])
 
-  const query = useInfiniteQuery(
-    getResolvedNamesForAddressQueryOptions({ address }),
+  const query = useIndexerPages(
+    useInfiniteQuery(getResolvedNamesForAddressQueryOptions({ address })),
   )
   const loaded = useMemo(
     () => query.data?.pages.flatMap((page) => page.names) ?? NO_ROWS,
@@ -97,7 +98,7 @@ function RouteComponent() {
   if (query.isLoading) return <LoadingMessage />
 
   // A failed Load more keeps the rows; the loader says it failed.
-  if (query.error && !query.isFetchNextPageError && loader.status === 'idle') {
+  if (query.error) {
     return (
       <ErrorMessage
         title="Data unavailable"

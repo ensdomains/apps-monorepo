@@ -9,7 +9,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { useState } from 'react'
-import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import { dropClippedBoundary } from '../dropClippedBoundary'
 import { toHistoryEventTypes } from '../eventTypes'
 import type { Action } from '../summarize/summarize.types'
@@ -135,6 +135,7 @@ const useTimelineModel = (
   if (visible.key !== resetKey) setVisible({ key: resetKey, count: windowSize })
   const shown = visible.key === resetKey ? visible.count : windowSize
 
+  const pagination = useIndexerPages(pagesQuery)
   const pages = pagesQuery.data?.pages ?? []
   const hasNextPage = pagesQuery.hasNextPage
 
@@ -170,22 +171,22 @@ const useTimelineModel = (
         ? undefined
         : pages.at(-1)?.totalCount,
     totalIsUpperBound: hasNextPage,
-    hasMore: hasNextPage || allActions.length > actions.length,
+    hasMore:
+      !pagination.error && (hasNextPage || allActions.length > actions.length),
     // Widen the window first; the network page is only worth fetching once it
     // has run past every loaded event.
     loadMore: () => {
-      if (windowSize === undefined)
-        return void fetchNextIndexerPage(pagesQuery.fetchNextPage)
+      if (pagination.error) return
+      if (windowSize === undefined) return void pagination.fetchNextPage()
       // Grow from what is on screen: a large action can overshoot the window.
       const widened = countEvents(windowed) + windowSize
       setVisible({ key: resetKey, count: widened })
-      if (widened >= loadedCount)
-        void fetchNextIndexerPage(pagesQuery.fetchNextPage)
+      if (widened >= loadedCount) void pagination.fetchNextPage()
     },
     isLoadingMore: pagesQuery.isFetching && !pagesQuery.isLoading,
-    isLoadMoreError: pagesQuery.isError && hasNextPage,
+    isLoadMoreError: pagination.isLoadMoreError,
     isLoading: pagesQuery.isLoading,
-    error: hasNextPage ? null : pagesQuery.error,
+    error: pagination.error,
     sourcesError,
   }
 }

@@ -55,7 +55,7 @@ export type Subname = Readonly<{
   wrapper: Readonly<{
     state: WrapperState
     fuses: number
-    parentCannotControl: boolean
+    hasParentCannotControlFuse: boolean
     expiresAt: Date | null
   }> | null
   /** ENSv1 only: its record is only in the 2017 registry, which the ENSv1 registry reads through. */

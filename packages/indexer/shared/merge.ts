@@ -105,10 +105,10 @@ const advance = <Item>(
       duplicates: duplicates + 1,
     })
   }
-  const takeV2 = !b || (a !== undefined && compare(a.item, b.item) <= 0)
+  const shouldTakeV2 = !b || (a !== undefined && compare(a.item, b.item) <= 0)
   return advance(
     params,
-    takeV2 && a
+    shouldTakeV2 && a
       ? { items: [...items, a.item], i: i + 1, j, duplicates }
       : b
         ? { items: [...items, b.item], i, j: j + 1, duplicates }
