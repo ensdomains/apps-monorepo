@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   BaseError,
+  erc20Abi,
   type HttpTransport,
   http,
   parseAbi,
@@ -85,10 +86,7 @@ export function fundedAccounts<T>(accounts: readonly T[], count: 2 | 4) {
   return accounts.slice(0, count)
 }
 
-const tokenAbi = parseAbi([
-  'function mint(address to, uint256 amount)',
-  'function balanceOf(address owner) view returns (uint256)',
-])
+const mintAbi = parseAbi(['function mint(address to, uint256 amount)'])
 
 export async function seedFork(
   run: { anvilPort: number; forkBlock: number; chainId: 11155111 },
@@ -147,7 +145,7 @@ export async function seedFork(
     const hash = await walletClient.writeContract({
       account,
       address: token.address,
-      abi: tokenAbi,
+      abi: mintAbi,
       functionName: 'mint',
       args: [account, parseUnits('10000', decimals)],
     })
@@ -161,7 +159,7 @@ export async function seedFork(
   }
   const usdcBalance = await publicClient.readContract({
     address: contracts.usdc.address,
-    abi: tokenAbi,
+    abi: erc20Abi,
     functionName: 'balanceOf',
     args: [account],
   })
