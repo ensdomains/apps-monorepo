@@ -12,6 +12,7 @@ import { getSubnamePagesQueryOptions } from '@/features/profile/hooks/useSubname
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
 import { getV1NameStateQueryOptions } from '@/features/transfer/v1/getV1NameState'
+import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { useDeleteV1Subname } from '../hooks/useDeleteV1Subname'
 import {
@@ -37,8 +38,7 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
     isLoading,
     error,
     hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
+    isFetching: isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery(
     getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
@@ -158,7 +158,7 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
   // A failed Load more keeps the subnames already shown.
-  if (error && !isFetchNextPageError) {
+  if (error && !hasNextPage) {
     return (
       <ErrorMessage
         title="Failed to load subnames"
@@ -186,9 +186,13 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
             ? undefined
             : data.pages[0].totalCount - (rows.length - visibleRows.length)
         }
-        onLoadMore={hasNextPage ? () => void fetchNextPage() : undefined}
+        onLoadMore={
+          hasNextPage
+            ? () => void fetchNextIndexerPage(fetchNextPage)
+            : undefined
+        }
         isLoadingMore={isFetchingNextPage}
-        isLoadMoreError={isFetchNextPageError}
+        isLoadMoreError={Boolean(error && hasNextPage)}
         name={name}
         canCreateSubname={canCreateSubname}
         creationGate="open"

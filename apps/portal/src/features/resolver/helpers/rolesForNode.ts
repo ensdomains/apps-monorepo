@@ -1,8 +1,23 @@
 import type { ResolverNode, ResolverRole } from '../hooks/useResolverOverview'
 
-/** The grants scoped to one bound name, matched by the name the indexer serves on each. */
+type NodeName = Pick<ResolverNode, 'name' | 'displayName'>
+
+/** Fall back to case-insensitive matching only for spellings not bound separately. */
 export const rolesForNode = (
   roles: readonly ResolverRole[],
-  node: Pick<ResolverNode, 'name'>,
-): readonly ResolverRole[] =>
-  roles.filter((role) => role.name?.toLowerCase() === node.name.toLowerCase())
+  node: NodeName,
+  loaded: readonly NodeName[] = [],
+): readonly ResolverRole[] => {
+  const legacyNames = new Set(
+    loaded.flatMap(({ displayName }) => (displayName ? [displayName] : [])),
+  )
+  return roles.filter(({ name }) => {
+    if (!name) return false
+    if (name === node.name || name === node.displayName) return true
+    return (
+      !node.displayName &&
+      !legacyNames.has(name) &&
+      name.toLowerCase() === node.name.toLowerCase()
+    )
+  })
+}

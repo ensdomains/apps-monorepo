@@ -26,6 +26,7 @@
     "viem": "catalog:",
     "@ens-apps/utils": "workspace:*",
     "neverthrow": "^8.2.0",
+    "ts-pattern": "^5.9.2",
     "@ensdomains/ensjs": "catalog:"
   },
   "peerDependencies": {

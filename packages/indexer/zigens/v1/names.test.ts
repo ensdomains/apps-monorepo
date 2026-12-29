@@ -40,8 +40,17 @@ it('reconstructs an unknown label from its parent and label hash', () => {
   )
 })
 
+it('retains the original spelling alongside a verified route', () => {
+  expect(
+    toV1BoundName(binding('zZ.eth', namehash('zZ.eth')), resolver, zeroAddress),
+  ).toMatchObject({
+    name: `${encoded('zZ')}.eth`,
+    displayName: 'zZ.eth',
+  })
+})
+
 it.each([null, 'another.eth'])(
-  'omits a binding with no verifiable path: %s',
+  'keeps the node without linking an unverifiable path: %s',
   (name) => {
     expect(
       toV1BoundName(
@@ -49,6 +58,10 @@ it.each([null, 'another.eth'])(
         resolver,
         zeroAddress,
       ),
-    ).toBeNull()
+    ).toEqual({
+      name: namehash('actual.eth'),
+      namehash: namehash('actual.eth'),
+      owner: resolver,
+    })
   },
 )

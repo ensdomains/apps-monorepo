@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { match } from 'ts-pattern'
+import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
 import { type FetchMoreResult, fetchUntil } from './fetchUntil'
 import type { ListLoaderProps } from './ListLoader'
 
@@ -31,7 +32,7 @@ export const infiniteFetchMore =
     countRows: (page: TPage) => number,
   ) =>
   async (): Promise<FetchMoreResult> => {
-    const next = await fetchNextPage()
+    const next = await fetchNextIndexerPage(fetchNextPage)
     if (next.isError) throw next.error
 
     return {

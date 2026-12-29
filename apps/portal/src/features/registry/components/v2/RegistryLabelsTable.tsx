@@ -160,7 +160,7 @@ export const RegistryLabelsTable = ({ address }: { address: Address }) => {
 
   if (isLoading) return <LoadingSpinner title="Loading labels..." />
 
-  if (error && !isFetchNextPageError) {
+  if (error && !isFetchNextPageError && loader.status === 'idle') {
     return (
       <ErrorMessage
         compact

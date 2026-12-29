@@ -70,7 +70,8 @@ function RouteComponent() {
   )
 
   // A failed Load more keeps the rows; the loader says it failed.
-  const historyError = pages.isFetchNextPageError ? null : pages.error
+  const historyError =
+    pages.isFetchNextPageError || loader.status !== 'idle' ? null : pages.error
   // Errors before loading, so a slow ownership read never hides a history error.
   const error = historyError ?? heldNames.error
   if (error) {

@@ -3,7 +3,8 @@ import { namehash } from 'viem'
 import type { IndexerClient } from '../reads/client.types'
 import type { BoundName, ResolverOverview } from '../reads/registry.types'
 import { toAccount } from '../shared/values'
-import type { ReadContext } from './domains'
+import { encodedNode, type ReadContext } from './domains'
+import { compareKeys } from './filters'
 import { isRegisteredV2 } from './names'
 import { fromConnection, readMerged, toPageSize, toSkip } from './paging'
 import * as V2 from './queries'
@@ -29,9 +30,17 @@ import type {
   V2Domain,
 } from './zigens.types'
 
+type ResolverDomain = Pick<V2Domain, 'protocol' | 'owner'> & {
+  readonly resolver: ResolverRecords | null
+}
+type ResolverDomains = {
+  readonly domain?: ResolverDomain | null
+  readonly domains: readonly ResolverDomain[]
+}
+
 // Merge by the same spelling as the Relay cursors, before displaying encoded labels.
 const sortedBinding = (name: string | null, bound: BoundName | null) =>
-  bound && { name: name ?? '', bound }
+  bound && { name, bound }
 
 export const registryReads = ({
   zigens,
@@ -80,29 +89,21 @@ export const registryReads = ({
           },
         )
       }
+      const id = encodedNode(name)
+      const document = id ? V2.RESOLVER_OF_NODE : V2.RESOLVER_OF_NAME
+      const variables = { names: [name], ...(id && { id }) }
       return ResultAsync.combine([
-        zigens<{
-          domains: readonly Readonly<{
-            protocol: string
-            owner: { id: string }
-            resolver: ResolverRecords | null
-          }>[]
-        }>(V2.RESOLVER_OF_NAME, { names: [name] }, signal),
-        zigensV1<{
-          domains: readonly Readonly<{ resolver: ResolverRecords | null }>[]
-        }>(V2.RESOLVER_OF_NAME, { names: [name] }, signal),
-      ]).map(
-        ([
-          { domains: v2Rows },
-          {
-            domains: [v1],
-          },
-        ]) => {
-          const v2 = v2Rows.find(isRegisteredV2)
-          if (v2) return toRecordKeys(v2.resolver)
-          return v1 ? toRecordKeys(v1.resolver) : null
-        },
-      )
+        zigens<ResolverDomains>(document, variables, signal),
+        zigensV1<ResolverDomains>(document, variables, signal),
+      ]).map(([current, legacy]) => {
+        const v2 =
+          current.domain && isRegisteredV2(current.domain)
+            ? current.domain
+            : current.domains.find(isRegisteredV2)
+        if (v2) return toRecordKeys(v2.resolver)
+        const v1 = legacy.domain ?? legacy.domains[0]
+        return v1 ? toRecordKeys(v1.resolver) : null
+      })
     },
 
     getRegistry: ({ address, pageSize, cursor }, options) =>
@@ -195,11 +196,8 @@ export const registryReads = ({
               ),
           ),
         compare: (a, b) =>
-          a.name === b.name
-            ? a.bound.namehash.localeCompare(b.bound.namehash)
-            : a.name < b.name
-              ? -1
-              : 1,
+          compareKeys(a.name, b.name) ||
+          a.bound.namehash.localeCompare(b.bound.namehash),
         keyOf: ({ bound }) => bound.namehash,
       })
       return ResultAsync.combine([isIndexed, boundNames]).map(

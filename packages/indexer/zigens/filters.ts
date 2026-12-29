@@ -1,3 +1,4 @@
+import { match, P } from 'ts-pattern'
 import type { NameRelation } from '../reads/common.types'
 import type {
   NameSummary,
@@ -191,8 +192,17 @@ export const toV1SortKey = (
 }
 
 // Nulls last ascending and first descending, as Postgres orders them.
-const compareKeys = (a: SortKey, b: SortKey) =>
-  a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1
+export const compareKeys = (a: SortKey, b: SortKey) =>
+  match([a, b] as const)
+    .when(
+      ([left, right]) => left === right,
+      () => 0,
+    )
+    .with([P.nonNullable, P.nonNullable], ([left, right]) =>
+      left < right ? -1 : 1,
+    )
+    .with([null, P._], () => 1)
+    .otherwise(() => -1)
 
 /** The order both sources were read in, to merge their pages by. */
 export const toSortedComparator = (query: NamesForAddressQuery) => {

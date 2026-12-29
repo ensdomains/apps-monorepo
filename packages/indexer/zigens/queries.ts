@@ -169,18 +169,23 @@ export const REGISTRY_LABELS = /* GraphQL */ `
   }
 `
 
-export const RESOLVER_OF_NAME = /* GraphQL */ `
-  query ResolverOfName($names: [String!]!) {
+const resolverDomainFields = `protocol owner { id } resolver { ${RESOLVER_RECORD_FIELDS} }`
+
+// Keep the plural lookup for unreachable domains hidden by domain(id:).
+const resolverOfName = (encoded: boolean) => /* GraphQL */ `
+  query ResolverOfName($names: [String!]!${encoded ? ', $id: String!' : ''}) {
+    ${encoded ? `domain(id: $id) { ${resolverDomainFields} }` : ''}
     domains(
       first: 5
       where: { name_in: $names, includeUnreachable: true, includeUnnormalized: true }
     ) {
-      protocol
-      owner { id }
-      resolver { ${RESOLVER_RECORD_FIELDS} }
+      ${resolverDomainFields}
     }
   }
 `
+
+export const RESOLVER_OF_NAME = resolverOfName(false)
+export const RESOLVER_OF_NODE = resolverOfName(true)
 
 /** One name's records at one resolver contract. */
 export const RESOLVER_AT = /* GraphQL */ `

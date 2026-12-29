@@ -26,6 +26,10 @@ import { NameAvatar } from '@/features/profile/components/NameAvatar'
 import { getHasRolesQueryOptions } from '@/features/registry/hooks/useHasRoles'
 import { ResolverCollectionNotice } from '@/features/resolver/components/ResolverCollectionNotice'
 import { prepareLinkToNodeTransaction } from '@/features/resolver/helpers/linkRecords'
+import {
+  hasNodeName,
+  matchesNode,
+} from '@/features/resolver/helpers/resolverNode'
 import { useLinkToNode } from '@/features/resolver/hooks/useLinkToNode'
 import { getNodesWithRecordsQueryOptions } from '@/features/resolver/hooks/useNodesWithRecords'
 import {
@@ -84,8 +88,8 @@ const NodeOption = ({ node }: NodeOptionProps) => (
       height="28px"
       rounded="rounded-sm"
     />
-    <span className="text-entity-base">{node.name}</span>
-    <CopyButton value={node.name} />
+    <span className="text-entity-base">{node.displayName ?? node.name}</span>
+    <CopyButton value={node.displayName ?? node.name} />
   </div>
 )
 
@@ -156,7 +160,7 @@ function RouteComponent() {
   const {
     query: nodesQuery,
     loadedNodes,
-    nodes,
+    nodes: visibleNodes,
     loader,
   } = useResolverNodesList(address)
   // Only the existing links come from the overview.
@@ -174,7 +178,14 @@ function RouteComponent() {
 
   const canLink = Boolean(hasLinkRole)
 
+  const nodes = visibleNodes.filter(hasNodeName)
   const nodesByName = new Map(nodes.map((node) => [node.name, node]))
+  const optionLabel = (name: string) =>
+    nodesByName.get(name)?.displayName ?? name
+  const filterOption = (name: string, search: string) => {
+    const node = nodesByName.get(name)
+    return node !== undefined && matchesNode(node, search)
+  }
   const partialSearchHint = loader.canShowMore
     ? `Covers the ${nodes.length} names shown so far. More or All includes the rest.`
     : null
@@ -221,7 +232,8 @@ function RouteComponent() {
 
   const linksState = toLinksState(overview)
   const isAlreadyLinked =
-    linksState === 'read' && existingLinks.some((l) => l.name === fromName)
+    linksState === 'read' &&
+    existingLinks.some((l) => l.namehash === selectedFromNode?.id)
 
   const mutation = useLinkToNode({
     resolverAddress: address,
@@ -240,7 +252,11 @@ function RouteComponent() {
   }
 
   if (nodesQuery.isLoading) return <LoadingMessage />
-  if (nodesQuery.error && !nodesQuery.isFetchNextPageError)
+  if (
+    nodesQuery.error &&
+    !nodesQuery.isFetchNextPageError &&
+    loader.status === 'idle'
+  )
     return (
       <ErrorMessage
         title="Failed to load resolver"
@@ -278,6 +294,9 @@ function RouteComponent() {
             <p className="text-p text-muted-foreground">{partialSearchHint}</p>
           )}
           <Combobox
+            items={nameOptions}
+            filter={filterOption}
+            itemToStringLabel={optionLabel}
             value={fromName}
             onValueChange={(val) => {
               setFromName(val)
@@ -287,16 +306,16 @@ function RouteComponent() {
             <ComboboxInput placeholder="Select a name..." />
             <ComboboxContent>
               <ComboboxList>
-                {nameOptions.map((name) => {
+                {(name: string) => {
                   const node = nodesByName.get(name)
                   return node ? (
                     <ComboboxItem key={name} value={name}>
                       <NodeOption node={node} />
                     </ComboboxItem>
                   ) : null
-                })}
-                <ComboboxEmpty>No names found</ComboboxEmpty>
+                }}
               </ComboboxList>
+              <ComboboxEmpty>No names found</ComboboxEmpty>
             </ComboboxContent>
           </Combobox>
           {selectedFromNode && (
@@ -310,9 +329,9 @@ function RouteComponent() {
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-entity-base">
-                    {selectedFromNode.name}
+                    {optionLabel(selectedFromNode.name)}
                   </span>
-                  <CopyButton value={selectedFromNode.name} />
+                  <CopyButton value={optionLabel(selectedFromNode.name)} />
                 </div>
                 {selectedFromNode.owner?.id && (
                   <div className="flex items-center gap-2">
@@ -339,27 +358,33 @@ function RouteComponent() {
           {partialSearchHint && (
             <p className="text-p text-muted-foreground">{partialSearchHint}</p>
           )}
-          <Combobox value={toName} onValueChange={setToName}>
+          <Combobox
+            items={nodeOptions}
+            filter={filterOption}
+            itemToStringLabel={optionLabel}
+            value={toName}
+            onValueChange={setToName}
+          >
             <ComboboxInput
               placeholder="Select a name..."
               disabled={!fromName}
             />
             <ComboboxContent>
               <ComboboxList>
-                {nodeOptions.map((name) => {
+                {(name: string) => {
                   const node = nodesByName.get(name)
                   return node ? (
                     <ComboboxItem key={name} value={name}>
                       <NodeOption node={node} />
                     </ComboboxItem>
                   ) : null
-                })}
-                <ComboboxEmpty>
-                  {recordsQuery.isLoading
-                    ? 'Checking which names have a record…'
-                    : 'No names with a record'}
-                </ComboboxEmpty>
+                }}
               </ComboboxList>
+              <ComboboxEmpty>
+                {recordsQuery.isLoading
+                  ? 'Checking which names have a record…'
+                  : 'No names with a record'}
+              </ComboboxEmpty>
             </ComboboxContent>
           </Combobox>
           {recordsQuery.isError && (
@@ -388,9 +413,9 @@ function RouteComponent() {
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-entity-base">
-                    {selectedToNode.name}
+                    {optionLabel(selectedToNode.name)}
                   </span>
-                  <CopyButton value={selectedToNode.name} />
+                  <CopyButton value={optionLabel(selectedToNode.name)} />
                 </div>
                 {selectedToNode.owner?.id && (
                   <div className="flex items-center gap-2">

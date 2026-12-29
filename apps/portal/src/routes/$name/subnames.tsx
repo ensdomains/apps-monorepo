@@ -54,6 +54,7 @@ import { hasV1Subnames } from '@/features/registry/utils/v1SubnameRows'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
+import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
 import {
   ROOT_RESOURCE_ID,
   resourceIdForName,
@@ -226,8 +227,7 @@ const SubregistrySubnames = ({
     isLoading: subnamesLoading,
     error: subnamesError,
     hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
+    isFetching: isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
     ...getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv2' }),
@@ -438,7 +438,7 @@ const SubregistrySubnames = ({
   }
 
   // A failed Load more keeps the subnames already shown.
-  if (subnamesError && !isFetchNextPageError) {
+  if (subnamesError && !hasNextPage) {
     return (
       <ErrorMessage
         title="Failed to load subnames"
@@ -465,9 +465,13 @@ const SubregistrySubnames = ({
           subnamePages?.pages[0]?.totalCount,
           (subnames?.length ?? 0) - subnameRows.length,
         )}
-        onLoadMore={hasNextPage ? () => void fetchNextPage() : undefined}
+        onLoadMore={
+          hasNextPage
+            ? () => void fetchNextIndexerPage(fetchNextPage)
+            : undefined
+        }
         isLoadingMore={isFetchingNextPage}
-        isLoadMoreError={isFetchNextPageError}
+        isLoadMoreError={Boolean(subnamesError && hasNextPage)}
         name={name}
         canCreateSubname={canCreateSubname}
         creationGate={getUpgradeGate(settledData(pendingUpgrade))}
@@ -616,8 +620,7 @@ const UnregisteredSubnamesContent = ({
     error,
     hasNextPage,
     fetchNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
+    isFetching: isFetchingNextPage,
   } = useInfiniteQuery(
     getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
   )
@@ -633,13 +636,13 @@ const UnregisteredSubnamesContent = ({
       return (
         <div className="flex flex-col items-center gap-4">
           <p>There are more entries to check for surviving ENSv1 subnames.</p>
-          {isFetchNextPageError && (
+          {error && !isFetchingNextPage && (
             <p role="alert">Couldn’t load more subnames. Try again.</p>
           )}
           <Button
             variant="outline"
             disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
+            onClick={() => void fetchNextIndexerPage(fetchNextPage)}
           >
             {isFetchingNextPage ? 'Loading…' : 'Load more subnames'}
           </Button>

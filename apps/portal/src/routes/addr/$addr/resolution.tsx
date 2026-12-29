@@ -97,7 +97,7 @@ function RouteComponent() {
   if (query.isLoading) return <LoadingMessage />
 
   // A failed Load more keeps the rows; the loader says it failed.
-  if (query.error && !query.isFetchNextPageError) {
+  if (query.error && !query.isFetchNextPageError && loader.status === 'idle') {
     return (
       <ErrorMessage
         title="Data unavailable"

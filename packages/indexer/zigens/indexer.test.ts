@@ -994,6 +994,41 @@ describe('createZigensIndexer', () => {
     expect(page.items.map((row) => row.name)).toEqual(['a.test.eth'])
   })
 
+  it.each([ZIGENS, ZIGENS_V1])(
+    'discovers encoded name inventory by node on %s',
+    async (source) => {
+      const name = 'zZ.eth'
+      const resolver = {
+        address: ADDRESS,
+        texts: ['custom'],
+        coinTypes: ['1234'],
+      }
+      const answer =
+        (url: string): Answer =>
+        ({ id }) => ({
+          domain:
+            url === source && id === namehash(name)
+              ? { ...(url === ZIGENS ? v2(name) : v1(name)), resolver }
+              : null,
+          domains: [],
+        })
+      const { indexer } = indexerWith({
+        [`${ZIGENS} ResolverOfName`]: answer(ZIGENS),
+        [`${ZIGENS_V1} ResolverOfName`]: answer(ZIGENS_V1),
+      })
+      expect(
+        await indexer.getRecordKeys({
+          name: `[${labelhash('zZ').slice(2)}].eth`,
+        }),
+      ).toMatchObject({
+        value: {
+          resolver: ADDRESS,
+          inventory: { knownKeys: ['text:custom', 'addr:1234'] },
+        },
+      })
+    },
+  )
+
   it('includes binary keys in the active resolver inventory', async () => {
     const { indexer } = indexerWith({
       [`${ZIGENS} ResolverOfName`]: () => ({

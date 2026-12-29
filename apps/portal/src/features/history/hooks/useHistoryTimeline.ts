@@ -9,6 +9,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { useState } from 'react'
+import { fetchNextIndexerPage } from '@/lib/fetchNextIndexerPage'
 import { dropClippedBoundary } from '../dropClippedBoundary'
 import { toHistoryEventTypes } from '../eventTypes'
 import type { Action } from '../summarize/summarize.types'
@@ -173,16 +174,18 @@ const useTimelineModel = (
     // Widen the window first; the network page is only worth fetching once it
     // has run past every loaded event.
     loadMore: () => {
-      if (windowSize === undefined) return void pagesQuery.fetchNextPage()
+      if (windowSize === undefined)
+        return void fetchNextIndexerPage(pagesQuery.fetchNextPage)
       // Grow from what is on screen: a large action can overshoot the window.
       const widened = countEvents(windowed) + windowSize
       setVisible({ key: resetKey, count: widened })
-      if (widened >= loadedCount) void pagesQuery.fetchNextPage()
+      if (widened >= loadedCount)
+        void fetchNextIndexerPage(pagesQuery.fetchNextPage)
     },
-    isLoadingMore: pagesQuery.isFetchingNextPage,
-    isLoadMoreError: pagesQuery.isFetchNextPageError,
+    isLoadingMore: pagesQuery.isFetching && !pagesQuery.isLoading,
+    isLoadMoreError: pagesQuery.isError && hasNextPage,
     isLoading: pagesQuery.isLoading,
-    error: pagesQuery.isFetchNextPageError ? null : pagesQuery.error,
+    error: hasNextPage ? null : pagesQuery.error,
     sourcesError,
   }
 }

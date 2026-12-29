@@ -1,5 +1,6 @@
 import { encodeLabelhash } from '@ensdomains/ensjs/utils'
 import { Result } from 'neverthrow'
+import { match } from 'ts-pattern'
 import { labelhash, namehash } from 'viem'
 import { normalize } from 'viem/ens'
 import type { NameRelation } from '../../reads/common.types'
@@ -155,11 +156,17 @@ const CANNOT_UNWRAP = 1
 const PARENT_CANNOT_CONTROL = 65536
 
 const toWrapperState = (fuses: number): WrapperState =>
-  fuses & CANNOT_UNWRAP
-    ? 'locked'
-    : fuses & PARENT_CANNOT_CONTROL
-      ? 'emancipated'
-      : 'wrapped'
+  match(fuses)
+    .returnType<WrapperState>()
+    .when(
+      (value) => (value & CANNOT_UNWRAP) !== 0,
+      () => 'locked',
+    )
+    .when(
+      (value) => (value & PARENT_CANNOT_CONTROL) !== 0,
+      () => 'emancipated',
+    )
+    .otherwise(() => 'wrapped')
 
 const UNWRAPPED: NonNullable<Subname['wrapper']> = {
   state: 'unwrapped',
@@ -242,7 +249,14 @@ export const toV1BoundName = (
   if (domain.resolver?.address.toLowerCase() !== resolver.toLowerCase())
     return null
   const name = bindingName(domain)
-  return name
-    ? { name, namehash: toHash(domain.id), owner: toOwner(domain, nameWrapper) }
-    : null
+  const node = toHash(domain.id)
+  return {
+    name: name ?? node,
+    ...(name &&
+      domain.name &&
+      domain.name !== name &&
+      namehash(domain.name) === node && { displayName: domain.name }),
+    namehash: node,
+    owner: toOwner(domain, nameWrapper),
+  }
 }

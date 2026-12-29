@@ -379,6 +379,35 @@ describe('getResolverNodesQueryOptions', () => {
 
   beforeEach(() => vi.clearAllMocks())
 
+  it('keeps the searchable spelling separate from the encoded route and preserves unnamed nodes', async () => {
+    const name = `[${'1'.repeat(64)}].eth`
+    const id = `0x${'2'.repeat(64)}`
+    indexer.getResolver.mockReturnValueOnce(
+      okAsync({
+        address: RESOLVER,
+        mirrorRegistry: null,
+        boundNames: {
+          items: [
+            {
+              name,
+              displayName: 'zZ.eth',
+              namehash: `0x${'3'.repeat(64)}`,
+              owner: HOLDER,
+            },
+            { name: id, namehash: id, owner: null },
+          ],
+          nextCursor: null,
+          totalCount: null,
+        },
+      }),
+    )
+    const { pages } = await readNodes()
+    expect(pages[0]?.nodes).toMatchObject([
+      { name, displayName: 'zZ.eth' },
+      { name: id, id },
+    ])
+  })
+
   it('reads one page of bound names, with the cursor to the next', async () => {
     indexer.getResolver.mockReturnValueOnce(
       overview(['a.eth'], { next: 'more' }),

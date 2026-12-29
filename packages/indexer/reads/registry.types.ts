@@ -59,7 +59,10 @@ export type ResolverQuery = PageQuery &
   }>
 
 export type BoundName = Readonly<{
+  /** Verified path, or the node hash when no path is known. */
   name: string
+  /** Original spelling when the path requires encoded labels. */
+  displayName?: string
   namehash: Hex
   owner: Address | null
 }>

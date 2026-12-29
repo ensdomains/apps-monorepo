@@ -77,20 +77,32 @@ const ENCODED_SUBNAME_LABELHASH = keccak256(toHex(ENCODED_LABEL))
 let subnames: readonly Record<string, unknown>[] = []
 let subnamesFail = false
 let hasEmptyFirstPage = false
+let expiringCursor = false
+let firstPageReads = 0
 
 vi.mock('@/features/profile/hooks/useSubnames', () => ({
   getSubnamePagesQueryOptions: () => ({
     queryKey: ['subnames', NAME],
-    queryFn: ({ pageParam }: { readonly pageParam: number }) =>
-      subnamesFail
+    queryFn: ({ pageParam }: { readonly pageParam: number }) => {
+      if (pageParam === 0) firstPageReads++
+      if (expiringCursor && pageParam > 0 && (pageParam === 1 || subnamesFail))
+        return Promise.reject({ cause: { kind: 'stale' } })
+      return subnamesFail
         ? Promise.reject(new Error('bigname down'))
         : {
             subnames: hasEmptyFirstPage && pageParam === 0 ? [] : subnames,
             totalCount: subnames.length,
-          },
+            cursor: firstPageReads,
+          }
+    },
     initialPageParam: 0,
-    getNextPageParam: (_page: unknown, pages: readonly unknown[]) =>
-      hasEmptyFirstPage && pages.length === 1 ? 1 : undefined,
+    getNextPageParam: (
+      page: { readonly cursor: number },
+      pages: readonly unknown[],
+    ) =>
+      (hasEmptyFirstPage || expiringCursor) && pages.length === 1
+        ? page.cursor
+        : undefined,
   }),
   getV1SubnamesQueryOptions: () => ({
     queryKey: ['v1Subnames', NAME],
@@ -298,6 +310,8 @@ beforeEach(() => {
   isV1Unowned = false
   subnamesFail = false
   hasEmptyFirstPage = false
+  expiringCursor = false
+  firstPageReads = 0
   subregistryIsRegistry = true
   isRegistryParams.mockReset()
   registriesFail = false
@@ -585,6 +599,51 @@ describe('subnames of a name that is not registered', () => {
       ).length,
     ).toBeGreaterThan(0)
     expect(notice()).toBeInTheDocument()
+  })
+
+  it('keeps loaded rows and the retry button when restarting a stale cursor fails', async () => {
+    expiringCursor = true
+    subnames = [row('survivor', 'v1')]
+    renderRoute()
+    const user = userEvent.setup()
+    const more = await screen.findByRole('button', {
+      name: 'Load more subnames',
+    })
+    const readsBefore = firstPageReads
+    subnamesFail = true
+    await user.click(more)
+    expect(await screen.findByText(/couldn’t load more/i)).toBeInTheDocument()
+    expect(firstPageReads).toBeGreaterThan(readsBefore)
+    expect(
+      screen.getAllByRole('button', { name: `Delete survivor.${NAME}` })[0],
+    ).toBeInTheDocument()
+    subnamesFail = false
+    subnames = [row('next', 'v1')]
+    await user.click(screen.getByRole('button', { name: 'Load more subnames' }))
+    expect(
+      (
+        await screen.findAllByRole('button', { name: `Delete next.${NAME}` })
+      )[0],
+    ).toBeInTheDocument()
+  })
+
+  it('refreshes the cursor from page one when the continuation has expired', async () => {
+    hasEmptyFirstPage = true
+    expiringCursor = true
+    subnames = [row('survivor', 'v1')]
+    renderRoute()
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole('button', { name: 'Load more subnames' }),
+    )
+    expect(
+      (
+        await screen.findAllByRole('button', {
+          name: `Delete survivor.${NAME}`,
+        })
+      )[0],
+    ).toBeInTheDocument()
+    expect(firstPageReads).toBeGreaterThan(1)
   })
 
   it('resumes a deleted name’s empty page and retries a failed continuation', async () => {

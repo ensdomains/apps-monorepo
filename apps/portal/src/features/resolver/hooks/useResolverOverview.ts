@@ -88,6 +88,7 @@ export type ResolverEvent = {
 export type ResolverNode = {
   readonly id: string
   readonly name: string
+  readonly displayName?: string
   readonly owner: { readonly id: string } | null
   readonly resolver: { readonly id: string; readonly address: string } | null
 }
@@ -305,6 +306,7 @@ const toResolverNode =
   (bound: BoundName): ResolverNode => ({
     id: bound.namehash,
     name: bound.name,
+    displayName: bound.displayName,
     owner: bound.owner ? { id: bound.owner } : null,
     resolver: { id: resolver.address, address: resolver.address },
   })
