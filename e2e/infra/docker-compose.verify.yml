@@ -10,7 +10,9 @@ x-private: &private
 
 services:
   upstream-cache: *private
-  anvil-cache-init: *private
+  anvil-cache-init:
+    <<: *private
+    image: node:22-alpine
   anvil:
     <<: *private
     ports: !override
