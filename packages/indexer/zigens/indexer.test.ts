@@ -277,7 +277,7 @@ describe('createZigensIndexer', () => {
         }
       }
     const newer = ['b.eth', 'c.eth']
-    const { indexer } = indexerWith({
+    const { indexer, fetch } = indexerWith({
       [`${ZIGENS} ResolverActivity`]: () => ({
         resolver: null,
         resolvers: [{}],
@@ -287,6 +287,14 @@ describe('createZigensIndexer', () => {
       [`${ZIGENS_V1} ResolverBindings`]: bindings(['a.eth', 'b.eth'], 'v1'),
     })
     const first = await indexer.getResolver({ address: ADDRESS, pageSize: 2 })
+    const legacyQueries = fetch.mock.calls
+      .filter(([url]) => url === ZIGENS_V1)
+      .map(([, init]) => JSON.parse(String(init?.body)).query)
+    expect(legacyQueries).toContainEqual(
+      expect.stringMatching(
+        /domainConnection\(\s*where:\s*\{[^}]*includeUnnormalized:\s*true/,
+      ),
+    )
     if (first.isErr() || !first.value?.boundNames.nextCursor)
       return expect.fail('Missing resolver cursor')
     expect(first.value.boundNames.items).toMatchObject([

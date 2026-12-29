@@ -162,7 +162,7 @@ export const getAddressHistoryQueryOptions = (
             history: [] as readonly AddressNameHistory[],
             heldNames,
           })
-        let remaining = MAX_TEASER_PAGES
+        let pagesRead = 0
         return readAllItems(
           (cursor, requestSignal) =>
             readHistoryPage(
@@ -172,7 +172,8 @@ export const getAddressHistoryQueryOptions = (
               requestSignal,
               roots,
             ).map(({ items, nextCursor }) => {
-              remaining -= 1
+              // A stale cursor can restart the scan from page one.
+              pagesRead = cursor === undefined ? 1 : pagesRead + 1
               const history = toAddressNameHistory(address, items, heldNames)
               const acquired = selectAcquiredNames(
                 groupAddressHistoryByName(history),
@@ -182,7 +183,7 @@ export const getAddressHistoryQueryOptions = (
               )
               return {
                 items: acquired.length ? history : [],
-                nextCursor: remaining > 0 ? nextCursor : null,
+                nextCursor: pagesRead < MAX_TEASER_PAGES ? nextCursor : null,
                 totalCount: null,
               }
             }),

@@ -1,4 +1,4 @@
-import type { HistoryEvent } from '@ens-apps/indexer/reads'
+import { type HistoryEvent, IndexerReadError } from '@ens-apps/indexer/reads'
 import type { QueryFunctionContext } from '@tanstack/react-query'
 import { ResultAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -90,6 +90,20 @@ describe('getAddressHistoryQueryOptions', () => {
     expect(getAddressHistory.mock.calls.map(([query]) => query.cursor)).toEqual(
       [undefined, 'empty', 'later'],
     )
+  })
+
+  it('gives a restarted teaser scan its full lookahead after a stale cursor', async () => {
+    const stale = new IndexerReadError({ kind: 'stale', cause: null })
+    getAddressHistory
+      .mockResolvedValueOnce(page([], 'second'))
+      .mockResolvedValueOnce(page([], 'expired'))
+      .mockRejectedValueOnce(stale)
+      .mockRejectedValueOnce(stale)
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValueOnce(page([], 'fresh'))
+      .mockResolvedValueOnce(page([], 'third'))
+      .mockResolvedValueOnce(page([row({})]))
+    expect(await read(5)).toMatchObject({ history: [{ name: 'held.eth' }] })
   })
 
   it('groups by name, marking the names whose token the address holds', async () => {

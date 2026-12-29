@@ -211,7 +211,14 @@ const readListedSubnames = ResultFn(async function* (
     i < 3 && page.subnames.length === 0 && page.nextCursor !== null;
     i++
   ) {
-    page = yield* read(page.nextCursor)
+    const next = await read(page.nextCursor)
+    if (next.isErr()) {
+      // Keep the cursor for Load more if only the lookahead timed out.
+      if (next.error.cause.kind === 'unavailable' && signal.aborted === false)
+        break
+      return err(next.error)
+    }
+    page = next.value
   }
   return ok({ ...page, totalCount: totalCount ?? page.totalCount })
 })

@@ -69,7 +69,7 @@ export const SUBDOMAINS = /* GraphQL */ `
 export const RESOLVER_BINDINGS = /* GraphQL */ `
   query ResolverBindings($address: String!, $first: Int!, $after: String) {
     domainConnection(
-      where: { resolver: $address }
+      where: { resolver: $address, includeUnnormalized: true }
       first: $first
       after: $after
       orderBy: name

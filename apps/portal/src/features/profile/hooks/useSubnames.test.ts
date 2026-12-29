@@ -313,6 +313,30 @@ describe('getSubnamePagesQueryOptions', () => {
     })
   })
 
+  it.each(['ENSv1', 'ENSv2'] as const)(
+    'keeps the %s cursor for Load more when lookahead times out',
+    async (protocolVersion) => {
+      vi.mocked(indexer.getSubnames)
+        .mockReturnValueOnce(
+          page([row('reserved', { owner: null })], {
+            total: 2,
+            next: 'resume',
+          }),
+        )
+        .mockReturnValueOnce(readError('unavailable'))
+        .mockReturnValueOnce(page([row('owned')], { total: 2 }))
+      const data = await new QueryClient().fetchInfiniteQuery({
+        ...getSubnamePagesQueryOptions({ name: 'test.eth', protocolVersion }),
+        pages: 2,
+      })
+      expect(data.pages).toMatchObject([
+        { subnames: [], totalCount: 2, nextCursor: 'resume' },
+        { subnames: [{ name: 'owned.test.eth' }] },
+      ])
+      expect(asked(2)?.[0]).toMatchObject({ cursor: 'resume' })
+    },
+  )
+
   it('reads the next page from the indexer’s cursor', async () => {
     vi.mocked(indexer.getSubnames)
       .mockReturnValueOnce(page([row('a')], { total: 2, next: 'next' }))
