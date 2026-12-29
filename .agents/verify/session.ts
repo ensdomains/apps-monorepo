@@ -299,6 +299,46 @@ export async function ready(
   }
   throw new Error(`Vite did not serve ${marker} within ${seconds}s`)
 }
+export type Target = {
+  app: 'manager' | 'explorer'
+  id: string
+  url: string
+  evidence: string
+  head: string
+  slot?: number
+  mode?: string
+  chain?: string
+}
+
+// Keep each scenario in a fresh process: scripts may install timers, throw or exit.
+export async function scenario(
+  target: Target,
+  script: string,
+  signal: AbortSignal,
+  flags: Record<string, string | boolean | undefined> = {},
+  log?: string,
+) {
+  const { app, id, url, evidence, head, slot, mode, chain } = target
+  const options = {
+    app,
+    instance: id,
+    'base-url': url,
+    evidence,
+    worktree: root,
+    head,
+    slot: slot === undefined ? undefined : String(slot),
+    mode,
+    chain,
+    ...flags,
+  }
+  await run(
+    process.execPath,
+    [join(import.meta.dirname, 'drive.mjs'), script, JSON.stringify(options)],
+    signal,
+    { log },
+  )
+}
+
 export async function main(
   fn: (args: string[], signal: AbortSignal) => Promise<void>,
 ) {
@@ -307,6 +347,8 @@ export async function main(
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
     process.on(signal, () => controller.abort())
   try {
+    if (process.versions.node.split('.')[0] !== '24')
+      usage('Node 24 is required')
     await fn(process.argv.slice(2), controller.signal)
   } catch (error) {
     console.error(message(error))

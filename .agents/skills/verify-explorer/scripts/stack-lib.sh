@@ -12,7 +12,7 @@ ve_engine_label() {
 }
 ve_engine_id() { docker info --format '{{.ID}}' 2>/dev/null || true; }
 
-# A run id as launch.sh makes it (UTC time, mode, port, launcher pid), and the Compose project it owns.
+# A run id as the launcher makes it (UTC time, mode, port, launcher pid), and the Compose project it owns.
 VE_RUN_ID_PATTERN='^[0-9]{8}T[0-9]{6}Z-(dev|preview|stack)-[0-9]+-[0-9]+$'
 ve_project_of() { printf 'verify-explorer-%s' "$(echo "$1" | tr '[:upper:]' '[:lower:]')"; }
 
@@ -37,7 +37,7 @@ ve_stack_load() {
   [[ -n $VE_PROJECT ]] || ve_die "$run_dir is not a stack run (run.json has no stack.project)"
   [[ $(dirname "$run_dir") == "$VE_HOME/runs" && $VE_RUN_ID == "$(basename "$run_dir")" ]] ||
     ve_die "run.json in $run_dir names run '$VE_RUN_ID', which is not the folder's own run under $VE_HOME/runs; nothing was touched"
-  [[ $VE_RUN_ID =~ $VE_RUN_ID_PATTERN ]] || ve_die "'$VE_RUN_ID' is not a run id launch.sh makes; nothing was touched"
+  [[ $VE_RUN_ID =~ $VE_RUN_ID_PATTERN ]] || ve_die "'$VE_RUN_ID' is not a run id the launcher makes; nothing was touched"
   expected=$(ve_project_of "$VE_RUN_ID")
   [[ $VE_PROJECT == "$expected" ]] ||
     ve_die "run.json names the Compose project '$VE_PROJECT', but run $VE_RUN_ID owns '$expected'; nothing was touched"

@@ -22,16 +22,31 @@ after(() => {
   rmSync(root, { recursive: true })
 })
 
-const drive = async (name, body, timeout = '60', { PATH = process.env.PATH, hasVideo = true } = {}) => {
+const drive = async (name, body, timeout = '60', { PATH = process.env.PATH, hasVideo = true, app = 'manager' } = {}) => {
   const script = join(root, `${name}.mjs`)
   const out = join(root, name)
-  writeFileSync(script, `export default async ({ page, step, expect }) => {${body}}`)
-  const args = [join(import.meta.dirname, 'drive.mjs'), script, '--base-url', baseURL, '--worktree', worktree,
-    '--evidence', root, '--out', out, '--timeout', timeout]
+  writeFileSync(script, `export default async ({ page, step, expect, note }) => {${body}}`)
+  const args = [join(worktree, '.agents/verify/drive.mjs'), script,
+    JSON.stringify({ app, 'base-url': baseURL, worktree, evidence: root, out, timeout })]
   const exitCode = await new Promise((done) => execFile(process.execPath, args, { env: { ...process.env, PATH } }, (error) => done(error?.code ?? 0)))
   assert.equal(existsSync(join(out, 'video.webm')), hasVideo)
-  return { exitCode, report: JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')), out }
+  const file = app === 'manager' ? 'report.json' : 'result.json'
+  return { exitCode, report: JSON.parse(readFileSync(join(out, file), 'utf8')), out }
 }
+
+it('keeps Explorer notes and failure evidence in the shared runner', async () => {
+  const { exitCode, report, out } = await drive('explorer', `await step('open', async () => {
+    await page.goto('/')
+    note('before failure')
+    throw new Error('broken')
+  })`, '60', { app: 'explorer' })
+  assert.equal(exitCode, 1)
+  assert.equal(report.status, 'fail')
+  assert.equal(report.steps[0].screenshot, '01-open-failure.png')
+  assert.ok(existsSync(join(out, report.steps[0].screenshot)))
+  assert.match(readFileSync(join(out, report.steps[0].aria), 'utf8'), /Test page/)
+  assert.match(readFileSync(join(out, 'SUMMARY.md'), 'utf8'), /step 1: before failure/)
+})
 
 for (const [name, exitCode, verdict, error, body, timeout] of [
   ['passed-step', 0, 'pass', /^null$/, `await step('open', () => page.goto('/'))`],
@@ -140,8 +155,8 @@ it('cuts query strings and key-like path segments from the network log', async (
 })
 
 it('refuses a timeout in milliseconds', () => {
-  const { status, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'drive.mjs'), import.meta.filename,
-    '--base-url', baseURL, '--worktree', worktree, '--evidence', root, '--timeout', '3000000'], { encoding: 'utf8' })
+  const { status, stderr } = spawnSync(process.execPath, [join(worktree, '.agents/verify/drive.mjs'), import.meta.filename,
+    JSON.stringify({ 'base-url': baseURL, worktree, evidence: root, timeout: '3000000' })], { encoding: 'utf8' })
   assert.equal(status, 2)
   assert.match(stderr, /in seconds/)
 })

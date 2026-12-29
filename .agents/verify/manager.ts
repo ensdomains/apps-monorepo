@@ -2,12 +2,13 @@ import { randomBytes } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   realpathSync,
   rmSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   appEnvironment,
@@ -22,14 +23,14 @@ import {
   isVite,
   listeners,
   locked,
-  main,
   message,
   read,
   ready,
   root,
-  run,
+  scenario,
   startVite,
   stopVite,
+  type Target,
   timestamp,
   usage,
   write,
@@ -39,8 +40,6 @@ const portBase = 26550
 const scripts = join(root, '.agents/skills/verify-manager/scripts')
 const app = join(root, 'apps/manager')
 const config = join(scripts, 'vite.verify.config.mjs')
-const chain = join(scripts, 'chain.ts')
-const drive = join(scripts, 'drive.mjs')
 const evidence = join(root, '.verify/manager')
 const marker = 'placeholder=".eth"'
 const { HOME, TMPDIR, VERIFY_MANAGER_STATE_ROOT } = process.env
@@ -53,7 +52,7 @@ const state =
       : '')
 const directory = (id: string) => join(state, 'instances', id)
 const slotPath = (slot: number) => join(state, 'slots', String(slot))
-const portOf = (slot: number) => portBase + 5 * slot
+export const portOf = (slot: number) => portBase + 5 * slot
 const owner = (slot: number) => read(join(slotPath(slot), 'owner'))
 const ownerText = (pid: number, id: string) =>
   `pid=${pid}\ninstance=${id}\nworktree=${root}\n`
@@ -96,6 +95,70 @@ function claim(slot: number, stack: boolean) {
     (_, i) => portOf(slot) + i,
   ).every((port) => !listeners(port).length)
 }
+export async function managerFork(
+  action: 'up' | 'down' | 'status',
+  dir: string,
+  signal: AbortSignal,
+  port?: number,
+) {
+  const id = basename(dir)
+  const match = /^m([0-9])-\d{8}T\d{6}Z-[0-9a-f]{4}$/.exec(id)
+  if (
+    !match ||
+    resolve(dir) !== resolve(directory(id)) ||
+    realpathSync(dir) !== join(realpathSync(state), 'instances', id)
+  )
+    throw new Error('Invalid Manager instance directory.')
+  const slot = Number(match[1])
+  const file = join(slotPath(slot), 'owner')
+  if (
+    realpathSync(file) !== join(realpathSync(state), 'slots', match[1], 'owner')
+  )
+    throw new Error('Refusing a linked slot owner.')
+  const record = owner(slot)
+  const pid = Number(/^pid=([1-9]\d*)\n/.exec(record)?.[1])
+  if (!pid || record !== ownerText(pid, id))
+    throw new Error('The Manager slot belongs to another run or worktree.')
+  const path = join(dir, 'chain.json')
+  const info = lstatSync(path, { throwIfNoEntry: false })
+  if (info && (!info.isFile() || info.nlink !== 1))
+    throw new Error('Refusing an unsafe manifest.')
+  if (action === 'up' && port !== portOf(slot))
+    throw new Error('Ports do not match the Manager slot.')
+  const anvilPort = portOf(slot) + 1
+  const { manageFork } = await import('../../e2e/infra/runtime/fork.ts')
+  try {
+    await manageFork(action, {
+      path,
+      identity: {
+        id,
+        project: `verify-chain-${id.toLowerCase()}`,
+        anvilPort,
+        apiPort: anvilPort + 1,
+        chainId: 11155111,
+      },
+      accountCount: 2,
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      throw new Error('Invalid stack or manifest JSON.')
+    throw error
+  }
+}
+
+function target(m: Instance): Target {
+  return {
+    app: 'manager',
+    id: m.id,
+    url: m.url,
+    slot: m.slot,
+    evidence,
+    head: git('rev-parse', 'HEAD'),
+    chain: m.stack ? directory(m.id) : undefined,
+  }
+}
+
 async function stop(m: Instance, launching = false) {
   const { id, slot, port, stack } = m
   const dir = directory(id)
@@ -127,7 +190,7 @@ async function stop(m: Instance, launching = false) {
       write(meta(id), JSON.stringify({ ...m, pgid: 'pending' }))
       rmSync(join(dir, 'pid'), { force: true })
     }
-    await run(chain, ['down', dir], new AbortController().signal)
+    await managerFork('down', dir, new AbortController().signal)
   }
   const log = join(dir, 'server.log')
   if (existsSync(log))
@@ -195,7 +258,7 @@ async function launch(
     mkdirSync(tmp, { recursive: true })
     if (stack) {
       console.log(`Starting private fork for ${id}`)
-      await run(chain, ['up', dir, String(port + 1), String(port + 2)], signal)
+      await managerFork('up', dir, signal, port)
     }
     const env = {
       ...appEnvironment(stack ? port : undefined),
@@ -247,33 +310,12 @@ async function launch(
     await ready(server(m), signal, marker, 240)
     const out = join(evidence, 'logs', `${id}-warmup`)
     try {
-      await run(
-        process.execPath,
-        [
-          drive,
-          join(scripts, 'warmup.mjs'),
-          '--base-url',
-          url,
-          '--worktree',
-          root,
-          '--evidence',
-          evidence,
-          '--out',
-          out,
-          '--instance',
-          id,
-          '--slot',
-          String(slot),
-          '--head',
-          head,
-          '--viewport',
-          'desktop',
-          '--timeout',
-          '180',
-          ...(stack ? ['--chain', dir] : []),
-        ],
+      await scenario(
+        target(m),
+        join(scripts, 'warmup.mjs'),
         signal,
-        { log: join(dir, 'warmup.out') },
+        { out, timeout: '180' },
+        join(dir, 'warmup.out'),
       )
     } catch {
       throw new Error(`warm-up page load failed (see ${out})`)
@@ -285,9 +327,7 @@ async function launch(
     try {
       await stop(m, true)
     } catch (cleanup) {
-      console.error(
-        `${message(cleanup)}; retry: verify-manager stop --instance ${id}`,
-      )
+      console.error(`${message(cleanup)}; retry: pnpm verify stop ${id}`)
     }
     throw error
   }
@@ -311,8 +351,7 @@ async function doctor(m: Instance, signal: AbortSignal) {
       `HEAD ${git('rev-parse', 'HEAD')}, ${git('status', '--porcelain').split('\n').filter(Boolean).length} changed files`,
     )
   })
-  if (m.stack)
-    await check(() => run(chain, ['status', directory(m.id)], signal))
+  if (m.stack) await check(() => managerFork('status', directory(m.id), signal))
   const legacy = [
     '.env',
     '.env.local',
@@ -332,50 +371,42 @@ async function doctor(m: Instance, signal: AbortSignal) {
   if (failures.length) throw new Error('DOCTOR FAIL')
   console.log(`DOCTOR PASS (${m.id})`)
 }
-await main(async ([action = 'help', ...args], signal) => {
+function ensureEvidence() {
+  for (const folder of ['runs', 'logs'])
+    mkdirSync(join(evidence, folder), { recursive: true })
+  const ignore = join(root, '.verify/.gitignore')
+  if (!existsSync(ignore)) write(ignore, '*\n')
+}
+export async function manager(
+  action: string,
+  args: string[],
+  signal: AbortSignal,
+) {
   if (!state) usage('Set HOME, TMPDIR or VERIFY_MANAGER_STATE_ROOT')
-  process.env.VERIFY_MANAGER_STATE_ROOT = state
-  if (action === 'help' || action === '--help')
-    return console.log(
-      `verify-manager launch [--slot 0-9] [--stack] | list | doctor | drive SCRIPT [--wallet] | stop --instance ID\nState root: ${state}. Evidence: ${evidence}`,
-    )
-  if (action === 'list') return console.table(instances())
-  const string = { type: 'string' } as const
-  const { values: v, positionals } = parseArgs({
-    args,
-    allowPositionals: true,
-    options: {
-      slot: string,
-      mode: string,
-      stack: { type: 'boolean' },
-      instance: string,
-      viewport: string,
-      label: string,
-      consent: string,
-      timeout: string,
-      wallet: { type: 'boolean' },
-    },
-  })
-  if (positionals.length !== (action === 'drive' ? 1 : 0))
-    usage('Unexpected arguments')
-  if (action === 'launch' || action === 'drive' || action === 'stop') {
-    for (const folder of ['runs', 'logs'])
-      mkdirSync(join(evidence, folder), { recursive: true })
-    const ignore = join(root, '.verify/.gitignore')
-    if (!existsSync(ignore)) write(ignore, '*\n')
-  }
-  if (action === 'launch') {
-    if (v.mode && v.mode !== 'development')
-      usage('Only development mode is supported')
-    return launch(v.slot, Boolean(v.stack), signal)
-  }
-  let id = v.instance || process.env.VERIFY_MANAGER_INSTANCE || ''
-  if (!id && action === 'doctor') {
+  if (action === 'help')
+    return console.log(`State root: ${state}. Evidence: ${evidence}`)
+  if (action === 'list' && !args.length) return console.table(instances())
+  if (action === 'doctor' && !args.length) {
     const local = instances().filter((m) => m.worktree === root)
-    if (local.length === 1) id = local[0].id
+    if (local.length !== 1) usage('Specify a session ID')
+    return doctor(local[0], signal)
   }
+  if (action !== 'start') usage('Expected manager start or manager list')
+  const { values } = parseArgs({
+    args,
+    options: { slot: { type: 'string' }, fork: { type: 'boolean' } },
+  })
+  ensureEvidence()
+  await launch(values.slot, Boolean(values.fork), signal)
+}
+export async function managerSession(
+  id: string,
+  action: string,
+  signal: AbortSignal,
+) {
+  if (!state) usage('Set HOME, TMPDIR or VERIFY_MANAGER_STATE_ROOT')
   if (!/^m\d-[\w.-]+$/.test(id) || !existsSync(meta(id)))
-    usage('Specify a valid --instance ID')
+    usage('Specify a valid Manager session ID')
   const m = load(id)
   if (m.worktree !== root) usage(`Instance belongs to ${m.worktree}`)
   if (
@@ -385,45 +416,21 @@ await main(async ([action = 'help', ...args], signal) => {
     (m.url && m.url !== `http://127.0.0.1:${m.port}`)
   )
     usage(m.stack ? 'Invalid stack ownership' : 'Invalid instance metadata')
-  if (action === 'stop') return stop(m)
-  if (action === 'doctor') return doctor(m, signal)
-  if (action !== 'drive') usage('Unknown command')
-  const file = realpathSync(resolve(positionals[0]))
-  if (!file.endsWith('.mjs') || file.startsWith(`${resolve(scripts, '..')}/`))
-    usage('Use an .mjs script outside the skill')
-  const head = git('rev-parse', 'HEAD')
+
+  if (action === 'stop') {
+    ensureEvidence()
+    return stop(m)
+  }
+  if (action === 'status') usage('Use doctor for Manager')
+  if (action !== 'drive') await doctor(m, signal)
+  if (action === 'doctor') return
+  const current = target(m)
   if (!owner(m.slot).split('\n').includes(`instance=${id}`))
     usage('Manager lost its slot')
   if (!isVite(server(m))) usage('Manager is not running on the slot')
-  if (!m.stack && (v.wallet || existsSync(join(directory(id), 'chain.json'))))
-    usage('--wallet requires launch --stack')
-  await run(
-    process.execPath,
-    [
-      ...(v.wallet ? ['--experimental-transform-types'] : []),
-      drive,
-      file,
-      '--base-url',
-      m.url,
-      '--worktree',
-      root,
-      '--evidence',
-      evidence,
-      '--instance',
-      id,
-      '--slot',
-      String(m.slot),
-      '--head',
-      head,
-      ...(m.stack ? ['--chain', directory(id)] : []),
-      ...(v.wallet ? ['--wallet', 'true'] : []),
-      '--viewport',
-      v.viewport ?? 'desktop',
-      '--consent',
-      v.consent ?? 'denied',
-      ...(v.label ? ['--label', v.label] : []),
-      ...(v.timeout ? ['--timeout', v.timeout] : []),
-    ],
-    signal,
-  )
-})
+  if (!m.stack && existsSync(join(directory(id), 'chain.json')))
+    usage('Unexpected chain manifest')
+  if (action === 'drive') checkServer(server(m))
+  ensureEvidence()
+  return current
+}

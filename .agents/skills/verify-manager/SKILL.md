@@ -28,11 +28,10 @@ This checks that the landing input hydrates and accepts `example.eth` on desktop
 For other changes, read the [feature map](features/README.md) and the [browser script API](reference.md#drive). Save a scenario in `.verify/manager/scripts/` or a temporary directory.
 
 ```sh
-.agents/skills/verify-manager/scripts/verify-manager drive <scenario.mjs> --instance <id> --viewport desktop
-.agents/skills/verify-manager/scripts/verify-manager drive <scenario.mjs> --instance <id> --viewport mobile
+pnpm verify drive <session> <scenario.mjs> --viewport both
 ```
 
-Run sequentially. Follow the user path, wait for hydration before typing, and assert the resulting state. Check relevant network responses alongside the UI.
+The two viewports run sequentially. Follow the user path, wait for hydration before typing, and assert the resulting state. Check relevant network responses alongside the UI.
 
 ## Test wallet
 

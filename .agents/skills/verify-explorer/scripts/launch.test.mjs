@@ -30,17 +30,20 @@ const launch = (test, scenario, ...options) => {
   )
   executable('git', '#!/bin/sh\necho "$VERIFY_EXPLORER_HOME"\n')
   executable('lsof', '#!/bin/sh\nexit 1\n')
-  executable('node', `#!/bin/sh\nexec "${process.execPath}" "$@"\n`)
-  const result = spawnSync('bash', ['./launch.sh', 'stack', ...options], {
-    cwd: import.meta.dirname,
-    encoding: 'utf8',
-    env: {
-      PATH: `${home}:/usr/bin:/bin`,
-      VERIFY_EXPLORER_HOME: home,
-      VERIFY_EXPLORER_PORTS: '29100-29100',
-      SCENARIO: scenario,
+  const result = spawnSync(
+    process.execPath,
+    ['../../../verify/cli.ts', 'explorer', 'start', '--fork', ...options],
+    {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      env: {
+        PATH: `${home}:/usr/bin:/bin`,
+        VERIFY_EXPLORER_HOME: home,
+        VERIFY_EXPLORER_PORTS: '29100-29100',
+        SCENARIO: scenario,
+      },
     },
-  })
+  )
   assert.equal(result.status, 2, result.stderr)
   assert.equal(existsSync(join(home, 'unexpected')), false)
   for (const name of ['locks', 'slots', 'runs']) {

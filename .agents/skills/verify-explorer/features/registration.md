@@ -23,7 +23,7 @@ A connected wallet registers an available `.eth` name. The search result's `Regi
 
 Preconditions:
 
-- A stack run (`launch.sh stack`) whose doctor passed. `evidence/stack/wallet-accounts.txt` lists 10,000 USDC on account 0.
+- A stack run (`pnpm verify explorer start --fork`) whose doctor passed. `evidence/stack/wallet-accounts.txt` lists 10,000 USDC on account 0.
 - Every drive of this recipe passes `--wallet`. Your script uses `connectWallet()`, `approve()`, `wallet`, `Web3RequestKind`, `accounts` (account 0 first) and `stack` (see `SKILL.md`, Drive).
 - A label of the run's own, new on its chain: lower case, at least 8 characters, made from the run's port and the time, such as `` `ve${port}x${Date.now().toString(36)}` ``. Never a name that existed before the copy's starting point: bigname's view of those is missing or incomplete.
 - Write your own script from this recipe for each run, outside the skill folder (`SKILL.md`, Drive); `drive.mjs` copies it into each evidence folder.
@@ -49,13 +49,13 @@ Use `--viewport desktop --wallet` once per label. A second viewport would regist
   - `stack.sh "$RUN_DIR" api /v1/names/<label>.eth` answers `HTTP 200` with `owner` and `manager` `accounts[0]` (lower case), `authority` `ens_v2`, `status` `active` and the same `expires_at`.
   - `stack.sh "$RUN_DIR" cast call <USDC> 'balanceOf(address)(uint256)' <accounts[0]>` dropped by the price.
 - **Declined (`register-declined`).** A separate drive with a new label: open `/register?name=<label>.eth` after `connectWallet()`, read the chain's head (`eth_blockNumber` on `stack.rpcUrl`), pay with USDC, start, click `Open wallet`, then `wallet.reject(Web3RequestKind.SendTransaction)` once the request waits. The app logs `user rejected the request`, retries and asks again three times; decline each. Then the dialog shows `Transaction Error` with `Failed to submit transaction`, the step stays `Commit to register <name>`, `Close` closes it, and the chain's head has not moved.
-- **Proof.** The drive folder: `video.webm`, a screenshot and ARIA snapshot per step (the available result, the payment section, each approval, the success banner, the owner row), `wallet.jsonl` with every approval and `console.jsonl` with the success lines. The `evidence/chain/` files of the checks above. A doctor log written after the drive (`doctor.sh "$RUN_DIR" --quick`).
+- **Proof.** The drive folder: `video.webm`, a screenshot and ARIA snapshot per step (the available result, the payment section, each approval, the success banner, the owner row), `wallet.jsonl` with every approval and `console.jsonl` with the success lines. The `evidence/chain/` files of the checks above. A doctor log written after the drive (`pnpm verify doctor "$RUN_DIR" --quick`).
 
 ## Gotchas
 
 - The wallet's keys are Anvil's public test keys. `drive.mjs` refuses `--wallet` on a dev or preview run, which read live Sepolia.
 - One registration per label: a failed drive leaves a resolver, a commitment or a name behind on the run's chain. Retry with a new label.
-- Do not move the chain's clock or rewind it during the flow. A rewind of more than 32 blocks stops bigname's runner while `/v1/status` still says ready; the app then waits for the index forever. `doctor.sh` reports it and names the `docker restart` command that brings it back.
+- Do not move the chain's clock or rewind it during the flow. A rewind of more than 32 blocks stops bigname's runner while `/v1/status` still says ready; the app then waits for the index forever. `pnpm verify doctor` reports it and names the `docker restart` command that brings it back.
 - The analytics banner covers the bottom right at desktop, beside the dialog; it covered no control on 2026-12-15.
 - The app also asks public L2 RPCs (`sepolia-rpc.scroll.io`) from the browser; CORS refuses them and the console logs errors. They do not stop the flow.
 - Driven on 2026-12-15 at `99f65566f` (ensjs 6.0.0).

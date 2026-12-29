@@ -14,7 +14,7 @@ command=${2:-}
 [[ -n $command ]] || usage
 shift 2
 if [[ $command == status ]]; then
-  exec node "$VE_CHECKOUT/.agents/verify/explorer.ts" status "$run_dir"
+  exec node "$VE_CHECKOUT/.agents/verify/cli.ts" status "$(basename "$run_dir")"
 fi
 [[ $(ve_json_get "$run_dir/run.json" mode) == stack ]] || ve_die "$run_dir is not a stack run"
 [[ $(ve_json_get "$run_dir/run.json" status) == running ]] || ve_die "run $(basename "$run_dir") is $(ve_json_get "$run_dir/run.json" status), not running"

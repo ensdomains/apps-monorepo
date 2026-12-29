@@ -1,98 +1,118 @@
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { once } from 'node:events'
-import { resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { main, root, run, scenario, type Target, usage } from './session.ts'
 
-const root = resolve(import.meta.dirname, '../..')
-const manager = '.agents/verify/manager.ts'
-const explorer = '.agents/verify/explorer.ts'
-const usage = `pnpm verify manager start [--fork]
-pnpm verify explorer start [--fork | --preview]
+const help = `pnpm verify manager start [--fork] [--slot 0-9]
+pnpm verify explorer start [--fork [--no-app] | --preview]
 pnpm verify check <session> [search]
-pnpm verify stop <session>`
+pnpm verify drive <session> <script.mjs> [--viewport desktop|mobile|both] [--wallet] [--label text] [--timeout seconds]
+pnpm verify doctor <session> [--quick]
+pnpm verify stop <session>
+pnpm verify manager list
+pnpm verify explorer cleanup
+Explorer drive: [--path /route] [--trace] [--allow-third-party]
+Manager drive: [--consent denied|pending]`
 
-async function run(command: string, args: string[], env = process.env) {
-  const child = spawn(process.execPath, [command, ...args], {
-    cwd: root,
-    env,
-    stdio: 'inherit',
+async function drive(target: Target, args: string[], signal: AbortSignal) {
+  const string = { type: 'string' } as const
+  const flag = { type: 'boolean' } as const
+  const explorer = target.app === 'explorer'
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      viewport: string,
+      label: string,
+      timeout: string,
+      wallet: flag,
+      path: string,
+      trace: flag,
+      'allow-third-party': flag,
+      consent: string,
+    },
   })
-  const terminate = () => child.kill('SIGTERM')
-  process.once('SIGTERM', terminate)
-  process.once('SIGINT', terminate)
-  try {
-    const [code] = await once(child, 'close')
-    if (code !== 0) process.exit(code ?? 1)
-  } finally {
-    process.off('SIGTERM', terminate)
-    process.off('SIGINT', terminate)
-  }
-}
-
-async function main([command, id, option, ...extra]: string[]) {
-  if (!command || command === '--help') return console.log(usage)
-  if (extra.length) throw new Error(usage)
-  if (id === 'start') {
-    if (command === 'manager' && (!option || option === '--fork')) {
-      return run(manager, option ? ['launch', '--stack'] : ['launch'])
-    }
-    if (
-      command === 'explorer' &&
-      (!option || option === '--fork' || option === '--preview')
-    ) {
-      const mode =
-        option === '--fork'
-          ? 'stack'
-          : option === '--preview'
-            ? 'preview'
-            : 'dev'
-      return run(explorer, ['launch', mode])
-    }
-    throw new Error(usage)
-  }
-  const stop = command === 'stop'
+  if (positionals.length !== 1) usage(help)
   if (
-    (!stop && command !== 'check') ||
-    (option && (stop || option !== 'search'))
+    explorer
+      ? values.consent
+      : values['allow-third-party'] || values.trace || values.path
   )
-    throw new Error(usage)
+    usage('Unsupported option for this app')
+  const script = realpathSync(positionals[0])
+  const skills = join(root, '.agents/skills')
+  const snapshot = join(skills, 'verify-explorer/scripts/snapshot.mjs')
+  if (
+    !script.endsWith('.mjs') ||
+    (script.startsWith(`${skills}/`) && !(explorer && script === snapshot))
+  )
+    usage('Use an .mjs scenario outside the skills directory')
+  if (values.wallet && !target.chain)
+    usage('--wallet requires a private fork (--fork)')
+  if (values.path && !values.path.startsWith('/'))
+    usage('--path must start with /')
+  const view = values.viewport ?? (explorer ? 'both' : 'desktop')
+  for (const viewport of view === 'both' ? ['desktop', 'mobile'] : [view]) {
+    try {
+      await scenario(target, script, signal, { ...values, viewport })
+    } catch (error) {
+      signal.throwIfAborted()
+      if (view !== 'both') throw error
+      console.error(error instanceof Error ? error.message : error)
+      process.exitCode = 1
+    }
+  }
+}
 
-  // Only derive URLs from a session ID after the launcher verifies process and port ownership.
-  const slot = /^m(\d)-\d{8}T\d{6}Z-[a-f0-9]{4}$/.exec(id)
-  const portal = /^\d{8}T\d{6}Z-(dev|preview|stack)-(\d+)-\d+$/.exec(id)
-  if (slot) {
-    await run(manager, [stop ? 'stop' : 'doctor', '--instance', id])
-  } else if (portal) {
-    const dir = resolve(
-      process.env.VERIFY_EXPLORER_HOME || '/tmp/verify-explorer',
-      'runs',
-      id,
+await main(async ([command, id, ...args], signal) => {
+  if (!command || command === '--help') return console.log(help)
+  if (command === 'manager')
+    return (await import('./manager.ts')).manager(id, args, signal)
+  if (command === 'explorer')
+    return (await import('./explorer.ts')).explorer(id, args, signal)
+  if (!['check', 'doctor', 'stop', 'drive', 'status'].includes(command) || !id)
+    usage(help)
+  if (
+    command !== 'drive' &&
+    args.length &&
+    !(
+      args.length === 1 &&
+      ((command === 'check' && args[0] === 'search') ||
+        (command === 'doctor' && args[0] === '--quick'))
     )
-    if (stop) return run(explorer, ['stop', dir])
-    await run(explorer, ['doctor', dir, '--before-browser'])
-  } else {
-    throw new Error(usage)
-  }
-  if (stop) return
-  const port = slot ? 26550 + 5 * Number(slot[1]) : Number(portal?.[2])
-  const env = {
-    ...process.env,
-    NO_COLOR: undefined,
-    VERIFY_APP: slot ? 'manager' : 'explorer',
-    VERIFY_PORT: String(port),
-    VERIFY_SESSION: id,
-    VERIFY_CHECK_ID: randomUUID(),
-  }
-  return run(
-    'e2e/node_modules/@playwright/test/cli.js',
-    ['test', '--config=e2e/verification/playwright.config.ts'],
-    env,
   )
-}
-
-try {
-  await main(process.argv.slice(2))
-} catch (error) {
-  console.error(error instanceof Error ? error.message : 'Verification failed')
-  process.exitCode = 2
-}
+    usage(help)
+  const app = /^m\d-[\w.-]+$/.test(id)
+    ? 'manager'
+    : /^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id)
+      ? 'explorer'
+      : usage(help)
+  const session =
+    app === 'manager'
+      ? (await import('./manager.ts')).managerSession
+      : (await import('./explorer.ts')).explorerSession
+  const target = await session(id, command, signal, args[0] === '--quick')
+  if (!target) return
+  if (command === 'drive') return drive(target, args, signal)
+  await run(
+    process.execPath,
+    [
+      'e2e/node_modules/@playwright/test/cli.js',
+      'test',
+      '--config=e2e/verification/playwright.config.ts',
+    ],
+    signal,
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        NO_COLOR: undefined,
+        VERIFY_APP: app,
+        VERIFY_PORT: new URL(target.url).port,
+        VERIFY_SESSION: id,
+        VERIFY_CHECK_ID: randomUUID(),
+      },
+    },
+  )
+})

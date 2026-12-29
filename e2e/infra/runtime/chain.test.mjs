@@ -168,7 +168,18 @@ esac
   const invoke = (action, ...args) =>
     spawnSync(
       process.execPath,
-      [join(scripts, 'chain.ts'), action, directory, ...args],
+      [
+        '--input-type=module',
+        '-e',
+        `
+        import {managerFork} from '${resolve(scripts, '../../../verify/manager.ts')}'
+        const [action,dir,anvil]=process.argv.slice(1)
+        await managerFork(action,dir,new AbortController().signal,Number(anvil)-1)
+      `,
+        action,
+        directory,
+        ...args,
+      ],
       {
         env: {
           VERIFY_MANAGER_STATE_ROOT: root,
@@ -200,10 +211,17 @@ test('up rejects an incompatible checkout before starting Compose', () => {
     )
     const adapter = '.agents/skills/verify-manager/scripts'
     mkdirSync(join(state.root, adapter), { recursive: true })
-    copyFileSync(
-      resolve(import.meta.dirname, '../../..', adapter, 'chain.ts'),
-      join(state.root, adapter, 'chain.ts'),
-    )
+    mkdirSync(join(state.root, '.agents/verify'), { recursive: true })
+    for (const file of [
+      `${adapter}/config.ts`,
+      '.agents/verify/manager.ts',
+      '.agents/verify/session.ts',
+    ]) {
+      copyFileSync(
+        resolve(import.meta.dirname, '../../..', file),
+        join(state.root, file),
+      )
+    }
     for (const file of ['seed', 'fork', 'docker', 'deployment']) {
       copyFileSync(
         join(import.meta.dirname, `${file}.ts`),

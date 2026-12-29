@@ -27,22 +27,31 @@ function fixture(context) {
   const command = (name, body) =>
     writeFileSync(join(root, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   mkdirSync(scripts, { recursive: true })
-  command(
-    '.agents/skills/verify-manager/scripts/chain.ts',
+  const runtime = join(root, 'e2e/infra/runtime')
+  mkdirSync(runtime, { recursive: true })
+  writeFileSync(
+    join(runtime, 'fork.ts'),
     `
-    if [ "$1" = down ] && [ -n "$FAIL_CHAIN_DOWN" ]; then exit 1; fi
-    touch "$2/chain.json"`,
+    import {writeFileSync} from 'node:fs'
+    export function manageFork(action,{path}){
+      if(action==='down'&&process.env.FAIL_CHAIN_DOWN)throw Error('cleanup failed')
+      if(process.env.EXPECT_STATE&&!path.startsWith(process.env.EXPECT_STATE+'/'))throw Error('unexpected state')
+      writeFileSync(path,'{}')
+    }
+  `,
   )
   mkdirSync(join(app, 'node_modules/vite/bin'), { recursive: true })
   const verify = join(root, '.agents/verify')
   mkdirSync(verify, { recursive: true })
-  for (const name of ['session.ts', 'manager.ts'])
+  for (const name of ['session.ts', 'manager.ts', 'cli.ts'])
     copyFileSync(
       join(import.meta.dirname, '../../../verify', name),
       join(verify, name),
     )
-  for (const name of ['verify-manager', 'config.ts'])
-    copyFileSync(join(import.meta.dirname, name), join(scripts, name))
+  copyFileSync(
+    join(import.meta.dirname, 'config.ts'),
+    join(scripts, 'config.ts'),
+  )
   writeFileSync(
     join(app, 'vite.config.ts'),
     "cloudflare({viteEnvironment:{name:'ssr'}})",
@@ -87,7 +96,7 @@ function fixture(context) {
     if [ "$1" = -A ]; then echo "\${MEMBER:-99999997} 99999997"; else echo "$COMMAND"; fi`,
   )
   const run = (args, environment = {}) =>
-    spawnSync(join(scripts, 'verify-manager'), args, {
+    spawnSync(process.execPath, [join(verify, 'cli.ts'), ...args], {
       cwd: root,
       env: {
         PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
@@ -122,7 +131,7 @@ for (const [temporary, override, expected] of [
 ]) {
   it(`resolves state with TMPDIR=${temporary} and override=${override}`, (context) => {
     const { root, run } = fixture(context)
-    const result = run(['help'], {
+    const result = run(['manager', 'help'], {
       HOME: root,
       TMPDIR: temporary && `${root}/${temporary}`,
       VERIFY_MANAGER_STATE_ROOT: override && join(root, override),
@@ -134,7 +143,9 @@ for (const [temporary, override, expected] of [
 
 it('requires a home only when neither state location is set', (context) => {
   const { run } = fixture(context)
-  const result = run(['help'], { VERIFY_MANAGER_STATE_ROOT: undefined })
+  const result = run(['manager', 'help'], {
+    VERIFY_MANAGER_STATE_ROOT: undefined,
+  })
   assert.equal(result.status, 2)
   assert.match(result.stderr, /HOME/)
 })
@@ -147,15 +158,14 @@ it('passes the home fallback to the private fork', (context) => {
     COMMAND: vite,
   }
   const state = join(root, '.local/state/verify-manager')
-  assert.ok(run(['help'], environment).stdout.includes(`State root: ${state}.`))
-  assert.equal(existsSync(state), false)
-  command(
-    '.agents/skills/verify-manager/scripts/chain.ts',
-    `
-    [ "$VERIFY_MANAGER_STATE_ROOT" = "$HOME/.local/state/verify-manager" ] || exit 1
-    touch "$2/chain.json"`,
+  assert.ok(
+    run(['manager', 'help'], environment).stdout.includes(
+      `State root: ${state}.`,
+    ),
   )
-  const result = run(['launch', '--slot', '3', '--stack'], environment)
+  assert.equal(existsSync(state), false)
+  environment.EXPECT_STATE = state
+  const result = run(['manager', 'start', '--slot', '3', '--fork'], environment)
   assert.match(result.stderr, /vite exited before the app answered/)
   assert.equal(existsSync(join(state, 'slots/3')), false)
   assert.equal(statSync(state).mode & 0o777, 0o700)
@@ -167,13 +177,13 @@ for (const action of ['launch', 'stop']) {
     if (action === 'stop') record()
     const args =
       action === 'launch'
-        ? ['launch', '--slot', '3']
-        : ['stop', '--instance', 'm3-test']
+        ? ['manager', 'start', '--slot', '3']
+        : ['stop', 'm3-test']
     const result = run(args, { COMMAND: vite.replace('26565', '26570') })
     assert.match(result.stderr, /refusing to signal/)
     assert.equal(existsSync(signals), false)
     if (action === 'launch') {
-      assert.match(result.stderr, /stop --instance/)
+      assert.match(result.stderr, /pnpm verify stop/)
       assert.equal(existsSync(join(slot, 'owner')), true)
     }
   })
@@ -182,7 +192,7 @@ for (const action of ['launch', 'stop']) {
 for (const member of ['/another/folder/worker', '']) {
   it(`checks each remaining command after the leader exits (${member})`, (context) => {
     const { run, signals } = fixture(context)
-    const result = run(['launch', '--slot', '3'], {
+    const result = run(['manager', 'start', '--slot', '3'], {
       MEMBER: '99999996',
       COMMAND: member,
     })
@@ -193,7 +203,7 @@ for (const member of ['/another/folder/worker', '']) {
 
 it('releases the slot after stopping its own failed launch', (context) => {
   const { run, signals, vite, slot } = fixture(context)
-  const result = run(['launch', '--slot', '3'], { COMMAND: vite })
+  const result = run(['manager', 'start', '--slot', '3'], { COMMAND: vite })
   assert.equal(result.status, 1)
   assert.equal(readFileSync(signals, 'utf8'), '99999997 TERM\n')
   assert.equal(existsSync(slot), false)
@@ -208,7 +218,7 @@ it('stops escalation if a remaining member cannot be identified', (context) => {
     elif [ -e signals ]; then exit 1
     else echo "$COMMAND"; fi`,
   )
-  const result = run(['launch', '--slot', '3'], { COMMAND: vite })
+  const result = run(['manager', 'start', '--slot', '3'], { COMMAND: vite })
   assert.match(result.stderr, /refusing SIGKILL/)
   assert.equal(readFileSync(signals, 'utf8'), '99999997 TERM\n')
 })
@@ -216,7 +226,7 @@ it('stops escalation if a remaining member cannot be identified', (context) => {
 for (const changed of [true, false]) {
   it(`checks the launch owner before final metadata is saved (owner changed: ${changed})`, (context) => {
     const { run, signals, vite, slot } = fixture(context)
-    const result = run(['launch', '--stack', '--slot', '3'], {
+    const result = run(['manager', 'start', '--fork', '--slot', '3'], {
       COMMAND: vite,
       FAIL_METADATA: 'yes',
       CHANGE_OWNER: changed ? 'yes' : '',
@@ -231,37 +241,38 @@ for (const changed of [true, false]) {
 for (const failure of ['FAIL_METADATA', 'FAIL_HANDOFF']) {
   it(`retries fork cleanup after ${failure}`, (context) => {
     const { command, run, slot, vite } = fixture(context)
-    const result = run(['launch', '--stack', '--slot', '3'], {
+    const result = run(['manager', 'start', '--fork', '--slot', '3'], {
       COMMAND: vite,
       [failure]: 'yes',
       FAIL_CHAIN_DOWN: 'yes',
     })
-    const instance = result.stderr.match(/stop --instance (m3-\S+)/)?.[1]
+    const instance = result.stderr.match(/pnpm verify stop (m3-\S+)/)?.[1]
     assert.match(instance, /^m3-/)
-    assert.equal(run(['stop', '--instance', instance]).status, 0)
+    assert.equal(run(['stop', instance]).status, 0)
     assert.equal(existsSync(slot), false)
   })
 }
 
 it('requires Node 24', (context) => {
-  const { run, command } = fixture(context)
-  command(
-    'node',
-    `if [ "$1" = --version ]; then echo v22.14.0; else exec "${process.execPath}" "$@"; fi`,
+  const { run, root } = fixture(context)
+  const old = join(root, 'version.mjs')
+  writeFileSync(
+    old,
+    "Object.defineProperty(process.versions,'node',{value:'22.14.0'})",
   )
-  const result = run(['list'])
+  const result = run(['manager', 'list'], { NODE_OPTIONS: '--import=' + old })
   assert.equal(result.status, 2)
   assert.match(result.stderr, /Node 24/)
 })
 
 it('reports a missing instance as a usage error', (context) => {
   const { run } = fixture(context)
-  assert.equal(run(['doctor']).status, 2)
+  assert.equal(run(['manager', 'doctor']).status, 2)
 })
 
 for (const args of [
-  ['launch', '--slot', '3'],
-  ['drive', 'journey.mjs', '--instance', 'm3-test'],
+  ['manager', 'start', '--slot', '3'],
+  ['drive', 'm3-test', 'journey.mjs'],
 ]) {
   it(`requires a readable Git HEAD for ${args[0]}`, (context) => {
     const { run, command, record, slot } = fixture(context)
@@ -282,7 +293,7 @@ for (const [owner, command, message] of [
     record()
     mkdirSync(slot, { recursive: true })
     writeFileSync(join(slot, 'owner'), `pid=99999997\ninstance=${owner}\n`)
-    const result = run(['drive', 'journey.mjs', '--instance', 'm3-test'], {
+    const result = run(['drive', 'm3-test', 'journey.mjs'], {
       COMMAND: command === 'vite' ? vite : command,
     })
     assert.equal(result.status, 2)
@@ -302,7 +313,7 @@ it('refuses to stop or drive an instance of another worktree', (context) => {
     ),
   )
   for (const args of [['stop'], ['drive', 'journey.mjs']]) {
-    const result = run([...args, '--instance', 'm3-test'])
+    const result = run([args[0], 'm3-test', ...args.slice(1)])
     assert.equal(result.status, 2)
     assert.match(result.stderr, /belongs to \/another-worktree/)
   }
@@ -322,7 +333,7 @@ it("accepts Node's process name on Linux and reports the network that Vite uses"
     'lsof',
     'if [ "$2" = -a ]; then printf "p99999997\\ncMainThread\\nn127.0.0.1:50000\\n"; else exit 1; fi',
   )
-  const { stdout } = run(['doctor'])
+  const { stdout } = run(['manager', 'doctor'])
   assert.match(stdout, /PASS listener 127\.0\.0\.1:50000/)
   assert.match(stdout, /network mainnet/)
 })
@@ -336,7 +347,7 @@ for (const subcommand of ['rev-parse', 'status']) {
       `if [ "$4" = "${subcommand}" ]; then exit 128; fi
     if [ "$4" = rev-parse ]; then echo test-head; fi`,
     )
-    const result = run(['doctor'], { COMMAND: vite })
+    const result = run(['manager', 'doctor'], { COMMAND: vite })
     assert.equal(result.status, 1)
     assert.match(result.stdout, /FAIL .*Git/)
     assert.doesNotMatch(result.stdout, /0 changed/)

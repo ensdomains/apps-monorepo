@@ -36,7 +36,7 @@ Read the [feature map](features/README.md) and the relevant guide. Follow the us
 - [Wallet flows](reference.md#stack-mode): use `--wallet` only on a private fork. Approve expected requests and verify writes in the UI, Anvil and bigname.
 
 ```sh
-node .agents/skills/verify-explorer/scripts/drive.mjs --run "$RUN_DIR" --script <scenario.mjs>
+pnpm verify drive <session> <scenario.mjs>
 ```
 
 ## Finish

@@ -1,4 +1,4 @@
-// Launch warm-up, internal to `verify-manager launch`: loads the landing page once
+// Launch warm-up, internal to `pnpm verify manager start`: loads the landing page once
 // so Vite's dependency optimiser settles. Not a drive script; never drive it.
 export default async ({ page, step, expect, hydrated }) => {
   await step('landing input is visible, enabled and hydrated', async () => {

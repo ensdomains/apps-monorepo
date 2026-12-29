@@ -7,6 +7,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
 import { manageFork, type Run } from '../../e2e/infra/runtime/fork.ts'
 import {
@@ -17,14 +18,15 @@ import {
   home,
   listeners,
   locked,
-  main,
   message,
   read,
   ready,
   root,
   run,
+  scenario,
   startVite,
   stopVite,
+  type Target,
   timestamp,
   usage,
   write,
@@ -356,21 +358,9 @@ async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
         pass('Worker Open Graph image and metadata')
       }
       if (!quick) {
-        await run(
-          process.execPath,
-          [
-            join(scripts, 'drive.mjs'),
-            '--run',
-            dir,
-            '--script',
-            join(scripts, 'doctor-smoke.mjs'),
-            '--viewport',
-            'desktop',
-            '--label',
-            'doctor',
-          ],
-          signal,
-        )
+        await scenario(target(s), join(scripts, 'doctor-smoke.mjs'), signal, {
+          label: 'doctor',
+        })
         pass('browser smoke')
       }
     }
@@ -397,9 +387,57 @@ async function stop(s: Session, launching = false) {
   save(s)
   console.log(`Stopped ${s.id}. Evidence: ${directory(s)}/evidence`)
 }
-await main(async ([action, arg, flag, ...extra], signal) => {
-  if (extra.length) usage('Unexpected arguments')
-  if (action === 'stop' && arg === '--all') {
+export async function explorerStack(id: string) {
+  const s = load(join(runs, id))
+  if (
+    s.mode !== 'stack' ||
+    s.status !== 'running' ||
+    s.claims.some((p) => read(claim(p)).trim() !== directory(s))
+  )
+    throw new Error('Expected an owned, running stack')
+  await fork(s, 'status', AbortSignal.timeout(45000))
+  return {
+    rpcUrl: `http://127.0.0.1:${s.claims[1]}`,
+    bignameUrl: `http://127.0.0.1:${s.claims[2]}`,
+    chainId: 11155111,
+    project: s.stack?.project,
+  }
+}
+function target(s: Session): Target {
+  return {
+    app: 'explorer',
+    id: s.id,
+    mode: s.mode,
+    url: s.url,
+    head: git('rev-parse', 'HEAD'),
+    evidence: join(directory(s), 'evidence'),
+    chain: s.mode === 'stack' ? directory(s) : undefined,
+  }
+}
+export async function explorerSession(
+  id: string,
+  action: string,
+  signal: AbortSignal,
+  quick = false,
+) {
+  const s = load(join(runs, id))
+  if (action === 'stop') return stop(s)
+  if (action === 'status') {
+    await explorerStack(id)
+    return
+  }
+  if (action === 'doctor') return doctor(s, signal, quick)
+  if (s.noApp)
+    usage('This session has no app server. Relaunch without --no-app.')
+  await doctor(s, signal, true)
+  return target(s)
+}
+export async function explorer(
+  action: string,
+  args: string[],
+  signal: AbortSignal,
+) {
+  if (action === 'cleanup' && !args.length) {
     if (!existsSync(runs)) return
     for (const id of readdirSync(runs)) {
       const dir = join(runs, id)
@@ -419,30 +457,21 @@ await main(async ([action, arg, flag, ...extra], signal) => {
     }
     return
   }
-  if (action === 'doctor' || action === 'stop' || action === 'status') {
-    if (
-      !arg ||
-      (flag &&
-        (action !== 'doctor' ||
-          !['--quick', '--before-browser'].includes(flag)))
-    )
-      usage('Expected RUN_DIR')
-    const s = load(arg)
-    if (action === 'status') {
-      if (s.mode !== 'stack' || s.status !== 'running')
-        usage('Expected a running stack')
-      return fork(s, 'status', signal)
-    }
-    if (flag === '--before-browser' && s.noApp)
-      usage('This session has no app server')
-    return action === 'doctor' ? doctor(s, signal, Boolean(flag)) : stop(s)
-  }
+  const { values } = parseArgs({
+    args,
+    options: {
+      fork: { type: 'boolean' },
+      preview: { type: 'boolean' },
+      'no-app': { type: 'boolean' },
+    },
+  })
   if (
-    action !== 'launch' ||
-    (arg !== 'dev' && arg !== 'preview' && arg !== 'stack') ||
-    (flag && (arg !== 'stack' || flag !== '--no-app'))
+    action !== 'start' ||
+    (values.fork && values.preview) ||
+    (values['no-app'] && !values.fork)
   )
-    usage('Expected dev|preview|stack [--no-app]')
+    usage('Expected explorer start [--preview | --fork [--no-app]]')
+  const arg = values.fork ? 'stack' : values.preview ? 'preview' : 'dev'
   if (arg === 'stack') {
     try {
       prerequisites()
@@ -450,7 +479,7 @@ await main(async ([action, arg, flag, ...extra], signal) => {
       usage(message(error))
     }
   }
-  const s = await reserve(arg, flag === '--no-app', signal)
+  const s = await reserve(arg, Boolean(values['no-app']), signal)
   console.log(`RUN_DIR=${directory(s)}`)
   try {
     if (s.mode === 'stack') await fork(s, 'up', signal)
@@ -476,4 +505,4 @@ await main(async ([action, arg, flag, ...extra], signal) => {
     }
     throw error
   }
-})
+}

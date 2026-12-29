@@ -32,7 +32,7 @@ Preconditions:
 - **Redirect.** `await page.goto('/p/debug.example')`; `await expect(page).toHaveURL(/\/debug\.example$/)`.
 - **Address page.** `await page.goto('/0x0000000000000000000000000000000000000001')`. The heading "Names" and the textbox "Search names" are visible; each held name is a link `href="/<name>"`. Call `hydrated` on the textbox before typing into it.
 - **Mobile.** Repeat the fixture profile with `--viewport mobile`; compare `document.documentElement.scrollWidth` with `clientWidth` in `page.evaluate` and read `final.png`.
-- **Proof.** Run `$VM drive <path to your script.mjs> --instance <id> --label profile-fixture-from-direct` and check the ARIA snapshot for the heading and actions.
+- **Proof.** Run `pnpm verify drive <session> <script.mjs> --label profile-fixture-from-direct` and check the ARIA snapshot for the heading and actions.
 
 ## Gotchas
 

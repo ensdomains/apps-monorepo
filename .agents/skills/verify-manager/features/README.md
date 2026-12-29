@@ -2,24 +2,18 @@
 
 This directory is the map of the Manager web app (`apps/manager`) for verifying its user-facing behavior: routes, stable handles, expected behavior, known defects and what proof looks like. Read this index, then the feature file your change touches, and write your own drive script from it. No feature file points at a ready-made script; there is none.
 
-In every feature file, `$VM` stands for the CLI path, relative to the repository root:
-
-```
-VM=.agents/skills/verify-manager/scripts/verify-manager
-```
-
 ## Baseline preconditions
 
-- Launch with `$VM launch`. It prints an instance id and a URL of the form `http://127.0.0.1:<port>` with a port in 26550 to 26599.
-- Run `$VM doctor --instance <id>` and require `DOCTOR PASS`.
-- Drive only an instance that this verification run started. Name the instance with `--instance <id>` on `drive` and `stop`.
-- A visitor run reads Sepolia. For wallet checks, start a private Sepolia fork with `$VM launch --stack`.
+- Launch with `pnpm verify manager start`. It prints an instance id and a URL of the form `http://127.0.0.1:<port>` with a port in 26550 to 26599.
+- Run `pnpm verify doctor <session>` and require `DOCTOR PASS`.
+- Drive only an instance that this verification run started. Pass its session ID to `drive` and `stop`.
+- A visitor run reads Sepolia. For wallet checks, start a private Sepolia fork with `pnpm verify manager start --fork`.
 - The analytics banner is hidden by default (cookie `ens_analytics_consent=0`). Pass `--consent pending` to test the banner.
 - For a plain account, add `--wallet` to `drive`. Follow [Test wallet](../SKILL.md#test-wallet). Use names registered on this fork for owner checks. Report any step that needs a smart account, a message signature, or backend sign-in as blocked.
 
 ## Driving conventions
 
-- Write a [drive script](../SKILL.md#drive) for the change in `.verify/manager/scripts/` or a temporary folder. Run it with `$VM drive <path to your script.mjs> --instance <id> --label <sub-feature-id>-from-<entry-point>`.
+- Write a [drive script](../SKILL.md#drive) for the change in `.verify/manager/scripts/` or a temporary folder. Run it with `pnpm verify drive <session> <script.mjs> --label <sub-feature-id>-from-<entry-point>`.
 - Prefer ARIA roles and accessible names, then placeholders, then `href` paths, over CSS selectors or DOM position.
 - Call `await hydrated(locator)` before typing into any input.
 - Use `step(name, fn, { soft: true })` for a check whose failure should not end the script.

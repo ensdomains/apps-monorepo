@@ -37,22 +37,26 @@ function fixture(context, commands) {
     }),
   )
   const invoke = (...args) =>
-    spawnSync('bash', args, {
-      cwd: import.meta.dirname,
-      encoding: 'utf8',
-      env: {
-        PATH: process.env.PATH,
-        HOME: home,
-        VERIFY_EXPLORER_HOME: home,
-        BASH_ENV: startup,
+    spawnSync(
+      args[0].endsWith('.sh') ? 'bash' : process.execPath,
+      args[0].endsWith('.sh') ? args : ['../../../verify/cli.ts', ...args],
+      {
+        cwd: import.meta.dirname,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          HOME: home,
+          VERIFY_EXPLORER_HOME: home,
+          BASH_ENV: startup,
+        },
       },
-    })
+    )
   return { run, invoke }
 }
 
 it('rejects a missing run before cleanup starts', (context) => {
   const { invoke, run } = fixture(context, '')
-  const result = invoke('cleanup.sh', join(run, 'missing'))
+  const result = invoke('stop', '20260101T000000Z-dev-26606-10001')
   assert.equal(result.status, 2, result.stderr)
   assert.match(result.stderr, /no run.json/)
 })
@@ -75,10 +79,10 @@ it('refuses health checks and cleanup after another session claims the port', (c
       noApp: true,
     }),
   )
-  const doctor = invoke('doctor.sh', run, '--quick')
+  const doctor = invoke('doctor', session.id, '--quick')
   assert.equal(doctor.status, 1, doctor.stderr)
   assert.match(doctor.stderr, /lost its ports/)
-  const stop = invoke('cleanup.sh', run)
+  const stop = invoke('stop', session.id)
   assert.equal(stop.status, 1, stop.stderr)
   assert.match(stop.stderr, /lost port ownership/)
   assert.equal(readFileSync(claim, 'utf8'), 'another session')

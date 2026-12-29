@@ -1,3 +1,0 @@
-#!/bin/sh
-case "$(node --version)" in v24.*) ;; *) echo "Node 24 is required" >&2; exit 2 ;; esac
-exec node "$(dirname "$0")/../../../verify/manager.ts" "$@"

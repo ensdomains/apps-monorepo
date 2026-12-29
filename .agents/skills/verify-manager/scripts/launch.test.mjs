@@ -40,13 +40,15 @@ function fixture(
   for (const folder of [scripts, bin]) mkdirSync(folder, { recursive: true })
   const verify = join(root, '.agents/verify')
   mkdirSync(verify, { recursive: true })
-  for (const name of ['session.ts', 'manager.ts'])
+  for (const name of ['session.ts', 'manager.ts', 'cli.ts'])
     copyFileSync(
       join(import.meta.dirname, '../../../verify', name),
       join(verify, name),
     )
-  for (const name of ['verify-manager', 'config.ts'])
-    copyFileSync(join(import.meta.dirname, name), join(scripts, name))
+  copyFileSync(
+    join(import.meta.dirname, 'config.ts'),
+    join(scripts, 'config.ts'),
+  )
   const path = join(verify, 'manager.ts')
   const launcher = readFileSync(path, 'utf8')
   assert.match(launcher, /const portBase = 26550/)
@@ -55,7 +57,7 @@ function fixture(
     launcher.replace('const portBase = 26550', 'const portBase = ' + port),
   )
   writeFileSync(
-    join(scripts, 'drive.mjs'),
+    join(verify, 'drive.mjs'),
     `setTimeout(() => process.exit(${warmup}), 500)`,
   )
   writeFileSync(join(bin, 'vite.js'), vite)
@@ -70,7 +72,7 @@ function fixture(
     root,
     slot: join(root, 'state/slots/0'),
     run: (...args) =>
-      spawnSync(join(scripts, 'verify-manager'), args, {
+      spawnSync(process.execPath, [join(verify, 'cli.ts'), ...args], {
         env: {
           PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
           VERIFY_MANAGER_STATE_ROOT: join(root, 'state'),
@@ -84,18 +86,48 @@ function fixture(
 for (const folder of ['worktree', 'Büro'])
   it(`launches, passes doctor and stops in a folder named ${folder}`, (context) => {
     const { run, slot } = fixture(context, { folder })
-    const launch = run('launch', '--slot', '0')
+    const launch = run('manager', 'start', '--slot', '0')
     assert.equal(launch.status, 0, launch.stderr)
     const id = launch.stdout.match(/^instance: +(\S+)/m)[1]
-    const doctor = run('doctor', '--instance', id)
+    const doctor = run('doctor', id)
     assert.match(doctor.stdout, /DOCTOR PASS/)
-    assert.equal(run('stop', '--instance', id).status, 0)
+    assert.equal(run('stop', id).status, 0)
     assert.equal(existsSync(slot), false)
   })
 
+it('drives both viewports sequentially and refuses a wallet on a live session', (context) => {
+  const { root, run } = fixture(context)
+  const launch = run('manager', 'start', '--slot', '0')
+  assert.equal(launch.status, 0, launch.stderr)
+  const id = launch.stdout.match(/^instance: +(\S+)/m)[1]
+  try {
+    const script = join(root, 'scenario.mjs')
+    writeFileSync(script, '')
+    writeFileSync(
+      join(root, '.agents/verify/drive.mjs'),
+      `
+    const { viewport, instance } = JSON.parse(process.argv[3])
+    console.log(instance, viewport)
+    if(viewport==='desktop')process.exitCode=1
+  `,
+    )
+    const refused = run('drive', id, script, '--wallet')
+    assert.equal(refused.status, 2, refused.stderr)
+    assert.match(refused.stderr, /private fork/)
+    const result = run('drive', id, script, '--viewport', 'both')
+    assert.equal(result.status, 1, result.stderr)
+    assert.ok(
+      result.stdout.includes(`${id} desktop\n${id} mobile`),
+      result.stdout,
+    )
+  } finally {
+    assert.equal(run('stop', id).status, 0)
+  }
+})
+
 it('fails when the warm-up fails, and releases the slot', (context) => {
   const { run, slot } = fixture(context, { warmup: 1 })
-  const launch = run('launch', '--slot', '0')
+  const launch = run('manager', 'start', '--slot', '0')
   assert.equal(launch.status, 1)
   assert.match(launch.stderr, /warm-up page load failed/)
   assert.equal(existsSync(slot), false)
@@ -107,7 +139,7 @@ it('refuses a server that took the port after the port check', async (context) =
     spawn(process.execPath, ['-e', ${JSON.stringify(`${serve}\nsetTimeout(() => process.exit(), 8000)`)}], { detached: true, stdio: 'ignore' }).unref())
   setTimeout(() => process.exit(1), 4000)`
   const { run, slot } = fixture(context, { vite })
-  const launch = run('launch', '--slot', '0')
+  const launch = run('manager', 'start', '--slot', '0')
   assert.equal(launch.status, 1, launch.stdout)
   assert.match(
     launch.stderr,
