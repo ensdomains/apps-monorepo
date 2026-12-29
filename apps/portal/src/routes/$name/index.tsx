@@ -91,12 +91,16 @@ const profileGridClassName =
 /** A name with no registry entry has only what its resolver returns. */
 const OffchainNameProfile = ({
   name,
+  isPartial,
+  isFetching,
   resolverAddress,
   records,
 }: {
   readonly name: string
   readonly resolverAddress?: Address
   readonly records?: GetRecordsReturnType
+  readonly isPartial?: boolean
+  readonly isFetching: boolean
 }) => (
   <div className="flex flex-col gap-8">
     <NameHeading name={name} />
@@ -113,6 +117,8 @@ const OffchainNameProfile = ({
           <RecordCount
             name={name}
             records={records}
+            isPartial={isPartial}
+            isFetching={isFetching}
             resolverAddress={resolverAddress}
           />
         </div>
@@ -275,6 +281,8 @@ const Profile = ({
             name={name}
             resolverAddress={resolverAddress}
             records={profileQuery.data?.records}
+            isPartial={profileQuery.data?.isPartial}
+            isFetching={profileQuery.isFetching}
           />
         ))
         .with('unavailable', () => (
@@ -538,6 +546,8 @@ const Profile = ({
             <RecordCount
               name={name}
               records={profileQuery.data?.records}
+              isPartial={profileQuery.data?.isPartial}
+              isFetching={profileQuery.isFetching}
               resolverAddress={resolverAddress}
             />
           )}

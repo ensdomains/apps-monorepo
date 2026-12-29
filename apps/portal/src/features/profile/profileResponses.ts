@@ -1,6 +1,7 @@
 import { BignameError, toUnixSeconds } from '@ens-apps/indexer/bigname'
 import { err, ok } from 'neverthrow'
 import { match } from 'ts-pattern'
+import { isAddress } from 'viem'
 
 const unreadable = (resource: string) =>
   err(
@@ -27,6 +28,7 @@ const isKeyList = (value: unknown) =>
 
 type InventoryResponse = {
   readonly data: {
+    readonly resolver?: unknown
     readonly inventory?: {
       readonly known_keys: unknown
       readonly unsupported_keys: unknown
@@ -34,11 +36,20 @@ type InventoryResponse = {
   }
 }
 
+const validResolver = (resolver: unknown) =>
+  resolver == null ||
+  (typeof resolver === 'object' &&
+    'address' in resolver &&
+    (resolver.address === null ||
+      (typeof resolver.address === 'string' &&
+        isAddress(resolver.address, { strict: false }))))
+
 export const validateInventory =
   (source: 'name' | 'resolver') =>
   <T extends InventoryResponse>(response: T) => {
     const inventory = response.data?.inventory
-    return isKeyList(inventory?.known_keys) &&
+    return (source !== 'name' || validResolver(response.data?.resolver)) &&
+      isKeyList(inventory?.known_keys) &&
       isKeyList(inventory?.unsupported_keys)
       ? ok(response)
       : unreadable(`${source} inventory`)
@@ -49,6 +60,9 @@ const isHistoryRow = (row: unknown) =>
   row !== null &&
   'type' in row &&
   typeof row.type === 'string' &&
+  ('transaction_hash' in row === false ||
+    row.transaction_hash === null ||
+    typeof row.transaction_hash === 'string') &&
   'timestamp' in row &&
   (row.timestamp === null ||
     (typeof row.timestamp === 'string' &&

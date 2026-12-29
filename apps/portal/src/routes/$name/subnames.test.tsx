@@ -302,6 +302,28 @@ beforeEach(() => {
   registriesFail = false
 })
 
+it('offers a retry instead of a stale empty V2 list after creating the first child', async () => {
+  const client = createTestQueryClient()
+  renderRoute(client)
+  await screen.findByText('No subnames yet')
+  subnamesFail = true
+  await act(() => client.refetchQueries({ queryKey: ['subnames', NAME] }))
+  const retry = await screen.findByRole('button', { name: /retry/i })
+  expect(screen.queryByText('No subnames yet')).toBeNull()
+  subnamesFail = false
+  subnames = [
+    {
+      name: `leaf.${NAME}`,
+      labelhash: labelhash('leaf'),
+      owner: CONNECTED,
+      protocol: 'v2',
+    },
+  ]
+  await userEvent.click(retry)
+  await screen.findByRole('table')
+  expect(retry).not.toBeInTheDocument()
+})
+
 // WEB-1885: bigname keeps serving a name's subnames after its subregistry is
 // pointed at an address with no registry behind it, and every row then fails
 // to open.

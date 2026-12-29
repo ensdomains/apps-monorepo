@@ -14,6 +14,7 @@ import { LoadingMessage } from '@/components/LoadingMessage'
 import { NameNotRegisteredMessage } from '@/components/NameNotRegisteredMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { MessageCard } from '@/components/ui/message-card'
 import {
   type SubnameRow,
@@ -227,6 +228,8 @@ const SubregistrySubnames = ({
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isRefetchError,
+    refetch,
     fetchNextPage,
   } = useInfiniteQuery({
     ...getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv2' }),
@@ -457,8 +460,26 @@ const SubregistrySubnames = ({
 
   return (
     <>
+      {isRefetchError && (
+        <ErrorMessage
+          compact
+          description={
+            <>
+              Couldn’t refresh subnames. Some may be missing.{' '}
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => void refetch()}
+              >
+                Retry
+              </Button>
+            </>
+          }
+        />
+      )}
       <SubnamesTable
         subnames={subnameRows}
+        isRefreshError={isRefetchError}
         isPartial={subnamePages?.pages[0]?.isPartial}
         totalCount={withoutHidden(
           subnamePages?.pages[0]?.totalCount,

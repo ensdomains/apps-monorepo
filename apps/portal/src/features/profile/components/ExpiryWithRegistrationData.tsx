@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { CalendarIcon, ClockIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { match, P } from 'ts-pattern'
@@ -25,7 +25,7 @@ import {
   getRegistrationTxQueryOptions,
 } from '../hooks/useRegistrationData'
 import { getTokenIdQueryOptions } from '../hooks/useTokenId'
-import { gracePresentation } from '../registrationDecisions'
+import { gracePresentation, grantLookup } from '../registrationDecisions'
 import { InfoRow } from './InfoRow'
 import { Timestamp } from './Timestamp'
 
@@ -60,7 +60,6 @@ const NativeRegistration = ({
   readonly registryAddress: Address
   readonly expiry: number | null
 }) => {
-  const client = useQueryClient()
   const token = useQuery(
     getTokenIdQueryOptions({
       label: name.split('.')[0],
@@ -68,41 +67,23 @@ const NativeRegistration = ({
       expiry,
     }),
   )
-  const params = {
-    name,
-    registryAddress,
-    expiry,
-    tokenId: token.data?.toString(),
-  }
-  // Display verified data during refresh without starting a scan under a stale token.
-  const cached = client.getQueryData(
-    getNativeRegistrationQueryOptions(params).queryKey,
-  )
-  if (token.fetchStatus !== 'idle' || token.isPending)
-    return <GrantRow grant={cached} />
-  return (
-    <NativeGrant
-      {...params}
-      tokenId={token.isSuccess ? params.tokenId : undefined}
-      fallback={token.isError ? cached : undefined}
-    />
-  )
+  const { enabled, tokenId, cachedTokenId } = grantLookup(token)
+  const params = { name, registryAddress, expiry }
+  const { data } = useQuery({
+    ...getNativeRegistrationQueryOptions({ ...params, tokenId }),
+    enabled,
+  })
+  const { data: cached } = useQuery({
+    ...getNativeRegistrationQueryOptions({ ...params, tokenId: cachedTokenId }),
+    enabled: false,
+  })
+  return <GrantRow grant={data ?? cached} />
 }
 
 type Grant =
   | { readonly registeredAt: number; readonly transactionHash: Hash }
   | null
   | undefined
-
-const NativeGrant = ({
-  fallback,
-  ...params
-}: Parameters<typeof getNativeRegistrationQueryOptions>[0] & {
-  readonly fallback: Grant
-}) => {
-  const { data } = useQuery(getNativeRegistrationQueryOptions(params))
-  return <GrantRow grant={data === undefined ? fallback : data} />
-}
 
 const GrantRow = ({ grant }: { readonly grant: Grant }) =>
   grant ? (

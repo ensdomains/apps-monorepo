@@ -108,6 +108,8 @@ function App() {
     <RecordList
       name={name}
       records={profileQuery.data.records}
+      isPartial={profileQuery.data.isPartial}
+      isFetching={profileQuery.isFetching}
       canEdit={canEdit}
       editLock={editLock}
       protocolVersion={ownerQuery.data?.protocolVersion}

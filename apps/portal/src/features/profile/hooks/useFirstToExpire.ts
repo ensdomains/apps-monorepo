@@ -1,5 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { getFirstToExpire } from '@/utils/names/addressNames'
+import { expiryAdvice } from '../registrationDecisions'
 import { getRegistrationDataQueryOptions } from './useRegistrationData'
 
 /** The name among `names` that expires first; null when one couldn't be read or none expires. */
@@ -18,10 +19,10 @@ export const useFirstToExpire = (names: readonly string[]) => {
   )
   const displayExpiry = getFirstToExpire(names, expiryOf)
   return {
-    displayExpiry,
-    firstToExpire: queries.some((query) => query.isError)
-      ? null
-      : displayExpiry,
+    ...expiryAdvice(
+      displayExpiry,
+      queries.map((query) => query.isError),
+    ),
     isLoading: queries.some((query) => query.isLoading),
   }
 }

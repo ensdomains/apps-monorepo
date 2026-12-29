@@ -8,13 +8,56 @@ import {
   canRecoverRegistration,
   canRecoverSubnames,
   chainGrace,
+  expiryAdvice,
   expirySource,
+  grantLookup,
   isNativeRegistration,
   registrationStep,
 } from './registrationDecisions'
 
 const stale = new BignameError({ code: 'stale', message: 'behind' })
 const missing = new BignameError({ code: 'not_found', message: 'missing' })
+
+it('keeps the displayed date but withholds advice after a failed read', () => {
+  const date = { name: 'parent.eth', date: new Date(1000) }
+  expect(expiryAdvice(date, [false, true])).toEqual({
+    displayExpiry: date,
+    firstToExpire: null,
+  })
+  expect(expiryAdvice(date, [false])).toEqual({
+    displayExpiry: date,
+    firstToExpire: date,
+  })
+})
+
+it.each([
+  ['fetching', 'success', false, '1'],
+  ['idle', 'pending', false, '1'],
+  ['idle', 'error', true, undefined],
+  ['idle', 'success', true, '1'],
+] as const)(
+  'chooses grant scan for %s / %s',
+  (fetchStatus, status, enabled, tokenId) => {
+    expect(grantLookup({ fetchStatus, status, data: 1n })).toMatchObject({
+      enabled,
+      tokenId,
+    })
+  },
+)
+
+it('accepts a regenerated token for the same label but not another label or a later grant', () => {
+  const grant = {
+    transactionHash: '0x123',
+    args: { label: 'alice', tokenId: (5n << 32n) + 2n },
+  } as const
+  expect(
+    isNativeRegistration(grant, [grant], String(grant.args.tokenId + 1n)),
+  ).toBe(true)
+  expect(
+    isNativeRegistration(grant, [grant], String(grant.args.tokenId - 1n)),
+  ).toBe(false)
+  expect(isNativeRegistration(grant, [grant], String(6n << 32n))).toBe(false)
+})
 
 it.each([
   [stale, false, false, true],

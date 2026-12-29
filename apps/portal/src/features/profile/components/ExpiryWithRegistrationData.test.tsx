@@ -96,6 +96,25 @@ const renderExpiry = (
   )
 
 describe('ExpiryWithRegistrationData', () => {
+  it('keeps a verified grant after a failed token refresh and an empty scan', async () => {
+    const client = createTestQueryClient()
+    client.setQueryData(['token'], 1n)
+    client.setQueryData(['grant', '1'], {
+      registeredAt: REGISTERED_AT,
+      transactionHash: '0x1234567890abcdef',
+    })
+    tokenRead.mockRejectedValueOnce(new Error('offline'))
+    scan.mockReturnValueOnce(null)
+    render(
+      <QueryClientProvider client={client}>
+        <ExpiryWithRegistrationData name="native.eth" protocolVersion="ENSv2" />
+      </QueryClientProvider>,
+    )
+    await waitFor(() =>
+      expect(client.getQueryData(['grant', undefined])).toBeNull(),
+    )
+    expect(screen.getByText('Registered')).toBeVisible()
+  })
   it('keeps the verified grant while recovering from a failed token refresh', async () => {
     const client = createTestQueryClient()
     client.setQueryData(['token'], 1n)

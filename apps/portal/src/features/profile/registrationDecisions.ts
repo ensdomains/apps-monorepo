@@ -14,6 +14,29 @@ import { isEthName, isRegistrable } from '@/utils/ens/tldHelpers'
 import type { ProtocolVersion } from '@/utils/types'
 import type { UseGraceStatusReturnType } from './hooks/useGraceStatus'
 
+export const expiryAdvice = <T>(
+  displayExpiry: T,
+  errors: readonly boolean[],
+) => ({
+  displayExpiry,
+  firstToExpire: errors.includes(true) ? null : displayExpiry,
+})
+
+export const grantLookup = (token: {
+  readonly status: 'pending' | 'error' | 'success'
+  readonly fetchStatus: 'idle' | 'fetching' | 'paused'
+  readonly data: bigint | undefined
+}) => {
+  const enabled = token.fetchStatus === 'idle' && token.status !== 'pending'
+  const cachedTokenId = token.data?.toString()
+  const recover = enabled && token.status === 'error'
+  return {
+    enabled,
+    tokenId: recover ? undefined : cachedTokenId,
+    cachedTokenId,
+  }
+}
+
 export const gracePresentation = (grace: UseGraceStatusReturnType) =>
   ({
     ownerLabel:
@@ -83,13 +106,17 @@ type RegistrationLog = {
   readonly args: { readonly label: string; readonly tokenId: bigint }
 }
 
+// Role changes advance the low 32 bits without a new grant. A newer grant belongs to a later lookup.
+const matchesObservedToken = (grant: bigint, observed: bigint) =>
+  grant <= observed && grant >> 32n === observed >> 32n
+
 export const isNativeRegistration = (
   grant: RegistrationLog,
   registrations: readonly RegistrationLog[],
   expectedTokenId?: string,
 ) =>
   (expectedTokenId === undefined ||
-    grant.args.tokenId.toString() === expectedTokenId) &&
+    matchesObservedToken(grant.args.tokenId, BigInt(expectedTokenId))) &&
   registrations.some(
     ({ transactionHash, args }) =>
       transactionHash === grant.transactionHash &&

@@ -175,6 +175,7 @@ interface SubnamesTableProps {
   /** Every subname the name has; unknown when undefined and more can load. */
   readonly totalCount?: number
   readonly isPartial?: boolean
+  readonly isRefreshError?: boolean
   /** Loads the next page; absent once every subname is loaded. */
   readonly onLoadMore?: () => void
   readonly isLoadingMore?: boolean
@@ -364,6 +365,7 @@ export const SubnamesTable = ({
   subnames,
   totalCount: servedTotal,
   isPartial,
+  isRefreshError,
   onLoadMore,
   isLoadingMore,
   isLoadMoreError = false,
@@ -377,7 +379,13 @@ export const SubnamesTable = ({
   onChangeExpiration,
   parentExpiry,
 }: SubnamesTableProps) => {
-  const totalCount = match({ servedTotal, isPartial, onLoadMore })
+  const totalCount = match({
+    servedTotal,
+    isPartial,
+    onLoadMore,
+    isRefreshError,
+  })
+    .with({ isRefreshError: true }, () => undefined)
     .with({ servedTotal: P.number }, ({ servedTotal }) => servedTotal)
     .with({ isPartial: true }, { onLoadMore: P.nonNullable }, () => undefined)
     .otherwise(() => subnames.length)
@@ -513,7 +521,7 @@ export const SubnamesTable = ({
           Only ENSv2 subnames are shown while the index catches up.
         </p>
       )}
-      {!isPartial && subnames.length === 0 && (
+      {isRefreshError !== true && !isPartial && subnames.length === 0 && (
         <NoResultsMessage
           title="No subnames yet"
           description="Create a subname to divide this name into its own namespace."

@@ -38,6 +38,23 @@ it.each(['name', 'resolver'] as const)(
   },
 )
 
+it('rejects a malformed resolver even with valid keys', () => {
+  const inventory = { known_keys: [], unsupported_keys: [] }
+  expect(
+    validateInventory('name')({
+      data: { inventory, resolver: { address: 'oops' } },
+    }).isErr(),
+  ).toBe(true)
+})
+
+it('rejects a non-string transaction hash before timeline grouping', () => {
+  expect(
+    validateHistory({
+      data: [{ type: 'registration', timestamp: null, transaction_hash: 42 }],
+    }).isErr(),
+  ).toBe(true)
+})
+
 it('distinguishes undated events from unreadable history', () => {
   const row = { type: 'registration', timestamp: null }
   expect(validateHistory({ data: [row] }).isOk()).toBe(true)
