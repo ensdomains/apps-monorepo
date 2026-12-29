@@ -7,7 +7,14 @@ import { test } from 'node:test'
 import { bignameImage } from './docker.ts'
 
 // Compose renders the actual dependency graph without starting containers or pulling images.
-function render(project, label, port, verify = true, path = process.env.PATH) {
+function render(
+  project,
+  label,
+  port,
+  verify = true,
+  path = process.env.PATH,
+  native = false,
+) {
   const result = spawnSync(
     verify ? '/bin/bash' : 'docker',
     [
@@ -35,6 +42,7 @@ function render(project, label, port, verify = true, path = process.env.PATH) {
       encoding: 'utf8',
       env: {
         PATH: path,
+        VERIFY_NATIVE: native ? '1' : '0',
         HOME: process.env.HOME,
         SEPOLIA_FORK_URL: 'http://example.invalid',
         ...(verify && {
@@ -75,6 +83,28 @@ test('uses local Linux Foundry when both tools are available and falls back with
     assert.equal(mount.source, join(dir, tool))
     assert.equal(mount.read_only, true)
   }
+})
+
+test('native forks route both indexer services to the host without starting container Anvil', () => {
+  const { services } = render(
+    'native',
+    'verify-chain.run',
+    26551,
+    true,
+    process.env.PATH,
+    true,
+  )
+  assert.equal(services.anvil, undefined)
+  for (const name of ['bigname-runner', 'bigname-rpc']) {
+    assert.equal(
+      services[name].environment.ANVIL_RPC_URL,
+      'http://host.docker.internal:26551',
+    )
+  }
+  const [binding] = services['upstream-cache'].ports
+  assert.equal(binding.host_ip, '127.0.0.1')
+  assert.equal(binding.target, 8548)
+  assert.equal(binding.published, undefined)
 })
 
 test('ordinary E2E retains its deep rewind window and shared network', () => {

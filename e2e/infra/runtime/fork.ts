@@ -1,7 +1,15 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { execFile, spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { checkDeployment, consumers } from './deployment.ts'
 import {
   bignameImage,
@@ -15,6 +23,28 @@ import { forkClients, seedFork } from './seed.ts'
 
 const worktree = resolve(import.meta.dirname, '../../..')
 const infra = join(worktree, 'e2e/infra')
+const native = join(infra, 'runtime/native.sh')
+
+function nativeAnvil(
+  action: 'start' | 'status' | 'stop',
+  path: string,
+  run: Run,
+  binding = '',
+  signal?: AbortSignal,
+) {
+  return promisify(execFile)(
+    '/bin/bash',
+    [
+      native,
+      action,
+      dirname(path),
+      String(run.anvilPort),
+      String(run.forkBlock),
+      binding,
+    ],
+    { signal },
+  )
+}
 
 type Identity = {
   id: string
@@ -24,6 +54,7 @@ type Identity = {
   chainId: 11155111
 }
 export type Run = Identity & {
+  native?: boolean
   forkBlock: number
   engineId: string
   bignameImage: string
@@ -42,10 +73,18 @@ function save(path: string, run: Run, status: 'ready' | 'stopped') {
   renameSync(temporary, path)
 }
 
-function cleanup(path: string, run: Run) {
+async function cleanup(path: string, run: Run) {
   if (!run.engineId || engine() !== run.engineId)
     throw new Error('Docker engine changed. Cleanup refused.')
-  for (const { kind, ids } of inventory(run)) {
+  const resources = inventory(run)
+  if (run.native) {
+    await nativeAnvil('stop', path, run)
+    rmSync(join(dirname(path), 'native-foundry'), {
+      recursive: true,
+      force: true,
+    })
+  }
+  for (const { kind, ids } of resources) {
     if (ids.length)
       docker(
         [kind, 'rm', ...(kind === 'container' ? ['-f', '-v'] : []), ...ids],
@@ -73,11 +112,12 @@ async function waitFor(
 }
 
 async function health(run: Run, signal: AbortSignal, diagnostics = false) {
-  const anvil = runningService(run, 'anvil')
+  const anvil = run.native ? undefined : runningService(run, 'anvil')
   const api = runningService(run, 'bigname-api')
   if (
-    docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
-      `127.0.0.1:${run.anvilPort}` ||
+    (anvil &&
+      docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
+        `127.0.0.1:${run.anvilPort}`) ||
     docker(['port', api, '3000'], 'Cannot inspect bigname.') !==
       `127.0.0.1:${run.apiPort}`
   )
@@ -176,6 +216,7 @@ async function start({
   checkDeployment(forkBlock, Object.fromEntries(deployments))
   const run: Run = {
     ...identity,
+    native: spawnSync('/bin/bash', [native, 'available']).status === 0,
     forkBlock,
     bignameImage,
     engineId,
@@ -186,23 +227,33 @@ async function start({
   writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
   try {
     signal.throwIfAborted()
-    up(run, 'anvil')
-    const anvil = runningService(run, 'anvil')
-    await waitFor(
-      signal,
-      'Anvil',
-      180,
-      () =>
-        docker(
-          ['inspect', '-f', '{{.State.Health.Status}}', anvil],
-          'Cannot inspect Anvil.',
-        ) === 'healthy',
-    )
-    if (
-      docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
-      `127.0.0.1:${run.anvilPort}`
-    )
-      throw new Error('Wrong Anvil binding.')
+    if (run.native) {
+      up(run, 'upstream-cache')
+      const cache = runningService(run, 'upstream-cache')
+      const binding = docker(
+        ['port', cache, '8548'],
+        'Cannot inspect upstream cache.',
+      )
+      await nativeAnvil('start', path, run, binding, signal)
+    } else {
+      up(run, 'anvil')
+      const anvil = runningService(run, 'anvil')
+      await waitFor(
+        signal,
+        'Anvil',
+        180,
+        () =>
+          docker(
+            ['inspect', '-f', '{{.State.Health.Status}}', anvil],
+            'Cannot inspect Anvil.',
+          ) === 'healthy',
+      )
+      if (
+        docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
+        `127.0.0.1:${run.anvilPort}`
+      )
+        throw new Error('Wrong Anvil binding.')
+    }
     const wallet = await seedFork(run, accountCount, signal)
     onSeeded?.(wallet)
     console.log('Wallet funded. Waiting for bigname to index the fork…')
@@ -212,7 +263,7 @@ async function start({
     )
     save(path, run, 'ready')
   } catch (error) {
-    cleanup(path, run)
+    await cleanup(path, run)
     throw error
   }
 }
@@ -238,6 +289,7 @@ export async function manageFork(
   if (run.status !== 'ready' || !run.engineId || engine() !== run.engineId)
     throw new Error('The chain is not ready.')
   inventory(run)
+  if (run.native) await nativeAnvil('status', path, run, '', signal)
   if (!(await health(run, signal, true)))
     throw new Error('The chain is not ready.')
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: .agents/skills/verify-explorer/scripts/stack.sh RUN_DIR <command> [args]
 #   status                  head, safe and finalized blocks; bigname's indexed block and status; the runner's state
-#   cast <cast args...>     Foundry's cast inside the run's Anvil container, against that Anvil (ETH_RPC_URL is set)
+#   cast <cast args...>     Foundry's cast against the run's Anvil (ETH_RPC_URL is set)
 #   api <path>              GET on the run's bigname API, such as /v1/names/<name>
 # Only for a stack run this skill launched. cast and api keep their output as
 # evidence in RUN_DIR/evidence/chain/<time>-<command>.txt and print STACK_EVIDENCE=<file> last.

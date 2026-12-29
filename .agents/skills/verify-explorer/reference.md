@@ -18,7 +18,7 @@
 `pnpm verify explorer start --fork` reserves three ports: Explorer, Anvil and the bigname API. For a fork without a browser or app, use `pnpm verify explorer start --fork --no-app`.
 
 - Both launchers use [the shared fork runtime](../../../e2e/infra/runtime/fork.ts) and `docker-compose.verify.yml` with a private project per session. The shared E2E stack stays untouched.
-- On Linux the stack mounts installed `anvil` and `cast` read-only in the bigname image. Use Foundry 1.9.0. Other hosts or missing tools use the pinned Foundry image.
+- With `anvil` and `cast` on `PATH`, macOS runs Foundry natively and Linux mounts both binaries read-only in the bigname image. On macOS, Anvil listens on loopback, the upstream cache publishes an ephemeral loopback port, and bigname connects via `host.docker.internal`. Use Foundry 1.9.0. Other hosts or missing tools use the pinned Foundry image.
 - Anvil mines 64 blocks. Accounts 0–3 receive 10,000 ETH each, and account 0 receives 10,000 USDC and DAI. See `evidence/stack/wallet-accounts.txt`.
 - Startup waits for bigname to reach the chain head, then points the app at the session's local RPC and indexer. Allow several minutes on a cold fork.
 
@@ -56,7 +56,7 @@ Use a local engine with BuildKit. [Compose](../../../e2e/infra/docker-compose.bi
 ```
 
 - `status`: Anvil's head, safe and finalized blocks; bigname's `indexed_block` and status; the runner's state and its terminal errors.
-- `cast`: Foundry's `cast` inside the run's Anvil container, against that Anvil (`cast call`, `cast send --unlocked --from <account>`, `cast rpc`, `cast keccak`, `cast block`).
+- `cast`: runs against the session's Anvil, on the host for native forks or inside the Anvil container otherwise (`cast call`, `cast send --unlocked --from <account>`, `cast rpc`, `cast keccak`, `cast block`).
 - `api`: a GET on the run's bigname API.
 - `cast` and `api` keep their output in `evidence/chain/<time>-<command>.txt` and print `STACK_EVIDENCE=<file>` last. Exit 0 when the call succeeded.
 - For ad hoc requests to Anvil or bigname, use loopback and the corresponding port from `run.json` (`stack.anvilPort` or `stack.apiPort`).

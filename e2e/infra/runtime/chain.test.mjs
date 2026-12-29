@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
@@ -15,6 +15,53 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it, test } from 'node:test'
 import { fundedAccounts } from './seed.ts'
+
+test('native status recognizes the same session through a symlinked temp root', (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'native-path-')))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const home = join(dir, 'native-foundry')
+  mkdirSync(home)
+  symlinkSync(dir, join(dir, 'alias'))
+  writeFileSync(join(home, 'pid'), '12345\n')
+  for (const [name, output] of Object.entries({
+    ps: `anvil --fork-url http://127.0.0.1:1234 --port 26551 --cache-path ${home}`,
+    lsof: '',
+    cast: '11155111',
+  }))
+    writeFileSync(join(dir, name), `#!/bin/sh\necho '${output}'\n`, {
+      mode: 0o700,
+    })
+  const result = spawnSync(
+    '/bin/bash',
+    [
+      join(import.meta.dirname, 'native.sh'),
+      'status',
+      join(dir, 'alias'),
+      '26551',
+    ],
+    { encoding: 'utf8', env: { PATH: dir } },
+  )
+  assert.equal(result.status, 0, result.stderr)
+})
+
+test('native cleanup refuses a reused pid and leaves the other process running', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'native-fork-'))
+  const other = spawn(process.execPath, ['-e', 'process.stdin.resume()'])
+  t.after(() => {
+    other.kill()
+    rmSync(dir, { recursive: true })
+  })
+  mkdirSync(join(dir, 'native-foundry'))
+  writeFileSync(join(dir, 'native-foundry/pid'), `${other.pid}\n`)
+  const stop = spawnSync(
+    '/bin/bash',
+    [join(import.meta.dirname, 'native.sh'), 'stop', dir, '26551'],
+    { encoding: 'utf8' },
+  )
+  assert.equal(stop.status, 1)
+  assert.match(stop.stderr, /ownership mismatch/)
+  assert.equal(process.kill(other.pid, 0), true)
+})
 
 test('only the requested unlocked accounts are prepared for each app', () => {
   const accounts = ['a', 'b', 'c', 'd', 'e']
@@ -205,10 +252,8 @@ test('up rejects an incompatible checkout before starting Compose', () => {
   try {
     const scripts = join(state.root, 'e2e/infra/runtime')
     mkdirSync(scripts, { recursive: true })
-    copyFileSync(
-      join(import.meta.dirname, 'compose.sh'),
-      join(scripts, 'compose.sh'),
-    )
+    for (const file of ['compose.sh', 'native.sh'])
+      copyFileSync(join(import.meta.dirname, file), join(scripts, file))
     const adapter = '.agents/skills/verify-manager/scripts'
     mkdirSync(join(state.root, adapter), { recursive: true })
     mkdirSync(join(state.root, '.agents/verify'), { recursive: true })
@@ -450,6 +495,22 @@ test('failure output never includes values from a malformed manifest', () => {
   } finally {
     state.dispose()
   }
+})
+
+test('down removes the native cache after a failed launch without a pid', (t) => {
+  const state = fixture()
+  t.after(state.dispose)
+  const home = join(state.manifest, '..', 'native-foundry')
+  mkdirSync(home)
+  writeFileSync(join(home, 'anvil.log'), '')
+  writeFileSync(
+    state.manifest,
+    JSON.stringify({ ...run, native: true, status: 'starting' }),
+  )
+  writeFileSync(join(state.root, 'clean'), '')
+  const result = state.invoke('down')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(existsSync(home), false)
 })
 
 test('down removes only owned objects, confirms empty state and tolerates a retry', () => {

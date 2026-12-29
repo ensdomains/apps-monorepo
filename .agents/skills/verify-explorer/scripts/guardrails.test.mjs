@@ -112,6 +112,22 @@ function stackEvidence(context, command, response, expectedExit) {
   return saved
 }
 
+it('routes native Cast to this run only after checking ownership', (context) => {
+  const { invoke } = fixture(context, '')
+  const result = invoke('-c', `
+    source ./lib.sh
+    source ./stack-lib.sh
+    VE_NATIVE=1 VE_ANVIL_PORT=26608
+    cast() { echo "$ETH_RPC_URL $*"; }
+    ve_native() { [[ $1 == status ]]; }
+    ve_cast block-number
+    ve_native() { return 1; }
+    ve_cast chain-id
+  `)
+  assert.equal(result.status, 1, result.stderr)
+  assert.equal(result.stdout, 'http://127.0.0.1:26608 block-number\n', result.stderr)
+})
+
 it('keeps a successful cast value on its own line even without a trailing newline', (context) => {
   const saved = stackEvidence(context, 'cast', 'printf 123', 0)
   assert.deepEqual(saved.split('\n').slice(1), ['123', 'exit 0', ''])

@@ -96,6 +96,7 @@ export function up(run: Run, ...targets: string[]) {
       VERIFY_EPOCH_SLOTS: '32',
       VERIFY_RUN: run.id,
       VERIFY_LABEL: label(run),
+      VERIFY_NATIVE: run.native ? '1' : '0',
       VERIFY_ANVIL_PORT: String(run.anvilPort),
       VERIFY_API_PORT: String(run.apiPort),
     },

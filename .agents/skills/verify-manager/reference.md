@@ -6,7 +6,7 @@ Use Node 24, lsof, ps, git and the installed Playwright Chromium. The launcher i
 
 Use `--fork` for a plain test wallet (EOA). The instance gets its own Anvil fork and bigname indexer. Anvil reads upstream Sepolia state. Manager uses the local RPC and indexer. The browser can reach only those services and the local app. It loads no web fonts, so icons show as words such as "dashboard" in screenshots and recordings; this is not a defect of the app. The stack omits backend sign-in, smart accounts, cross-chain payments, the bundler, the paymaster, and the orchestrator.
 
-On Linux, verification mounts local `anvil` and `cast` from `PATH` read-only in the bigname image. Use Foundry 1.9.0 to match E2E. Other hosts or missing tools use the pinned Foundry image.
+With `anvil` and `cast` on `PATH`, macOS runs Foundry natively and Linux mounts both binaries read-only in the bigname image. On macOS, Anvil listens on loopback, the upstream cache publishes an ephemeral loopback port, and bigname connects via `host.docker.internal`. Use Foundry 1.9.0 to match E2E. Other hosts or missing tools use the pinned Foundry image.
 
 If the pinned bigname image is missing, launch stops. Ask before running `docker compose -f e2e/infra/docker-compose.bigname.yml build` from the repository root. This [one-time build](../../../e2e/infra/bigname/README.md#build-the-image) needs BuildKit and downloads source and build dependencies. Retry launch after it finishes.
 

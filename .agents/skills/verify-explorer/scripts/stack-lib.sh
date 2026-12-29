@@ -27,7 +27,7 @@ ve_stack_load() {
     const run = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))
     const s = run.stack ?? {}
     const pairs = { VE_RUN_ID: run.id, VE_PROJECT: s.project, VE_FORK_BLOCK: s.forkBlock, VE_IMAGE: s.bignameImage,
-      VE_ANVIL_PORT: s.anvilPort, VE_API_PORT: s.apiPort, VE_ENGINE_ID: s.engineId }
+      VE_ANVIL_PORT: s.anvilPort, VE_API_PORT: s.apiPort, VE_ENGINE_ID: s.engineId, VE_NATIVE: s.native ? 1 : 0 }
     for (const [k, v] of Object.entries(pairs)) {
       const text = v == null ? "" : String(v)
       if (!/^[A-Za-z0-9._:\/@+-]*$/.test(text)) { console.error(`run.json: ${k} has unexpected characters`); process.exit(2) }
@@ -91,8 +91,16 @@ ve_redact() {
 }
 
 
-# cast in the run's Anvil container, against that Anvil.
+ve_native() {
+  /bin/bash "$VE_CHECKOUT/e2e/infra/runtime/native.sh" "$1" "$run_dir" "$VE_ANVIL_PORT"
+}
+
 ve_cast() {
+  if [[ $VE_NATIVE == 1 ]]; then
+    ve_native status || return 1
+    ETH_RPC_URL="http://127.0.0.1:$VE_ANVIL_PORT" cast "$@"
+    return
+  fi
   local cid
   cid=$(ve_container anvil)
   [[ -n $cid ]] || ve_die "no anvil container in project $VE_PROJECT"
