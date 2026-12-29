@@ -25,7 +25,6 @@ test('only the requested unlocked accounts are prepared for each app', () => {
 
 import { bignameImage } from './build-bigname-image.ts'
 import { checkDeployment } from './deployment.ts'
-import { validateProject } from './validate.ts'
 
 const id = 'm0-20261220T120000Z-abcd'
 const run = {
@@ -67,120 +66,7 @@ test('the private fork and every ENSjs consumer must use the indexed Sepolia dep
   }
 })
 
-function stack() {
-  const labels = { 'verify-chain.run': id }
-  const service = {
-    image: 'local',
-    networks: { e2e: {} },
-    labels,
-    pull_policy: 'never',
-  }
-  const binding = (published, target) => [
-    {
-      host_ip: '127.0.0.1',
-      published: String(published),
-      target,
-      protocol: 'tcp',
-    },
-  ]
-  const indexer = { ...service, image: bignameImage }
-  return {
-    volumes: {
-      'bigname-data': { name: `${run.project}_bigname-data`, labels },
-    },
-    networks: { e2e: { name: `${run.project}_e2e`, labels } },
-    services: {
-      'upstream-cache': service,
-      'anvil-cache-init': service,
-      anvil: {
-        ...service,
-        image: 'foundry',
-        command: ['--slots-in-an-epoch', '32'],
-        ports: binding(run.anvilPort, 8545),
-      },
-      'bigname-postgres': {
-        ...service,
-        volumes: [{ type: 'volume', source: 'bigname-data' }],
-      },
-      'bigname-init': indexer,
-      'bigname-roles': service,
-      'bigname-rpc': service,
-      'bigname-runner': {
-        ...indexer,
-        environment: {
-          BIGNAME_START: 'ensv2',
-          BIGNAME_DEV_ALLOW_SEPOLIA_START: '1',
-        },
-      },
-      'bigname-api': { ...indexer, ports: binding(run.apiPort, 3000) },
-    },
-  }
-}
-
-test('only the private RPC and API publish ports, and the source model stays intact', () => {
-  const source = stack()
-  validateProject(source, run, '/infra')
-  const project = source
-  assert.deepEqual(source, stack())
-  assert.equal(project.services.unrelated, undefined)
-  assert.deepEqual(
-    Object.values(project.services).flatMap((service) =>
-      (service.ports ?? []).map(
-        (p) => `${p.host_ip}:${p.published}:${p.target}`,
-      ),
-    ),
-    ['127.0.0.1:26551:8545', '127.0.0.1:26552:3000'],
-  )
-  assert.deepEqual(project.services.anvil.command, [
-    '--slots-in-an-epoch',
-    '32',
-  ])
-  assert.equal(project.services.anvil.image, 'foundry')
-  assert.equal(
-    project.services['bigname-runner'].environment
-      .BIGNAME_DEV_ALLOW_SEPOLIA_START,
-    '1',
-  )
-  assert.equal(
-    project.volumes['bigname-data'].name,
-    `${run.project}_bigname-data`,
-  )
-  for (const service of Object.values(project.services))
-    assert.equal(service.pull_policy, 'never')
-  for (const group of [project.services, project.networks, project.volumes]) {
-    for (const resource of Object.values(group))
-      assert.equal(resource.labels['verify-chain.run'], id)
-  }
-  const foreign = stack()
-  foreign.networks.e2e.name = 'ens-e2e'
-  assert.throws(
-    () => validateProject(foreign, run, '/infra'),
-    /shared Docker resource/,
-  )
-  const exposed = stack()
-  exposed.services.anvil.ports[0].host_ip = '0.0.0.0'
-  assert.throws(() => validateProject(exposed, run, '/infra'), /port binding/)
-  assert.throws(
-    () =>
-      validateProject(
-        { ...source, services: { ...source.services, unrelated: {} } },
-        run,
-        '/infra',
-      ),
-    /service count/,
-  )
-})
-
 test('the indexer starts below the December deployment', () => {
-  const source = stack()
-  source.services['bigname-runner'].environment = {
-    BIGNAME_START: 'ensv2',
-    BIGNAME_DEV_ALLOW_SEPOLIA_START: '1',
-    ANVIL_SLOTS_IN_AN_EPOCH: '1024',
-  }
-  validateProject(source, run, '/infra')
-  const runner = source.services['bigname-runner']
-
   const infra = resolve(import.meta.dirname, '..')
   const fork = Number(readFileSync(join(infra, 'fork-block'), 'utf8'))
   const root = mkdtempSync(join(tmpdir(), 'chain-start-'))
@@ -203,7 +89,7 @@ esac
       { mode: 0o700 },
     )
     const result = spawnSync('/bin/sh', [join(infra, 'bigname/runner.sh')], {
-      env: { ...runner.environment, PATH: `${root}:/usr/bin:/bin` },
+      env: { BIGNAME_START: 'ensv2', PATH: `${root}:/usr/bin:/bin` },
       encoding: 'utf8',
     })
     assert.equal(result.status, 0, result.stderr)
@@ -214,12 +100,27 @@ esac
   }
 })
 
-test('a changed epoch or an unreviewed bind mount stops launch', () => {
-  const source = stack()
-  source.services.anvil.command = ['--slots-in-an-epoch', '64']
-  assert.throws(() => validateProject(source, run, '/infra'), /epoch/)
-  source.services.anvil.volumes = [{ type: 'bind', source: '/unrelated' }]
-  assert.throws(() => validateProject(source, run, '/infra'), /mount/)
+test('Compose handles configuration errors and the launcher cleans up a failed start', () => {
+  const state = fixture()
+  try {
+    writeFileSync(join(state.root, 'clean'), '')
+    writeFileSync(join(state.root, 'done'), '')
+    writeFileSync(
+      join(state.root, 'image'),
+      `"${revision}"\nverify-explorer.bigname-commit\n`,
+    )
+    assert.match(
+      state.invoke('up', '26551', '26552').stderr,
+      /Compose could not start/,
+    )
+    assert.equal(
+      JSON.parse(readFileSync(state.manifest, 'utf8')).status,
+      'stopped',
+    )
+    assert.doesNotMatch(state.calls(), / config |^image inspect .*foundry/m)
+  } finally {
+    state.dispose()
+  }
 })
 
 function fixture({ isolated = false } = {}) {
@@ -247,12 +148,11 @@ function fixture({ isolated = false } = {}) {
 echo "$*" >> "$HOME/commands"
 if [ "$1" != context ] && { [ "$DOCKER_HOST" != unix:///example.sock ] || [ -n "$DOCKER_CONTEXT" ]; }; then exit 77; fi
 case "$1 $2" in
-  'compose --env-file') [ -f "$HOME/compose.json" ] || exit 1
-    while read -r line; do echo "$line"; done < "$HOME/compose.json" ;;
+  'compose --env-file') [ -f "$HOME/start" ] ;;
   'context inspect') if [ "$DOCKER_CONTEXT" = remote ]; then echo tcp://invalid; else echo unix:///example.sock; fi ;;
   'info --format') echo test-engine ;;
   'info ') exit 0 ;;
-  'image inspect') case "$*" in *foundry*) [ -f "$HOME/foundry" ] || exit 1 ;; esac
+  'image inspect')
     [ -f "$HOME/image" ] || exit 1
     while read -r line; do echo "$line"; done < "$HOME/image" ;;
   'build --builder') echo local-image > "$5" ;;
@@ -303,7 +203,7 @@ esac
   }
 }
 
-test('up rejects an incompatible checkout before rendering Compose', () => {
+test('up rejects an incompatible checkout before starting Compose', () => {
   const state = fixture({ isolated: true })
   try {
     const scripts = join(state.root, 'e2e/infra/runtime')
@@ -319,7 +219,6 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
       'build-bigname-image',
       'fork',
       'docker',
-      'validate',
       'deployment',
     ]) {
       copyFileSync(
@@ -367,20 +266,7 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
     assert.doesNotMatch(state.calls(), /^compose /m)
     assert.equal(existsSync(state.manifest), false)
     install('apps/manager', current)
-    assert.match(launch().stderr, /Cannot render the test stack/)
-    assert.match(state.calls(), /^compose .* config /m)
-    writeFileSync(
-      join(state.root, 'compose.json'),
-      `${JSON.stringify(stack())}\n`,
-    )
-    writeFileSync(join(state.root, 'clean'), '')
-    assert.match(
-      launch().stderr,
-      /image foundry is missing.*docker pull foundry/,
-    )
-    assert.equal(existsSync(state.manifest), false)
-    // With every image present, Compose starts the stack without a pull or a build.
-    for (const flag of ['foundry', 'done'])
+    for (const flag of ['clean', 'done', 'start'])
       writeFileSync(join(state.root, flag), '')
     assert.match(launch().stderr, /Expected one private anvil container/)
     assert.match(

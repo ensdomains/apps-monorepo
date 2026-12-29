@@ -23,7 +23,6 @@ progress() { echo "verify-explorer: $*" >&2; }
 
 if [[ $mode == stack ]]; then
   source "$VE_SCRIPTS/stack-lib.sh"
-  # Check the images of the services we start before reserving ports or copying the stack.
   command -v docker >/dev/null || ve_die "docker is not installed"
   engine_label=$(ve_engine_label)
   progress "Docker engine: $engine_label"
@@ -33,32 +32,13 @@ if [[ $mode == stack ]]; then
   awk -v v="$compose_version" 'BEGIN { split(v, a, "."); exit !((a[1] > 2) || (a[1] == 2 && (a[2] > 24 || (a[2] == 24 && a[3] >= 4)))) }' ||
     ve_die "docker compose ${compose_version:-missing} is older than 2.24.4 (needed for !override and !reset)"
   bigname_image=$(ve_bigname_image)
-  infra="$VE_CHECKOUT/e2e/infra"
-  images=$(env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
-    BIGNAME_IMAGE="$bigname_image" docker compose --env-file /dev/null -p verify-explorer-images \
-    --project-directory "$infra" -f "$infra/docker-compose.yml" --profile bigname \
-    config --images $VE_STACK_SERVICES 2>/dev/null | sort -u) || ve_die "Compose could not list the stack images"
-  grep -Fxq "$bigname_image" <<<"$images" || ve_die "Compose did not list the pinned bigname image"
-  instructions=''
-  while IFS= read -r image; do
-    [[ $image != "$bigname_image" ]] || continue
-    [[ $image =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/@-]*$ ]] || ve_die "Compose returned an invalid image name"
-    if ! docker image inspect "$image" >/dev/null 2>&1; then
-      instructions+=$'\n'"  docker pull $image"
-    fi
-  done <<<"$images"
-  if [[ -n $instructions ]]; then
-    instructions="
-Only the engine owner should run these pulls.$instructions"
-  fi
   if ! ve_bigname_cached "$bigname_image"; then
-    instructions+="
+    ve_die "Missing $bigname_image on $engine_label.
 The first build of $bigname_image downloads the Rust and Ubuntu base images and compiles bigname.
 One cold build took about 8 minutes. Allow extra time on slower machines.
 Run the builder only at the engine owner's explicit request.
   .agents/skills/verify-explorer/scripts/build-bigname-image.sh"
   fi
-  [[ -z $instructions ]] || ve_die "Missing stack images on $engine_label. Nothing was started.$instructions"
 fi
 
 # Claim ports: no listener and no live run holding the port. A stack run takes three:
@@ -144,18 +124,6 @@ if [[ $mode == stack ]]; then
   cp "$run_dir/stack/compose.override.yaml" "$run_dir/evidence/stack/compose.override.yaml"
   ve_stack_load "$run_dir"
   progress "stack: project $project, $files files copied, epochs of $slots slots, $depth blocks mined at the start, fork block $fork_block"
-
-  # The rendered configuration: the started services, their images, ports and network.
-  summary=$(ve_stack_config_summary) || {
-    ve_compose config -q 2>&1 | ve_redact | tail -n 5 >&2
-    fail "docker compose config failed on the run's copy"
-  }
-  echo "$summary" | ve_redact >"$run_dir/evidence/stack/compose-summary.txt"
-  missing=''
-  for image in $(echo "$summary" | awk '{ print $2 }' | sort -u); do
-    docker image inspect "$image" >/dev/null 2>&1 || missing="$missing $image"
-  done
-  [[ -z $missing ]] || fail "the shared stack's image(s)$missing are not on the engine ($engine_label). This skill fetches nothing: ask the owner whether to get them."
 
   # Anvil, its cache and the clock: up, healthy, then two epochs of blocks mined one
   # second apart up to now, as start-local-env.sh does on a fresh fork.

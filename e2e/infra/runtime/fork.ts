@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { bignameImage, checkImage } from './build-bigname-image.ts'
 import { checkDeployment, consumers } from './deployment.ts'
-import { docker, inventory, prepare, runningService } from './docker.ts'
+import { docker, inventory, runningService, up } from './docker.ts'
 import { forkClients, seedFork } from './seed.ts'
 
 const worktree = resolve(import.meta.dirname, '../../..')
@@ -17,7 +17,7 @@ type Identity = {
   apiPort: number
   chainId: 11155111
 }
-type Run = Identity & {
+export type Run = Identity & {
   forkBlock: number
   engineId: string
   bignameImage: string
@@ -131,13 +131,12 @@ async function start({ path, identity, accountCount, signal }: ForkOptions) {
     engineId,
     status: 'starting',
   }
-  const up = prepare(run, infra)
   if (inventory(run).some((group) => group.ids.length))
     throw new Error('The Compose project already exists.')
   writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
   try {
     signal.throwIfAborted()
-    up(['anvil'])
+    up(run, 'anvil')
     const anvil = runningService(run, 'anvil')
     await waitFor(
       signal,
@@ -149,8 +148,13 @@ async function start({ path, identity, accountCount, signal }: ForkOptions) {
           'Cannot inspect Anvil.',
         ) === 'healthy',
     )
+    if (
+      docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
+      `127.0.0.1:${run.anvilPort}`
+    )
+      throw new Error('Wrong Anvil binding.')
     await seedFork(run, accountCount, signal)
-    up(['bigname-runner', 'bigname-api'])
+    up(run, 'bigname-runner', 'bigname-api')
     await waitFor(signal, 'bigname to reach the head', 900, () =>
       health(run, signal),
     )

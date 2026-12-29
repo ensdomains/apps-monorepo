@@ -141,13 +141,6 @@ ve_stack_copy() {
   echo "$count"
 }
 
-# One line per started service from the rendered configuration: "service image ports networks".
-# Reads `docker compose config` in memory; nothing of it is written.
-ve_stack_config_summary() {
-  ve_compose config --format json bigname-runner bigname-api 2>/dev/null |
-    node "$VE_SCRIPTS/stack-summary.ts" "$VE_COPY" "$VE_PROJECT" "$VE_RUN_ID" "$VE_ANVIL_PORT" "$VE_API_PORT" "$VE_IMAGE"
-}
-
 # The upstream addresses a run can carry: every default of SEPOLIA_FORK_URL in the copy (a key in
 # its path), and SEPOLIA_FORK_URL and BIGNAME_UPSTREAM_RPC_URL when set, each with its last path
 # segment on its own. Kept in VE_REDACT_VALUES, never printed or written.

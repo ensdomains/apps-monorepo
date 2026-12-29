@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { bignameImage } from './build-bigname-image.ts'
-import { validateProject } from './validate.ts'
 
 // Compose renders the actual dependency graph without starting containers or pulling images.
 function render(project, label, port, verify = true) {
@@ -63,37 +62,24 @@ for (const [label, port] of [
   ['verify-chain.run', 26551],
   ['verify-explorer.run', 26601],
 ]) {
-  test(`isolates the ${label} fork and its published ports`, () => {
+  test(`isolates the ${label} fork`, async (t) => {
     const project = `fork-${port}`
     const config = render(project, label, port)
-    validateProject(
-      config,
-      {
-        id: 'session',
-        project,
-        anvilPort: port,
-        apiPort: port + 1,
-        bignameImage,
-      },
-      resolve(import.meta.dirname, '..'),
-      label,
-    )
     const { command } = config.services.anvil
     assert.equal(command[command.indexOf('--slots-in-an-epoch') + 1], '32')
     assert.equal(
       config.services['bigname-runner'].environment.BIGNAME_START,
       'ensv2',
     )
-    assert.deepEqual(
-      Object.values(config.services)
-        .flatMap((service) =>
-          (service.ports ?? []).map(
-            (p) => `${p.host_ip}:${p.published}:${p.target}`,
-          ),
-        )
-        .sort(),
-      [`127.0.0.1:${port}:8545`, `127.0.0.1:${port + 1}:3000`],
-    )
+    await t.test('only the private RPC and API publish ports', () => {
+      const ports = Object.values(config.services).flatMap(
+        (service) => service.ports ?? [],
+      )
+      assert.deepEqual(
+        ports.map((p) => `${p.host_ip}:${p.published}:${p.target}`).sort(),
+        [`127.0.0.1:${port}:8545`, `127.0.0.1:${port + 1}:3000`],
+      )
+    })
     for (const service of Object.values(config.services)) {
       assert.equal(service.labels[label], 'session')
       assert.equal(service.pull_policy, 'never')
