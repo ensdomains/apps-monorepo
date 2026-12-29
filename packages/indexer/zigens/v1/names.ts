@@ -1,3 +1,7 @@
+import { encodeLabelhash } from '@ensdomains/ensjs/utils'
+import { Result } from 'neverthrow'
+import { labelhash, namehash } from 'viem'
+import { normalize } from 'viem/ens'
 import type { NameRelation } from '../../reads/common.types'
 import type { NameDetail } from '../../reads/nameDetail.types'
 import type { Subname, WrapperState } from '../../reads/names.types'
@@ -197,16 +201,48 @@ export const toV1Subname = (
   ...(includeCounts && { subnameCount: domain.subdomainCount }),
 })
 
+type BindingDomain = Holders &
+  Pick<V1Domain, 'id' | 'name' | 'resolver' | 'labelhash'> & {
+    readonly parent: { readonly name: string | null } | null
+  }
+
+const isCanonical = Result.fromThrowable(
+  (label: string) => normalize(label) === label,
+)
+
+// Normalizing a legacy spelling can point to another node. Keep the original label bytes.
+const routeLabel = (label: string) =>
+  /^\[[0-9a-f]{64}\]$/.test(label) || isCanonical(label).unwrapOr(false)
+    ? label
+    : encodeLabelhash(labelhash(label))
+
+const bindingName = (domain: BindingDomain) => {
+  const node = toHash(domain.id)
+  if (domain.name) {
+    const labels = domain.name.split('.')
+    const name = labels.map(routeLabel).join('.')
+    if (labels.every(Boolean) && namehash(name) === node) return name
+  }
+  if (!domain.labelhash || !domain.parent?.name) return null
+  const parent = domain.parent.name.split('.')
+  if (!parent.every(Boolean)) return null
+  const candidate = [
+    encodeLabelhash(toHash(domain.labelhash)),
+    ...parent.map(routeLabel),
+  ].join('.')
+  return namehash(candidate) === node ? candidate : null
+}
+
 /** A name pointing at a resolver, if it still does. */
 export const toV1BoundName = (
-  domain: Holders & Pick<V1Domain, 'id' | 'name' | 'resolver'>,
+  domain: BindingDomain,
   resolver: string,
   nameWrapper: string,
-): BoundName | null =>
-  domain.resolver?.address.toLowerCase() === resolver.toLowerCase()
-    ? {
-        name: domain.name ?? domain.id,
-        namehash: toHash(domain.id),
-        owner: toOwner(domain, nameWrapper),
-      }
+): BoundName | null => {
+  if (domain.resolver?.address.toLowerCase() !== resolver.toLowerCase())
+    return null
+  const name = bindingName(domain)
+  return name
+    ? { name, namehash: toHash(domain.id), owner: toOwner(domain, nameWrapper) }
     : null
+}

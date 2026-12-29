@@ -1,7 +1,7 @@
 import { ResultAsync } from 'neverthrow'
 import { namehash } from 'viem'
 import type { IndexerClient } from '../reads/client.types'
-import type { ResolverOverview } from '../reads/registry.types'
+import type { BoundName, ResolverOverview } from '../reads/registry.types'
 import { toAccount } from '../shared/values'
 import type { ReadContext } from './domains'
 import { isRegisteredV2 } from './names'
@@ -28,6 +28,10 @@ import type {
   RoleAssignment,
   V2Domain,
 } from './zigens.types'
+
+// Merge by the same spelling as the Relay cursors, before displaying encoded labels.
+const sortedBinding = (name: string | null, bound: BoundName | null) =>
+  bound && { name: name ?? '', bound }
 
 export const registryReads = ({
   zigens,
@@ -173,7 +177,7 @@ export const registryReads = ({
             ({ domainConnection }) =>
               fromConnection(
                 { ...domainConnection, totalCount: null },
-                toV2BoundName,
+                (domain) => sortedBinding(domain.name, toV2BoundName(domain)),
               ),
           ),
         readSecond: (after) =>
@@ -183,16 +187,20 @@ export const registryReads = ({
             ({ domainConnection }) =>
               fromConnection(
                 { ...domainConnection, totalCount: null },
-                (domain) => toV1BoundName(domain, address, nameWrapper),
+                (domain) =>
+                  sortedBinding(
+                    domain.name,
+                    toV1BoundName(domain, address, nameWrapper),
+                  ),
               ),
           ),
         compare: (a, b) =>
           a.name === b.name
-            ? a.namehash.localeCompare(b.namehash)
+            ? a.bound.namehash.localeCompare(b.bound.namehash)
             : a.name < b.name
               ? -1
               : 1,
-        keyOf: (bound) => bound.namehash,
+        keyOf: ({ bound }) => bound.namehash,
       })
       return ResultAsync.combine([isIndexed, boundNames]).map(
         ([indexed, names]): ResolverOverview | null =>
@@ -200,7 +208,10 @@ export const registryReads = ({
             ? {
                 address: toAccount(address) ?? address,
                 mirrorRegistry: null,
-                boundNames: names,
+                boundNames: {
+                  ...names,
+                  items: names.items.map(({ bound }) => bound),
+                },
               }
             : null,
       )

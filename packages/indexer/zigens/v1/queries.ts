@@ -77,7 +77,7 @@ export const RESOLVER_BINDINGS = /* GraphQL */ `
     ) {
       pageInfo { hasNextPage endCursor }
       edges { cursor node {
-        id name owner { id } registrant { id } wrappedOwner { id } resolver { address }
+        id name labelhash parent { name } owner { id } registrant { id } wrappedOwner { id } resolver { address }
       } }
     }
   }

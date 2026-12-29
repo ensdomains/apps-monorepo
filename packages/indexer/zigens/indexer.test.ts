@@ -1,5 +1,5 @@
 import { errAsync, okAsync } from 'neverthrow'
-import { namehash } from 'viem'
+import { labelhash, namehash } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { IndexerReadError } from '../reads/errors'
 import { readAllNames } from '../reads/paging'
@@ -309,6 +309,54 @@ describe('createZigensIndexer', () => {
         cursor: first.value.boundNames.nextCursor,
       }),
     ).toMatchObject({ value: { boundNames: { items: [{ name: 'c.eth' }] } } })
+  })
+
+  it('paginates by the original resolver name even when encoding moves it before b.eth', async () => {
+    const name = 'zZ.eth'
+    const { indexer } = indexerWith({
+      [`${ZIGENS} ResolverActivity`]: () => ({
+        resolver: null,
+        resolvers: [{}],
+      }),
+      [`${ZIGENS_V1} ResolverExists`]: () => ({ resolvers: [{}] }),
+      [`${ZIGENS} ResolverBindings`]: ({ after, first }) =>
+        connection(['b.eth'], after, first),
+      [`${ZIGENS_V1} ResolverBindings`]: ({ after, first }) => {
+        const page = connection([name], after, first).domainConnection
+        return {
+          domainConnection: {
+            ...page,
+            edges: page.edges.map(({ cursor }) => ({
+              cursor,
+              node: { ...v1(name), resolver: { address: ADDRESS } },
+            })),
+          },
+        }
+      },
+    })
+    const first = await indexer.getResolver({ address: ADDRESS, pageSize: 1 })
+    if (first.isErr() || !first.value?.boundNames.nextCursor)
+      return expect.fail('Missing resolver cursor')
+    expect(first.value.boundNames.items).toMatchObject([{ name: 'b.eth' }])
+    expect(
+      await indexer.getResolver({
+        address: ADDRESS,
+        pageSize: 1,
+        cursor: first.value.boundNames.nextCursor,
+      }),
+    ).toMatchObject({
+      value: {
+        boundNames: {
+          items: [
+            {
+              name: `[${labelhash('zZ').slice(2)}].eth`,
+              namehash: namehash(name),
+            },
+          ],
+          nextCursor: null,
+        },
+      },
+    })
   })
 
   it('uses explicit resolver links rather than the canonical domain or inherited default', async () => {

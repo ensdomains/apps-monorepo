@@ -76,16 +76,21 @@ const ENCODED_SUBNAME_LABELHASH = keccak256(toHex(ENCODED_LABEL))
 
 let subnames: readonly Record<string, unknown>[] = []
 let subnamesFail = false
+let hasEmptyFirstPage = false
 
 vi.mock('@/features/profile/hooks/useSubnames', () => ({
   getSubnamePagesQueryOptions: () => ({
     queryKey: ['subnames', NAME],
-    queryFn: () =>
+    queryFn: ({ pageParam }: { readonly pageParam: number }) =>
       subnamesFail
         ? Promise.reject(new Error('bigname down'))
-        : { subnames, totalCount: subnames.length },
+        : {
+            subnames: hasEmptyFirstPage && pageParam === 0 ? [] : subnames,
+            totalCount: subnames.length,
+          },
     initialPageParam: 0,
-    getNextPageParam: () => undefined,
+    getNextPageParam: (_page: unknown, pages: readonly unknown[]) =>
+      hasEmptyFirstPage && pages.length === 1 ? 1 : undefined,
   }),
   getV1SubnamesQueryOptions: () => ({
     queryKey: ['v1Subnames', NAME],
@@ -292,6 +297,7 @@ beforeEach(() => {
   v1State = null
   isV1Unowned = false
   subnamesFail = false
+  hasEmptyFirstPage = false
   subregistryIsRegistry = true
   isRegistryParams.mockReset()
   registriesFail = false
@@ -579,6 +585,40 @@ describe('subnames of a name that is not registered', () => {
       ).length,
     ).toBeGreaterThan(0)
     expect(notice()).toBeInTheDocument()
+  })
+
+  it('resumes a deleted name’s empty page and retries a failed continuation', async () => {
+    const user = userEvent.setup()
+    hasEmptyFirstPage = true
+    subnames = [row('survivor', 'v1')]
+    renderRoute()
+    const more = await screen.findByRole('button', {
+      name: 'Load more subnames',
+    })
+    expect(screen.queryByText(notRegistered)).toBeNull()
+    expect(notice()).toBeNull()
+    subnamesFail = true
+    await user.click(more)
+    expect(await screen.findByText(/couldn’t load more/i)).toBeInTheDocument()
+    subnamesFail = false
+    await user.click(more)
+    expect(
+      (
+        await screen.findAllByRole('button', {
+          name: `Delete survivor.${NAME}`,
+        })
+      )[0],
+    ).toBeInTheDocument()
+    expect(notice()).toBeInTheDocument()
+  })
+
+  it('only declares the deleted parent empty after exhausting the cursor', async () => {
+    hasEmptyFirstPage = true
+    renderRoute()
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Load more subnames' }),
+    )
+    expect(await screen.findByText(notRegistered)).toBeInTheDocument()
   })
 
   it.each([

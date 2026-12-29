@@ -14,6 +14,7 @@ import { LoadingMessage } from '@/components/LoadingMessage'
 import { NameNotRegisteredMessage } from '@/components/NameNotRegisteredMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { MessageCard } from '@/components/ui/message-card'
 import {
   type SubnameRow,
@@ -609,7 +610,15 @@ interface UnregisteredSubnamesContentProps {
 const UnregisteredSubnamesContent = ({
   name,
 }: UnregisteredSubnamesContentProps) => {
-  const { data, isLoading, error } = useInfiniteQuery(
+  const {
+    data,
+    isLoading,
+    error,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = useInfiniteQuery(
     getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
   )
   const hasSubnamesLeft = hasV1Subnames(data?.pages ?? [])
@@ -620,6 +629,22 @@ const UnregisteredSubnamesContent = ({
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
   if (!hasSubnamesLeft && !isListed) {
+    if (hasNextPage)
+      return (
+        <div className="flex flex-col items-center gap-4">
+          <p>There are more entries to check for surviving ENSv1 subnames.</p>
+          {isFetchNextPageError && (
+            <p role="alert">Couldn’t load more subnames. Try again.</p>
+          )}
+          <Button
+            variant="outline"
+            disabled={isFetchingNextPage}
+            onClick={() => void fetchNextPage()}
+          >
+            {isFetchingNextPage ? 'Loading…' : 'Load more subnames'}
+          </Button>
+        </div>
+      )
     return (
       <>
         <NameNotRegisteredMessage
