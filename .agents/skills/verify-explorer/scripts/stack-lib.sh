@@ -108,8 +108,7 @@ ve_compose() {
     VERIFY_RUN="$VE_RUN_ID" VERIFY_LABEL="$VE_LABEL" VERIFY_EPOCH_SLOTS=32 \
     VERIFY_ANVIL_PORT="$VE_ANVIL_PORT" VERIFY_API_PORT="$VE_API_PORT" \
     SEPOLIA_FORK_BLOCK="$VE_FORK_BLOCK" ANVIL_FORK_URL=http://upstream-cache:8548 BIGNAME_IMAGE="$VE_IMAGE" \
-    docker compose -p "$VE_PROJECT" --project-directory "$VE_COPY" \
-    -f "$VE_COPY/docker-compose.yml" -f "$VE_OVERRIDE" --profile bigname "$@"
+    /bin/bash "$VE_CHECKOUT/e2e/infra/runtime/compose.sh" "$VE_COPY" "$VE_OVERRIDE" "$VE_PROJECT" "$@"
 }
 
 # Id of the one container of SERVICE in the run's project that carries the run's label ('' when none).

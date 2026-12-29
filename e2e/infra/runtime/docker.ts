@@ -5,8 +5,13 @@ const environment = { PATH: process.env.PATH, HOME: process.env.HOME }
 let socket: string | undefined
 
 // Docker errors can contain the upstream RPC URL.
-function invoke(args: string[], failure: string, env: NodeJS.ProcessEnv) {
-  const result = spawnSync('docker', args, {
+function invoke(
+  args: string[],
+  failure: string,
+  env: NodeJS.ProcessEnv,
+  command = 'docker',
+) {
+  const result = spawnSync(command, args, {
     encoding: 'utf8',
     env,
     timeout: 120_000,
@@ -38,17 +43,10 @@ export function up(run: Run, ...targets: string[]) {
   const infra = `${import.meta.dirname}/..`
   invoke(
     [
-      'compose',
-      '--env-file',
-      '/dev/null',
-      '-p',
-      run.project,
-      '-f',
-      `${infra}/docker-compose.yml`,
-      '-f',
+      `${import.meta.dirname}/compose.sh`,
+      infra,
       `${infra}/docker-compose.verify.yml`,
-      '--profile',
-      'bigname',
+      run.project,
       'up',
       '-d',
       '--no-build',
@@ -68,6 +66,7 @@ export function up(run: Run, ...targets: string[]) {
       VERIFY_ANVIL_PORT: String(run.anvilPort),
       VERIFY_API_PORT: String(run.apiPort),
     },
+    '/bin/bash',
   )
 }
 

@@ -208,6 +208,10 @@ test('up rejects an incompatible checkout before starting Compose', () => {
   try {
     const scripts = join(state.root, 'e2e/infra/runtime')
     mkdirSync(scripts, { recursive: true })
+    copyFileSync(
+      join(import.meta.dirname, 'compose.sh'),
+      join(scripts, 'compose.sh'),
+    )
     const adapter = '.agents/skills/verify-manager/scripts'
     mkdirSync(join(state.root, adapter), { recursive: true })
     copyFileSync(

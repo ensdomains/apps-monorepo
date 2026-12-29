@@ -1,0 +1,11 @@
+# Use the existing Ubuntu runtime for host Linux binaries. Inherit Anvil's
+# arguments, cache, health check and private network from the verification stack.
+services:
+  anvil:
+    image: ${BIGNAME_IMAGE:?missing bigname image}
+    user: "1000:1000"
+    environment:
+      HOME: /home/foundry
+    volumes:
+      - "${VERIFY_ANVIL:?missing anvil}:/usr/local/bin/anvil:ro"
+      - "${VERIFY_CAST:?missing cast}:/usr/local/bin/cast:ro"

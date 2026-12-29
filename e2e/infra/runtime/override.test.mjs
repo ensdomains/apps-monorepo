@@ -1,24 +1,29 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { bignameImage } from './build-bigname-image.ts'
 
 // Compose renders the actual dependency graph without starting containers or pulling images.
-function render(project, label, port, verify = true) {
+function render(project, label, port, verify = true, path = process.env.PATH) {
   const result = spawnSync(
-    'docker',
+    verify ? '/bin/bash' : 'docker',
     [
-      'compose',
-      '--env-file',
-      '/dev/null',
-      '-p',
-      project,
-      '-f',
-      'docker-compose.yml',
-      ...(verify ? ['-f', 'docker-compose.verify.yml'] : []),
-      '--profile',
-      'bigname',
+      ...(verify
+        ? ['runtime/compose.sh', '.', 'docker-compose.verify.yml', project]
+        : [
+            'compose',
+            '--env-file',
+            '/dev/null',
+            '-p',
+            project,
+            '-f',
+            'docker-compose.yml',
+            '--profile',
+            'bigname',
+          ]),
       'config',
       '--format',
       'json',
@@ -29,7 +34,7 @@ function render(project, label, port, verify = true) {
       cwd: resolve(import.meta.dirname, '..'),
       encoding: 'utf8',
       env: {
-        PATH: process.env.PATH,
+        PATH: path,
         HOME: process.env.HOME,
         SEPOLIA_FORK_URL: 'http://example.invalid',
         ...(verify && {
@@ -46,6 +51,31 @@ function render(project, label, port, verify = true) {
   assert.equal(result.status, 0, result.stderr)
   return JSON.parse(result.stdout)
 }
+
+test('uses local Linux Foundry when both tools are available and falls back without them', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'foundry-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const docker = spawnSync('/bin/bash', ['-c', 'type -P docker'], {
+    encoding: 'utf8',
+  }).stdout.trim()
+  symlinkSync(docker, join(dir, 'docker'))
+  const anvil = () =>
+    render('foundry-test', 'verify-chain.run', 26551, true, dir).services.anvil
+  symlinkSync(process.execPath, join(dir, 'anvil'))
+  assert.match(anvil().image, /^ghcr.io\/foundry-rs\/foundry@/)
+  symlinkSync(process.execPath, join(dir, 'cast'))
+  const service = anvil()
+  if (process.platform !== 'linux')
+    return assert.match(service.image, /^ghcr.io\/foundry-rs\/foundry@/)
+  assert.equal(service.image, bignameImage)
+  for (const tool of ['anvil', 'cast']) {
+    const mount = service.volumes.find(
+      (v) => v.target === `/usr/local/bin/${tool}`,
+    )
+    assert.equal(mount.source, join(dir, tool))
+    assert.equal(mount.read_only, true)
+  }
+})
 
 test('ordinary E2E retains its deep rewind window and shared network', () => {
   const config = render('shared', '', 0, false)
