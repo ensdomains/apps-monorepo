@@ -30,7 +30,7 @@ Preconditions:
 - **Stranger (`edit-stranger`).** Open `/`, call `switchAccount(3)`, then `connectWallet()`. Under `Your names`, check `getByRole('button', { name: /^Wallet menu for / })` for the active account's primary name or shortened address (`0x90F…906`). On a name page, the same button is in the desktop sidebar footer or the mobile `Sidebar` sheet after clicking `Open navigation`.
   The records page has no `Edit records` link. `/<label>.eth/edit-records` shows `Permission Denied` and `You don't have permission to edit records for`, with no `Add record` and no `Save N change`. `wallet.jsonl` holds the two connect approvals only. On the chain, `stack.sh "$RUN_DIR" cast call --from <accounts[3]> <resolver> 'setText(bytes,string,string)' <dns name> description x` reverts with `EACUnauthorizedAccountRoles`. The same `--from <accounts[0]>` returns `0x` (`cast call` writes nothing).
 - **No wallet (`edit-disconnected`).** Before connecting: the records page shows the row and no `Edit records` link; `/<label>.eth/edit-records` shows `Wallet not connected` and no `Add record`.
-- **Proof.** `video.webm`, `video.gif` and the screenshots of the queued change, the saved and the changed value after the reload, `Permission Denied` per viewport; `wallet.jsonl` with one `eth_sendTransaction` per save; the `evidence/chain/` files.
+- **Proof.** `video.webm` and the screenshots of the queued change, the saved and the changed value after the reload, `Permission Denied` per viewport; `wallet.jsonl` with one `eth_sendTransaction` per save; the `evidence/chain/` files.
 
 ## Gotchas
 

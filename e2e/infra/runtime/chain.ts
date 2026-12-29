@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { anvilResult, fundedAccounts } from './anvil.ts'
 import { bignameImage, checkImage } from './build-bigname-image.ts'
-import { docker, inventory, prepare, runningService } from './compose.ts'
 import { checkDeployment, consumers, type Deployment } from './deployment.ts'
+import { docker, inventory, prepare, runningService } from './docker.ts'
 
 const worktree = resolve(import.meta.dirname, '../../..')
 const infra = join(worktree, 'e2e/infra')

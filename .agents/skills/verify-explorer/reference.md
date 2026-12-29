@@ -5,7 +5,7 @@
 - Every port this skill picks is inside `VERIFY_EXPLORER_PORTS` (default `26600-26649`): one port per dev or preview run, three per stack run (the app, Anvil, the bigname API). The other listeners of a preview take OS-picked loopback ports. Start servers only with `launch.sh`.
 - Runs are isolated: each has its own port, its own slot (Vite cache, HOME, XDG folders, build output, Worker root) and no persisted Worker state. A stack run also has its own Compose project, network and volumes. Several runs of any mode can run at once from one checkout.
 - Docker only in stack mode, on the current Docker engine, whose name launch prints. Start, stop, change or remove only containers, volumes and networks of the run's own Compose project, and only through `launch.sh`, `stack.sh` and `cleanup.sh`, or the `docker restart` of the run's runner that the doctor names. Never prune, never remove by a pattern, never remove an image, never change an engine setting. The shared e2e stack (`pnpm e2e:infra:up`) and every other container on the engine stay untouched.
-- Write only inside the checkout and the system temp folder. Run state goes to `VERIFY_EXPLORER_HOME` (default `/tmp/verify-explorer`). Never install packages or browsers or download tools. Use ffmpeg only if it is already on the PATH.
+- Write only inside the checkout and the system temp folder. Run state goes to `VERIFY_EXPLORER_HOME` (default `/tmp/verify-explorer`). Never install packages or browsers or download tools.
 - If images are missing, stop. Only the Docker engine owner runs the launcher's `docker pull` commands for shared images. Explain the [bigname build](#the-bigname-image) downloads, time and disk use before running the builder, and run it only at the owner's explicit request. Retry launch after setup.
 - Stop servers only with `cleanup.sh`. Never kill by process name. Before any manual kill, print `ps -o pid,ppid,command -p <pid>` and kill only a pid recorded in a run's `run.json`.
 - Never delete a directory tree. Evidence and slot scratch stay. The exceptions are a stack run's copy of `e2e/infra`, which `cleanup.sh` removes file by file, and the bigname clone of `build-bigname-image.sh`, which it removes the same way when it ends.
@@ -23,8 +23,8 @@ What launch does, in order (progress lines on stderr, at least every 20 s while 
 
 1. Prints the Docker engine (`docker context <name>` or `DOCKER_HOST`), checks the Compose version and verifies the required images before claiming ports. For missing images, launch prints the owner's pull commands for shared images or the build command for bigname and exits. If the bigname labels conflict, ask the owner to check the tag.
 2. Claims three ports of `VERIFY_EXPLORER_PORTS`: the app, Anvil and the bigname API.
-3. Copies the tracked files of `e2e/infra` (as they are in the working tree; untracked files such as a local `.env` stay behind) to `stack/infra/` in the run folder, and changes two values there and nowhere else: Anvil's `--slots-in-an-epoch` from `1024` to `32` in `docker-compose.yml`, and the blocks mined at the start from `FINALITY_DEPTH=2048` to `64` in `scripts/start-local-env.sh`. When either line is not there exactly once, launch fails with a sentence that says the shared stack has moved on. The runner's own `ANVIL_SLOTS_IN_AN_EPOCH=1024` stays: with 32 its start would lie above the contracts of the 2026-12-07 Sepolia redeploy. `evidence/stack/copy-changes.diff` shows the two lines.
-4. Names the Compose project `verify-explorer-<run id in lower case>` and writes `stack/compose.override.yaml`. Only Anvil and the bigname API publish ports, both on `127.0.0.1`. The network is `<project>_e2e` (the cache init joins `<project>_default`). Every service and project volume, including `<project>_anvil-fork-cache`, carries the label `verify-explorer.run=<run id>`. Launch rechecks the images in the rendered configuration (`evidence/stack/compose-summary.txt`). A missing image here triggers cleanup and exit 1. Filtered Compose output goes to `evidence/stack/compose-up.log`.
+3. Copies tracked `e2e/infra` files and uses `docker-compose.verify.yml` with 32 slots per epoch. The launcher mines 64 blocks before starting bigname.
+4. Names the Compose project `verify-explorer-<run id in lower case>` and uses the shared override at `stack/compose.override.yaml`. Only Anvil and the bigname API publish ports, both on `127.0.0.1`. The network is `<project>_e2e` (the cache init joins `<project>_default`). Every service and project volume, including `<project>_anvil-fork-cache`, carries the label `verify-explorer.run=<run id>`. Launch rechecks the images in the rendered configuration (`evidence/stack/compose-summary.txt`). A missing image here triggers cleanup and exit 1. Filtered Compose output goes to `evidence/stack/compose-up.log`.
 5. Starts `upstream-cache`, `anvil-cache-init` and `anvil` (Anvil forks through the cache, as `start-local-env.sh` does), waits until Anvil is healthy, then mines the copy's 64 blocks one second apart up to now.
 6. Prepares the wallet's accounts as the browser tests' wallet fixture does: Anvil accounts 0 to 3 become plain accounts with 10,000 ETH each, and account 0 gets 10,000 USDC and DAI (`evidence/stack/wallet-accounts.txt`).
 7. Starts `bigname-postgres`, `bigname-init`, `bigname-roles`, `bigname-rpc`, `bigname-runner` and `bigname-api`. Ready means bigname's `/v1/status` reports an `indexed_block` at the chain's head, within `VERIFY_EXPLORER_STACK_TIMEOUT`. Its `status` may read `degraded` while caught up; launch does not wait on it.
@@ -89,7 +89,7 @@ Read-only except for its report, `evidence/doctor-<time>.txt` (a `-2` suffix whe
 5. HEAD and the tree fingerprint match launch. Preview: a mismatch is a `FAIL` line starting `STALE`; relaunch. Dev: reported as an `INFO` line only.
 6. `GET /` is 200 and contains `<title>ENS Explorer App</title>`.
 7. Preview only: `GET /og/default.png` is 200 `image/png`, and the HTML of `/` carries `<meta property="og:image"`.
-8. Browser smoke: the doctor's own check, `scripts/doctor-smoke.mjs`, run through `drive.mjs` at desktop with video and no GIF: `/` shows the combobox named `Search for a name, wallet, or contract` and no uncaught page error. It is part of the doctor, not a check of any change. `--quick` skips it.
+8. Browser smoke: the doctor's own check, `scripts/doctor-smoke.mjs`, run through `drive.mjs` at desktop with video: `/` shows the combobox named `Search for a name, wallet, or contract` and no uncaught page error. It is part of the doctor, not a check of any change. `--quick` skips it.
 
 Stack mode adds, before the smoke (a check on another engine than the run's fails and skips the rest):
 
@@ -122,7 +122,7 @@ When the doctor runs the browser check, it adds a `<time>-doctor-smoke-desktop` 
 5. Read each viewport's `SUMMARY.md`, any `-failure.png`, `console.jsonl` and `network.jsonl`, then report (see Evidence).
 
 ```bash
-node .agents/skills/verify-explorer/scripts/drive.mjs --run "$RUN_DIR" --script <path> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--no-gif] [--wallet]
+node .agents/skills/verify-explorer/scripts/drive.mjs --run "$RUN_DIR" --script <path> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--wallet]
 ```
 
 - `--script` accepts an absolute path or one relative to the current folder. The evidence folder takes the script's base name. Inside the skill folder, only `scripts/snapshot.mjs` and the doctor's `scripts/doctor-smoke.mjs` are allowed.
@@ -131,28 +131,26 @@ node .agents/skills/verify-explorer/scripts/drive.mjs --run "$RUN_DIR" --script 
 - `--viewport` defaults to `both`: desktop 1280x800, then mobile 390x844 with touch. Each viewport gets a fresh Chromium context with locale `en-US` and timezone UTC.
 - Third-party analytics and support hosts are blocked by default: `edge.ens.domains` (PostHog), `posthog.com`, `pulse.walletconnect.org`, `intercom.io`, `intercomcdn.com`, `intercomassets.com`, `intercom-attachments.com`, subdomains included. An unblocked home page load on 2026-12-09, before any consent, made one GET to `edge.ens.domains` under `/array/<project key>/` (PostHog remote config), one GET of the Intercom widget script from `widget.intercom.io`, and one POST to `pulse.walletconnect.org/e`. Runs with the block on also logged a blocked POST to `edge.ens.domains/flags/`. Each blocked request is logged in `network.jsonl` with `"blocked":true`. `--allow-third-party` turns the block off. The consent banner still appears with the block on.
 - `--trace` also writes a Playwright `trace.zip`.
-- `--no-gif` makes no GIF. The doctor passes it for its own check.
 - `--label` and `--path` are recorded in `result.json` and `SUMMARY.md`; neither changes the folder name.
 - For a `stack --no-app` run, relaunch without `--no-app` before driving pages. The driver checks the run status and requires a live server process that owns port `P`.
 - Drives of different runs can run at the same time. The browser keeps the real HOME and the shared Playwright browser install; each drive gets its own Chromium context and evidence folder.
 - Exit 0: the script passed at every viewport. Exit 1: it failed at a viewport. Exit 2: harness or run-health error.
-- Prints `RESULT=pass|fail <script> <viewport>`, `ERROR=<first line>` on failure, a `GIF=` line, and `EVIDENCE=<folder>` per viewport.
+- Prints `RESULT=pass|fail <script> <viewport>`, `ERROR=<first line>` on failure, and `EVIDENCE=<folder>` per viewport.
 
 Per viewport it writes `evidence/drives/<UTC time>-<script>-<viewport>/`:
 
 | File | Content |
 |---|---|
 | `video.webm` | video of the whole context, sized to the viewport |
-| `video.gif` | GIF of the video when ffmpeg can encode it and `--no-gif` is absent (see GIF below) |
 | `wallet.jsonl` | with `--wallet`, each approval's time, request kind and outcome |
 | `NN-<step>.png`, `NN-<step>.aria.yml` | screenshot and ARIA snapshot after each step |
 | `NN-<step>-failure.png`, `NN-<step>-failure.aria.yml` | the same at the moment a step threw |
 | `console.jsonl` | console messages and uncaught page errors (`"type":"pageerror"`) |
 | `network.jsonl` | method, URL, status, resource type, failure text, blocked requests |
-| `result.json` | script, feature, viewport, pass or fail, error, steps with artifact paths, notes, final URL, run mode, HEAD, video, GIF outcome |
+| `result.json` | script, feature, viewport, pass or fail, error, steps with artifact paths, notes, final URL, run mode, HEAD, video |
 | `script.mjs` | copy of the script that ran |
 | `trace.zip` | with `--trace` only |
-| `SUMMARY.md` | the result, the video and GIF, and the list of artifacts |
+| `SUMMARY.md` | the result, the video, and the list of artifacts |
 
 ### Script contract
 
@@ -185,7 +183,7 @@ What each helper does:
 - `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
 - `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
 
-What makes a run pass: the default export resolves without throwing at that viewport, and, when `meta.failOnPageError` is true, the page raised no uncaught error. Anything thrown fails the viewport: a failed `expect`, a locator timeout, an error of your own. The video and the GIF never change the verdict.
+The scenario passes when its default export resolves and, if `meta.failOnPageError` is true, the page raised no uncaught error. A failed assertion, locator timeout or other thrown error fails that viewport.
 
 How to write it:
 
@@ -195,16 +193,6 @@ How to write it:
 - Scope a locator to its region when the same accessible name appears more than once: the main content (`page.getByRole('main')`) or a named dialog, such as the mobile sidebar sheet (`page.getByRole('dialog', { name: 'Sidebar' })`). The desktop sidebar has no landmark role; scoping to `main` leaves it out. The sidebar and the page often repeat link names: on `/tld/eth` at desktop, `eth` is a sidebar link (to `/tld/eth`) and a link in the history list (to `/eth`), so `page.getByRole('link', { name: 'eth', exact: true })` fails in strict mode.
 - When Playwright reports that another element intercepts pointer events, the control is covered for a user too. Report it as a finding with the step's `-failure.png`. Never click through with `force: true` or `dispatchEvent`; drive the visible control a user would click instead. Observed on 2026-12-09: on `/tld/eth` the owner's `Wallet Address` icon link is covered at both viewports and the truncated address link next to it takes the click; on a name page the `Parent` chip did not take the click in a cold run.
 - The script belongs to this check. It is not kept in the skill; a new page worth mapping gets a feature file (see `features/README.md`, Feature entry contract).
-
-### GIF
-
-- After each drive whose video was written, `drive.mjs` makes `video.gif` beside `video.webm` when the first `ffmpeg` on the PATH has a GIF encoder. The ffmpeg that comes with Playwright cannot write a GIF.
-- About 8 pictures a second, at most 960 px wide (the 390 px mobile video keeps its width).
-- GitHub takes a GIF of up to 10 MB in a pull request. A larger one is made again at 6 pictures a second and 640 px, then at 5 and 480 px; the result says it was made smaller and how large the first one was. A GIF still over 10 MB after the last attempt is kept, marked `over-limit`.
-- With no such ffmpeg it makes none and says so: `GIF=none none: no ffmpeg with a GIF encoder on PATH ...`. Name the missing tool in your report; never install it.
-- Measured on 2026-12-10 in a dev run, a four-step script of about 10 s per viewport: 0.9 MB GIFs, made in 0.5 s (desktop, 960x600) and 0.3 s (mobile, 390x844).
-- The conversion has a time limit of 120 s across its attempts. Past it, `drive.mjs` ends the one ffmpeg it started and reports `timeout`.
-- The outcome is in the `GIF=` line, in `result.json` under `gif` (`status`: `made`, `over-limit`, `none`, `timeout`, `failed` or `skipped`; `bytes`, `fps`, `width`, `reason`, and each attempt) and in `SUMMARY.md`.
 
 ## Probe (Worker routes)
 
@@ -221,8 +209,7 @@ How to write it:
 
 ## Evidence
 
-- Cite the evidence folder of every drive and probe in the report, with the `video.webm` path of every browser run and its `video.gif` when one was made (the GIF is the one to add to a pull request). Every browser run keeps its video, passing or failing. Your script stays in `evidence/scripts/` when you wrote it there, and a copy of it is in each drive folder as `script.mjs`.
-- Before attaching a GIF to a pull request, watch it and leave it out if it shows anything private.
+- Cite the evidence folder and `video.webm` for each run. Review recordings for private information before sharing.
 - Exercise the real user path: search, links, buttons and the sidebar, the way a user reaches the feature. No internal setters, test-only endpoints or storage edits. On a stack run, setting up the chain with `stack.sh cast` (a balance, a mined block) is allowed around a drive, never in place of the user action the feature is about.
 - On a stack run, check a write on the chain (`stack.sh cast call`) and in bigname (`stack.sh api`) as well as on the page, and cite the `evidence/chain/` files.
 - Capture the action and the resulting state: a step per user action, each with its screenshot and ARIA snapshot. Assert the end state (URL, heading, row, message), not only that a page loaded.

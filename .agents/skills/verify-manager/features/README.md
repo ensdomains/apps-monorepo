@@ -29,7 +29,7 @@ VM=.agents/skills/verify-manager/scripts/verify-manager
 
 ## Proof and skip reporting
 
-- Every drive writes a run folder in `.verify/manager/runs/`. UI proof is `report.json` with `"verdict": "pass"`, the step screenshots, `final.png`, `final.aria.yml`, `video.webm` and the copy of your script, `script.mjs`. A `video.gif` beside the video is for a pull request; it is not part of the verdict.
+- Every drive writes a run folder in `.verify/manager/runs/`. UI proof is `report.json` with `"verdict": "pass"`, the step screenshots, `final.png`, `final.aria.yml`, `video.webm` and the copy of your script, `script.mjs`.
 - Record the feature id and entry point in `--label` and in the report you give.
 - Report an unreachable path with the attempted command and the unmet precondition.
 - Report a skipped entry point as skipped, never as verified through a different path.

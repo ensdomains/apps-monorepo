@@ -4,32 +4,26 @@
 //   node drive.mjs <script.mjs> --base-url URL --evidence DIR --worktree DIR
 //        [--instance ID] [--slot K] [--head SHA] [--viewport desktop|mobile]
 //        [--label TEXT] [--consent denied|pending] [--out DIR] [--timeout SECONDS]
-//        [--gif auto|off]
 //
 // The script (the agent's own, written for its change) default-exports
 //   async ({ page, context, baseURL, step, expect, log, hydrated }) => void.
-// Verdicts: pass, fail, timeout, interrupted, error. The GIF never changes a verdict.
+// Verdicts: pass, fail, timeout, interrupted, error.
 // Exit codes: 0 pass, 1 script failed or timed out, 2 harness error or signal.
-import { spawnSync } from 'node:child_process'
 import { createHook } from 'node:async_hooks'
 import { createRequire } from 'node:module'
 import {
-  accessSync,
   appendFileSync,
-  constants as fsConstants,
   copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   realpathSync,
   renameSync,
-  rmSync,
   rmdirSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { basename, delimiter, join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkStack, injectWallet, restrictBrowser } from './stack.mjs'
 
@@ -62,8 +56,6 @@ if (!['denied', 'pending'].includes(consent)) harnessError('--consent must be de
 const timeoutSeconds = Number(options.timeout ?? 300)
 if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) harnessError('--timeout must be a positive number of seconds')
 if (timeoutSeconds > 86_400) harnessError('--timeout is in seconds, at most 86400 (one day)')
-const gifMode = options.gif ?? 'auto'
-if (!['auto', 'off'].includes(gifMode)) harnessError('--gif must be auto or off')
 if (!existsSync(options.journey)) harnessError(`script ${options.journey} not found`)
 
 const requireFromE2e = createRequire(join(options.worktree, 'e2e/package.json'))
@@ -147,107 +139,6 @@ const report = {
   verdict: 'error',
   error: null,
   harnessError: null,
-  gif: null,
-}
-
-// ------------------------------------------------------------------ GIF
-// A GIF of the run beside video.webm, for a pull request. Needs a full ffmpeg on
-// PATH; the ffmpeg that comes with Playwright cannot write a GIF. The GIF never
-// changes the verdict.
-const GIF_LIMIT_BYTES = 10_000_000 // GitHub takes a GIF of up to 10 MB in a pull request
-const GIF_TIME_LIMIT_MS = 120_000 // the whole conversion, every attempt included
-const GIF_ATTEMPTS = [
-  { fps: 8, maxWidth: 960 },
-  { fps: 6, maxWidth: 720 },
-  { fps: 5, maxWidth: 540 },
-]
-
-const findOnPath = (name) => {
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir) continue
-    const candidate = join(dir, name)
-    try {
-      accessSync(candidate, fsConstants.X_OK)
-      return candidate
-    } catch {
-      // not in this folder
-    }
-  }
-  return null
-}
-
-// Runs one ffmpeg child. When the time limit passes, spawnSync ends that child,
-// and only that child, through its own handle with SIGKILL.
-const runFfmpeg = (ffmpeg, args, ms) =>
-  spawnSync(ffmpeg, args, {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8',
-    timeout: Math.max(1, ms),
-    killSignal: 'SIGKILL',
-    maxBuffer: 4 * 1024 * 1024,
-  })
-
-const lastLine = (text) => redact(String(text ?? '').trim().split('\n').pop() ?? '')
-
-const removeOwnGif = (gifFile) => {
-  try {
-    unlinkSync(gifFile)
-  } catch {
-    // nothing was written
-  }
-}
-
-const makeGif = (videoFile) => {
-  const gifFile = join(outDir, 'video.gif')
-  const paletteFile = join(outDir, 'palette.png')
-  const ffmpeg = findOnPath('ffmpeg')
-  if (!ffmpeg) {
-    return { file: null, note: 'no ffmpeg on PATH, so no GIF was made (the ffmpeg that comes with Playwright cannot write one)' }
-  }
-  const deadline = Date.now() + GIF_TIME_LIMIT_MS
-  const probe = runFfmpeg(ffmpeg, ['-hide_banner', '-encoders'], Math.min(15_000, GIF_TIME_LIMIT_MS))
-  if (probe.status !== 0 || !/^\s*V\S*\s+gif\s/m.test(probe.stdout ?? '')) {
-    return { file: null, ffmpeg, note: `${ffmpeg} has no GIF encoder, so no GIF was made` }
-  }
-  for (const [index, attempt] of GIF_ATTEMPTS.entries()) {
-    const left = deadline - Date.now()
-    if (left <= 0) {
-      removeOwnGif(gifFile)
-      return { file: null, ffmpeg, note: `the GIF conversion reached its time limit of ${GIF_TIME_LIMIT_MS / 1000} s, so no GIF was made` }
-    }
-    const scale = `fps=${attempt.fps},scale='min(${attempt.maxWidth},iw)':-1:flags=lanczos`
-    const convert = (input, output) => runFfmpeg(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', videoFile, ...input, output], deadline - Date.now())
-    // Two calls: one call for the palette and the GIF keeps every picture in memory.
-    const palette = convert(['-vf', `${scale},palettegen=stats_mode=diff`], paletteFile)
-    const result = palette.status === 0
-      ? convert(['-i', paletteFile, '-lavfi', `${scale}[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0'], gifFile)
-      : palette
-    rmSync(paletteFile, { force: true })
-    if (result.error?.code === 'ETIMEDOUT') {
-      removeOwnGif(gifFile)
-      return { file: null, ffmpeg, note: `the GIF conversion passed its time limit of ${GIF_TIME_LIMIT_MS / 1000} s and its ffmpeg was ended, so no GIF was made` }
-    }
-    if (result.signal) {
-      removeOwnGif(gifFile)
-      return { file: null, ffmpeg, note: `ffmpeg ended with ${result.signal}, so no GIF was made` }
-    }
-    if (result.status !== 0 || !existsSync(gifFile)) {
-      removeOwnGif(gifFile)
-      return { file: null, ffmpeg, note: `ffmpeg could not write the GIF (exit ${result.status}): ${lastLine(result.stderr || result.error?.message)}` }
-    }
-    const bytes = statSync(gifFile).size
-    const made = { file: basename(gifFile), bytes, fps: attempt.fps, maxWidth: attempt.maxWidth, reduced: index > 0, ffmpeg }
-    if (bytes <= GIF_LIMIT_BYTES) {
-      return {
-        ...made,
-        note: index > 0 ? `made smaller to stay within GitHub's 10 MB limit: ${attempt.fps} pictures a second, at most ${attempt.maxWidth} px wide` : null,
-      }
-    }
-    if (index === GIF_ATTEMPTS.length - 1) {
-      return { ...made, note: `still over GitHub's 10 MB limit at ${attempt.fps} pictures a second and ${attempt.maxWidth} px; trim the video before attaching it` }
-    }
-  }
-  return { file: null, ffmpeg, note: 'no GIF was made' }
 }
 
 const writeReports = (videoName) => {
@@ -265,7 +156,6 @@ const writeReports = (videoName) => {
     `- started: ${report.startedAt}`,
     `- finished: ${report.finishedAt}`,
     `- video: ${report.video ?? 'none'}`,
-    `- gif: ${report.gif?.file ? `${report.gif.file} (${(report.gif.bytes / 1_000_000).toFixed(2)} MB, ${report.gif.fps} pictures a second, at most ${report.gif.maxWidth} px wide)` : 'none'}${report.gif?.note ? `; ${report.gif.note}` : ''}`,
     ...(report.harnessError ? [`- harness error: ${report.harnessError}`] : []),
     '',
     '## Steps',
@@ -574,23 +464,7 @@ try {
 } catch {
   // a non-empty video-tmp stays as evidence
 }
-if (gifMode === 'off') {
-  report.gif = null
-} else if (videoName === null) {
-  report.gif = { file: null, note: 'no video was written, so no GIF was made' }
-} else if (outcome.kind === 'signal') {
-  report.gif = { file: null, note: `the run was interrupted (${outcome.name}), so no GIF was made` }
-} else {
-  report.gif = makeGif(join(outDir, videoName))
-}
 writeReports(videoName)
 isReported = true
 process.stdout.write(`verdict=${report.verdict} evidence=${outDir}\n`)
-if (report.gif) {
-  process.stdout.write(
-    report.gif.file
-      ? `gif=${join(outDir, report.gif.file)} bytes=${report.gif.bytes}${report.gif.note ? ` note=${report.gif.note}` : ''}\n`
-      : `gif=none note=${report.gif.note}\n`,
-  )
-}
 process.exit(exitCode)

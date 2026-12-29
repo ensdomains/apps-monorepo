@@ -155,7 +155,7 @@ services:
       # bigname treats a finalized block that disappears as fatal, so this has
       # to stay deeper than any evm_revert a test does.
       - --slots-in-an-epoch
-      - '1024'
+      - "${VERIFY_EPOCH_SLOTS:-1024}"
       # 1.9 defaults to Amsterdam, whose gas repricing makes forked contracts run
       # out of gas. BPO2 is what 1.7.1 defaulted to and what Sepolia runs.
       - --hardfork

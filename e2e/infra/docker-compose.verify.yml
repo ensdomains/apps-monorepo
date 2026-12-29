@@ -1,0 +1,45 @@
+# Use with docker-compose.yml and a unique project (-p). Start only Anvil and
+# the bigname runner/API; Compose includes their dependencies.
+x-owner: &owner
+  labels:
+    - "${VERIFY_LABEL:-verify-chain.run}=${VERIFY_RUN:?missing run ID}"
+
+x-private: &private
+  <<: *owner
+  pull_policy: never
+
+services:
+  upstream-cache: *private
+  anvil-cache-init: *private
+  anvil:
+    <<: *private
+    ports: !override
+      - "127.0.0.1:${VERIFY_ANVIL_PORT:?missing RPC port}:8545"
+
+  bigname-postgres:
+    <<: *private
+    ports: !reset []
+  bigname-init: *private
+  bigname-roles: *private
+  bigname-rpc: *private
+  bigname-runner:
+    <<: *private
+    environment:
+      # Start below the December registries even with short Anvil epochs.
+      BIGNAME_START: ensv2
+  bigname-api:
+    <<: *private
+    ports: !override
+      - "127.0.0.1:${VERIFY_API_PORT:?missing API port}:3000"
+
+networks:
+  default: *owner
+  e2e:
+    <<: *owner
+    name: "${COMPOSE_PROJECT_NAME}_e2e"
+
+volumes:
+  anvil-fork-cache: *owner
+  anvil-upstream-cache: *owner
+  bigname-data: *owner
+  bigname-rpc-cache: *owner

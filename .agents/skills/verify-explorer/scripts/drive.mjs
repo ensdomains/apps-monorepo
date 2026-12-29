@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Usage: node .agents/skills/verify-explorer/scripts/drive.mjs --run RUN_DIR --script <path>
-//          [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--no-gif] [--wallet]
+//          [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--wallet]
 // Drives one script, written by the agent for the change it checks, in headless Chromium
-// against a live run, once per viewport, and writes video, a GIF of the video, screenshots,
+// against a live run, once per viewport, and writes video, screenshots,
 // ARIA snapshots, console and network logs into RUN_DIR/evidence/drives/<time>-<script>-<viewport>/.
 // --wallet (stack runs only): the headless wallet of the browser tests, on the run's own Anvil.
 // Exit 0: the script passed at every viewport. 1: it failed. 2: harness or run-health error.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -49,11 +49,10 @@ const harnessError = (message) => {
 }
 
 const USAGE =
-  'usage: node .agents/skills/verify-explorer/scripts/drive.mjs --run RUN_DIR --script <path> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--no-gif] [--wallet]'
+  'usage: node .agents/skills/verify-explorer/scripts/drive.mjs --run RUN_DIR --script <path> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--wallet]'
 const FLAGS = {
   '--trace': 'trace',
   '--allow-third-party': 'allowThirdParty',
-  '--no-gif': 'noGif',
   '--wallet': 'wallet',
 }
 
@@ -76,7 +75,6 @@ const parseArgs = (argv) => {
     label: '',
     trace: false,
     allowThirdParty: false,
-    noGif: false,
     wallet: false,
   }
   for (let i = 0; i < argv.length; i++) {
@@ -188,148 +186,6 @@ const resolveScript = (value) => {
   return real
 }
 
-// GIF of each drive's video, made with a full ffmpeg on PATH. Playwright's own ffmpeg
-// cannot write a GIF. GitHub takes a GIF of up to 10 MB in a pull request, so a larger
-// one is made again with fewer pictures a second and a smaller width.
-const GIF_MAX_BYTES = 10 * 1024 * 1024
-const GIF_TIME_LIMIT_MS = 120_000
-const GIF_ATTEMPTS = [
-  { fps: 8, maxWidth: 960 },
-  { fps: 6, maxWidth: 640 },
-  { fps: 5, maxWidth: 480 },
-]
-
-let ffmpegLookup
-// The first ffmpeg on PATH, when it has the gif encoder; otherwise null.
-const fullFfmpeg = () => {
-  if (ffmpegLookup !== undefined) return ffmpegLookup
-  ffmpegLookup = null
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
-    if (!dir) continue
-    const file = path.join(dir, 'ffmpeg')
-    try {
-      fs.accessSync(file, fs.constants.X_OK)
-    } catch {
-      continue
-    }
-    try {
-      const encoders = execFileSync(file, ['-hide_banner', '-encoders'], {
-        encoding: 'utf8',
-        timeout: 15_000,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      })
-      if (/^\s*V\S*\s+gif\s/m.test(encoders)) ffmpegLookup = file
-    } catch {}
-    break
-  }
-  return ffmpegLookup
-}
-
-// One conversion, ended through its own child handle when its time limit passes.
-const convertToGif = (ffmpeg, input, output, { fps, width }, limitMs) =>
-  new Promise((resolve) => {
-    const filter = `fps=${fps},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5`
-    const child = spawn(
-      ffmpeg,
-      ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-vf', filter, '-loop', '0', output],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
-    )
-    let stderr = ''
-    let timedOut = false
-    child.stderr.on('data', (data) => {
-      stderr = (stderr + data).slice(-2000)
-    })
-    const timer = setTimeout(() => {
-      timedOut = true
-      child.kill('SIGKILL')
-    }, limitMs)
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      resolve({ ok: false, reason: `ffmpeg did not start: ${error.message}` })
-    })
-    child.on('close', (code, signal) => {
-      clearTimeout(timer)
-      if (timedOut)
-        resolve({
-          ok: false,
-          timedOut: true,
-          reason: `the conversion passed its time limit of ${Math.round(limitMs / 1000)} s and was ended`,
-        })
-      else if (code === 0) resolve({ ok: true })
-      else
-        resolve({
-          ok: false,
-          reason: `ffmpeg exited ${code ?? signal}: ${stderr.trim().split('\n').at(-1) ?? ''}`,
-        })
-    })
-  })
-
-const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
-
-const makeGif = async (dir, viewportWidth) => {
-  const ffmpeg = fullFfmpeg()
-  if (!ffmpeg)
-    return {
-      status: 'none',
-      reason:
-        'no ffmpeg with a GIF encoder on PATH (the ffmpeg that comes with Playwright cannot write a GIF)',
-    }
-  const input = path.join(dir, 'video.webm')
-  const output = path.join(dir, 'video.gif')
-  const deadline = Date.now() + GIF_TIME_LIMIT_MS
-  const tried = []
-  for (const attempt of GIF_ATTEMPTS) {
-    const settings = {
-      fps: attempt.fps,
-      width: Math.min(attempt.maxWidth, viewportWidth),
-    }
-    const left = deadline - Date.now()
-    if (left <= 0) break
-    const started = Date.now()
-    const outcome = await convertToGif(ffmpeg, input, output, settings, left)
-    if (!outcome.ok) {
-      fs.rmSync(output, { force: true })
-      return {
-        status: outcome.timedOut ? 'timeout' : 'failed',
-        reason: outcome.reason,
-        tried,
-      }
-    }
-    const bytes = fs.statSync(output).size
-    tried.push({ ...settings, bytes, ms: Date.now() - started })
-    if (bytes <= GIF_MAX_BYTES) {
-      return {
-        status: 'made',
-        file: 'video.gif',
-        bytes,
-        ...settings,
-        reduced: tried.length > 1,
-        reason:
-          tried.length > 1
-            ? `made smaller: the first GIF (${tried[0].fps} fps, ${tried[0].width} px) was ${mb(tried[0].bytes)}, over the 10 MB GitHub takes`
-            : null,
-        tried,
-      }
-    }
-  }
-  const last = tried.at(-1)
-  return {
-    status: 'over-limit',
-    file: 'video.gif',
-    bytes: last.bytes,
-    fps: last.fps,
-    width: last.width,
-    reduced: tried.length > 1,
-    reason: `still ${mb(last.bytes)} after ${tried.length} attempts, over the 10 MB GitHub takes; attach the video instead`,
-    tried,
-  }
-}
-
-const gifLine = (dir, gif) =>
-  gif.file
-    ? `GIF=${path.join(dir, gif.file)} ${gif.bytes} bytes (${mb(gif.bytes)}), ${gif.fps} fps, ${gif.width} px wide${gif.reason ? `; ${gif.reason}` : ''}`
-    : `GIF=none ${gif.status}: ${gif.reason}`
-
 const stamp = () =>
   new Date()
     .toISOString()
@@ -408,7 +264,6 @@ const runViewport = async ({
     startedAt: new Date().toISOString(),
     finishedAt: null,
     video: 'video.webm',
-    gif: null,
     trace: args.trace ? 'trace.zip' : null,
     stack: stack ? { rpcUrl: stack.rpcUrl, bignameUrl: stack.bignameUrl } : null,
     wallet: walletKit
@@ -613,18 +468,7 @@ const runViewport = async ({
   await browser.close()
   if (video) fs.renameSync(await video.path(), path.join(dir, 'video.webm'))
   result.finishedAt = new Date().toISOString()
-  // The GIF never changes the verdict.
-  if (!fs.existsSync(path.join(dir, 'video.webm'))) {
-    result.video = null
-    result.gif = { status: 'none', reason: 'no video was written' }
-  } else if (args.noGif) {
-    result.gif = { status: 'skipped', reason: '--no-gif' }
-  } else {
-    result.gif = await makeGif(dir, options.viewport.width).catch((error) => ({
-      status: 'failed',
-      reason: String(error?.message ?? error).split('\n')[0],
-    }))
-  }
+  if (!fs.existsSync(path.join(dir, 'video.webm'))) result.video = null
   fs.writeFileSync(
     path.join(dir, 'result.json'),
     `${JSON.stringify(result, null, 2)}\n`,
@@ -633,7 +477,6 @@ const runViewport = async ({
   console.log(`RESULT=${result.status} ${scriptName} ${viewportName}`)
   if (result.status !== 'pass')
     console.log(`ERROR=${String(result.error).split('\n')[0]}`)
-  console.log(gifLine(dir, result.gif))
   console.log(`EVIDENCE=${dir}`)
   return result.status === 'pass'
 }
@@ -663,11 +506,6 @@ const writeSummary = (dir, result) => {
       ? [`- Error: ${String(result.error).split('\n')[0]}`]
       : []),
     `- Video: ${result.video ?? 'none'}`,
-    `- GIF: ${
-      result.gif?.file
-        ? `${result.gif.file}, ${mb(result.gif.bytes)}, ${result.gif.fps} fps, ${result.gif.width} px wide${result.gif.reason ? `; ${result.gif.reason}` : ''}`
-        : `none (${result.gif?.status}: ${result.gif?.reason})`
-    }`,
     '',
     '## Steps',
     '',

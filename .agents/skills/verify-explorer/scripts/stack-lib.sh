@@ -105,6 +105,8 @@ ve_engine_problem() {
 # docker compose on the run's own project only: its copy, its override, its exact name.
 ve_compose() {
   env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
+    VERIFY_RUN="$VE_RUN_ID" VERIFY_LABEL="$VE_LABEL" VERIFY_EPOCH_SLOTS=32 \
+    VERIFY_ANVIL_PORT="$VE_ANVIL_PORT" VERIFY_API_PORT="$VE_API_PORT" \
     SEPOLIA_FORK_BLOCK="$VE_FORK_BLOCK" ANVIL_FORK_URL=http://upstream-cache:8548 BIGNAME_IMAGE="$VE_IMAGE" \
     docker compose -p "$VE_PROJECT" --project-directory "$VE_COPY" \
     -f "$VE_COPY/docker-compose.yml" -f "$VE_OVERRIDE" --profile bigname "$@"
@@ -139,102 +141,11 @@ ve_stack_copy() {
   echo "$count"
 }
 
-# Changes the two values of the copy and nothing else: Anvil's --slots-in-an-epoch 1024 -> 32 in
-# docker-compose.yml, and the blocks mined at the start, FINALITY_DEPTH=2048 -> 64, in
-# scripts/start-local-env.sh. Fails when either line is not found exactly once. The runner's own
-# ANVIL_SLOTS_IN_AN_EPOCH=1024 stays: with 32 its start would lie above the 2026-12-07 contracts.
-# Writes the diff against the checkout to DIFF_FILE.
-ve_stack_edit() {
-  local copy=$1 diff_file=$2 compose start count
-  compose="$copy/docker-compose.yml"
-  start="$copy/scripts/start-local-env.sh"
-  [[ -f $compose && -f $start ]] || {
-    echo "the copy has no docker-compose.yml or scripts/start-local-env.sh: the shared stack has moved on; update stack-lib.sh" >&2
-    return 1
-  }
-  count=$(awk 'prev ~ /^[[:space:]]*- --slots-in-an-epoch[[:space:]]*$/ && /^[[:space:]]*- .1024.[[:space:]]*$/ { n++ } { prev = $0 } END { print n + 0 }' "$compose")
-  if [[ $count != 1 ]]; then
-    echo "docker-compose.yml: the line - '1024' after - --slots-in-an-epoch is there $count times, not once: the shared stack has moved on; update ve_stack_edit in stack-lib.sh" >&2
-    return 1
-  fi
-  count=$(awk '/^FINALITY_DEPTH=2048$/ { n++ } END { print n + 0 }' "$start")
-  if [[ $count != 1 ]]; then
-    echo "scripts/start-local-env.sh: the line FINALITY_DEPTH=2048 is there $count times, not once: the shared stack has moved on; update ve_stack_edit in stack-lib.sh" >&2
-    return 1
-  fi
-  awk 'prev ~ /^[[:space:]]*- --slots-in-an-epoch[[:space:]]*$/ && /^[[:space:]]*- .1024.[[:space:]]*$/ { sub(/1024/, "32") } { prev = $0; print }' \
-    "$compose" >"$compose.edit" && mv "$compose.edit" "$compose"
-  awk '/^FINALITY_DEPTH=2048$/ { $0 = "FINALITY_DEPTH=64" } { print }' "$start" >"$start.edit" && mv "$start.edit" "$start"
-  chmod +x "$start"
-  {
-    diff -u "$VE_CHECKOUT/e2e/infra/docker-compose.yml" "$copy/docker-compose.yml"
-    diff -u "$VE_CHECKOUT/e2e/infra/scripts/start-local-env.sh" "$copy/scripts/start-local-env.sh"
-  } | sed "s#$VE_CHECKOUT/e2e/infra#checkout/e2e/infra#; s#$copy#copy#" | ve_redact >"$diff_file" || true
-}
-
-# Value of NAME=... in the copy's start-local-env.sh, or of the flag after --slots-in-an-epoch.
-ve_copy_finality_depth() { awk -F= '/^FINALITY_DEPTH=[0-9]+$/ { print $2; exit }' "$1/scripts/start-local-env.sh"; }
-ve_copy_slots() { awk 'prev ~ /^[[:space:]]*- --slots-in-an-epoch[[:space:]]*$/ { gsub(/[^0-9]/, ""); print; exit } { prev = $0 }' "$1/docker-compose.yml"; }
-
-# Every service of the copy, every profile included, one per line.
-ve_copy_services() {
-  env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
-    docker compose -p "$2" --project-directory "$1" -f "$1/docker-compose.yml" --profile '*' config --services 2>/dev/null
-}
-
-# Every named volume of the copy, one per line.
-ve_copy_volumes() {
-  env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
-    docker compose -p "$2" --project-directory "$1" -f "$1/docker-compose.yml" --profile '*' config --volumes 2>/dev/null
-}
-
-# Writes the run's compose override: published ports only for Anvil and the bigname API, on
-# 127.0.0.1 and from VERIFY_EXPLORER_PORTS; every other service's ports taken away (ALL_SERVICES
-# lists the copy's services); the run's label on every service it starts, on its networks, whose
-# names are the project's own, and on its volumes (ALL_VOLUMES).
-ve_stack_override() {
-  local file=$1 run_id=$2 project=$3 anvil_port=$4 api_port=$5 all_services=$6 all_volumes=$7 service volume
-  {
-    echo "# verify-explorer run $run_id, written by launch.sh. Applied over the run's copy of e2e/infra."
-    echo "services:"
-    for service in $all_services; do
-      echo "  $service:"
-      case $service in
-      anvil) printf '    ports: !override\n      - "127.0.0.1:%s:8545"\n' "$anvil_port" ;;
-      bigname-api) printf '    ports: !override\n      - "127.0.0.1:%s:3000"\n' "$api_port" ;;
-      *) echo '    ports: !reset []' ;;
-      esac
-      [[ " $VE_STACK_SERVICES " == *" $service "* ]] && printf '    labels:\n      %s: "%s"\n' "$VE_LABEL" "$run_id"
-    done
-    echo "networks:"
-    echo "  e2e:"
-    echo "    name: ${project}_e2e"
-    printf '    labels:\n      %s: "%s"\n' "$VE_LABEL" "$run_id"
-    echo "  default:"
-    printf '    labels:\n      %s: "%s"\n' "$VE_LABEL" "$run_id"
-    [[ -n $all_volumes ]] && echo "volumes:"
-    for volume in $all_volumes; do
-      printf '  %s:\n    labels:\n      %s: "%s"\n' "$volume" "$VE_LABEL" "$run_id"
-    done
-  } >"$file"
-}
-
 # One line per started service from the rendered configuration: "service image ports networks".
 # Reads `docker compose config` in memory; nothing of it is written.
 ve_stack_config_summary() {
-  ve_compose config --format json 2>/dev/null | node -e '
-    const services = process.argv[1].split(" ")
-    let text = ""
-    process.stdin.on("data", (d) => (text += d)).on("end", () => {
-      const config = JSON.parse(text)
-      for (const name of services) {
-        const s = config.services?.[name]
-        if (!s) { console.log(`${name} MISSING - -`); continue }
-        const ports = (s.ports ?? []).map((p) => `${p.host_ip ?? "*"}:${p.published ?? "?"}->${p.target}`).join(",") || "-"
-        const networks = Object.keys(s.networks ?? {}).map((n) => config.networks?.[n]?.name ?? n).join(",") || "-"
-        console.log(`${name} ${s.image ?? "-"} ${ports} ${networks}`)
-      }
-    })' "$VE_STACK_SERVICES"
+  ve_compose config --format json bigname-runner bigname-api 2>/dev/null |
+    node "$VE_SCRIPTS/stack-summary.ts" "$VE_COPY" "$VE_PROJECT" "$VE_RUN_ID" "$VE_ANVIL_PORT" "$VE_API_PORT" "$VE_IMAGE"
 }
 
 # The upstream addresses a run can carry: every default of SEPOLIA_FORK_URL in the copy (a key in

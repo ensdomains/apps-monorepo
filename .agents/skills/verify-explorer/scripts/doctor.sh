@@ -233,7 +233,7 @@ if [[ $mode == stack ]]; then
   fi
 fi
 
-# 8. Browser smoke: the doctor's own check (doctor-smoke.mjs) through drive.mjs, with video, no GIF.
+# 8. Browser smoke: the doctor's own check (doctor-smoke.mjs) through drive.mjs, with video.
 if [[ $no_app == true ]]; then
   :
 elif [[ $quick == true ]]; then
@@ -241,7 +241,7 @@ elif [[ $quick == true ]]; then
 elif ((failures > 0)); then
   info "browser smoke skipped after earlier failures"
 else
-  smoke_out=$(node "$VE_SCRIPTS/drive.mjs" --run "$run_dir" --script "$VE_SCRIPTS/doctor-smoke.mjs" --viewport desktop --label doctor --no-gif 2>&1) && smoke=0 || smoke=$?
+  smoke_out=$(node "$VE_SCRIPTS/drive.mjs" --run "$run_dir" --script "$VE_SCRIPTS/doctor-smoke.mjs" --viewport desktop --label doctor 2>&1) && smoke=0 || smoke=$?
   echo "$smoke_out" >>"$log"
   folder=$(echo "$smoke_out" | sed -n 's/^EVIDENCE=//p' | tail -1)
   if ((smoke == 0)); then

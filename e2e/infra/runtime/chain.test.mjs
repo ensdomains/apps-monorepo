@@ -24,8 +24,8 @@ test('only the requested unlocked accounts are prepared for each app', () => {
 })
 
 import { bignameImage } from './build-bigname-image.ts'
-import { projectConfig } from './compose.ts'
 import { checkDeployment } from './deployment.ts'
+import { validateProject } from './validate.ts'
 
 const id = 'm0-20261220T120000Z-abcd'
 const run = {
@@ -108,20 +108,35 @@ test('Anvil failures report only the stage, known method and normalized JSON-RPC
 })
 
 function stack() {
+  const labels = { 'verify-chain.run': id }
   const service = {
     image: 'local',
     networks: { e2e: {} },
-    ports: ['1234:1234'],
+    labels,
+    pull_policy: 'never',
   }
+  const binding = (published, target) => [
+    {
+      host_ip: '127.0.0.1',
+      published: String(published),
+      target,
+      protocol: 'tcp',
+    },
+  ]
   const indexer = { ...service, image: bignameImage }
   return {
+    volumes: {
+      'bigname-data': { name: `${run.project}_bigname-data`, labels },
+    },
+    networks: { e2e: { name: `${run.project}_e2e`, labels } },
     services: {
       'upstream-cache': service,
       'anvil-cache-init': service,
       anvil: {
         ...service,
         image: 'foundry',
-        command: ['--slots-in-an-epoch', '1024'],
+        command: ['--slots-in-an-epoch', '32'],
+        ports: binding(run.anvilPort, 8545),
       },
       'bigname-postgres': {
         ...service,
@@ -130,20 +145,30 @@ function stack() {
       'bigname-init': indexer,
       'bigname-roles': service,
       'bigname-rpc': service,
-      'bigname-runner': { ...indexer },
-      'bigname-api': indexer,
-      unrelated: service,
+      'bigname-runner': {
+        ...indexer,
+        environment: {
+          BIGNAME_START: 'ensv2',
+          BIGNAME_DEV_ALLOW_SEPOLIA_START: '1',
+        },
+      },
+      'bigname-api': { ...indexer, ports: binding(run.apiPort, 3000) },
     },
   }
 }
 
 test('only the private RPC and API publish ports, and the source model stays intact', () => {
   const source = stack()
-  const project = projectConfig(source, run, '/infra')
+  validateProject(source, run, '/infra')
+  const project = source
   assert.deepEqual(source, stack())
   assert.equal(project.services.unrelated, undefined)
   assert.deepEqual(
-    Object.values(project.services).flatMap((service) => service.ports),
+    Object.values(project.services).flatMap((service) =>
+      (service.ports ?? []).map(
+        (p) => `${p.host_ip}:${p.published}:${p.target}`,
+      ),
+    ),
     ['127.0.0.1:26551:8545', '127.0.0.1:26552:3000'],
   )
   assert.deepEqual(project.services.anvil.command, [
@@ -166,19 +191,35 @@ test('only the private RPC and API publish ports, and the source model stays int
     for (const resource of Object.values(group))
       assert.equal(resource.labels['verify-chain.run'], id)
   }
+  const foreign = stack()
+  foreign.networks.e2e.name = 'ens-e2e'
+  assert.throws(
+    () => validateProject(foreign, run, '/infra'),
+    /shared Docker resource/,
+  )
+  const exposed = stack()
+  exposed.services.anvil.ports[0].host_ip = '0.0.0.0'
+  assert.throws(() => validateProject(exposed, run, '/infra'), /port binding/)
+  assert.throws(
+    () =>
+      validateProject(
+        { ...source, services: { ...source.services, unrelated: {} } },
+        run,
+        '/infra',
+      ),
+    /service count/,
+  )
 })
 
 test('the indexer starts below the December deployment', () => {
   const source = stack()
   source.services['bigname-runner'].environment = {
-    BIGNAME_START: 'fork',
+    BIGNAME_START: 'ensv2',
+    BIGNAME_DEV_ALLOW_SEPOLIA_START: '1',
     ANVIL_SLOTS_IN_AN_EPOCH: '1024',
   }
-  const { 'bigname-runner': runner } = projectConfig(
-    source,
-    run,
-    '/infra',
-  ).services
+  validateProject(source, run, '/infra')
+  const runner = source.services['bigname-runner']
 
   const infra = resolve(import.meta.dirname, '..')
   const fork = Number(readFileSync(join(infra, 'fork-block'), 'utf8'))
@@ -216,9 +257,9 @@ esac
 test('a changed epoch or an unreviewed bind mount stops launch', () => {
   const source = stack()
   source.services.anvil.command = ['--slots-in-an-epoch', '64']
-  assert.throws(() => projectConfig(source, run, '/infra'), /epoch/)
+  assert.throws(() => validateProject(source, run, '/infra'), /epoch/)
   source.services.anvil.volumes = [{ type: 'bind', source: '/unrelated' }]
-  assert.throws(() => projectConfig(source, run, '/infra'), /mount/)
+  assert.throws(() => validateProject(source, run, '/infra'), /mount/)
 })
 
 function fixture({ isolated = false } = {}) {
@@ -317,7 +358,8 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
       'anvil',
       'build-bigname-image',
       'chain',
-      'compose',
+      'docker',
+      'validate',
       'deployment',
     ]) {
       copyFileSync(

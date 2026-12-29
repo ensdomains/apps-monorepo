@@ -463,7 +463,7 @@ cmd_launch() {
   echo "SSR answered; warming up with one headless page load ..."
   "$NODE" "$DRIVE" "$SELF/warmup.mjs" --base-url "$url" --worktree "$WORKTREE" \
     --evidence "$EVIDENCE" --out "$EVIDENCE/logs/$id-warmup" --instance "$id" --slot "$k" \
-    --head "$head" --viewport desktop --timeout "$WARMUP_TIMEOUT" --gif off ${chain_dir:+--chain "$chain_dir"} >"$instance_dir/warmup.out" 2>&1 \
+    --head "$head" --viewport desktop --timeout "$WARMUP_TIMEOUT" ${chain_dir:+--chain "$chain_dir"} >"$instance_dir/warmup.out" 2>&1 \
     || { tail -20 "$instance_dir/warmup.out" >&2; launch_teardown "warm-up page load failed (see $EVIDENCE/logs/$id-warmup)"; }
   rm -f "$instance_dir/warmup.out"
 
@@ -799,7 +799,7 @@ verify-manager <command> [options]
   doctor [--instance ID]                      read-only health check, exit 1 on any FAIL, 2 if no instance is found
   drive <script.mjs> --instance ID [--wallet] [--viewport desktop|mobile] [--label TEXT] [--consent pending] [--timeout SECONDS]
                                               --wallet requires launch --stack and uses only its test accounts
-                                              run a script you wrote for your change; a GIF beside the video when ffmpeg is on PATH
+                                              run a script you wrote for your change
   stop --instance ID                          stop our process group, keep evidence
   list                                        every instance under the state root
 Slots 0-9 own ports 26550+5k to 26554+5k. State root: $STATE_ROOT. Evidence: $EVIDENCE

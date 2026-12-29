@@ -1,6 +1,6 @@
 # Manager browser reference
 
-Use Node 24, lsof, ps, git and the installed Playwright Chromium. A system ffmpeg enables GIFs. The launcher isolates each server and its caches in a port slot. Run `pnpm verify manager start --fork` for wallet checks.
+Use Node 24, lsof, ps, git and the installed Playwright Chromium. The launcher isolates each server and its caches in a port slot. Run `pnpm verify manager start --fork` for wallet checks.
 
 ### Private fork
 
@@ -109,10 +109,9 @@ await step('Search my names', async () => {
 
 Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/verify-manager) creates `.verify/.gitignore` with `*` if the file is missing.
 
-- `runs/<UTC timestamp>-<script name>-<viewport>[-<label>]-s<slot>/` per drive: `report.json` and `report.md` (script, instance, URL, git HEAD, viewport, steps, verdict, error, GIF), `script.mjs` (a copy of the script that ran), `steps/NN-<slug>.png`, `final.png`, `final.aria.yml` (ARIA snapshot of the body), `trace.zip` (Playwright trace with screenshots and DOM snapshots), `video.webm`, `video.gif` (see below), `console.log` (console, page errors, the script's `log` lines) and `network.jsonl` (every response with status, failed requests). `console.log` and `network.jsonl` cut query strings and long token-like path segments from http, https, ws and wss URLs.
+- `runs/<UTC timestamp>-<script name>-<viewport>[-<label>]-s<slot>/` per drive: `report.json` and `report.md` (script, instance, URL, git HEAD, viewport, steps, verdict, error), `script.mjs` (a copy of the script that ran), `steps/NN-<slug>.png`, `final.png`, `final.aria.yml` (ARIA snapshot of the body), `trace.zip` (Playwright trace with screenshots and DOM snapshots), `video.webm`, `console.log` (console, page errors, the script's `log` lines) and `network.jsonl` (every response with status, failed requests). `console.log` and `network.jsonl` cut query strings and long token-like path segments from http, https, ws and wss URLs.
 - `scripts/` holds the drive scripts you write, if you keep them here.
-- GIF: after each drive whose video was written, `drive` makes `video.gif` beside `video.webm`, at 8 pictures a second and at most 960 pixels wide. It needs a full ffmpeg on `PATH` (`command -v ffmpeg`); the ffmpeg that comes with Playwright cannot write a GIF. GitHub takes a GIF of up to 10 MB in a pull request: a larger one is made again smaller (6 pictures a second and 720 pixels, then 5 and 540). The conversion has a time limit of 120 s; when it passes, `drive` ends its own ffmpeg and makes no GIF. An interrupted run gets no GIF. `report.json` (`gif`), `report.md` and the last line of `drive`'s output say whether a GIF was made, its size, and whether it was made smaller, or why there is none. Say the same in your report. The verdict never depends on the GIF.
-- Keep `trace.zip` and all logs inside the team. The [recorder](scripts/drive.mjs) saves video, GIFs and screenshots without redaction. Before sharing any of them in a public pull request, watch each recording in full and inspect each screenshot for private details. Omit sensitive files or redact a copy and review the entire copy again. Share only files you have verified are safe.
+- Keep `trace.zip` and all logs inside the team. The [recorder](scripts/drive.mjs) saves video and screenshots without redaction. Before sharing any of them in a public pull request, watch each recording in full and inspect each screenshot for private details. Omit sensitive files or redact a copy and review the entire copy again. Share only files you have verified are safe.
 - `logs/<instance-id>.server.log` (copied at stop) and `logs/<instance-id>-warmup/`.
 - Keep the run's local evidence until a pull request is open and contains the evidence for the change. After that, keeping the local copies is optional. [`stop` and launch cleanup](scripts/verify-manager) leave the evidence in place.
 - Proof standards:

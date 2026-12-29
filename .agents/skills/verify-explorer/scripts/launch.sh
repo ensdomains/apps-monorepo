@@ -135,18 +135,12 @@ if [[ $mode == stack ]]; then
   mkdir -p "$run_dir/evidence/stack"
   files=$(ve_stack_copy "$run_dir/stack/infra") || fail "copying e2e/infra failed"
   ve_redact_init "$run_dir/stack/infra/docker-compose.yml"
-  ve_stack_edit "$run_dir/stack/infra" "$run_dir/evidence/stack/copy-changes.diff" || fail "the copy of e2e/infra could not be changed"
-  slots=$(ve_copy_slots "$run_dir/stack/infra")
-  depth=$(ve_copy_finality_depth "$run_dir/stack/infra")
+  slots=32
+  depth=$((2 * slots))
   fork_block=$(tr -d '[:space:]' <"$run_dir/stack/infra/fork-block" || true)
   [[ $fork_block =~ ^[0-9]+$ ]] || fail "the copy's fork-block holds '$fork_block', not a block number"
   ve_json_set "$run_json" "stack.copiedFiles=$files" "stack.slotsInAnEpoch=$slots" "stack.finalityDepth=$depth" "stack.forkBlock=$fork_block"
-  all_services=$(ve_copy_services "$run_dir/stack/infra" "$project" | tr '\n' ' ') || fail "docker compose could not list the copy's services"
-  all_volumes=$(ve_copy_volumes "$run_dir/stack/infra" "$project" | tr '\n' ' ') || fail "docker compose could not list the copy's volumes"
-  for service in $VE_STACK_SERVICES; do
-    [[ " $all_services " == *" $service "* ]] || fail "the copy has no service $service: the shared stack has moved on; update stack-lib.sh"
-  done
-  ve_stack_override "$run_dir/stack/compose.override.yaml" "$run_id" "$project" "${ports[1]}" "${ports[2]}" "$all_services" "$all_volumes"
+  cp "$run_dir/stack/infra/docker-compose.verify.yml" "$run_dir/stack/compose.override.yaml"
   cp "$run_dir/stack/compose.override.yaml" "$run_dir/evidence/stack/compose.override.yaml"
   ve_stack_load "$run_dir"
   progress "stack: project $project, $files files copied, epochs of $slots slots, $depth blocks mined at the start, fork block $fork_block"
@@ -157,24 +151,13 @@ if [[ $mode == stack ]]; then
     fail "docker compose config failed on the run's copy"
   }
   echo "$summary" | ve_redact >"$run_dir/evidence/stack/compose-summary.txt"
-  while read -r service image published networks; do
-    case $service in
-    anvil) want="127.0.0.1:${ports[1]}->8545" ;;
-    bigname-api) want="127.0.0.1:${ports[2]}->3000" ;;
-    *) want=- ;;
-    esac
-    [[ $image != MISSING ]] || fail "the copy has no service $service: the shared stack has moved on; update stack-lib.sh"
-    [[ $published == "$want" ]] || fail "service $service would publish '$published', not '$want'"
-    [[ $networks == "${project}_e2e" || $networks == "${project}_default" ]] ||
-      fail "service $service would join '$networks', not a network of $project"
-  done <<<"$summary"
   missing=''
   for image in $(echo "$summary" | awk '{ print $2 }' | sort -u); do
     docker image inspect "$image" >/dev/null 2>&1 || missing="$missing $image"
   done
   [[ -z $missing ]] || fail "the shared stack's image(s)$missing are not on the engine ($engine_label). This skill fetches nothing: ask the owner whether to get them."
 
-  # Anvil, its cache and the clock: up, healthy, then the copy's FINALITY_DEPTH blocks mined one
+  # Anvil, its cache and the clock: up, healthy, then two epochs of blocks mined one
   # second apart up to now, as start-local-env.sh does on a fresh fork.
   ts=$(ve_ms)
   up_log="$run_dir/evidence/stack/compose-up.log"

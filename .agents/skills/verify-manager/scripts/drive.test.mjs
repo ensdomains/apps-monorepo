@@ -22,12 +22,12 @@ after(() => {
   rmSync(root, { recursive: true })
 })
 
-const drive = async (name, body, timeout = '60', { gif = 'off', PATH = process.env.PATH, hasVideo = true } = {}) => {
+const drive = async (name, body, timeout = '60', { PATH = process.env.PATH, hasVideo = true } = {}) => {
   const script = join(root, `${name}.mjs`)
   const out = join(root, name)
   writeFileSync(script, `export default async ({ page, step, expect }) => {${body}}`)
   const args = [join(import.meta.dirname, 'drive.mjs'), script, '--base-url', baseURL, '--worktree', worktree,
-    '--evidence', root, '--out', out, '--gif', gif, '--timeout', timeout]
+    '--evidence', root, '--out', out, '--timeout', timeout]
   const exitCode = await new Promise((done) => execFile(process.execPath, args, { env: { ...process.env, PATH } }, (error) => done(error?.code ?? 0)))
   assert.equal(existsSync(join(out, 'video.webm')), hasVideo)
   return { exitCode, report: JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')), out }
@@ -100,6 +100,12 @@ for (const [name, exitCode, verdict, error, body, timeout] of [
   })
 }
 
+it('keeps WebM without transcoding by default', async () => {
+  const { report } = await drive('webm', `await step('open', () => page.goto('/'))`)
+  assert.equal(report.video, 'video.webm')
+  assert.equal('gif' in report, false)
+})
+
 it('never passes a run without a video', async () => {
   const script = `await step('open', () => page.goto('/'))
     const video = page.video()
@@ -140,23 +146,19 @@ it('refuses a timeout in milliseconds', () => {
   assert.match(stderr, /in seconds/)
 })
 
-for (const [name, end, note] of [
-  ['makes the palette and the GIF in two ffmpeg calls', 'exit 0', null],
-  ['names the signal when ffmpeg crashes', 'kill -SEGV $$', /ended with SIGSEGV/],
+for (const [name, end] of [
+  ['ignores an installed system encoder', 'exit 0'],
+  ['ignores a broken system encoder', 'kill -SEGV $'],
 ]) {
   it(name, async () => {
     const tools = mkdtempSync(join(root, 'tools-'))
     writeFileSync(join(tools, 'ffmpeg'), `#!/bin/sh
 echo "$*" >> "${tools}/calls"
-case "$*" in *-encoders) echo ' V..... gif GIF'; exit 0 ;; esac
-for output; do :; done
-echo picture > "$output"
 ${end}
 `, { mode: 0o755 })
-    const { exitCode, report } = await drive(tools.split('/').at(-1), `await step('open', () => page.goto('/'))`, '60', { gif: 'auto', PATH: `${tools}:${process.env.PATH}` })
+    const { exitCode, report } = await drive(tools.split('/').at(-1), `await step('open', () => page.goto('/'))`, '60', { PATH: `${tools}:${process.env.PATH}` })
     assert.equal(exitCode, 0)
-    if (note) assert.match(report.gif.note, note)
-    else assert.equal(report.gif.file, 'video.gif')
-    for (const call of readFileSync(join(tools, 'calls'), 'utf8').split('\n')) assert.ok(!(call.includes('palettegen') && call.includes('paletteuse')), call)
+    assert.equal(report.video, 'video.webm')
+    assert.equal(existsSync(join(tools, 'calls')), false)
   })
 }

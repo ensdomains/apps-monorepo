@@ -44,7 +44,7 @@ This directory is the maintained source for verifying the user-facing behaviour 
 
 ## Proof and skip reporting
 
-- Cite `result.json`, `SUMMARY.md`, `video.webm` and `video.gif` (when one was made) of every drive, and `summary.txt` of every probe. For a wallet feature also `wallet.jsonl` and the `evidence/chain/` files of the checks on the chain and in bigname.
+- Cite `result.json`, `SUMMARY.md`, `video.webm` of every drive, and `summary.txt` of every probe. For a wallet feature also `wallet.jsonl` and the `evidence/chain/` files of the checks on the chain and in bigname.
 - Capture the user action and the resulting state: one step per action, each with its screenshot and ARIA snapshot.
 - Name the feature, the sub-feature IDs proven, the viewport and the run mode with every artifact.
 - Report a failing step with its error line and its `-failure.png`. Do not report it as verified through another entry point.

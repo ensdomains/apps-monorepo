@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { localDocker } from './compose.ts'
+import { localDocker } from './docker.ts'
 
 const commit = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
 // Keep Explorer's image tag so each Docker engine needs only one build.
