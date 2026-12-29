@@ -4,12 +4,10 @@
 
 - Every port this skill picks is inside `VERIFY_EXPLORER_PORTS` (default `26600-26649`): one port per dev or preview run, three per stack run (the app, Anvil, the bigname API). The other listeners of a preview take OS-picked loopback ports. Start servers only with `launch.sh`.
 - Runs are isolated: each has its own port, its own slot (Vite cache, HOME, XDG folders, build output, Worker root) and no persisted Worker state. A stack run also has its own Compose project, network and volumes. Several runs of any mode can run at once from one checkout.
-- Docker only in stack mode, on the current Docker engine, whose name launch prints. Start, stop, change or remove only containers, volumes and networks of the run's own Compose project, and only through `launch.sh`, `stack.sh` and `cleanup.sh`, or the `docker restart` of the run's runner that the doctor names. Never prune, never remove by a pattern, never remove an image, never change an engine setting. The shared e2e stack (`pnpm e2e:infra:up`) and every other container on the engine stay untouched.
+- Use the local Docker engine for stack mode. Never prune or remove other projects, images or volumes.
 - Write only inside the checkout and the system temp folder. Run state goes to `VERIFY_EXPLORER_HOME` (default `/tmp/verify-explorer`). Never install packages or browsers or download tools.
 - If images are missing, stop. Ask the Docker engine owner to pull missing shared images. Explain the [bigname build](#the-bigname-image) downloads, time and disk use before running the builder, and run it only at the owner's explicit request. Retry launch after setup.
-- Stop servers only with `cleanup.sh`. Never kill by process name. Before any manual kill, print `ps -o pid,ppid,command -p <pid>` and kill only a pid recorded in a run's `run.json`.
-- Never delete a directory tree. Evidence and slot scratch stay. The exceptions are a stack run's copy of `e2e/infra`, which `cleanup.sh` removes file by file, and the bigname clone of `build-bigname-image.sh`, which it removes the same way when it ends.
-- A stack run's copy of `e2e/infra` holds the stack's default upstream address, which carries a key. Never print it or copy it into evidence; the scripts filter it from everything they keep, and cleanup counts what reached the evidence.
+- Stop only your own sessions with `pnpm verify stop <session>`. Keep evidence and reusable caches. Never print the upstream URL or copy raw Docker output into evidence.
 - Never print environment variables. Never read untracked `.env` files or the build's `dist/portal_app/.dev.vars`.
 - Never click `Yes, happy to help` on the analytics consent banner. `No thanks` is allowed when the banner covers a control.
 - Drive only a run this skill launched, and only after its doctor passed.
@@ -17,18 +15,12 @@
 
 ## Stack mode
 
-`launch.sh stack` starts a copy of the e2e stack for the run alone, then the dev server pointed at it. The shared stack (`e2e/infra`, `pnpm e2e:infra:up`) is not used and not changed.
+`pnpm verify explorer start --fork` reserves three ports: Explorer, Anvil and the bigname API. For a fork without a browser or app, use `.agents/skills/verify-explorer/scripts/launch.sh stack --no-app`.
 
-What launch does, in order (progress lines on stderr, at least every 20 s while waiting):
-
-1. Prints the Docker engine (`docker context <name>` or `DOCKER_HOST`), checks the Compose version and checks the pinned bigname image before claiming ports. If the bigname labels conflict, ask the owner to check the tag.
-2. Claims three ports of `VERIFY_EXPLORER_PORTS`: the app, Anvil and the bigname API.
-3. Copies tracked `e2e/infra` files and uses `docker-compose.verify.yml` with 32 slots per epoch. On Linux, verification mounts local `anvil` and `cast` from `PATH` read-only in the bigname image. Use Foundry 1.9.0 to match E2E. Other hosts or missing tools use the pinned Foundry image. The launcher mines 64 blocks before starting bigname.
-4. Names the Compose project `verify-explorer-<run id in lower case>` and uses the shared override at `stack/compose.override.yaml`. Only Anvil and the bigname API publish ports, both on `127.0.0.1`. The network is `<project>_e2e` (the cache init joins `<project>_default`). Every service and project volume, including `<project>_anvil-fork-cache`, carries the label `verify-explorer.run=<run id>`. Compose starts with `--no-build --pull never`. If an image is missing, launch cleans up and exits. Filtered Compose output goes to `evidence/stack/compose-up.log`.
-5. Starts `upstream-cache`, `anvil-cache-init` and `anvil` (Anvil forks through the cache, as `start-local-env.sh` does), waits until Anvil is healthy, then mines the copy's 64 blocks one second apart up to now.
-6. Prepares the wallet's accounts as the browser tests' wallet fixture does: Anvil accounts 0 to 3 become plain accounts with 10,000 ETH each, and account 0 gets 10,000 USDC and DAI (`evidence/stack/wallet-accounts.txt`).
-7. Starts `bigname-postgres`, `bigname-init`, `bigname-roles`, `bigname-rpc`, `bigname-runner` and `bigname-api`. Ready means bigname's `/v1/status` reports an `indexed_block` at the chain's head, within `VERIFY_EXPLORER_STACK_TIMEOUT`. Its `status` may read `degraded` while caught up; launch does not wait on it.
-8. Unless you passed `--no-app`, starts the dev server with `VITE_RPC_URL` and `VITE_BIGNAME_API_URL` set to the run's Anvil and bigname, and the proxies pointed at the run's Anvil or a closed port. Runs the doctor in either mode.
+- Both launchers use [the shared fork runtime](../../../e2e/infra/runtime/fork.ts) and `docker-compose.verify.yml` with a private project per session. The shared E2E stack stays untouched.
+- On Linux the stack mounts installed `anvil` and `cast` read-only in the bigname image. Use Foundry 1.9.0. Other hosts or missing tools use the pinned Foundry image.
+- Anvil mines 64 blocks. Accounts 0–3 receive 10,000 ETH each, and account 0 receives 10,000 USDC and DAI. See `evidence/stack/wallet-accounts.txt`.
+- Startup waits for bigname to reach the chain head, then points the app at the session's local RPC and indexer. Allow several minutes on a cold fork.
 
 ### The bigname image
 
@@ -54,7 +46,7 @@ Run this command from the repository root only if the engine owner explicitly as
 ### Limits
 
 - A rewind (`evm_revert`) of more than 32 blocks stops bigname's runner while its `/v1/status` still says ready, with a frozen `indexed_block`. `doctor.sh` reports it from the runner's log and names the container; `docker restart <that container>` brings it back once the head has passed the block it had indexed. A rewind of 30 blocks was survived on 2026-12-15; the shared stack's limit is 1,024 blocks.
-- Names from before the copy's starting point (the fork block, with bigname starting 2,064 blocks below it) are missing or incomplete in bigname. A run creates its own names.
+- Names from before the ENSv2 indexing start are missing or incomplete in bigname. A run creates its own names.
 - A wait on `indexed_block >= head` returns at once after a rewind, because `indexed_block` still sits above the new head until bigname sees a new block.
 - Only Anvil and bigname run. Pages that need the bundler, the paymaster, the orchestrator, the metadata service or an L2 fork are not covered.
 - Memory per stack run on 2026-12-15 (peaks): Anvil about 1.6 GB, Postgres about 1.4 GB, the runner about 0.85 GB, the rest under 0.3 GB each.
@@ -80,27 +72,9 @@ Run this command from the repository root only if the engine owner explicitly as
 .agents/skills/verify-explorer/scripts/doctor.sh "$RUN_DIR" --quick
 ```
 
-Read-only except for its report, `evidence/doctor-<time>.txt` (a `-2` suffix when two checks start in the same second); its last stdout line is `DOCTOR_LOG=<path>`. Exit 0 only when every check passes. Run it first whenever anything looks off. Checks:
+The shared Node runtime checks the run directory, claims, Vite process group, loopback listeners and home page. Preview also checks the build fingerprint and Open Graph response. Stack mode verifies Docker ownership, the Anvil and API port bindings, Sepolia and bigname catch-up. Use `stack.sh "$RUN_DIR" status` for detailed head, finality and runner diagnostics.
 
-1. `run.json` exists and records this checkout.
-2. The recorded pid is alive and its command line is the run's `vite` (`preview` for preview runs) with `--port P`.
-3. The listener on `P` is that pid.
-4. Every TCP listener of the pid and its descendants is bound to loopback; the only one inside `VERIFY_EXPLORER_PORTS` is `P`; every other one is at or above the OS ephemeral range start (`sysctl -n net.inet.ip.portrange.first` on macOS, the first field of `/proc/sys/net/ipv4/ip_local_port_range` on Linux). Anything else, such as an inspector on 9229, fails.
-5. HEAD and the tree fingerprint match launch. Preview: a mismatch is a `FAIL` line starting `STALE`; relaunch. Dev: reported as an `INFO` line only.
-6. `GET /` is 200 and contains `<title>ENS Explorer App</title>`.
-7. Preview only: `GET /og/default.png` is 200 `image/png`, and the HTML of `/` carries `<meta property="og:image"`.
-8. Browser smoke: the doctor's own check, `scripts/doctor-smoke.mjs`, run through `drive.mjs` at desktop with video: `/` shows the combobox named `Search for a name, wallet, or contract` and no uncaught page error. It is part of the doctor, not a check of any change. `--quick` skips it.
-
-Stack mode adds, before the smoke (a check on another engine than the run's fails and skips the rest):
-
-9. Every long-running service (`upstream-cache`, `anvil`, `bigname-postgres`, `bigname-rpc`, `bigname-runner`, `bigname-api`) has one container with the run's label, running and healthy where it has a health check; the one-shot services exited 0.
-10. The project publishes exactly two ports: Anvil and the bigname API, on `127.0.0.1`, at the run's ports.
-11. The project's networks hold only the project's containers.
-12. Anvil answers chain id `0xaa36a7`, forked at the run's block, with `finalized` 64 blocks below the head (the copy's 32 slots per epoch).
-13. bigname's `indexed_block` is at the head (10 s of grace).
-14. `bigname-runner` warned that `BIGNAME_DEV_ALLOW_SEPOLIA_START` is on, and has no terminal error in its log (the stop after a deep rewind; the failure names the `docker restart` command).
-
-When the doctor runs the browser check, it adds a `<time>-doctor-smoke-desktop` folder with its `video.webm` to `evidence/drives/`. Count those apart from the drives you asked for.
+The default doctor runs a desktop browser smoke check. `--quick` skips the browser. Reports go to `evidence/doctor-<time>.txt`. A failed check exits nonzero.
 
 ## Drive (pages)
 
@@ -226,22 +200,7 @@ How to write it:
 .agents/skills/verify-explorer/scripts/cleanup.sh --all
 ```
 
-- `--all` handles every run of this checkout that is not marked stopped and whose server and launcher are gone; a live or starting run is left alone and named, a `--no-app` stack whose chain still answers with its age and the command that removes it. Stop a run you launched with `cleanup.sh RUN_DIR`. `--all` then lists stacks on the engine that carry the label `verify-explorer.run` but have no run folder under `VERIFY_EXPLORER_HOME`: one whose chain still answers as running (another `VERIFY_EXPLORER_HOME`, most likely), without a command; any other with its age and the exact `docker rm`, `docker volume rm` and `docker network rm` commands. It removes none of them. A run it refuses does not stop it from handling the others.
-- Stops only the recorded pids (the vite node process and, in preview, its workerd child), each after printing `ps -o pid,ppid,command -p <pid>` and checking its command line; TERM, then KILL after 10 s.
-- Prints one outcome per recorded pid: `vite pid N: stopped`, and for workerd usually `workerd pid N: already exited`, since workerd ends with its vite parent. `killed` means KILL was needed.
-- Checks that the recorded pids have no listener left and `P` has no listener, releases the port and its slot, marks `run.json` `stopped`, puts `apps/portal/.wrangler/` back if a preview build was interrupted, and compares `git status --short` with launch (`git-status-diff.txt`).
-- Prints the evidence folder and its file list. It never deletes evidence and never deletes a directory tree.
-- The slot scratch (`slots/<P>/vite-cache`, `home`, `xdg`, `dist`, `root`) stays and is reused by the next launch on that port, which then starts with a warm Vite cache.
-- Exit 0 when every pid stopped and the port is free.
-- Run it after every failed attempt too. A failed launch runs it on its own run.
-
-A stack run, after the server has stopped:
-
-1. Builds the project's name from the run's id and checks it against `run.json` and the run folder's name, checks that the current Docker engine is the run's, and that every container, volume and network of the project carries the label `verify-explorer.run=<run id>`. On any mismatch it stops and removes nothing.
-2. Keeps the last 3,000 lines of each service's log, filtered, in `evidence/stack/logs/`.
-3. Takes the project down by its exact name, with its volumes and network: `docker compose -p <project> --profile bigname down --volumes --remove-orphans --timeout 30`, on the run's copy and override. Anything still carrying both the project's label and the run's label is then removed one by one, by id. Anonymous volumes of the run's containers (the postgres image's `VOLUME`), which carry no label, are noted before the down and removed by name if it left them.
-4. Prints `left with labels com.docker.compose.project=<project> and verify-explorer.run=<run id>: containers 0, volumes 0, networks 0`.
-5. Removes the run's copy of `e2e/infra` and its override, file by file, once nothing of the run is left, prints `files in the run folder holding an upstream address: 0` (a count over the whole run folder, never the matches), and releases the Anvil and API ports.
-6. Images stay. Nothing is pruned or removed by a pattern.
-
-When anything is left, the run is marked `cleanup-failed`, keeps its copy and its port claims, and `cleanup.sh --all` tries it again.
+- Stop the session you started. `pnpm verify stop <session>` and `cleanup.sh "$RUN_DIR"` use the same runtime.
+- Cleanup verifies Vite ownership before signaling the process group. For forks it checks the recorded engine and run labels before removing Docker resources. A failure keeps the port claims for a retry.
+- `--all` handles abandoned sessions from this checkout. It leaves live launchers, running servers and stack-only sessions alone.
+- The run folder retains evidence and logs. Slot caches remain available for reuse.

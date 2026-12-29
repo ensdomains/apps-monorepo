@@ -13,6 +13,7 @@ import {
 import { createAnvilClients } from '../../helpers/anvil-client.ts'
 
 const stages = new Map([
+  ['anvil_nodeInfo', 'fork'],
   ['eth_getBlockByNumber', 'fork'],
   ['eth_chainId', 'chain'],
   ['eth_blockNumber', 'head'],

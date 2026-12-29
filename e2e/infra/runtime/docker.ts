@@ -17,7 +17,9 @@ function invoke(
     timeout: 120_000,
   })
   if (result.status !== 0) throw new Error(failure)
-  return result.stdout.trim()
+  return args[0] === 'logs'
+    ? result.stdout + result.stderr
+    : result.stdout.trim()
 }
 
 export function localDocker() {
@@ -37,6 +39,12 @@ export function localDocker() {
 
 export function docker(args: string[], failure: string) {
   return invoke(args, failure, localDocker())
+}
+
+function label(run: Run) {
+  return run.project.startsWith('verify-explorer-')
+    ? 'verify-explorer.run'
+    : 'verify-chain.run'
 }
 
 export function up(run: Run, ...targets: string[]) {
@@ -63,6 +71,7 @@ export function up(run: Run, ...targets: string[]) {
       BIGNAME_IMAGE: run.bignameImage,
       VERIFY_EPOCH_SLOTS: '32',
       VERIFY_RUN: run.id,
+      VERIFY_LABEL: label(run),
       VERIFY_ANVIL_PORT: String(run.anvilPort),
       VERIFY_API_PORT: String(run.apiPort),
     },
@@ -90,7 +99,7 @@ function list(run: Run, kind: string, ...labels: string[]) {
 export function inventory(run: Run) {
   return ['container', 'network', 'volume'].map((kind) => {
     const ids = list(run, kind)
-    const own = list(run, kind, `verify-chain.run=${run.id}`)
+    const own = list(run, kind, `${label(run)}=${run.id}`)
     if (ids.some((id) => !own.includes(id)))
       throw new Error(`Foreign ${kind} in the project. Cleanup refused.`)
     return { kind, ids }
@@ -101,7 +110,7 @@ export function runningService(run: Run, service: string) {
   const ids = list(
     run,
     'container',
-    `verify-chain.run=${run.id}`,
+    `${label(run)}=${run.id}`,
     `com.docker.compose.service=${service}`,
   )
   if (ids.length !== 1)

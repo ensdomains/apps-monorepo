@@ -1,23 +1,9 @@
 #!/usr/bin/env bash
-# The run's own copy of the e2e stack (stack mode): helpers shared by launch.sh, doctor.sh,
-# cleanup.sh, stack.sh and build-bigname-image.sh. Sourced after lib.sh, never run on its own.
-# Every docker call goes to the current Docker engine; launch records which one.
 
 VE_LABEL=verify-explorer.run
 # This bigname commit includes the dev-only Sepolia start switch.
 VE_BIGNAME_COMMIT=1f7eeebc7942637361aa781738bb8f2b5f5bbddd
 VE_BIGNAME_REPO=https://github.com/ensdomains/bigname.git
-# The services a run starts. The rest of the shared stack (bundler, paymaster, orchestrator,
-# DQA, metadata service, mainnet and L2 forks) stays off.
-VE_STACK_SERVICES="upstream-cache anvil-cache-init anvil bigname-postgres bigname-init bigname-roles bigname-rpc bigname-runner bigname-api"
-VE_STACK_RUNNING="upstream-cache anvil bigname-postgres bigname-rpc bigname-runner bigname-api"
-VE_STACK_ONESHOT="anvil-cache-init bigname-init bigname-roles"
-# Accounts 0 to 3 of Anvil's public test mnemonic ("test test ... junk"): the headless wallet's
-# accounts, as in e2e/fixtures/playwright.portal.fixture.ts. Their keys are public; they sign only
-# on the run's own chain.
-VE_WALLET_ACCOUNTS="0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC 0x90F79bf6EB2c4f870365E785982E1f101E93b906"
-# The runner's terminal error after a rewind deeper than the safe lag (32 blocks with the copy's epochs).
-VE_RUNNER_STOPPED='chain supervisor stopped after a terminal error'
 
 ve_bigname_image() {
   printf 'bigname:verify-explorer-%s' "${VE_BIGNAME_COMMIT:0:12}"
@@ -63,9 +49,7 @@ ve_stack_load() {
       if (!/^[A-Za-z0-9._:\/@+-]*$/.test(text)) { console.error(`run.json: ${k} has unexpected characters`); process.exit(2) }
       console.log(`${k}=${text}`)
     }' "$run_dir/run.json")
-  VE_STACK_DIR="$run_dir/stack"
-  VE_COPY="$VE_STACK_DIR/infra"
-  VE_OVERRIDE="$VE_STACK_DIR/compose.override.yaml"
+
   [[ -n $VE_PROJECT ]] || ve_die "$run_dir is not a stack run (run.json has no stack.project)"
   [[ $(dirname "$run_dir") == "$VE_HOME/runs" && $VE_RUN_ID == "$(basename "$run_dir")" ]] ||
     ve_die "run.json in $run_dir names run '$VE_RUN_ID', which is not the folder's own run under $VE_HOME/runs; nothing was touched"
@@ -75,23 +59,6 @@ ve_stack_load() {
     ve_die "run.json names the Compose project '$VE_PROJECT', but run $VE_RUN_ID owns '$expected'; nothing was touched"
 }
 
-# Containers, volumes and networks that carry the project's label but not this run's label, one
-# "kind id" per line. Nothing of the project is stopped or removed while this prints anything.
-ve_stack_foreign() {
-  local id
-  for id in $(docker ps -a -q --filter "label=com.docker.compose.project=$VE_PROJECT"); do
-    [[ $(docker inspect -f "{{index .Config.Labels \"$VE_LABEL\"}}" "$id" 2>/dev/null) == "$VE_RUN_ID" ]] || echo "container $id"
-  done
-  for id in $(docker volume ls -q --filter "label=com.docker.compose.project=$VE_PROJECT"); do
-    [[ $(docker volume inspect -f "{{index .Labels \"$VE_LABEL\"}}" "$id" 2>/dev/null) == "$VE_RUN_ID" ]] || echo "volume $id"
-  done
-  for id in $(docker network ls -q --filter "label=com.docker.compose.project=$VE_PROJECT"); do
-    [[ $(docker network inspect -f "{{index .Labels \"$VE_LABEL\"}}" "$id" 2>/dev/null) == "$VE_RUN_ID" ]] || echo "network $id"
-  done
-}
-
-# The filters that select only this run's own objects: the project's label and the run's label.
-ve_own_filters() { printf -- '--filter\nlabel=com.docker.compose.project=%s\n--filter\nlabel=%s=%s\n' "$VE_PROJECT" "$VE_LABEL" "$VE_RUN_ID"; }
 
 # The reason the current engine is not the run's, or nothing when it is.
 ve_engine_problem() {
@@ -102,14 +69,6 @@ ve_engine_problem() {
     "$VE_RUN_ID" "${VE_ENGINE_ID:-unknown}" "$(ve_engine_label)" "${now:-none}"
 }
 
-# docker compose on the run's own project only: its copy, its override, its exact name.
-ve_compose() {
-  env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
-    VERIFY_RUN="$VE_RUN_ID" VERIFY_LABEL="$VE_LABEL" VERIFY_EPOCH_SLOTS=32 \
-    VERIFY_ANVIL_PORT="$VE_ANVIL_PORT" VERIFY_API_PORT="$VE_API_PORT" \
-    SEPOLIA_FORK_BLOCK="$VE_FORK_BLOCK" ANVIL_FORK_URL=http://upstream-cache:8548 BIGNAME_IMAGE="$VE_IMAGE" \
-    /bin/bash "$VE_CHECKOUT/e2e/infra/runtime/compose.sh" "$VE_COPY" "$VE_OVERRIDE" "$VE_PROJECT" "$@"
-}
 
 # Id of the one container of SERVICE in the run's project that carries the run's label ('' when none).
 ve_container() {
@@ -123,22 +82,6 @@ ve_container() {
   echo "$ids" | awk 'NF'
 }
 
-# Copies the tracked files of the checkout's e2e/infra (as they are in the working tree) into DEST.
-# Untracked files, such as a local .env, stay behind.
-ve_stack_copy() {
-  local dest=$1 file rel count=0
-  [[ ! -e $dest ]] || ve_die "$dest exists already"
-  mkdir -p "$dest"
-  while IFS= read -r -d '' file; do
-    [[ -f $VE_CHECKOUT/$file ]] || continue
-    rel=${file#e2e/infra/}
-    mkdir -p "$dest/$(dirname "$rel")"
-    cp -p "$VE_CHECKOUT/$file" "$dest/$rel"
-    count=$((count + 1))
-  done < <(git -C "$VE_CHECKOUT" ls-files -z -- e2e/infra)
-  ((count > 0)) || ve_die "the checkout has no tracked files under e2e/infra"
-  echo "$count"
-}
 
 # The upstream addresses a run can carry: every default of SEPOLIA_FORK_URL in the copy (a key in
 # its path), and SEPOLIA_FORK_URL and BIGNAME_UPSTREAM_RPC_URL when set, each with its last path
@@ -163,58 +106,6 @@ ve_redact() {
     s{(https?://[^/?#\s"\x27<>]+)[/?#][^\s"\x27<>]*[A-Za-z0-9_-]{20,}[^\s"\x27<>]*}{$1/<cut>}g'
 }
 
-# Number of files under DIR (its stack/ copy left out) that hold an upstream address, line breaks
-# inside it included. Prints the count only.
-ve_secret_hits() {
-  [[ -n ${VE_REDACT_VALUES:-} && -d $1 ]] || {
-    echo 0
-    return 0
-  }
-  find "$1" -path "$1/stack" -prune -o -type f -print0 |
-    VE_REDACT_VALUES="$VE_REDACT_VALUES" xargs -0 perl -0777 -ne "$VE_REDACT_PERL"'
-      for my $p (@patterns) { if (/$p/) { print "$ARGV\n"; last } }' 2>/dev/null | sort -u | wc -l | tr -d ' '
-}
-
-# JSON-RPC call to the run's Anvil; prints the result (objects as JSON). $1 method, $2 params JSON, $3 timeout s.
-ve_rpc() {
-  curl -fsS -m "${3:-30}" -X POST -H 'content-type: application/json' \
-    --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-[]}}" "http://127.0.0.1:$VE_ANVIL_PORT" |
-    node -e '
-      let text = ""
-      process.stdin.on("data", (d) => (text += d)).on("end", () => {
-        const reply = JSON.parse(text)
-        if (reply.error) { console.error(JSON.stringify(reply.error)); process.exit(1) }
-        const r = reply.result
-        process.stdout.write(typeof r === "object" && r !== null ? JSON.stringify(r) : String(r))
-      })'
-}
-
-# Field at a dotted path of the JSON on stdin ('' when missing).
-ve_field() {
-  node -e '
-    let text = ""
-    process.stdin.on("data", (d) => (text += d)).on("end", () => {
-      let v
-      try { v = JSON.parse(text) } catch { process.exit(0) }
-      for (const k of process.argv[1].split(".")) v = v == null ? undefined : v[k]
-      if (v !== undefined && v !== null) process.stdout.write(typeof v === "object" ? JSON.stringify(v) : String(v))
-    })' "$1"
-}
-
-ve_head() { local h; h=$(ve_rpc eth_blockNumber '[]' 10) && echo $((h)); }
-ve_tag_number() { local n; n=$(ve_rpc eth_getBlockByNumber "[\"$1\",false]" 10 | ve_field number) && [[ -n $n ]] && echo $((n)); }
-
-# bigname's view: "indexed_block status" ('0 unreachable' when the API does not answer).
-ve_bigname_view() {
-  local body indexed status
-  body=$(curl -fsS -m 10 "http://127.0.0.1:$VE_API_PORT/v1/status" 2>/dev/null) || {
-    echo "0 unreachable"
-    return 0
-  }
-  indexed=$(echo "$body" | ve_field data.chains.11155111.indexed_block)
-  status=$(echo "$body" | ve_field data.status)
-  echo "${indexed:-0} ${status:-unknown}"
-}
 
 # cast in the run's Anvil container, against that Anvil.
 ve_cast() {
@@ -239,6 +130,3 @@ ve_remove_owned() {
   while IFS= read -r -d '' entry; do rmdir -- "$entry"; done < <(find "$dir" -depth -type d -print0)
   [[ ! -e $dir ]]
 }
-
-# The run's copy of e2e/infra and its override.
-ve_stack_remove_copy() { ve_remove_owned "$1" "$VE_HOME/runs" stack; }

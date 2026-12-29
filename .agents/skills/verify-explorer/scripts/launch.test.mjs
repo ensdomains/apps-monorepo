@@ -7,7 +7,7 @@ import { it } from 'node:test'
 
 const docker = `#!/bin/bash
 case "$*" in
-  "context show") echo fixture ;;
+  "context inspect "*) echo unix:///fixture ;;
   "info --format "*) echo engine ;;
   "compose version --short") [[ $SCENARIO == invalid ]] && echo 2.23.0 || echo 2.24.4 ;;
   "image inspect --format "*)
@@ -15,7 +15,8 @@ case "$*" in
     source ./stack-lib.sh
     [[ $SCENARIO != unpinned ]] || exit 0
     [[ $SCENARIO != malformed ]] || { echo "verify-explorer.bigname-commit wrong"; exit 0; }
-    echo "verify-explorer.bigname-commit $VE_BIGNAME_COMMIT" ;;
+    echo "\\"$VE_BIGNAME_COMMIT\\""
+    echo verify-explorer.bigname-commit ;;
   *) touch "$VERIFY_EXPLORER_HOME/unexpected"; exit 1 ;;
 esac
 `
@@ -25,10 +26,13 @@ const launch = (test, scenario, ...options) => {
   test.after(() => rmSync(home, { recursive: true }))
   const executable = (name, script) =>
     writeFileSync(join(home, name), script, { mode: 0o700 })
-  executable('docker', docker)
+  executable(
+    'docker',
+    docker.replace('case "$*"', `SCENARIO=${scenario}\ncase "$*"`),
+  )
   executable('git', '#!/bin/sh\necho "$VERIFY_EXPLORER_HOME"\n')
   executable('lsof', '#!/bin/sh\nexit 1\n')
-  executable('node', '#!/bin/sh\nexit 0\n')
+  executable('node', `#!/bin/sh\nexec "${process.execPath}" "$@"\n`)
   const result = spawnSync('bash', ['./launch.sh', 'stack', ...options], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
@@ -61,20 +65,20 @@ it('explains the cold build before claiming ports', (test) => {
   assert.match(message, /downloads .*Rust.*Ubuntu.*compiles bigname/)
   assert.match(message, /minutes/)
   assert.match(message, /only at the engine owner's explicit request/)
-  assert.match(message, /build-bigname-image.sh/)
+  assert.match(message, /build-bigname-image.ts/)
 })
 
 it('permits a missing bigname build on explicit request without suggesting any pulls', (test) => {
   const message = launch(test, 'builder')
   assert.doesNotMatch(message, /docker pull|Only the engine owner/)
   assert.match(message, /only at the engine owner's explicit request/)
-  assert.match(message, /build-bigname-image.sh/)
+  assert.match(message, /build-bigname-image.ts/)
 })
 
 for (const [scenario, reason] of [
   ['invalid', /older than 2.24.4/],
-  ['unpinned', /unexpected build labels/],
-  ['malformed', /unexpected build labels/],
+  ['unpinned', /Unexpected bigname build labels/],
+  ['malformed', /Unexpected bigname build labels/],
 ]) {
   it(`stops before claiming ports for ${scenario} stack prerequisites`, (test) => {
     const message = launch(test, scenario)

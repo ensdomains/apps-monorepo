@@ -4,15 +4,19 @@ import { once } from 'node:events'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../..')
-const manager = '.agents/skills/verify-manager/scripts/verify-manager'
-const explorer = '.agents/skills/verify-explorer/scripts'
+const manager = '.agents/verify/manager.ts'
+const explorer = '.agents/verify/explorer.ts'
 const usage = `pnpm verify manager start [--fork]
 pnpm verify explorer start [--fork | --preview]
 pnpm verify check <session> [search]
 pnpm verify stop <session>`
 
 async function run(command: string, args: string[], env = process.env) {
-  const child = spawn(command, args, { cwd: root, env, stdio: 'inherit' })
+  const child = spawn(process.execPath, [command, ...args], {
+    cwd: root,
+    env,
+    stdio: 'inherit',
+  })
   const terminate = () => child.kill('SIGTERM')
   process.once('SIGTERM', terminate)
   process.once('SIGINT', terminate)
@@ -32,14 +36,26 @@ async function main([command, id, option, ...extra]: string[]) {
     if (command === 'manager' && (!option || option === '--fork')) {
       return run(manager, option ? ['launch', '--stack'] : ['launch'])
     }
-    if (command === 'explorer' && (!option || option === '--fork' || option === '--preview')) {
-      const mode = option === '--fork' ? 'stack' : option === '--preview' ? 'preview' : 'dev'
-      return run(`${explorer}/launch.sh`, [mode])
+    if (
+      command === 'explorer' &&
+      (!option || option === '--fork' || option === '--preview')
+    ) {
+      const mode =
+        option === '--fork'
+          ? 'stack'
+          : option === '--preview'
+            ? 'preview'
+            : 'dev'
+      return run(explorer, ['launch', mode])
     }
     throw new Error(usage)
   }
   const stop = command === 'stop'
-  if ((!stop && command !== 'check') || (option && (stop || option !== 'search'))) throw new Error(usage)
+  if (
+    (!stop && command !== 'check') ||
+    (option && (stop || option !== 'search'))
+  )
+    throw new Error(usage)
 
   // Only derive URLs from a session ID after the launcher verifies process and port ownership.
   const slot = /^m(\d)-\d{8}T\d{6}Z-[a-f0-9]{4}$/.exec(id)
@@ -47,9 +63,13 @@ async function main([command, id, option, ...extra]: string[]) {
   if (slot) {
     await run(manager, [stop ? 'stop' : 'doctor', '--instance', id])
   } else if (portal) {
-    const dir = resolve(process.env.VERIFY_EXPLORER_HOME || '/tmp/verify-explorer', 'runs', id)
-    if (stop) return run(`${explorer}/cleanup.sh`, [dir])
-    await run(`${explorer}/doctor.sh`, [dir, '--quick'])
+    const dir = resolve(
+      process.env.VERIFY_EXPLORER_HOME || '/tmp/verify-explorer',
+      'runs',
+      id,
+    )
+    if (stop) return run(explorer, ['stop', dir])
+    await run(explorer, ['doctor', dir, '--before-browser'])
   } else {
     throw new Error(usage)
   }
@@ -63,11 +83,11 @@ async function main([command, id, option, ...extra]: string[]) {
     VERIFY_SESSION: id,
     VERIFY_CHECK_ID: randomUUID(),
   }
-  return run(process.execPath, [
+  return run(
     'e2e/node_modules/@playwright/test/cli.js',
-    'test',
-    '--config=e2e/verification/playwright.config.ts',
-  ], env)
+    ['test', '--config=e2e/verification/playwright.config.ts'],
+    env,
+  )
 }
 
 try {

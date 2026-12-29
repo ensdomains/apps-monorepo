@@ -24,8 +24,8 @@ If the pinned bigname image is missing, launch stops. Ask before running the [im
 - Every TCP listener of the group (`lsof -nP -a -g <pgid> -iTCP -sTCP:LISTEN`): the app port, or `127.0.0.1` in the OS ephemeral range owned by `workerd` or `node`. A fixed port (such as 9229), a non-loopback address or another owner fails.
 - `GET /` returns 200 with the SSR marker.
 - For `--stack`, the instance still owns its slot, the fork and indexer are running, and bigname has indexed the chain head.
-- `doctor` compares Git HEAD at launch with the current HEAD and counts changed or untracked files. A failed Git read produces a `FAIL`. `launch` and `drive` also require a readable HEAD.
-- `doctor` reports the mode and network. For a visitor instance it reads only `VITE_ENS_NETWORK` in `.env`, `.env.local`, `.env.development` and `.env.development.local` of `apps/manager`, where the last value wins, and prints only a plain network name.
+- `doctor` reports the current Git HEAD and counts changed or untracked files. A failed Git read produces a `FAIL`. `launch` and `drive` also require a readable HEAD.
+- `doctor` reports the network. For legacy visitor instances it checks `VITE_ENS_NETWORK` in `.env`, `.env.local`, `.env.development` and `.env.development.local` of `apps/manager`, where the last value wins, and prints only a plain network name.
 
 ## Drive
 
@@ -135,8 +135,8 @@ Evidence goes in `.verify/manager/` in the worktree. The [launcher](scripts/veri
 .agents/skills/verify-manager/scripts/verify-manager list
 ```
 
-- `stop` requires `--instance` (or `VERIFY_MANAGER_INSTANCE`) and an instance of this worktree. It prints every group member's command line. A group with a live leader proceeds only when the leader is this worktree's wrapper-configured `vite` on the instance's port. A group whose leader is gone proceeds only when every member's command line contains this worktree's absolute path. It sends SIGTERM to the process group, waits up to 15 s, sends SIGKILL to the group only if members remain, confirms the group is empty and the port is free, copies `server.log` into `.verify/manager/logs/`, removes the instance's state files with `rm` and `rmdir`, and releases the slot when the slot's owner file names this instance. When the owner file names another instance, stop skips the port check and the release and says so.
-- `list` prints every instance under the state root (id, slot, port, process group, alive, started, worktree). Stop only instances whose worktree is this one.
+- `stop` requires `--instance` (or `VERIFY_MANAGER_INSTANCE`) and an instance of this worktree. A group with a live leader proceeds only when the leader is this worktree's wrapper-configured `vite` on the instance's port. A group whose leader is gone proceeds only when every member's command line contains this worktree's absolute path. It sends SIGTERM to the process group, waits up to 15 s, sends SIGKILL to the group only if members remain, confirms the group is empty and the port is free, copies `server.log` into `.verify/manager/logs/`, removes the instance's state files with `rm` and `rmdir`, and releases the slot when the slot's owner file names this instance. When the owner file names another instance, stop skips the port check and the release and says so.
+- `list` prints every instance under the state root (including id, slot, port, process group, start time and worktree). Stop only instances whose worktree is this one.
 - For a private fork, `stop` removes the instance's chain and indexer before it releases the slot. Use the same worktree and state root for cleanup.
 - Stop after every failed iteration. Never kill by process name; never signal a process group the skill did not start.
 - Cleanup never deletes anything in `.verify/` and never deletes the caches.

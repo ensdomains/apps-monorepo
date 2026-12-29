@@ -66,9 +66,16 @@ async function waitFor(
   throw new Error(`Timed out waiting for ${description}.`)
 }
 
-async function health(run: Run, signal: AbortSignal) {
-  runningService(run, 'anvil')
-  runningService(run, 'bigname-api')
+async function health(run: Run, signal: AbortSignal, diagnostics = false) {
+  const anvil = runningService(run, 'anvil')
+  const api = runningService(run, 'bigname-api')
+  if (
+    docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
+      `127.0.0.1:${run.anvilPort}` ||
+    docker(['port', api, '3000'], 'Cannot inspect bigname.') !==
+      `127.0.0.1:${run.apiPort}`
+  )
+    throw new Error('Private fork ports changed.')
   const runner = runningService(run, 'bigname-runner')
   if (
     docker(
@@ -82,26 +89,66 @@ async function health(run: Run, signal: AbortSignal) {
   if ((await publicClient.getChainId()) !== run.chainId)
     throw new Error('Unexpected chain ID.')
   const head = await publicClient.getBlockNumber({ cacheTime: 0 })
+  if (diagnostics) {
+    const info = await publicClient.request<{
+      Method: 'anvil_nodeInfo'
+      Parameters: never
+      ReturnType: { forkConfig: { forkBlockNumber: number } }
+    }>({ method: 'anvil_nodeInfo' })
+    if (info.forkConfig.forkBlockNumber !== run.forkBlock)
+      throw new Error('Unexpected Anvil fork block.')
+    const [safe, finalized] = await Promise.all([
+      publicClient.getBlock({ blockTag: 'safe' }),
+      publicClient.getBlock({ blockTag: 'finalized' }),
+    ])
+    console.log(
+      `Anvil: head ${head}, safe ${safe.number}, finalized ${finalized.number}`,
+    )
+    if (head - finalized.number !== 64n)
+      throw new Error('Unexpected Anvil finality depth.')
+    const logs = docker(
+      ['logs', '--tail', '500', runner],
+      'Cannot inspect bigname runner logs.',
+    )
+    if (logs.includes('chain supervisor stopped after a terminal error'))
+      throw new Error(
+        `The bigname runner stopped. Check for a deep rewind before restarting ${runner}.`,
+      )
+  }
   const view = (await fetch(`http://127.0.0.1:${run.apiPort}/v1/status`, {
     redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null)) as {
-    data?: { chains?: Record<number, { indexed_block: string }> }
+    data?: {
+      status?: string
+      chains?: Record<number, { indexed_block: string }>
+    }
   } | null
   const indexed = BigInt(view?.data?.chains?.[run.chainId]?.indexed_block ?? 0)
-  return head > 0n && indexed >= head
+  if (diagnostics)
+    console.log(
+      `bigname: indexed_block ${indexed}, status ${view?.data?.status ?? 'unreachable'}`,
+    )
+  return head >= BigInt(run.forkBlock) + 64n && indexed === head
 }
 
 type ForkOptions = {
   path: string
   identity: Identity
-  accountCount: 2 | 4
+  accountCount: 2 | 4 | readonly string[]
+  onSeeded?: (wallet: Awaited<ReturnType<typeof seedFork>>) => void
   signal: AbortSignal
 }
 
-async function start({ path, identity, accountCount, signal }: ForkOptions) {
+async function start({
+  path,
+  identity,
+  accountCount,
+  signal,
+  onSeeded,
+}: ForkOptions) {
   if (existsSync(path)) throw new Error('This chain instance already exists.')
   const engineId = engine()
   if (!engineId) throw new Error('Missing Docker engine ID.')
@@ -153,7 +200,9 @@ async function start({ path, identity, accountCount, signal }: ForkOptions) {
       `127.0.0.1:${run.anvilPort}`
     )
       throw new Error('Wrong Anvil binding.')
-    await seedFork(run, accountCount, signal)
+    const wallet = await seedFork(run, accountCount, signal)
+    onSeeded?.(wallet)
+    console.log('Wallet funded. Waiting for bigname to index the fork…')
     up(run, 'bigname-runner', 'bigname-api')
     await waitFor(signal, 'bigname to reach the head', 900, () =>
       health(run, signal),
@@ -186,5 +235,6 @@ export async function manageFork(
   if (run.status !== 'ready' || !run.engineId || engine() !== run.engineId)
     throw new Error('The chain is not ready.')
   inventory(run)
-  if (!(await health(run, signal))) throw new Error('The chain is not ready.')
+  if (!(await health(run, signal, true)))
+    throw new Error('The chain is not ready.')
 }

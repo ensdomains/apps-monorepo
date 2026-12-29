@@ -34,36 +34,46 @@ function fixture(context) {
     touch "$2/chain.json"`,
   )
   mkdirSync(join(app, 'node_modules/vite/bin'), { recursive: true })
-  copyFileSync(
-    join(import.meta.dirname, 'verify-manager'),
-    join(scripts, 'verify-manager'),
-  )
-  copyFileSync(
-    join(import.meta.dirname, 'util.mjs'),
-    join(scripts, 'helpers.mjs'),
-  )
+  const verify = join(root, '.agents/verify')
+  mkdirSync(verify, { recursive: true })
+  for (const name of ['session.ts', 'manager.ts'])
+    copyFileSync(
+      join(import.meta.dirname, '../../../verify', name),
+      join(verify, name),
+    )
+  for (const name of ['verify-manager', 'config.ts'])
+    copyFileSync(join(import.meta.dirname, name), join(scripts, name))
   writeFileSync(
     join(app, 'vite.config.ts'),
     "cloudflare({viteEnvironment:{name:'ssr'}})",
   )
   writeFileSync(join(app, 'node_modules/vite/bin/vite.js'), '')
   writeFileSync(join(root, 'journey.mjs'), '')
-  // Keep the real JSON helpers but never spawn a server, send signals or make HTTP requests.
+  // Simulate process and filesystem failures without sending real signals.
   writeFileSync(
-    join(scripts, 'util.mjs'),
+    join(root, 'fixture.mjs'),
     `
-    import { appendFileSync, writeFileSync } from 'node:fs'
-    import { spawnSync } from 'node:child_process'
-    const [command, ...args] = process.argv.slice(2)
-    if (command === 'spawn') {
-      if (process.env.CHANGE_OWNER) writeFileSync('state/slots/3/owner', 'instance=another')
-      writeFileSync(args[args.indexOf('--pidfile') + 1], '99999997')
-      console.log('99999997')
+    import fs from 'node:fs'
+    import child from 'node:child_process'
+    import {syncBuiltinESMExports} from 'node:module'
+    const rename=fs.renameSync
+    fs.renameSync=(src,dest)=>{
+      if(process.env.FAIL_METADATA && dest.endsWith('meta.json') && fs.readFileSync(src,'utf8').includes('99999997'))throw Error('metadata unavailable')
+      if(process.env.FAIL_HANDOFF && dest.endsWith('/owner') && fs.readFileSync(src,'utf8').startsWith('pid=99999997'))throw Error('handoff failed')
+      return rename(src,dest)
     }
-    else if (command === 'json-write' && args.includes('pgid:=99999997') && process.env.FAIL_METADATA) process.exit(1)
-    else if (command === 'killgroup') appendFileSync('signals', args.join(' ') + '\\n')
-    else if (command === 'http-check') process.exit(0)
-    else process.exit(spawnSync(process.execPath, [import.meta.dirname + '/helpers.mjs', command, ...args], { stdio: 'inherit' }).status)
+    process.kill=(pid,signal)=>{
+      if(pid===-99999997){fs.appendFileSync('signals','99999997 '+signal.slice(3)+'\\n');return true}
+      throw Error('dead')
+    }
+    globalThis.fetch=async()=>new Response('placeholder=".eth"')
+    const spawn=child.spawn
+    child.spawn=(bin,args,options)=>{
+      if(!options.detached)return spawn(bin,args,options)
+      if(process.env.CHANGE_OWNER)fs.writeFileSync('state/slots/3/owner','instance=another')
+      return {pid:99999997,unref(){}}
+    }
+    syncBuiltinESMExports()
   `,
   )
   command(
@@ -82,6 +92,7 @@ function fixture(context) {
       env: {
         PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
         VERIFY_MANAGER_STATE_ROOT: state,
+        NODE_OPTIONS: '--import=' + join(root, 'fixture.mjs'),
         ...environment,
       },
       encoding: 'utf8',
@@ -220,11 +231,6 @@ for (const changed of [true, false]) {
 for (const failure of ['FAIL_METADATA', 'FAIL_HANDOFF']) {
   it(`retries fork cleanup after ${failure}`, (context) => {
     const { command, run, slot, vite } = fixture(context)
-    command(
-      'mv',
-      `if [ -n "$FAIL_HANDOFF" ] && grep -q '^pid=99999997$' "$2"; then exit 1; fi
-    exec /bin/mv "$@"`,
-    )
     const result = run(['launch', '--stack', '--slot', '3'], {
       COMMAND: vite,
       [failure]: 'yes',
@@ -276,7 +282,9 @@ for (const [owner, command, message] of [
     record()
     mkdirSync(slot, { recursive: true })
     writeFileSync(join(slot, 'owner'), `pid=99999997\ninstance=${owner}\n`)
-    const result = run(['drive', 'journey.mjs', '--instance', 'm3-test'], { COMMAND: command === 'vite' ? vite : command })
+    const result = run(['drive', 'journey.mjs', '--instance', 'm3-test'], {
+      COMMAND: command === 'vite' ? vite : command,
+    })
     assert.equal(result.status, 2)
     assert.ok(result.stderr.includes(message), result.stderr)
   })
@@ -286,7 +294,13 @@ it('refuses to stop or drive an instance of another worktree', (context) => {
   const { record, root, run, signals } = fixture(context)
   record()
   const meta = join(root, 'state/instances/m3-test/meta.json')
-  writeFileSync(meta, readFileSync(meta, 'utf8').replace(JSON.stringify(root), '"/another-worktree"'))
+  writeFileSync(
+    meta,
+    readFileSync(meta, 'utf8').replace(
+      JSON.stringify(root),
+      '"/another-worktree"',
+    ),
+  )
   for (const args of [['stop'], ['drive', 'journey.mjs']]) {
     const result = run([...args, '--instance', 'm3-test'])
     assert.equal(result.status, 2)
@@ -299,7 +313,10 @@ it("accepts Node's process name on Linux and reports the network that Vite uses"
   const { command, record, root, run } = fixture(context)
   record()
   writeFileSync(join(root, 'apps/manager/.env'), 'VITE_ENS_NETWORK=sepolia\n')
-  writeFileSync(join(root, 'apps/manager/.env.local'), 'VITE_ENS_NETWORK=mainnet\n')
+  writeFileSync(
+    join(root, 'apps/manager/.env.local'),
+    'VITE_ENS_NETWORK=mainnet\n',
+  )
   // 50000 lies in the ephemeral range of macOS and of Linux.
   command(
     'lsof',

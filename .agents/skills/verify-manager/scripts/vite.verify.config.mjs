@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cloudflareDrift } from './util.mjs'
+import { cloudflareDrift } from './config.ts'
 
 const appDir = process.env.VERIFY_MANAGER_APP_DIR
 const cache = process.env.VERIFY_MANAGER_CACHE

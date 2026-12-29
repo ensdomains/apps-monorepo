@@ -1,0 +1,486 @@
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+} from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import {
+  bignameImage,
+  checkImage,
+} from '../../e2e/infra/runtime/build-bigname-image.ts'
+import { docker } from '../../e2e/infra/runtime/docker.ts'
+import { manageFork, type Run } from '../../e2e/infra/runtime/fork.ts'
+import {
+  alive,
+  checkServer,
+  git,
+  hash,
+  home,
+  listeners,
+  locked,
+  main,
+  message,
+  read,
+  ready,
+  root,
+  run,
+  startVite,
+  stopVite,
+  timestamp,
+  usage,
+  write,
+} from './session.ts'
+
+const scripts = join(root, '.agents/skills/verify-explorer/scripts')
+const app = join(root, 'apps/portal')
+const config = join(scripts, 'vite.verify.config.mjs')
+const title = '<title>ENS Explorer App</title>'
+const wallets = [
+  '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+  '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+  '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC',
+  '0x90F79bf6EB2c4f870365E785982E1f101E93b906',
+]
+const state = resolve(
+  process.env.VERIFY_EXPLORER_HOME || '/tmp/verify-explorer',
+)
+const runs = join(state, 'runs')
+const slot = (port: number) => join(state, 'slots', String(port))
+const claim = (port: number) => join(slot(port), 'claim')
+type Session = {
+  id: string
+  checkout: string
+  mode: 'dev' | 'preview' | 'stack'
+  port: number
+  claims: number[]
+  url: string
+  status: 'starting' | 'running' | 'stopped'
+  launcherPid: number
+  pid?: number
+  noApp: boolean
+  head: string
+  fingerprint: string
+  startedAt: string
+  readyAt?: string
+  readyMs?: number
+  stack?: Run
+  failure?: string
+}
+const directory = (s: Session) => join(runs, s.id)
+const save = (s: Session) =>
+  write(join(directory(s), 'run.json'), JSON.stringify(s, null, 2))
+const server = (s: Session) => ({ pid: s.pid ?? 0, port: s.port, config })
+const live = (s: Session) =>
+  (s.status === 'starting' && alive(s.launcherPid)) || (s.pid && alive(s.pid))
+function load(dir: string): Session {
+  const file = join(dir, 'run.json')
+  if (!existsSync(file)) usage(`no run.json in ${dir}`)
+  const s: Session = JSON.parse(read(file))
+  if (
+    !/^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(s.id) ||
+    s.id !== basename(dir) ||
+    dirname(realpathSync(dir)) !== realpathSync(runs) ||
+    s.checkout !== root
+  )
+    usage('Run belongs to another checkout or state directory')
+  if (
+    !s.id.endsWith(`-${s.mode}-${s.port}-${s.launcherPid}`) ||
+    s.claims.length !== (s.mode === 'stack' ? 3 : 1) ||
+    !s.claims.every((p) => Number.isInteger(p) && p >= 1024 && p <= 65535) ||
+    s.claims[0] !== s.port ||
+    (!s.noApp && s.url !== `http://localhost:${s.port}`)
+  )
+    usage('Invalid run ports')
+  return s
+}
+function fingerprint() {
+  const paths = [
+    '--',
+    '.',
+    ':(exclude).agents/skills/verify-explorer',
+    ':(exclude).claude/skills/verify-explorer',
+  ]
+  const files = git(
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    ...paths,
+  )
+    .split('\0')
+    .filter(Boolean)
+  return hash(
+    git('diff', 'HEAD', ...paths) +
+      files.map((file) => file + hash(read(join(root, file)))).join(),
+  )
+}
+function prerequisites() {
+  const [major, minor, patch] = docker(
+    ['compose', 'version', '--short'],
+    'Docker Compose is required',
+  )
+    .replace(/^v/, '')
+    .split('.')
+    .map(Number)
+  if (major < 2 || (major === 2 && (minor < 24 || (minor === 24 && patch < 4))))
+    usage('Docker Compose is older than 2.24.4')
+  if (!checkImage())
+    usage(
+      `Missing ${bignameImage}. The first build downloads Rust and Ubuntu base images and compiles bigname. Allow several minutes. Run only at the engine owner's explicit request:\nnode e2e/infra/runtime/build-bigname-image.ts`,
+    )
+}
+async function fork(
+  s: Session,
+  action: 'up' | 'down' | 'status',
+  signal: AbortSignal,
+) {
+  const dir = directory(s)
+  const path = join(dir, 'chain.json')
+  const identity = {
+    id: s.id,
+    project: `verify-explorer-${s.id.toLowerCase()}`,
+    anvilPort: s.claims[1],
+    apiPort: s.claims[2],
+    chainId: 11155111,
+  } as const
+  if (
+    s.stack &&
+    (identity.project !== s.stack.project ||
+      identity.anvilPort !== s.stack.anvilPort ||
+      identity.apiPort !== s.stack.apiPort)
+  )
+    throw new Error('Fork does not match the Explorer session')
+  // Sessions started by the previous launcher stored the manifest in run.json.
+  if (action !== 'up' && !existsSync(path) && s.stack)
+    write(path, JSON.stringify({ ...s.stack, ...identity, status: 'ready' }))
+  const evidence = join(dir, 'evidence/stack')
+  mkdirSync(evidence, { recursive: true })
+  await manageFork(action, {
+    path,
+    identity,
+    signal,
+    accountCount: wallets,
+    onSeeded: ({ accounts, usdcBalance }) => {
+      write(
+        join(evidence, 'wallet-accounts.txt'),
+        [
+          ...accounts.map((a) => `10000 ETH: ${a}`),
+          `Minted 10000 USDC and 10000 DAI to ${accounts[0]}`,
+          `USDC balance: ${usdcBalance}`,
+        ].join('\n'),
+      )
+    },
+  })
+  if (action === 'up') {
+    s.stack = JSON.parse(read(path))
+    save(s)
+  }
+}
+async function reserve(
+  mode: Session['mode'],
+  noApp: boolean,
+  signal: AbortSignal,
+) {
+  const range = process.env.VERIFY_EXPLORER_PORTS || '26600-26649'
+  const [lo, hi] = range.split('-').map(Number)
+  if (!/^\d+-\d+$/.test(range) || lo < 1024 || hi > 65535 || lo > hi)
+    usage('Invalid VERIFY_EXPLORER_PORTS')
+  mkdirSync(runs, { recursive: true })
+  mkdirSync(join(state, 'slots'), { recursive: true })
+  mkdirSync(join(state, 'locks'), { recursive: true })
+  return locked(join(state, 'locks', 'claim'), signal, async () => {
+    const claims: number[] = []
+    const need = mode === 'stack' ? 3 : 1
+    for (let p = lo; p <= hi && claims.length < need; p++) {
+      const previous = read(claim(p)).trim()
+      if (previous && existsSync(join(previous, 'run.json'))) {
+        const old: Session = JSON.parse(read(join(previous, 'run.json')))
+        if (old.status !== 'stopped' && (live(old) || old.mode === 'stack'))
+          continue
+      }
+      if (!listeners(p).length) claims.push(p)
+    }
+    if (claims.length < need) usage(`no ${need} free port(s) left in ${range}`)
+    const port = claims[0]
+    const id = `${timestamp()}-${mode}-${port}-${process.pid}`
+    const s: Session = {
+      id,
+      mode,
+      port,
+      claims,
+      checkout: root,
+      launcherPid: process.pid,
+      status: 'starting',
+      startedAt: new Date().toISOString(),
+      head: git('rev-parse', 'HEAD'),
+      fingerprint: fingerprint(),
+      url: noApp ? '' : `http://localhost:${port}`,
+      noApp,
+    }
+    mkdirSync(join(directory(s), 'evidence'), { recursive: true })
+    save(s)
+    for (const p of claims) {
+      mkdirSync(slot(p), { recursive: true })
+      write(claim(p), directory(s))
+    }
+    return s
+  })
+}
+async function preview(
+  s: Session,
+  env: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+) {
+  const cache = slot(s.port)
+  const wrangler = join(app, '.wrangler')
+  const deploy = join(wrangler, 'deploy')
+  const file = join(deploy, 'config.json')
+  // Vite writes a shared deploy config. Serialize builds and restore it even on failure.
+  await locked(
+    join(state, 'locks', `build-${hash(root)}`),
+    signal,
+    async () => {
+      const before = existsSync(file) ? read(file) : undefined
+      const created = [deploy, wrangler].filter((path) => !existsSync(path))
+      try {
+        await run(
+          process.execPath,
+          [
+            join(app, 'node_modules/vite/bin/vite.js'),
+            'build',
+            '--config',
+            config,
+            '--outDir',
+            join(cache, 'dist'),
+            '--emptyOutDir',
+          ],
+          signal,
+          { cwd: app, env, log: join(directory(s), 'build.log') },
+        )
+      } finally {
+        if (before === undefined) rmSync(file, { force: true })
+        else write(file, before)
+        for (const path of created)
+          if (existsSync(path) && !readdirSync(path).length) rmdirSync(path)
+      }
+    },
+  )
+  const previewRoot = join(cache, 'root')
+  mkdirSync(join(previewRoot, '.wrangler/deploy'), { recursive: true })
+  write(
+    join(previewRoot, '.wrangler/deploy/config.json'),
+    JSON.stringify({
+      configPath: '../../../dist/portal_app/wrangler.json',
+      auxiliaryWorkers: [],
+    }),
+  )
+  return ['preview', previewRoot]
+}
+async function startApp(s: Session, signal: AbortSignal) {
+  const cache = slot(s.port)
+  const dir = directory(s)
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    VITE_ENS_NETWORK: 'sepolia',
+    HOME: join(cache, 'home'),
+    VERIFY_EXPLORER_CACHE_DIR: join(cache, 'vite-cache'),
+    WRANGLER_LOG_PATH: join(dir, 'wrangler-logs'),
+    WRANGLER_SEND_METRICS: 'false',
+    MINIFLARE_REGISTRY_PATH: '',
+  }
+  for (const key of ['config', 'cache', 'data', 'state'])
+    env[`XDG_${key.toUpperCase()}_HOME`] = join(cache, 'xdg', key)
+  for (const path of [
+    'home',
+    'vite-cache',
+    'xdg/config',
+    'xdg/cache',
+    'xdg/data',
+    'xdg/state',
+  ])
+    mkdirSync(join(cache, path), { recursive: true })
+  if (s.stack) {
+    const rpc = `http://127.0.0.1:${s.stack.anvilPort}`
+    Object.assign(env, {
+      VITE_RPC_URL: rpc,
+      VITE_RPC_URL_SERVER: rpc,
+      ANVIL_RPC_URL: rpc,
+      VITE_BIGNAME_API_URL: `http://127.0.0.1:${s.stack.apiPort}`,
+      E2E_BUNDLER_URL: 'http://127.0.0.1:9',
+      E2E_PAYMASTER_URL: 'http://127.0.0.1:9',
+      E2E_ORCHESTRATOR_URL: 'http://127.0.0.1:9',
+    })
+  }
+  const args = s.mode === 'preview' ? await preview(s, env, signal) : []
+  signal.throwIfAborted()
+  s.pid = startVite(app, env, join(dir, 'server.log'), config, s.port, args)
+  save(s)
+  await ready(server(s), signal, title, 120)
+}
+async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
+  const dir = directory(s)
+  mkdirSync(join(dir, 'evidence'), { recursive: true })
+  const log = join(dir, 'evidence', `doctor-${timestamp()}.txt`)
+  const checks: string[] = []
+  const pass = (text: string) => {
+    checks.push(`PASS ${text}`)
+    console.log(`PASS ${text}`)
+  }
+  try {
+    if (
+      s.status !== 'running' ||
+      s.claims.some((p) => read(claim(p)).trim() !== dir)
+    )
+      throw new Error('Session is stopped or lost its ports')
+    if (s.mode === 'stack') {
+      await fork(s, 'status', signal)
+      pass('private Sepolia fork and bigname at chain head')
+    }
+    if (!s.noApp) {
+      checkServer(server(s))
+      const html = await home(s.port, signal)
+      if (!html.includes(title)) throw new Error('Missing Explorer title')
+      pass('Explorer home page')
+      if (s.mode === 'preview') {
+        if (
+          s.head !== git('rev-parse', 'HEAD') ||
+          s.fingerprint !== fingerprint()
+        )
+          throw new Error('STALE: rebuild the preview')
+        const image = await fetch(`${s.url}/og/default.png`, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        })
+        if (
+          !image.ok ||
+          !image.headers.get('content-type')?.startsWith('image/png') ||
+          !html.includes('og:image')
+        )
+          throw new Error('Worker preview failed Open Graph checks')
+        await image.body?.cancel()
+        pass('Worker Open Graph image and metadata')
+      }
+      if (!quick) {
+        await run(
+          process.execPath,
+          [
+            join(scripts, 'drive.mjs'),
+            '--run',
+            dir,
+            '--script',
+            join(scripts, 'doctor-smoke.mjs'),
+            '--viewport',
+            'desktop',
+            '--label',
+            'doctor',
+          ],
+          signal,
+        )
+        pass('browser smoke')
+      }
+    }
+    console.log('DOCTOR OK')
+  } catch (error) {
+    checks.push(`FAIL ${message(error)}`)
+    throw error
+  } finally {
+    write(log, `${checks.join('\n')}\n`)
+    console.log(`DOCTOR_LOG=${log}`)
+  }
+}
+async function stop(s: Session, launching = false) {
+  if (s.status === 'stopped') return
+  if (!launching && s.status === 'starting' && alive(s.launcherPid))
+    throw new Error('Launch still in progress')
+  if (s.claims.some((p) => read(claim(p)).trim() !== directory(s)))
+    throw new Error('Run lost port ownership; refusing cleanup')
+  if (s.pid) await stopVite(server(s))
+  if (s.mode === 'stack') await fork(s, 'down', new AbortController().signal)
+  for (const p of s.claims)
+    if (read(claim(p)).trim() === directory(s)) rmSync(claim(p))
+  s.status = 'stopped'
+  save(s)
+  console.log(`Stopped ${s.id}. Evidence: ${directory(s)}/evidence`)
+}
+await main(async ([action, arg, flag, ...extra], signal) => {
+  if (extra.length) usage('Unexpected arguments')
+  if (action === 'stop' && arg === '--all') {
+    if (!existsSync(runs)) return
+    for (const id of readdirSync(runs)) {
+      const dir = join(runs, id)
+      if (
+        !existsSync(join(dir, 'run.json')) ||
+        JSON.parse(read(join(dir, 'run.json'))).checkout !== root
+      )
+        continue
+      const s = load(dir)
+      if (live(s) || s.noApp) continue
+      try {
+        await stop(s)
+      } catch (error) {
+        console.error(message(error))
+        process.exitCode = 1
+      }
+    }
+    return
+  }
+  if (action === 'doctor' || action === 'stop' || action === 'status') {
+    if (
+      !arg ||
+      (flag &&
+        (action !== 'doctor' ||
+          !['--quick', '--before-browser'].includes(flag)))
+    )
+      usage('Expected RUN_DIR')
+    const s = load(arg)
+    if (action === 'status') {
+      if (s.mode !== 'stack' || s.status !== 'running')
+        usage('Expected a running stack')
+      return fork(s, 'status', signal)
+    }
+    if (flag === '--before-browser' && s.noApp)
+      usage('This session has no app server')
+    return action === 'doctor' ? doctor(s, signal, Boolean(flag)) : stop(s)
+  }
+  if (
+    action !== 'launch' ||
+    (arg !== 'dev' && arg !== 'preview' && arg !== 'stack') ||
+    (flag && (arg !== 'stack' || flag !== '--no-app'))
+  )
+    usage('Expected dev|preview|stack [--no-app]')
+  if (arg === 'stack') {
+    try {
+      prerequisites()
+    } catch (error) {
+      usage(message(error))
+    }
+  }
+  const s = await reserve(arg, flag === '--no-app', signal)
+  console.log(`RUN_DIR=${directory(s)}`)
+  try {
+    if (s.mode === 'stack') await fork(s, 'up', signal)
+    if (!s.noApp) await startApp(s, signal)
+    s.status = 'running'
+    save(s)
+    await doctor(s, signal, false)
+    s.readyAt = new Date().toISOString()
+    s.readyMs = Date.now() - Date.parse(s.startedAt)
+    save(s)
+    console.log(
+      s.noApp
+        ? `ANVIL=http://localhost:${s.claims[1]}\nBIGNAME=http://localhost:${s.claims[2]}`
+        : `URL=${s.url}`,
+    )
+    console.log(`Session: ${s.id}`)
+  } catch (error) {
+    s.failure = message(error)
+    try {
+      await stop(s, true)
+    } catch (cleanup) {
+      console.error(`Retry pnpm verify stop ${s.id}: ${message(cleanup)}`)
+    }
+    throw error
+  }
+})

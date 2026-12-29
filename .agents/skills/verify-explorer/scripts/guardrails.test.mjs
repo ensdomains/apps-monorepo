@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from 'node:test'
@@ -21,34 +29,77 @@ function fixture(context, commands) {
       mode: 'stack',
       pid: process.pid,
       port: 26605,
-      stack: { project: `verify-explorer-${id.toLowerCase()}`, engineId: 'fixture', apiPort: 26606 },
+      stack: {
+        project: `verify-explorer-${id.toLowerCase()}`,
+        engineId: 'fixture',
+        apiPort: 26606,
+      },
     }),
   )
   const invoke = (...args) =>
     spawnSync('bash', args, {
       cwd: import.meta.dirname,
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, HOME: home, VERIFY_EXPLORER_HOME: home, BASH_ENV: startup },
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        VERIFY_EXPLORER_HOME: home,
+        BASH_ENV: startup,
+      },
     })
   return { run, invoke }
 }
 
 it('rejects a missing run before cleanup starts', (context) => {
-  // Stop a regression at entry, before any cleanup operations.
-  const { invoke, run } = fixture(context, `set -T
-    trap 'if [[ \${FUNCNAME[0]:-} == cleanup_run ]]; then exit 79; fi' DEBUG`)
+  const { invoke, run } = fixture(context, '')
   const result = invoke('cleanup.sh', join(run, 'missing'))
   assert.equal(result.status, 2, result.stderr)
   assert.match(result.stderr, /no run.json/)
 })
 
+it('refuses health checks and cleanup after another session claims the port', (context) => {
+  const { invoke, run } = fixture(context, '')
+  const file = join(run, 'run.json')
+  const session = JSON.parse(readFileSync(file, 'utf8'))
+  const slot = join(run, '../../slots/26605')
+  mkdirSync(slot, { recursive: true })
+  const claim = join(slot, 'claim')
+  writeFileSync(claim, 'another session')
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...session,
+      checkout: join(import.meta.dirname, '../../../..'),
+      launcherPid: 10000,
+      claims: [26605, 26606, 26607],
+      noApp: true,
+    }),
+  )
+  const doctor = invoke('doctor.sh', run, '--quick')
+  assert.equal(doctor.status, 1, doctor.stderr)
+  assert.match(doctor.stderr, /lost its ports/)
+  const stop = invoke('cleanup.sh', run)
+  assert.equal(stop.status, 1, stop.stderr)
+  assert.match(stop.stderr, /lost port ownership/)
+  assert.equal(readFileSync(claim, 'utf8'), 'another session')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'running')
+})
+
 function stackEvidence(context, command, response, expectedExit) {
-  const { invoke, run } = fixture(context, `
+  const { invoke, run } = fixture(
+    context,
+    `
     respond() { ${response}; }
     docker() { case "$1" in info|ps) echo fixture ;; exec) respond ;; *) return 90 ;; esac; }
     curl() { respond; }
-  `)
-  const result = invoke('stack.sh', run, command, command === 'cast' ? 'call' : '/status')
+  `,
+  )
+  const result = invoke(
+    'stack.sh',
+    run,
+    command,
+    command === 'cast' ? 'call' : '/status',
+  )
   assert.equal(result.status, expectedExit, result.stderr)
   const directory = join(run, 'evidence', 'chain')
   const file = join(directory, readdirSync(directory)[0])
@@ -62,9 +113,17 @@ it('keeps a successful cast value on its own line even without a trailing newlin
   assert.deepEqual(saved.split('\n').slice(1), ['123', 'exit 0', ''])
 })
 
-for (const [status, expectedExit] of [[200, 0], [503, 1]]) {
+for (const [status, expectedExit] of [
+  [200, 0],
+  [503, 1],
+]) {
   it(`returns ${expectedExit} when curl succeeds with HTTP ${status}`, (context) => {
-    const saved = stackEvidence(context, 'api', `printf 'body\\nHTTP ${status}\\n'`, expectedExit)
+    const saved = stackEvidence(
+      context,
+      'api',
+      `printf 'body\\nHTTP ${status}\\n'`,
+      expectedExit,
+    )
     assert.ok(saved.endsWith(`\nbody\nHTTP ${status}\n`))
   })
 }
@@ -72,19 +131,33 @@ for (const [status, expectedExit] of [[200, 0], [503, 1]]) {
 for (const [label, command, output, code, status] of [
   ['cast fails', 'cast', 'call failed', 17],
   ['curl has no status', 'api', 'connection failed', 7, '000'],
-  ['curl already reports 000', 'api', 'connection failed\nHTTP 000\n', 7, '000'],
+  [
+    'curl already reports 000',
+    'api',
+    'connection failed\nHTTP 000\n',
+    7,
+    '000',
+  ],
   ['curl has a partial response', 'api', 'partial\nHTTP 200\n', 18, '200'],
 ]) {
   it(`keeps failure evidence when ${label}`, (context) => {
-    const saved = stackEvidence(context, command, `printf '%s' '${output}' >&2; return ${code}`, code)
+    const saved = stackEvidence(
+      context,
+      command,
+      `printf '%s' '${output}' >&2; return ${code}`,
+      code,
+    )
     assert.ok(saved.includes(output.trim()))
     assert.ok(saved.includes(`\nexit ${code}\n`))
-    if (status) assert.deepEqual(saved.match(/^HTTP \d{3}$/gm), [`HTTP ${status}`])
+    if (status)
+      assert.deepEqual(saved.match(/^HTTP \d{3}$/gm), [`HTTP ${status}`])
   })
 }
 
 it('reports the Open Graph title separately from the document title', (context) => {
-  const { invoke, run } = fixture(context, `
+  const { invoke, run } = fixture(
+    context,
+    `
     lsof() { echo ${process.pid}; }
     curl() {
       while (($#)); do
@@ -96,7 +169,8 @@ it('reports the Open Graph title separately from the document title', (context) 
       done
       printf '200\\ttext/html\\t66\\t0.1'
     }
-  `)
+  `,
+  )
   const result = invoke('probe.sh', run, '/')
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /^title: Browser$/m)

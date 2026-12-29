@@ -13,12 +13,15 @@ run_dir=$(ve_run_dir "${1:-}")
 command=${2:-}
 [[ -n $command ]] || usage
 shift 2
+if [[ $command == status ]]; then
+  exec node "$VE_CHECKOUT/.agents/verify/explorer.ts" status "$run_dir"
+fi
 [[ $(ve_json_get "$run_dir/run.json" mode) == stack ]] || ve_die "$run_dir is not a stack run"
 [[ $(ve_json_get "$run_dir/run.json" status) == running ]] || ve_die "run $(basename "$run_dir") is $(ve_json_get "$run_dir/run.json" status), not running"
 ve_stack_load "$run_dir"
 problem=$(ve_engine_problem)
 [[ -z $problem ]] || ve_die "$problem; nothing was asked of Docker"
-ve_redact_init "$VE_COPY/docker-compose.yml"
+ve_redact_init "$VE_CHECKOUT/e2e/infra/docker-compose.yml"
 
 # evidence COMMAND: a new evidence file for this call.
 evidence() {
@@ -34,20 +37,6 @@ evidence() {
 
 result=0
 case $command in
-status)
-  head=$(ve_head || echo 0)
-  safe=$(ve_tag_number safe || echo '?')
-  finalized=$(ve_tag_number finalized || echo '?')
-  read -r indexed bigname_status < <(ve_bigname_view)
-  runner=$(ve_container bigname-runner)
-  state=$([[ -n $runner ]] && docker inspect -f '{{.State.Status}}, {{.RestartCount}} restart(s)' "$runner" || echo missing)
-  stopped=$([[ -n $runner ]] && docker logs "$runner" 2>&1 | awk -v s="$VE_RUNNER_STOPPED" 'index($0, s) { n++ } END { print n + 0 }' || echo 0)
-  echo "anvil 127.0.0.1:$VE_ANVIL_PORT: head $head, safe $safe, finalized $finalized"
-  echo "bigname 127.0.0.1:$VE_API_PORT: indexed_block $indexed, status $bigname_status"
-  echo "bigname-runner: $state; terminal errors in its log: $stopped"
-  ((stopped == 0)) || echo "the runner has stopped (a rewind deeper than 32 blocks?): docker restart $runner"
-  exit 0
-  ;;
 cast)
   (($# > 0)) || usage
   file=$(evidence cast)
