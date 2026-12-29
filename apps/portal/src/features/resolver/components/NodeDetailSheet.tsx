@@ -1,4 +1,4 @@
-import type { Completeness } from '@ens-apps/indexer/bigname'
+import type { Completeness } from '@ens-apps/indexer/reads'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import { recordsToTableData } from '@/utils/records/recordsToTableData'
+import { hasNodeName } from '../helpers/resolverNode'
 
 export type NodeDetailSheetProps = PropsWithChildren & {
   readonly node: ResolverNode | null
@@ -133,13 +134,14 @@ export const NodeDetailSheet = ({
     !!node &&
     node.resolver?.address.toLowerCase() !== resolverAddress.toLowerCase()
 
+  const hasName = node && hasNodeName(node)
   const {
     data: profile,
     isLoading: isLoadingRecords,
     error: recordsError,
   } = useQuery({
-    ...getProfileQueryOptions({ name: node?.name ?? '' }),
-    enabled: !!node,
+    ...getProfileQueryOptions({ name: hasName ? node.name : '' }),
+    enabled: Boolean(hasName),
   })
 
   const records: NameRecord[] = profile?.records
@@ -155,10 +157,10 @@ export const NodeDetailSheet = ({
       >
         <div className="p-6 pb-0 shrink-0">
           <SheetHeader className="p-0 flex flex-row items-center justify-between">
-            <SheetTitle className="font-sans text-h2">
-              {node?.name ?? 'Node Details'}
+            <SheetTitle className="font-sans text-h2 break-all">
+              {node?.displayName ?? node?.name ?? 'Node Details'}
             </SheetTitle>
-            {node && (
+            {hasName && (
               <Button variant="default" size="sm" asChild>
                 <Link to="/$name" params={{ name: node.name }}>
                   Go to name
@@ -169,7 +171,12 @@ export const NodeDetailSheet = ({
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {node ? (
+          {node && !hasName && (
+            <p className="p-6 text-muted-foreground">
+              No name is known for this node.
+            </p>
+          )}
+          {hasName && (
             <div className="flex flex-col gap-0">
               {isInactive && (
                 <div className="mx-6 mt-6 flex flex-col items-center justify-center gap-4 self-stretch rounded-sm bg-garnet-100 p-6 text-p text-garnet-900">
@@ -216,7 +223,8 @@ export const NodeDetailSheet = ({
                 rolesStatus={rolesStatus}
               />
             </div>
-          ) : (
+          )}
+          {!node && (
             <div className="text-muted-foreground text-center py-12">
               No node selected
             </div>

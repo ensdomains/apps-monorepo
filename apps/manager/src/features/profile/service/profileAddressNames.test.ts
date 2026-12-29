@@ -15,7 +15,7 @@ import {
   toProfileNamesPage,
 } from './profileAddressNames'
 
-vi.mock('@/lib/bigname', () => ({ bigname: {} }))
+vi.mock('@/lib/indexer', () => ({ indexer: {} }))
 
 const ADDRESS = '0x03Ba34f6Ea1496fa316873CF8350A3f7eaD317EF'
 
@@ -231,6 +231,12 @@ describe('toProfileNamesPage', () => {
     nextCursor,
     totalCount: null,
     ...extra,
+  })
+
+  it('can request the page beyond a full chunk with no count', () => {
+    expect(
+      toProfileNamesPage([chunk(['a.eth', 'b.eth'], 'more')], 2, 2).needed,
+    ).toBe(4)
   })
 
   it('counts bigname totals less hidden rows until every chunk is read, then exactly', () => {

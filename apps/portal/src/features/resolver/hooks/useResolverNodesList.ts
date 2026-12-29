@@ -5,6 +5,7 @@ import {
   infiniteFetchMore,
   useListLoader,
 } from '@/components/ListLoader/useListLoader'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { queryClient } from '@/utils/queryClient'
 import {
   getResolverNodesQueryOptions,
@@ -22,7 +23,9 @@ export const prefetchResolverPage = (address: Address) => {
 
 /** The names bound to a resolver, paged in on demand, and the window shown so far. */
 export const useResolverNodesList = (address: Address) => {
-  const query = useInfiniteQuery(getResolverNodesQueryOptions({ address }))
+  const query = useIndexerPages(
+    useInfiniteQuery(getResolverNodesQueryOptions({ address })),
+  )
   const loadedNodes = useMemo(
     () => query.data?.pages.flatMap((page) => page.nodes) ?? [],
     [query.data],

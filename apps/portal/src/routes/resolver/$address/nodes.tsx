@@ -12,7 +12,6 @@ import {
 } from '@tanstack/react-table'
 import { ArrowRightFromLineIcon, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { CopyButton } from '@/components/CopyButton'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { ListLoader } from '@/components/ListLoader/ListLoader'
 import { LoadingMessage } from '@/components/LoadingMessage'
@@ -36,7 +35,12 @@ import {
 } from '@/components/ui/table'
 import { NameAvatar } from '@/features/profile/components/NameAvatar'
 import { NodeDetailSheet } from '@/features/resolver/components/NodeDetailSheet'
+import { ResolverNodeName } from '@/features/resolver/components/ResolverNodeName'
 import { toNodeRolesStatus } from '@/features/resolver/helpers/nodeRolesStatus'
+import {
+  hasNodeName,
+  matchesNode,
+} from '@/features/resolver/helpers/resolverNode'
 import { rolesForNode } from '@/features/resolver/helpers/rolesForNode'
 import {
   prefetchResolverPage,
@@ -58,20 +62,22 @@ const createNodesColumns = (
   resolverAddress: string,
 ): ColumnDef<ResolverNode>[] => [
   {
-    accessorKey: 'name',
+    id: 'name',
+    accessorFn: (node) => node.displayName ?? node.name,
     header: 'Node',
     cell: ({ row }) => {
       const node = row.original
       return (
         <div className="flex items-center gap-3">
-          <NameAvatar
-            name={node.name}
-            width="28px"
-            height="28px"
-            rounded="rounded-sm"
-          />
-          <span className="text-entity-base">{node.name}</span>
-          <CopyButton value={node.name} />
+          {hasNodeName(node) && (
+            <NameAvatar
+              name={node.name}
+              width="28px"
+              height="28px"
+              rounded="rounded-sm"
+            />
+          )}
+          <ResolverNodeName node={node} className="break-all" />
         </div>
       )
     },
@@ -135,7 +141,9 @@ function RouteComponent() {
 
   const roles = overview.data?.roles ?? []
 
-  const nodeRoles = selectedNode ? rolesForNode(roles, selectedNode) : []
+  const nodeRoles = selectedNode
+    ? rolesForNode(roles, selectedNode, loadedNodes)
+    : []
 
   const columns = useMemo(() => createNodesColumns(address), [address])
 
@@ -148,7 +156,8 @@ function RouteComponent() {
     onSortingChange: setSorting,
     state: { sorting, globalFilter },
     onGlobalFilterChange: setGlobalFilter,
-    globalFilterFn: 'includesString',
+    globalFilterFn: (row, _columnId, value: string) =>
+      matchesNode(row.original, value),
     meta: {
       onMoreClick: (row: Row<ResolverNode>) => {
         setSelectedNode(row.original)
@@ -158,7 +167,7 @@ function RouteComponent() {
   })
 
   if (nodesQuery.isLoading) return <LoadingMessage />
-  if (nodesQuery.error && !nodesQuery.isFetchNextPageError)
+  if (nodesQuery.error)
     return (
       <ErrorMessage
         compact
@@ -226,16 +235,15 @@ function RouteComponent() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3 min-w-0">
-                      <NameAvatar
-                        name={node.name}
-                        width="28px"
-                        height="28px"
-                        rounded="rounded-sm"
-                      />
-                      <span className="text-entity-base truncate">
-                        {node.name}
-                      </span>
-                      <CopyButton value={node.name} />
+                      {hasNodeName(node) && (
+                        <NameAvatar
+                          name={node.name}
+                          width="28px"
+                          height="28px"
+                          rounded="rounded-sm"
+                        />
+                      )}
+                      <ResolverNodeName node={node} className="truncate" />
                     </div>
                     <Badge variant={active ? 'success' : 'destructive'}>
                       {active ? 'Active' : 'Inactive'}

@@ -14,6 +14,7 @@ import { LoadingMessage } from '@/components/LoadingMessage'
 import { NameNotRegisteredMessage } from '@/components/NameNotRegisteredMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { MessageCard } from '@/components/ui/message-card'
 import {
   type SubnameRow,
@@ -58,6 +59,7 @@ import {
   resourceIdForName,
   resourceIdFromChainValue,
 } from '@/lib/resource/resourceId'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { isRegistrable } from '@/utils/ens/tldHelpers'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
@@ -225,12 +227,14 @@ const SubregistrySubnames = ({
     isLoading: subnamesLoading,
     error: subnamesError,
     hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
+    isFetching: isFetchingNextPage,
+    isLoadMoreError,
     fetchNextPage,
-  } = useInfiniteQuery({
-    ...getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv2' }),
-  })
+  } = useIndexerPages(
+    useInfiniteQuery({
+      ...getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv2' }),
+    }),
+  )
   const subnames = useMemo(
     () => subnamePages?.pages.flatMap((page) => page.subnames),
     [subnamePages],
@@ -436,16 +440,6 @@ const SubregistrySubnames = ({
     return <LoadingMessage title="Loading subnames..." />
   }
 
-  // A failed Load more keeps the subnames already shown.
-  if (subnamesError && !isFetchNextPageError) {
-    return (
-      <ErrorMessage
-        title="Failed to load subnames"
-        description={extractErrorMessage(subnamesError, '')}
-      />
-    )
-  }
-
   // Whether the delete affordances exist at all. Driven by the stable root
   // answer where possible, so the select column and Clear button do not come
   // and go as the per-row answers refetch.
@@ -458,25 +452,33 @@ const SubregistrySubnames = ({
 
   return (
     <>
-      <SubnamesTable
-        subnames={subnameRows}
-        totalCount={withoutHidden(
-          subnamePages?.pages[0]?.totalCount,
-          (subnames?.length ?? 0) - subnameRows.length,
-        )}
-        onLoadMore={hasNextPage ? () => void fetchNextPage() : undefined}
-        isLoadingMore={isFetchingNextPage}
-        isLoadMoreError={isFetchNextPageError}
-        name={name}
-        canCreateSubname={canCreateSubname}
-        creationGate={getUpgradeGate(settledData(pendingUpgrade))}
-        onDeleteSubname={canDeleteSubname ? handleDeleteSubname : undefined}
-        onClearSelected={canDeleteSubname ? handleClearSelected : undefined}
-        isDeleting={isDeleting}
-        pendingNames={pendingNames}
-        onChangeExpiration={setChangingExpiration}
-        parentExpiry={parentExpiry}
-      />
+      {/* Keep active dialogs mounted while reporting a failed refresh. */}
+      {subnamesError ? (
+        <ErrorMessage
+          title="Failed to load subnames"
+          description={extractErrorMessage(subnamesError, '')}
+        />
+      ) : (
+        <SubnamesTable
+          subnames={subnameRows}
+          totalCount={withoutHidden(
+            subnamePages?.pages[0]?.totalCount,
+            (subnames?.length ?? 0) - subnameRows.length,
+          )}
+          onLoadMore={hasNextPage ? () => void fetchNextPage() : undefined}
+          isLoadingMore={isFetchingNextPage}
+          isLoadMoreError={isLoadMoreError}
+          name={name}
+          canCreateSubname={canCreateSubname}
+          creationGate={getUpgradeGate(settledData(pendingUpgrade))}
+          onDeleteSubname={canDeleteSubname ? handleDeleteSubname : undefined}
+          onClearSelected={canDeleteSubname ? handleClearSelected : undefined}
+          isDeleting={isDeleting}
+          pendingNames={pendingNames}
+          onChangeExpiration={setChangingExpiration}
+          parentExpiry={parentExpiry}
+        />
+      )}
       {changingExpiration?.resourceId && changingExpiration.expiryDate && (
         <ChangeSubnameExpiry
           key={changingExpiration.name}
@@ -609,8 +611,18 @@ interface UnregisteredSubnamesContentProps {
 const UnregisteredSubnamesContent = ({
   name,
 }: UnregisteredSubnamesContentProps) => {
-  const { data, isLoading, error } = useInfiniteQuery(
-    getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
+  const {
+    data,
+    isLoading,
+    error,
+    hasNextPage,
+    fetchNextPage,
+    isFetching: isFetchingNextPage,
+    isLoadMoreError,
+  } = useIndexerPages(
+    useInfiniteQuery(
+      getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
+    ),
   )
   const hasSubnamesLeft = hasV1Subnames(data?.pages ?? [])
   // Kept once shown: the refresh after the last delete would unmount its transaction modal.
@@ -620,6 +632,29 @@ const UnregisteredSubnamesContent = ({
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
   if (!hasSubnamesLeft && !isListed) {
+    if (hasNextPage && error)
+      return (
+        <ErrorMessage
+          title="Failed to load subnames"
+          description={extractErrorMessage(error, '')}
+        />
+      )
+    if (hasNextPage)
+      return (
+        <div className="flex flex-col items-center gap-4">
+          <p>There are more entries to check for surviving ENSv1 subnames.</p>
+          {isLoadMoreError && !isFetchingNextPage && (
+            <p role="alert">Couldn’t load more subnames. Try again.</p>
+          )}
+          <Button
+            variant="outline"
+            disabled={isFetchingNextPage}
+            onClick={() => void fetchNextPage()}
+          >
+            {isFetchingNextPage ? 'Loading…' : 'Load more subnames'}
+          </Button>
+        </div>
+      )
     return (
       <>
         <NameNotRegisteredMessage

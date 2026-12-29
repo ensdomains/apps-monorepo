@@ -51,7 +51,7 @@ const isRegistrarIssued = (name: string) => getNameType(name) === 'eth-2ld'
  * is every name whose token the address holds, so a parent missing from the loaded
  * history still counts.
  */
-const heldRegistrarNames = (
+export const heldRegistrarNames = (
   names: readonly Pick<AttributableName, 'name' | 'registrarHolder'>[],
   address: Address,
   heldNames: ReadonlySet<string>,
@@ -67,6 +67,9 @@ const heldRegistrarNames = (
       .map(({ name }) => name as string),
     ...[...heldNames].filter(isRegistrarIssued),
   ])
+
+export const belongsToHeldRoot = (name: string, roots: ReadonlySet<string>) =>
+  roots.has(registrarAncestor(name))
 
 const isSameAddress = (
   a: string | null | undefined,
@@ -126,7 +129,7 @@ const attributeName = (
   // A subname of a name the address holds is one the address minted itself: only the
   // holder of the parent can create it. `victim.evil.eth` fails here — its registrar
   // ancestor is `evil.eth`, which the address does not hold.
-  if (name && heldNames.has(registrarAncestor(name))) return 'acquired'
+  if (name && belongsToHeldRoot(name, heldNames)) return 'acquired'
 
   const interacted = transactionIDs.some((transactionID) =>
     isSameAddress(senders?.get(transactionID), address),

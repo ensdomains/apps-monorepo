@@ -1,5 +1,8 @@
-import { type AddressName, toExactSeconds } from '@ens-apps/indexer/bigname'
-import type { NameSummary, ProtocolVersion } from '@ens-apps/indexer/reads'
+import {
+  compareNamePositions,
+  type NameSummary,
+  type ProtocolVersion,
+} from '@ens-apps/indexer/reads'
 import type { Address, Hex } from 'viem'
 import { isNormalizedName } from '@/features/register-v2/utils/name-parser'
 import { NAME_ROLE_ORDER, type NameRole, toNameRoles } from './nameRoles'
@@ -63,20 +66,20 @@ export const isHeldName = (name: DashboardName): boolean =>
   name.nameRoles.includes('owner') || name.isLapsed
 
 /**
- * A row `readGraceNames` kept: an ENSv2 `.eth` name the address held until it
- * expired, still renewable. It holds no current role, so it carries none.
+ * A name `getGraceNames` returned: an ENSv2 `.eth` name the address held until
+ * it expired, still renewable. It holds no current role, so it carries none.
  */
-export const toGraceName = (row: AddressName): DashboardName | null => {
-  const expiryDate = toExactSeconds(row.expires_at)
-  if (expiryDate === null || !isNormalizedName(row.name)) return null
+export const toGraceName = (name: NameSummary): DashboardName | null => {
+  const expiryDate = name.servedExpiry
+  if (expiryDate === null || !isNormalizedName(name.name)) return null
   return {
-    key: row.namehash,
-    name: row.name,
+    key: name.namehash,
+    name: name.name,
     protocol: 'v2',
     expiryDate,
     servedExpiry: expiryDate,
-    graceEndsAt: toExactSeconds(row.grace_ends_at),
-    createdAt: toExactSeconds(row.created_at),
+    graceEndsAt: toSeconds(name.graceEndsAt),
+    createdAt: toSeconds(name.createdAt),
     nameRoles: [],
     isLapsed: true,
   }
@@ -111,39 +114,7 @@ export const mergeDashboardNames = (
     ]
   })
 
-// bigname orders names with a locale collation that compares letters and
-// digits first, so punctuation and symbols only break ties.
-const NAME_COLLATOR = new Intl.Collator('en', { sensitivity: 'variant' })
-const collationKey = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, '')
-
-const compareNames = (left: string, right: string): number =>
-  NAME_COLLATOR.compare(collationKey(left), collationKey(right)) ||
-  NAME_COLLATOR.compare(left, right) ||
-  (left < right ? -1 : left > right ? 1 : 0)
-
-const compareTimes = (left: bigint | null, right: bigint | null): number => {
-  // A row with no timestamp is the smallest value, as bigname sorts it.
-  const a = left ?? -1n
-  const b = right ?? -1n
-  return a === b ? 0 : a < b ? -1 : 1
-}
-
-/** bigname's order for a sort: the field, then the namehash ascending in both directions. */
-export const compareDashboardNames =
-  (field: SortField, dir: SortDir) =>
-  (left: DashboardName, right: DashboardName): number => {
-    const sign = dir === 'asc' ? 1 : -1
-    const byField =
-      field === 'name'
-        ? compareNames(left.name, right.name)
-        : field === 'expiry'
-          ? compareTimes(left.servedExpiry, right.servedExpiry)
-          : compareTimes(left.createdAt, right.createdAt)
-    return (
-      byField * sign ||
-      (left.key < right.key ? -1 : left.key > right.key ? 1 : 0)
-    )
-  }
+export const compareDashboardNames = compareNamePositions
 
 /** One page of one address's names, as listed by bigname. */
 export type AddressNamesChunk = {
@@ -228,7 +199,9 @@ export const mergeDashboardChunks = ({
   return {
     names,
     isComplete,
-    total: isComplete ? merged.length : listed + graceNames.length - shared,
+    total: isComplete
+      ? merged.length
+      : Math.max(merged.length + 1, listed + graceNames.length - shared),
   }
 }
 
