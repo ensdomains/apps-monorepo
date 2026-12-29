@@ -9,7 +9,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { dropClippedBoundary } from '../dropClippedBoundary'
 import { toHistoryEventTypes } from '../eventTypes'
 import type { Action } from '../summarize/summarize.types'

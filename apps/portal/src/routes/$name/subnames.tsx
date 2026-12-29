@@ -54,12 +54,12 @@ import { hasV1Subnames } from '@/features/registry/utils/v1SubnameRows'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
 import {
   ROOT_RESOURCE_ID,
   resourceIdForName,
   resourceIdFromChainValue,
 } from '@/lib/resource/resourceId'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { isRegistrable } from '@/utils/ens/tldHelpers'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'

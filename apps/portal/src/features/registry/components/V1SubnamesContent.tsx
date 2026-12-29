@@ -12,7 +12,7 @@ import { getSubnamePagesQueryOptions } from '@/features/profile/hooks/useSubname
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import type { IntentContext } from '@/features/transaction-manager/types'
 import { getV1NameStateQueryOptions } from '@/features/transfer/v1/getV1NameState'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { useDeleteV1Subname } from '../hooks/useDeleteV1Subname'
 import {

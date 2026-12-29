@@ -14,7 +14,7 @@ import { NoResultsMessage } from '@/components/NoResultsMessage'
 import { SortButton } from '@/components/table/SortButton'
 import { SubnameExpiryText } from '@/features/names/components/NameExpiry'
 import { useFirstToExpire } from '@/features/profile/hooks/useFirstToExpire'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import {
   getEthNamesAbove,

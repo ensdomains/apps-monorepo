@@ -7,7 +7,14 @@ import { createTestWrapper } from '@/test-utils/providers'
 import type { HistoryTimelineModel } from '../hooks/useHistoryTimeline'
 import type { Action } from '../summarize/summarize.types'
 import { GetTimelineEventPageError } from '../timelineEventPage'
-import { HistoryTimelineView } from './HistoryTimeline'
+import { HistoryTimeline, HistoryTimelineView } from './HistoryTimeline'
+import { RecentHistoryTimeline } from './RecentHistoryTimeline'
+
+const readTimeline = vi.hoisted(() => vi.fn())
+vi.mock('../hooks/useHistoryTimeline', () => ({
+  TIMELINE_WINDOW_SIZE: 20,
+  useNameHistoryTimeline: readTimeline,
+}))
 
 // The break row and the pinned anchor only appear on a feed with more history
 // than fits — a shape the staging indexer has no data for (every name there is
@@ -79,6 +86,44 @@ const model = (
   toggleAction: vi.fn(),
   setAllOpen: vi.fn(),
   ...over,
+})
+
+const failure = new GetTimelineEventPageError({
+  cause: new IndexerReadError({
+    kind: 'unavailable',
+    message: 'indexer down',
+    cause: undefined,
+  }),
+})
+
+it('keeps filters usable and cached actions visible after a history refresh fails', async () => {
+  const user = userEvent.setup()
+  readTimeline.mockReturnValue(
+    model({ error: failure, eventTypes: ['record'] }),
+  )
+  render(<HistoryTimeline name="alice.eth" heading="History" />)
+  expect(screen.getByText('Error loading history')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Date range' })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Event' }))
+  expect(await screen.findByText(/Filter by event/i)).toBeInTheDocument()
+  expect(screen.getAllByText('set text record').length).toBeGreaterThan(0)
+})
+
+it('keeps the filters on an unsuccessful first read without claiming empty history', () => {
+  readTimeline.mockReturnValue(
+    model({ error: failure, actions: [], eventTypes: ['record'] }),
+  )
+  render(<HistoryTimeline name="alice.eth" heading="History" />)
+  expect(screen.getByRole('button', { name: 'Event' })).toBeInTheDocument()
+  expect(screen.getByText('Error loading history')).toBeInTheDocument()
+  expect(screen.queryByText('No history yet')).toBeNull()
+})
+
+it('shows cached recent actions together with a refresh error', () => {
+  readTimeline.mockReturnValue(model({ error: failure }))
+  render(<RecentHistoryTimeline name="alice.eth" />)
+  expect(screen.getByText(/Error fetching history/)).toBeInTheDocument()
+  expect(screen.getAllByText('set text record').length).toBeGreaterThan(0)
 })
 
 describe('HistoryTimelineView', () => {

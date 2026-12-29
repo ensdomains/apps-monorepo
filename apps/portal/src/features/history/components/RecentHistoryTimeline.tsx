@@ -36,24 +36,15 @@ export const RecentHistoryTimeline = ({ name }: RecentHistoryTimelineProps) => {
 
   if (model.isLoading) return <LoadingMessage />
 
-  if (model.error) {
-    return (
-      <div className="flex w-full min-w-0 flex-col gap-3">
-        <div className="flex min-h-7 items-center justify-between gap-4">
-          {heading}
-          {action}
-        </div>
+  return (
+    <HistoryTimelineView
+      model={model}
+      errorMessage={
         <ErrorMessage
           compact
           description="Error fetching history. Please refresh the page."
         />
-      </div>
-    )
-  }
-
-  return (
-    <HistoryTimelineView
-      model={model}
+      }
       heading={heading}
       action={action}
       breakContent={

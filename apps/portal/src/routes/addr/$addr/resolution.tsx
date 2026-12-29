@@ -31,7 +31,7 @@ import {
   getResolvedNamesForAddressQueryOptions,
   RESOLVED_NAMES_PAGE_SIZE,
 } from '@/features/forward-resolution/components/hooks/useNamesForResolvedAddress'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { queryClient } from '@/utils/queryClient'
 

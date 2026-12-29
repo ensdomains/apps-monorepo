@@ -5,7 +5,7 @@ import {
   infiniteFetchMore,
   useListLoader,
 } from '@/components/ListLoader/useListLoader'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { queryClient } from '@/utils/queryClient'
 import {
   getResolverNodesQueryOptions,

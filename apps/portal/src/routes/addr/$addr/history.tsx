@@ -17,7 +17,7 @@ import {
   getAddressHistoryPagesQueryOptions,
   toAddressNameHistory,
 } from '@/features/address/hooks/useAddressHistory'
-import { useIndexerPages } from '@/lib/fetchNextIndexerPage'
+import { useIndexerPages } from '@/lib/useIndexerPages'
 import { extractErrorMessage } from '@/utils/errors/extractErrorMessage'
 import { queryClient } from '@/utils/queryClient'
 

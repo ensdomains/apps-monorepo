@@ -29,6 +29,7 @@ interface HistoryTimelineViewProps {
   readonly heading?: ReactNode
   readonly action?: ReactNode
   readonly filters?: ReactNode
+  readonly errorMessage?: ReactNode
   /** Lead each row with the transaction sender — see `ActionSummaryRow`. */
   readonly showActor?: boolean
   readonly emptyTitle?: string
@@ -68,6 +69,7 @@ export const HistoryTimelineView = ({
   heading,
   action,
   filters,
+  errorMessage,
   showActor = false,
   emptyTitle = 'No history yet',
   emptyDescription = "This name doesn't have any recorded history. Activity will appear here once transactions are made.",
@@ -117,7 +119,15 @@ export const HistoryTimelineView = ({
     </div>
   )
 
-  const showBreak = hasMore && breakContent != null
+  const showBreak = !model.error && hasMore && breakContent != null
+  const failure =
+    model.error &&
+    (errorMessage ?? (
+      <ErrorMessage
+        title="Error loading history"
+        description={extractErrorMessage(model.error, '')}
+      />
+    ))
 
   const breakRow =
     breakContent === 'load-more' ? (
@@ -148,11 +158,13 @@ export const HistoryTimelineView = ({
     return (
       <div className="flex w-full min-w-0 flex-col gap-4">
         {header}
-        <EmptyTimelineMessage
-          canLoadMore={showBreak}
-          title={emptyTitle}
-          description={emptyDescription}
-        />
+        {failure ?? (
+          <EmptyTimelineMessage
+            canLoadMore={showBreak}
+            title={emptyTitle}
+            description={emptyDescription}
+          />
+        )}
         {showBreak && <TimelineFrame>{breakRow}</TimelineFrame>}
         {disclosures}
       </div>
@@ -170,7 +182,7 @@ export const HistoryTimelineView = ({
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 sm:gap-6">
       {header}
-
+      {failure}
       <TimelineFrame>
         <ActionTimeline
           actions={actions}
@@ -244,15 +256,6 @@ export const HistoryTimeline = ({
   })
 
   if (model.isLoading) return <LoadingMessage />
-
-  if (model.error) {
-    return (
-      <ErrorMessage
-        title="Error loading history"
-        description={extractErrorMessage(model.error, '')}
-      />
-    )
-  }
 
   const eventTypeGroups = buildEventTypeGroups(model.eventTypes, typeLabels)
 
