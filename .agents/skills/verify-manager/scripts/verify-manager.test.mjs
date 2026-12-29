@@ -27,11 +27,8 @@ function fixture(context) {
   const command = (name, body) =>
     writeFileSync(join(root, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   mkdirSync(scripts, { recursive: true })
-  mkdirSync(join(root, '.agents/skills/verify-chain/scripts'), {
-    recursive: true,
-  })
   command(
-    '.agents/skills/verify-chain/scripts/verify-chain',
+    '.agents/skills/verify-manager/scripts/chain.ts',
     `
     if [ "$1" = down ] && [ -n "$FAIL_CHAIN_DOWN" ]; then exit 1; fi
     touch "$2/chain.json"`,
@@ -142,7 +139,7 @@ it('passes the home fallback to the private fork', (context) => {
   assert.ok(run(['help'], environment).stdout.includes(`State root: ${state}.`))
   assert.equal(existsSync(state), false)
   command(
-    '.agents/skills/verify-chain/scripts/verify-chain',
+    '.agents/skills/verify-manager/scripts/chain.ts',
     `
     [ "$VERIFY_MANAGER_STATE_ROOT" = "$HOME/.local/state/verify-manager" ] || exit 1
     touch "$2/chain.json"`,

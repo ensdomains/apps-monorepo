@@ -288,6 +288,7 @@ fi
 # Environment of the build and the server only (doctor and drive.mjs keep the real HOME).
 # Everything they write outside apps/portal goes to the run or its slot.
 run_env() {
+  export VITE_ENS_NETWORK=sepolia
   export HOME="$slot/home"
   export VERIFY_EXPLORER_CACHE_DIR="$slot/vite-cache"
   export WRANGLER_LOG_PATH="$run_dir/wrangler-logs"
@@ -380,3 +381,4 @@ finished=true
 trap - INT TERM EXIT
 echo "RUN_DIR=$run_dir"
 echo "URL=http://localhost:$port"
+echo "Session: $run_id" >&2

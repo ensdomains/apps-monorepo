@@ -1,11 +1,13 @@
 {
   "name": "apps",
+  "type": "module",
   "license": "MIT",
   "private": true,
   "engines": {
     "node": ">=24.3.0"
   },
   "scripts": {
+    "verify": "node .agents/verify/cli.ts",
     "check": "biome check",
     "lint:agent": "node --max-old-space-size=8192 packages/agent-lint/src/cli.ts",
     "lint:agent:fast": "node packages/agent-lint/src/fast.ts",

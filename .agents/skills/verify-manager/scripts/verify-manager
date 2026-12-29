@@ -14,7 +14,7 @@ UTIL="$SELF/util.mjs"
 DRIVE="$SELF/drive.mjs"
 WRAPPER="$SELF/vite.verify.config.mjs"
 CLI_REL=".agents/skills/verify-manager/scripts/verify-manager"
-CHAIN="$SKILL_DIR/../verify-chain/scripts/verify-chain"
+CHAIN="$SELF/chain.ts"
 
 EVIDENCE="$WORKTREE/.verify/manager"
 PORT_BASE=26550
@@ -419,6 +419,7 @@ cmd_launch() {
     --env "XDG_DATA_HOME=$cache/home/.local/share" \
     --env "TZ=UTC" \
     --env "BROWSER=none" \
+    --env "VITE_ENS_NETWORK=sepolia" \
     --env "DO_NOT_TRACK=1" \
     --env "NODE_COMPILE_CACHE=$cache/node-compile-cache" \
     --env "WRANGLER_SEND_METRICS=false" \
@@ -437,7 +438,7 @@ cmd_launch() {
   valid_group "$pid" || launch_teardown "spawn returned an invalid process id \"$pid\""
 
   "$NODE" "$UTIL" json-write "$instance_dir/meta.json" \
-    "id=$id" "worktree=$WORKTREE" "slot:=$k" "port:=$port" \
+    "id=$id" "worktree=$WORKTREE" "slot:=$k" "port:=$port" "network=sepolia" \
     "ports:=[$port,$((port + 1)),$((port + 2)),$((port + 3)),$((port + 4))]" \
     "pgid:=$pid" "mode=$mode" "head=$head" "started=$(now_utc)" "url=$url" "cache=$cache" "stack:=$STACK" \
     || launch_teardown "could not write meta"
@@ -704,8 +705,10 @@ EOF
     else
       fail "private fork or bigname unavailable"
     fi
+  elif [ "$(meta_get "$id" network)" = sepolia ]; then
+    net=sepolia
   else
-    # Vite reads these files in this order, and the last value wins.
+    # Older sessions used Vite's environment file precedence.
     net=$(grep -hE '^VITE_ENS_NETWORK=' "$APP_DIR/.env" "$APP_DIR/.env.local" "$APP_DIR/.env.$mode" "$APP_DIR/.env.$mode.local" 2>/dev/null |
       tail -1 | cut -d= -f2- | tr -d "\"' \t\r")
   fi

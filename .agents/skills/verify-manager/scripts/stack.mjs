@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { authorizeOrFail, canApprove, walletRequestAllowed } from './wallet-guards.mjs'
 
-const controller = join(import.meta.dirname, '../../verify-chain/scripts/verify-chain')
+const controller = join(import.meta.dirname, 'chain.ts')
 
 export const localEndpoints = (options, chain) => {
   const port = 26550 + 5 * Number(options.slot)

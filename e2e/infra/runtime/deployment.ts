@@ -6,7 +6,17 @@ export const consumers = [
 ]
 
 // Match the pinned bigname manifests for the December 2026 Sepolia deployment.
-export function checkDeployment(forkBlock, projects) {
+type Contract = { address: string }
+export type Deployment = {
+  ensRegistry: Contract
+  ensEthRegistrar: Contract
+  usdc: Contract
+  dai: Contract
+}
+export function checkDeployment(
+  forkBlock: number,
+  projects: Record<string, Deployment>,
+) {
   if (forkBlock < 12_287_625) {
     throw new Error(
       'Sepolia fork block precedes the December resolver switch. Use a checkout with the December deployment and its matching e2e/infra/fork-block.',

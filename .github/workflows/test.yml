@@ -114,7 +114,7 @@ jobs:
         run: pnpm --filter @ens-apps/e2e exec playwright install-deps chromium
 
       - name: Test Manager verification scripts
-        run: node --test .agents/skills/verify-manager/scripts/*.test.mjs .agents/skills/verify-chain/scripts/*.test.mjs
+        run: node --test .agents/skills/verify-manager/scripts/*.test.mjs e2e/infra/runtime/*.test.mjs
 
       # TODO: Uncomment when Knip is configured for all packages
       # - name: Run Knip on changed packages

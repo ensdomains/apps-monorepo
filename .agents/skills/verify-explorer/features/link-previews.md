@@ -23,7 +23,7 @@ When a link to the Explorer is shared, chat apps and crawlers read the page HTML
 
 Preconditions:
 
-- A preview run whose doctor passed. To capture `RUN_DIR`, use `preview` in the [launch example](../SKILL.md#launch).
+- Start a [preview session](../SKILL.md#launch) with `pnpm verify explorer start --preview` and save `RUN_DIR`.
 - `gregskril.eth` has the text record `avatar` = `https://gregskril.com/img/profile.jpg` and is owned by `0x179A862703a4adfb29896552DF9e307980D19285` (baseline).
 - `P` below is the run's port.
 
