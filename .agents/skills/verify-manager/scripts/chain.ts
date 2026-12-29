@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { manageFork } from '../../../../e2e/infra/runtime/chain.ts'
+import { manageFork } from '../../../../e2e/infra/runtime/fork.ts'
 
 const worktree = resolve(import.meta.dirname, '../../../..')
 const root = process.env.VERIFY_MANAGER_STATE_ROOT || join(process.env.TMPDIR || '/tmp', 'verify-manager')

@@ -177,53 +177,11 @@ if [[ $mode == stack ]]; then
     sleep 2
   done
   ve_json_set "$run_json" "stack.anvilHealthyMs=$(($(ve_ms) - ts))"
-  read -r chain_ts head < <(ve_rpc eth_getBlockByNumber '["latest",false]' | node -e '
-    let t = ""; process.stdin.on("data", (d) => (t += d)).on("end", () => { const b = JSON.parse(t); console.log(Number(b.timestamp), Number(b.number)) })')
-  [[ -n ${head:-} ]] || fail "anvil gave no latest block"
-  now=$(date +%s)
-  next=$((now - depth + 1))
-  ((next > chain_ts)) || next=$((chain_ts + 1))
-  target=$((head + depth))
-  tm=$(ve_ms)
-  ve_rpc evm_setNextBlockTimestamp "[$next]" >/dev/null || fail "evm_setNextBlockTimestamp failed"
-  # Anvil keeps mining after the client gives up; the head is followed instead.
-  ve_rpc anvil_mine "[\"$(printf '0x%x' "$depth")\",\"0x1\"]" 5 >/dev/null 2>&1 || true
-  last=0
-  while :; do
-    head=$(ve_head || echo 0)
-    ((head >= target)) && break
-    elapsed=$((($(ve_ms) - tm) / 1000))
-    ((elapsed < 600)) || fail "mining $depth blocks did not finish within 600 s (head $head of $target)"
-    if ((elapsed - last >= 15)); then
-      progress "stack: mining $depth blocks, head $head of $target (${elapsed} s)"
-      last=$elapsed
-    fi
-    sleep 2
-  done
-  ve_json_set "$run_json" "stack.minedMs=$(($(ve_ms) - tm))"
-  progress "stack: $depth blocks mined in $((($(ve_ms) - tm) / 1000)) s, head $head"
-
-  # The wallet's accounts, as the browser tests' wallet fixture prepares them: plain accounts
-  # (Sepolia gives some of them code), 10,000 ETH each, and 10,000 USDC and DAI on account 0.
-  read -r usdc dai < <(node --input-type=module -e '
-    import { createRequire } from "node:module"
-    const require = createRequire(process.argv[1])
-    const { ensL1Contracts, supportedL1Chains } = await import(require.resolve("@ensdomains/ensjs/chain"))
-    const s = ensL1Contracts[supportedL1Chains.sepolia]
-    console.log(s.usdc.address, s.dai.address)' "$VE_CHECKOUT/e2e/package.json")
-  [[ ${usdc:-} =~ ^0x[0-9a-fA-F]{40}$ && ${dai:-} =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "could not read the USDC and DAI addresses from ensjs in the e2e workspace"
-  owner=${VE_WALLET_ACCOUNTS%% *}
-  {
-    for account in $VE_WALLET_ACCOUNTS; do
-      ve_cast rpc anvil_setCode "$account" 0x >/dev/null && echo "code cleared: $account"
-      ve_cast rpc anvil_setBalance "$account" 0x21e19e0c9bab2400000 >/dev/null && echo "balance 10000 ETH: $account"
-    done
-    ve_cast send "$usdc" 'mint(address,uint256)' "$owner" 10000000000 --from "$owner" --unlocked >/dev/null && echo "minted 10000 USDC ($usdc) to $owner"
-    ve_cast send "$dai" 'mint(address,uint256)' "$owner" 10000000000000000000000 --from "$owner" --unlocked >/dev/null && echo "minted 10000 DAI ($dai) to $owner"
-    echo "USDC balance of $owner: $(ve_cast call "$usdc" 'balanceOf(address)(uint256)' "$owner")"
-  } 2>&1 | ve_redact >"$run_dir/evidence/stack/wallet-accounts.txt"
-  [[ $(awk '/^minted /' "$run_dir/evidence/stack/wallet-accounts.txt" | wc -l | tr -d ' ') == 2 ]] ||
-    fail "preparing the wallet's accounts failed (see $run_dir/evidence/stack/wallet-accounts.txt)"
+  [[ $(docker port "$cid" 8545) == "127.0.0.1:$VE_ANVIL_PORT" ]] || fail "unexpected private Anvil binding"
+  progress "stack: mining $depth blocks and funding the test wallet"
+  wallet_log="$run_dir/evidence/stack/wallet-accounts.txt"
+  node "$VE_SCRIPTS/seed.ts" "$VE_ANVIL_PORT" "$fork_block" $VE_WALLET_ACCOUNTS 2>&1 |
+    ve_redact >"$wallet_log" || fail "wallet setup failed (see $wallet_log)"
 
   # bigname on the copy (the switch is set there), then ready: indexed_block at the chain's head.
   ve_compose up -d --no-build --pull never --no-recreate \

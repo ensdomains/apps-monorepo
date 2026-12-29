@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { anvilResult, fundedAccounts } from './anvil.ts'
+import { fundedAccounts } from './seed.ts'
 
 test('only the requested unlocked accounts are prepared for each app', () => {
   const accounts = ['a', 'b', 'c', 'd', 'e']
@@ -65,46 +65,6 @@ test('the private fork and every ENSjs consumer must use the indexed Sepolia dep
       )
     }
   }
-})
-
-test('Anvil setters can acknowledge with null while reads must produce a value', () => {
-  for (const method of [
-    'evm_setNextBlockTimestamp',
-    'anvil_mine',
-    'anvil_setCode',
-    'anvil_setBalance',
-  ]) {
-    assert.equal(anvilResult(method, { result: null }), null)
-    assert.throws(() => anvilResult(method, {}), /missing result/)
-  }
-  assert.throws(
-    () => anvilResult('eth_getBlockByNumber', { result: null }),
-    /fork.*eth_getBlockByNumber.*null result/,
-  )
-  assert.equal(anvilResult('eth_blockNumber', { result: '0x1' }), '0x1')
-})
-
-test('Anvil failures report only the stage, known method and normalized JSON-RPC code', () => {
-  for (const [code, display] of [
-    [-32602, '-32602'],
-    [12345678, 'unknown'],
-    ['UNEXPECTED_VALUE', 'unknown'],
-  ]) {
-    const error = {
-      code,
-      message: 'UNEXPECTED_VALUE',
-      data: 'UNEXPECTED_VALUE',
-    }
-    assert.throws(
-      () => anvilResult('anvil_setBalance', { error, result: null }),
-      {
-        message: `Anvil wallet anvil_setBalance failed (RPC code ${display}).`,
-      },
-    )
-  }
-  assert.throws(() => anvilResult('UNEXPECTED_METHOD', {}), {
-    message: 'Unknown Anvil method.',
-  })
 })
 
 function stack() {
@@ -355,9 +315,9 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
       join(state.root, adapter, 'chain.ts'),
     )
     for (const file of [
-      'anvil',
+      'seed',
       'build-bigname-image',
-      'chain',
+      'fork',
       'docker',
       'validate',
       'deployment',
@@ -367,6 +327,18 @@ test('up rejects an incompatible checkout before rendering Compose', () => {
         join(scripts, `${file}.ts`),
       )
     }
+    const workspace = resolve(import.meta.dirname, '../..')
+    symlinkSync(
+      join(workspace, 'helpers'),
+      join(state.root, 'e2e/helpers'),
+      'dir',
+    )
+    mkdirSync(join(state.root, 'e2e/node_modules'), { recursive: true })
+    symlinkSync(
+      join(workspace, 'node_modules/viem'),
+      join(state.root, 'e2e/node_modules/viem'),
+      'dir',
+    )
     const install = (project, contracts) => {
       const directory = join(
         state.root,

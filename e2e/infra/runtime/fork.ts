@@ -1,0 +1,186 @@
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { bignameImage, checkImage } from './build-bigname-image.ts'
+import { checkDeployment, consumers } from './deployment.ts'
+import { docker, inventory, prepare, runningService } from './docker.ts'
+import { forkClients, seedFork } from './seed.ts'
+
+const worktree = resolve(import.meta.dirname, '../../..')
+const infra = join(worktree, 'e2e/infra')
+
+type Identity = {
+  id: string
+  project: string
+  anvilPort: number
+  apiPort: number
+  chainId: 11155111
+}
+type Run = Identity & {
+  forkBlock: number
+  engineId: string
+  bignameImage: string
+  status: 'starting' | 'ready' | 'stopped'
+}
+function engine() {
+  return docker(['info', '--format', '{{.ID}}'], 'Docker is unavailable.')
+}
+
+function save(path: string, run: Run, status: 'ready' | 'stopped') {
+  const temporary = `${path}.${process.pid}`
+  writeFileSync(temporary, JSON.stringify({ ...run, status }), {
+    mode: 0o600,
+    flag: 'wx',
+  })
+  renameSync(temporary, path)
+}
+
+function cleanup(path: string, run: Run) {
+  if (!run.engineId || engine() !== run.engineId)
+    throw new Error('Docker engine changed. Cleanup refused.')
+  for (const { kind, ids } of inventory(run)) {
+    if (ids.length)
+      docker(
+        [kind, 'rm', ...(kind === 'container' ? ['-f', '-v'] : []), ...ids],
+        `Could not remove private ${kind} objects. Retry down.`,
+      )
+  }
+  if (inventory(run).some((group) => group.ids.length))
+    throw new Error('Private resources remain. Retry down.')
+  save(path, run, 'stopped')
+}
+
+async function waitFor(
+  signal: AbortSignal,
+  description: string,
+  seconds: number,
+  ready: () => Promise<boolean> | boolean,
+) {
+  const deadline = Date.now() + seconds * 1000
+  while (Date.now() < deadline) {
+    signal.throwIfAborted()
+    if (await ready()) return
+    await delay(2500, undefined, { signal })
+  }
+  throw new Error(`Timed out waiting for ${description}.`)
+}
+
+async function health(run: Run, signal: AbortSignal) {
+  runningService(run, 'anvil')
+  runningService(run, 'bigname-api')
+  const runner = runningService(run, 'bigname-runner')
+  if (
+    docker(
+      ['inspect', '-f', '{{.State.Running}}', runner],
+      'Cannot inspect bigname.',
+    ) !== 'true'
+  ) {
+    throw new Error('The bigname runner stopped.')
+  }
+  const { publicClient } = forkClients(run.anvilPort, signal)
+  if ((await publicClient.getChainId()) !== run.chainId)
+    throw new Error('Unexpected chain ID.')
+  const head = await publicClient.getBlockNumber({ cacheTime: 0 })
+  const view = (await fetch(`http://127.0.0.1:${run.apiPort}/v1/status`, {
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  })
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null)) as {
+    data?: { chains?: Record<number, { indexed_block: string }> }
+  } | null
+  const indexed = BigInt(view?.data?.chains?.[run.chainId]?.indexed_block ?? 0)
+  return head > 0n && indexed >= head
+}
+
+type ForkOptions = {
+  path: string
+  identity: Identity
+  accountCount: 2 | 4
+  signal: AbortSignal
+}
+
+async function start({ path, identity, accountCount, signal }: ForkOptions) {
+  if (existsSync(path)) throw new Error('This chain instance already exists.')
+  const engineId = engine()
+  if (!engineId) throw new Error('Missing Docker engine ID.')
+  if (!checkImage())
+    throw new Error(
+      `Missing ${bignameImage}. To build it, run node e2e/infra/runtime/build-bigname-image.ts`,
+    )
+  const forkBlock = Number(
+    readFileSync(join(infra, 'fork-block'), 'utf8').trim(),
+  )
+  if (!Number.isSafeInteger(forkBlock) || forkBlock <= 0)
+    throw new Error('Invalid fork block.')
+  const deployments = await Promise.all(
+    consumers.map(async (project) => {
+      const require = createRequire(join(worktree, project, 'package.json'))
+      const { ensL1Contracts, supportedL1Chains } = await import(
+        require.resolve('@ensdomains/ensjs/chain')
+      )
+      return [project, ensL1Contracts[supportedL1Chains.sepolia]]
+    }),
+  )
+  checkDeployment(forkBlock, Object.fromEntries(deployments))
+  const run: Run = {
+    ...identity,
+    forkBlock,
+    bignameImage,
+    engineId,
+    status: 'starting',
+  }
+  const up = prepare(run, infra)
+  if (inventory(run).some((group) => group.ids.length))
+    throw new Error('The Compose project already exists.')
+  writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
+  try {
+    signal.throwIfAborted()
+    up(['anvil'])
+    const anvil = runningService(run, 'anvil')
+    await waitFor(
+      signal,
+      'Anvil',
+      180,
+      () =>
+        docker(
+          ['inspect', '-f', '{{.State.Health.Status}}', anvil],
+          'Cannot inspect Anvil.',
+        ) === 'healthy',
+    )
+    await seedFork(run, accountCount, signal)
+    up(['bigname-runner', 'bigname-api'])
+    await waitFor(signal, 'bigname to reach the head', 900, () =>
+      health(run, signal),
+    )
+    save(path, run, 'ready')
+  } catch (error) {
+    cleanup(path, run)
+    throw error
+  }
+}
+
+export async function manageFork(
+  action: 'up' | 'down' | 'status',
+  options: ForkOptions,
+) {
+  if (action === 'up') return start(options)
+  const { path, identity, signal } = options
+  if (action === 'down' && !existsSync(path)) return
+  const run: Run = JSON.parse(readFileSync(path, 'utf8'))
+  if (
+    !Object.entries(identity).every(
+      ([key, value]) => Reflect.get(run, key) === value,
+    ) ||
+    !['starting', 'ready', 'stopped'].includes(run.status)
+  ) {
+    throw new Error('The chain manifest does not match the instance.')
+  }
+  if (action === 'down')
+    return run.status === 'stopped' ? undefined : cleanup(path, run)
+  if (run.status !== 'ready' || !run.engineId || engine() !== run.engineId)
+    throw new Error('The chain is not ready.')
+  inventory(run)
+  if (!(await health(run, signal))) throw new Error('The chain is not ready.')
+}

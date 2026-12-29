@@ -2,7 +2,7 @@
   "include": [
     "**/*.ts",
     "../.agents/verify/**/*.ts",
-    "../.agents/skills/verify-explorer/scripts/stack-summary.ts",
+    "../.agents/skills/verify-explorer/scripts/*.ts",
     "../.agents/skills/verify-manager/scripts/chain.ts"
   ],
   "exclude": ["node_modules", "test-results", "playwright-report"],
