@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { bignameImage } from './build-bigname-image.ts'
+import { bignameImage } from './docker.ts'
 
 // Compose renders the actual dependency graph without starting containers or pulling images.
 function render(project, label, port, verify = true, path = process.env.PATH) {

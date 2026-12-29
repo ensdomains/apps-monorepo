@@ -22,7 +22,7 @@ function invoke(
     : result.stdout.trim()
 }
 
-export function localDocker() {
+function localDocker() {
   if ('DOCKER_HOST' in process.env || 'DOCKER_CONFIG' in process.env)
     throw new Error(
       'Use the local Docker context without host or config overrides.',
@@ -39,6 +39,30 @@ export function localDocker() {
 
 export function docker(args: string[], failure: string) {
   return invoke(args, failure, localDocker())
+}
+
+const revision = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
+export const bignameImage = `bigname:verify-explorer-${revision.slice(0, 12)}`
+
+export function matchesBignameImage(labels: Record<string, string> | null) {
+  if (!labels) return false
+  const inputs = Object.keys(labels).filter((key) =>
+    key.startsWith('verify-explorer.bigname-'),
+  )
+  return (
+    inputs.length === 1 && labels['verify-explorer.bigname-commit'] === revision
+  )
+}
+
+export function requireBignameImage() {
+  const labels = docker(
+    ['image', 'inspect', '--format', '{{json .Config.Labels}}', bignameImage],
+    `Missing ${bignameImage}. The first build needs BuildKit, downloads Rust and Ubuntu base images and compiles bigname. Allow several minutes. Run only at the engine owner's explicit request:\ndocker compose -f e2e/infra/docker-compose.bigname.yml build`,
+  )
+  if (!matchesBignameImage(JSON.parse(labels || 'null')))
+    throw new Error(
+      `Unexpected bigname build labels on ${bignameImage}. Check the local tag.`,
+    )
 }
 
 function label(run: Run) {

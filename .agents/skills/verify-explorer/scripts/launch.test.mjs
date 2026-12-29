@@ -12,11 +12,9 @@ case "$*" in
   "compose version --short") [[ $SCENARIO == invalid ]] && echo 2.23.0 || echo 2.24.4 ;;
   "image inspect --format "*)
     [[ $SCENARIO != cold && $SCENARIO != builder ]] || exit 1
-    source ./stack-lib.sh
     [[ $SCENARIO != unpinned ]] || exit 0
-    [[ $SCENARIO != malformed ]] || { echo "verify-explorer.bigname-commit wrong"; exit 0; }
-    echo "\\"$VE_BIGNAME_COMMIT\\""
-    echo verify-explorer.bigname-commit ;;
+    [[ $SCENARIO != malformed ]] || { echo '{"verify-explorer.bigname-commit":"wrong"}'; exit 0; }
+    echo '{"verify-explorer.bigname-commit":"1f7eeebc7942637361aa781738bb8f2b5f5bbddd"}' ;;
   *) touch "$VERIFY_EXPLORER_HOME/unexpected"; exit 1 ;;
 esac
 `
@@ -65,14 +63,20 @@ it('explains the cold build before claiming ports', (test) => {
   assert.match(message, /downloads .*Rust.*Ubuntu.*compiles bigname/)
   assert.match(message, /minutes/)
   assert.match(message, /only at the engine owner's explicit request/)
-  assert.match(message, /build-bigname-image.ts/)
+  assert.match(
+    message,
+    /docker compose -f e2e\/infra\/docker-compose.bigname.yml build/,
+  )
 })
 
 it('permits a missing bigname build on explicit request without suggesting any pulls', (test) => {
   const message = launch(test, 'builder')
   assert.doesNotMatch(message, /docker pull|Only the engine owner/)
   assert.match(message, /only at the engine owner's explicit request/)
-  assert.match(message, /build-bigname-image.ts/)
+  assert.match(
+    message,
+    /docker compose -f e2e\/infra\/docker-compose.bigname.yml build/,
+  )
 })
 
 for (const [scenario, reason] of [
@@ -83,12 +87,12 @@ for (const [scenario, reason] of [
   it(`stops before claiming ports for ${scenario} stack prerequisites`, (test) => {
     const message = launch(test, scenario)
     assert.match(message, reason)
-    assert.doesNotMatch(message, /docker pull|build-bigname-image/)
+    assert.doesNotMatch(message, /docker pull|docker-compose.bigname.yml build/)
   })
 }
 
 it('proceeds to the one-port limit with all images cached', (test) => {
   const message = launch(test, 'cached', '--no-app')
   assert.match(message, /no 3 free port/)
-  assert.doesNotMatch(message, /docker pull|build-bigname-image/)
+  assert.doesNotMatch(message, /docker pull|docker-compose.bigname.yml build/)
 })

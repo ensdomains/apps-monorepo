@@ -34,14 +34,10 @@ Use these measurements from one machine as planning estimates. Time and disk use
 Run this command from the repository root only if the engine owner explicitly asks you to build the image.
 
 ```bash
-.agents/skills/verify-explorer/scripts/build-bigname-image.sh
+docker compose -f e2e/infra/docker-compose.bigname.yml build
 ```
 
-- The builder checks out `VE_BIGNAME_COMMIT` from [the stack library](scripts/stack-lib.sh) in a temporary clone. It reads bigname’s public GitHub repository by default. Set `VERIFY_EXPLORER_BIGNAME_SOURCE` to use another Git address or a local clone. The builder verifies the full commit before running `docker build` on the current engine. It removes its temporary clone when it finishes.
-- Before tagging the image, the builder tries a Sepolia start above block zero without a network or database. The runner must refuse with `Sepolia intake must start at block zero` by default and warn `dev_sepolia_start_allowed` with the switch set to `1`. The work folder’s `switch-off.txt` records the end of each run.
-- The builder prints `IMAGE=bigname:verify-explorer-<first 12 characters of the commit>` last. The builder and launcher reuse that tag only when the full commit label matches and no other bigname build labels are present.
-- When updating `VE_BIGNAME_COMMIT`, check that the manifests cover the ENSv2 deployment used by `e2e/infra/fork-block` and ensjs. Verify the new image on a fresh fork.
-- The shared stack takes this image too: `BIGNAME_IMAGE=<tag> bash e2e/infra/scripts/start-local-env.sh`.
+Use a local engine with BuildKit. [Compose](../../../e2e/infra/docker-compose.bigname.yml) fetches the pinned Git commit. Manager and Explorer share the cached tag and check its full revision label. See [bigname setup](../../../e2e/infra/bigname/README.md#build-the-image) for regular E2E and local-source builds.
 
 ### Limits
 

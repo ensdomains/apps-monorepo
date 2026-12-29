@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { test } from 'node:test'
+import { describe, it, test } from 'node:test'
 import { fundedAccounts } from './seed.ts'
 
 test('only the requested unlocked accounts are prepared for each app', () => {
@@ -23,8 +23,8 @@ test('only the requested unlocked accounts are prepared for each app', () => {
   assert.throws(() => fundedAccounts(['a', 'b'], 4), /unlocked/)
 })
 
-import { bignameImage } from './build-bigname-image.ts'
 import { checkDeployment } from './deployment.ts'
+import { bignameImage, matchesBignameImage } from './docker.ts'
 
 const id = 'm0-20261220T120000Z-abcd'
 const run = {
@@ -107,7 +107,7 @@ test('Compose handles configuration errors and the launcher cleans up a failed s
     writeFileSync(join(state.root, 'done'), '')
     writeFileSync(
       join(state.root, 'image'),
-      `"${revision}"\nverify-explorer.bigname-commit\n`,
+      `${JSON.stringify({ 'verify-explorer.bigname-commit': revision })}\n`,
     )
     assert.match(
       state.invoke('up', '26551', '26552').stderr,
@@ -123,7 +123,7 @@ test('Compose handles configuration errors and the launcher cleans up a failed s
   }
 })
 
-function fixture({ isolated = false } = {}) {
+function fixture({ isolated = false, env = {} } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'chain-test-')))
   const scripts = resolve(
     isolated ? root : resolve(import.meta.dirname, '../../..'),
@@ -155,14 +155,6 @@ case "$1 $2" in
   'image inspect')
     [ -f "$HOME/image" ] || exit 1
     while read -r line; do echo "$line"; done < "$HOME/image" ;;
-  'build --builder') echo local-image > "$5" ;;
-  'run --rm')
-    case "$*" in
-      *BIGNAME_DEV_ALLOW_SEPOLIA_START=1*) [ -f "$HOME/override" ] || echo dev_sepolia_start_allowed ;;
-      *) [ -f "$HOME/default" ] || echo 'Sepolia intake must start at block zero' ;;
-    esac
-    exit 1 ;;
-  'tag local-image') exit 0 ;;
   'volume ls') [ -f "$HOME/clean" ] && exit 0
     case "$*" in *verify-chain.run*) exit 0 ;; *) echo other ;; esac ;;
   'container ls') [ -f "$HOME/done" ] || echo owned ;;
@@ -178,23 +170,17 @@ esac
       process.execPath,
       [join(scripts, 'chain.ts'), action, directory, ...args],
       {
-        env: { VERIFY_MANAGER_STATE_ROOT: root, PATH: root, HOME: root },
+        env: {
+          VERIFY_MANAGER_STATE_ROOT: root,
+          PATH: root,
+          HOME: root,
+          ...env,
+        },
         encoding: 'utf8',
-      },
-    )
-  const build = (overrides) =>
-    spawnSync(
-      process.execPath,
-      [join(import.meta.dirname, 'build-bigname-image.ts')],
-      {
-        env: { PATH: root, HOME: root, TMPDIR: root, ...overrides },
-        encoding: 'utf8',
-        timeout: 5000,
       },
     )
   return {
     invoke,
-    build,
     owner,
     manifest,
     root,
@@ -218,13 +204,7 @@ test('up rejects an incompatible checkout before starting Compose', () => {
       resolve(import.meta.dirname, '../../..', adapter, 'chain.ts'),
       join(state.root, adapter, 'chain.ts'),
     )
-    for (const file of [
-      'seed',
-      'build-bigname-image',
-      'fork',
-      'docker',
-      'deployment',
-    ]) {
+    for (const file of ['seed', 'fork', 'docker', 'deployment']) {
       copyFileSync(
         join(import.meta.dirname, `${file}.ts`),
         join(scripts, `${file}.ts`),
@@ -260,7 +240,7 @@ test('up rejects an incompatible checkout before starting Compose', () => {
     const fork = join(state.root, 'e2e/infra/fork-block')
     writeFileSync(
       join(state.root, 'image'),
-      `"${revision}"\nverify-explorer.bigname-commit\n`,
+      `${JSON.stringify({ 'verify-explorer.bigname-commit': revision })}\n`,
     )
     const launch = () => state.invoke('up', '26551', '26552')
     writeFileSync(fork, '12125900')
@@ -283,137 +263,102 @@ test('up rejects an incompatible checkout before starting Compose', () => {
   }
 })
 
-test('a fresh build fetches the pinned source and tags only after both switch checks', () => {
-  for (const failure of ['default', 'override', 'none']) {
-    const state = fixture()
+describe('shared bigname image cache', () => {
+  const commit = revision
+  const label = { 'verify-explorer.bigname-commit': commit }
+
+  it('requires an image with labels', () => {
+    assert.equal(matchesBignameImage(null), false)
+  })
+
+  it('accepts the tested source alongside base image labels', () => {
+    assert.equal(
+      matchesBignameImage({
+        'org.opencontainers.image.version': '24.04',
+        ...label,
+      }),
+      true,
+    )
+  })
+
+  for (const [reason, labels] of [
+    ['missing source label', {}],
+    [
+      'different commit with the same tag prefix',
+      { 'verify-explorer.bigname-commit': `${commit.slice(0, -1)}0` },
+    ],
+    ['extra build input', { ...label, 'verify-explorer.bigname-extra': 'abc' }],
+  ]) {
+    it(`refuses an image with ${reason}`, () => {
+      assert.equal(matchesBignameImage(labels), false)
+    })
+  }
+})
+
+test('Compose builds the revision accepted by both launchers', () => {
+  const result = spawnSync(
+    'docker',
+    [
+      'compose',
+      '-f',
+      'docker-compose.bigname.yml',
+      'config',
+      '--format',
+      'json',
+    ],
+    { cwd: resolve(import.meta.dirname, '..'), encoding: 'utf8' },
+  )
+  assert.equal(result.status, 0, result.stderr)
+  const { image, build } = JSON.parse(result.stdout).services.bigname
+  assert.equal(image, bignameImage)
+  assert.equal(
+    build.context,
+    `https://github.com/ensdomains/bigname.git#${revision}`,
+  )
+  assert.equal(build.args.BIGNAME_BUILD_SHA, revision.slice(0, 12))
+  assert.equal(matchesBignameImage(build.labels), true)
+})
+
+test('startup refuses a patched build before starting any service', () => {
+  const state = fixture()
+  try {
+    writeFileSync(
+      join(state.root, 'image'),
+      `${JSON.stringify({
+        'verify-explorer.bigname-commit': revision,
+        'verify-explorer.bigname-patch-sha256': 'abc',
+      })}\n`,
+    )
+    const result = state.invoke('up', '26551', '26552')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Unexpected bigname build labels/)
+    assert.doesNotMatch(state.calls(), /^(build|tag|pull|compose) /m)
+  } finally {
+    state.dispose()
+  }
+})
+
+test('startup rejects daemon overrides before invoking Docker', () => {
+  for (const key of ['DOCKER_HOST', 'DOCKER_CONFIG']) {
+    const state = fixture({ env: { [key]: 'override' } })
     try {
-      writeFileSync(join(state.root, failure), '')
-      writeFileSync(
-        join(state.root, 'git'),
-        `#!/bin/sh
-echo "$*" >> "$PATH/commands"
-case "$*" in
-  init*|*fetch*|*checkout*) exit 0 ;;
-  *rev-parse*) echo ${revision} ;;
-  *) exit 1 ;;
-esac
-`,
-        { mode: 0o700 },
-      )
-      const result = state.build()
-      const calls = state.calls()
-      assert.ok(
-        calls.includes(
-          `fetch --depth=1 https://github.com/ensdomains/bigname.git ${revision}`,
-        ),
-      )
-      assert.doesNotMatch(calls, / apply /)
-      assert.ok(
-        calls.includes(
-          `--build-arg BIGNAME_BUILD_SHA=${revision.slice(0, 12)} --label verify-explorer.bigname-commit=${revision}`,
-        ),
-      )
-      if (failure === 'none') {
-        assert.equal(result.status, 0)
-        assert.equal(calls.match(/^run /gm).length, 2)
-        assert.equal(
-          calls.trim().split('\n').at(-1),
-          `tag local-image ${bignameImage}`,
-        )
-      } else {
-        assert.equal(result.status, 1)
-        assert.match(result.stderr, /failed its switch check/)
-        assert.doesNotMatch(calls, /^tag /m)
-      }
+      const result = state.invoke('up', '26551', '26552')
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, /overrides/)
+      assert.equal(state.calls(), '')
     } finally {
       state.dispose()
     }
   }
 })
 
-test('the builder reuses only the unpatched image for the full pinned revision', () => {
-  const state = fixture()
+test('a remote Docker context stops startup before contacting the engine', () => {
+  const state = fixture({ env: { DOCKER_CONTEXT: 'remote' } })
   try {
-    const labels = [
-      'org.opencontainers.image.version',
-      'verify-explorer.bigname-commit',
-    ]
-    const image = join(state.root, 'image')
-    const linked = join(state.root, 'linked')
-    symlinkSync(import.meta.dirname, linked)
-    const build = (source, keys) => {
-      writeFileSync(image, [JSON.stringify(source), ...keys, ''].join('\n'))
-      return state.build()
-    }
-    const cached = build(revision, labels)
-    assert.equal(cached.status, 0)
-    assert.equal(
-      cached.stdout.trim(),
-      `IMAGE=bigname:verify-explorer-${revision.slice(0, 12)}`,
-    )
-    const throughLink = spawnSync(
-      process.execPath,
-      [join(linked, 'build-bigname-image.ts')],
-      {
-        env: { PATH: state.root, HOME: state.root },
-        encoding: 'utf8',
-      },
-    )
-    assert.equal(throughLink.stdout, cached.stdout)
-    for (const [source, keys] of [
-      ['', []],
-      [`${revision.slice(0, 12)}${'0'.repeat(28)}`, labels],
-      [revision, [...labels, 'verify-explorer.bigname-patch-sha256']],
-      [revision, [...labels, 'verify-explorer.bigname-extra']],
-    ]) {
-      const result = build(source, keys)
-      assert.equal(result.status, 1)
-      assert.match(result.stderr, /Unexpected bigname build labels/)
-    }
-    assert.match(
-      state.calls(),
-      /image inspect .*verify-explorer\.bigname-commit.*range .*\.Config\.Labels/,
-    )
-    assert.doesNotMatch(state.calls(), /^(build|tag|pull) /m)
-  } finally {
-    state.dispose()
-  }
-})
-
-test('manual builds reject daemon and builder overrides before invoking Docker', () => {
-  const state = fixture()
-  try {
-    for (const key of [
-      'DOCKER_HOST',
-      'DOCKER_CONFIG',
-      'BUILDX_BUILDER',
-      'BUILDX_CONFIG',
-      'BUILDKIT_HOST',
-    ]) {
-      const result = state.build({ [key]: 'override' })
-      assert.equal(result.status, 1)
-      assert.match(result.stderr, /overrides/)
-    }
-    assert.equal(state.calls(), '')
-  } finally {
-    state.dispose()
-  }
-})
-
-test('a remote Docker context stops the manual build before contacting the engine', () => {
-  const state = fixture()
-  try {
-    const result = state.build({ DOCKER_CONTEXT: 'remote' })
+    const result = state.invoke('up', '26551', '26552')
     assert.equal(result.status, 1)
     assert.match(result.stderr, /local Docker socket/)
-    assert.deepEqual(
-      state
-        .calls()
-        .trim()
-        .split('\n')
-        .map((call) => call.split(' ').slice(0, 2)),
-      [['context', 'inspect']],
-    )
+    assert.match(state.calls().trim(), /^context inspect [^\n]+$/)
   } finally {
     state.dispose()
   }
@@ -439,7 +384,10 @@ test('a missing image reports the manual build without launching or creating a m
   try {
     const result = state.invoke('up', '26551', '26552')
     assert.equal(result.status, 1)
-    assert.match(result.stderr, /build-bigname-image\.ts/)
+    assert.match(
+      result.stderr,
+      /docker compose -f e2e\/infra\/docker-compose\.bigname\.yml build/,
+    )
     assert.match(state.calls(), /image inspect/)
     assert.doesNotMatch(state.calls(), /build|pull|compose/)
     assert.equal(existsSync(state.manifest), false)

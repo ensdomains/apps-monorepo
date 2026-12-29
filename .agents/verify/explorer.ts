@@ -7,11 +7,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import {
-  bignameImage,
-  checkImage,
-} from '../../e2e/infra/runtime/build-bigname-image.ts'
-import { docker } from '../../e2e/infra/runtime/docker.ts'
+import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
 import { manageFork, type Run } from '../../e2e/infra/runtime/fork.ts'
 import {
   alive,
@@ -127,10 +123,7 @@ function prerequisites() {
     .map(Number)
   if (major < 2 || (major === 2 && (minor < 24 || (minor === 24 && patch < 4))))
     usage('Docker Compose is older than 2.24.4')
-  if (!checkImage())
-    usage(
-      `Missing ${bignameImage}. The first build downloads Rust and Ubuntu base images and compiles bigname. Allow several minutes. Run only at the engine owner's explicit request:\nnode e2e/infra/runtime/build-bigname-image.ts`,
-    )
+  requireBignameImage()
 }
 async function fork(
   s: Session,

@@ -32,7 +32,6 @@ ve_die() {
 
 ve_now() { date -u +%Y%m%dT%H%M%SZ; }
 ve_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-ve_ms() { perl -MTime::HiRes=time -e 'printf "%d", time() * 1000'; }
 
 ve_in_range() { [[ $1 =~ ^[0-9]+$ ]] && (($1 >= VE_PORT_LO && $1 <= VE_PORT_HI)); }
 

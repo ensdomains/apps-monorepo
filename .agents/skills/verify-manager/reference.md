@@ -8,7 +8,7 @@ Use `--stack` for a plain test wallet (EOA). The instance gets its own Anvil for
 
 On Linux, verification mounts local `anvil` and `cast` from `PATH` read-only in the bigname image. Use Foundry 1.9.0 to match E2E. Other hosts or missing tools use the pinned Foundry image.
 
-If the pinned bigname image is missing, launch stops. Ask before running the [image builder](../../../e2e/infra/runtime/build-bigname-image.ts). It can download source and build dependencies. Retry launch after the build finishes.
+If the pinned bigname image is missing, launch stops. Ask before running `docker compose -f e2e/infra/docker-compose.bigname.yml build` from the repository root. This [one-time build](../../../e2e/infra/bigname/README.md#build-the-image) needs BuildKit and downloads source and build dependencies. Retry launch after it finishes.
 
 ## Doctor
 

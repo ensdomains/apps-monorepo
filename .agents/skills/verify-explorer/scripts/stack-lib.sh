@@ -1,22 +1,6 @@
 #!/usr/bin/env bash
 
 VE_LABEL=verify-explorer.run
-# This bigname commit includes the dev-only Sepolia start switch.
-VE_BIGNAME_COMMIT=1f7eeebc7942637361aa781738bb8f2b5f5bbddd
-VE_BIGNAME_REPO=https://github.com/ensdomains/bigname.git
-
-ve_bigname_image() {
-  printf 'bigname:verify-explorer-%s' "${VE_BIGNAME_COMMIT:0:12}"
-}
-
-# A missing tag can be built. Never reuse or overwrite a tag with different build inputs.
-ve_bigname_cached() {
-  local inputs
-  inputs=$(docker image inspect --format '{{range $key, $value := .Config.Labels}}{{println $key $value}}{{end}}' "$1" 2>/dev/null |
-    awk '/^verify-explorer[.]bigname-/') || return 1
-  [[ $inputs == "verify-explorer.bigname-commit $VE_BIGNAME_COMMIT" ]] ||
-    ve_die "$1 has unexpected build labels. Ask the engine owner to check the tag for bigname $VE_BIGNAME_COMMIT."
-}
 
 # Which Docker engine the docker commands here talk to: DOCKER_HOST when set (it wins over any context), else the current context.
 ve_engine_label() {
@@ -113,20 +97,4 @@ ve_cast() {
   cid=$(ve_container anvil)
   [[ -n $cid ]] || ve_die "no anvil container in project $VE_PROJECT"
   docker exec -e ETH_RPC_URL=http://127.0.0.1:8545 "$cid" cast "$@"
-}
-
-# ve_remove_owned DIR BASE LEAF: removes DIR file by file, then its folders, deepest first. DIR must
-# be exactly BASE/<one name>/LEAF, written without . or .., and no link on the way.
-ve_remove_owned() {
-  local dir=$1 base=$2 leaf=$3 name entry
-  [[ -e $dir || -L $dir ]] || return 0
-  name=${dir#"$base"/}
-  name=${name%/"$leaf"}
-  if [[ $dir != "$base/$name/$leaf" || -z $name || $name == */* || $name == . || $name == .. || $dir == *"/./"* || $dir == *"/../"* ]]; then
-    ve_die "refusing to remove $dir: not $base/<name>/$leaf"
-  fi
-  [[ ! -L $dir && $(cd "$dir" && pwd -P) == "$dir" ]] || ve_die "refusing to remove $dir: a link lies on its path"
-  while IFS= read -r -d '' entry; do rm -f -- "$entry"; done < <(find "$dir" \( -type f -o -type l \) -print0)
-  while IFS= read -r -d '' entry; do rmdir -- "$entry"; done < <(find "$dir" -depth -type d -print0)
-  [[ ! -e $dir ]]
 }

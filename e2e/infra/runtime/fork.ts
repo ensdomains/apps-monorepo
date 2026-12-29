@@ -2,9 +2,15 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { bignameImage, checkImage } from './build-bigname-image.ts'
 import { checkDeployment, consumers } from './deployment.ts'
-import { docker, inventory, runningService, up } from './docker.ts'
+import {
+  bignameImage,
+  docker,
+  inventory,
+  requireBignameImage,
+  runningService,
+  up,
+} from './docker.ts'
 import { forkClients, seedFork } from './seed.ts'
 
 const worktree = resolve(import.meta.dirname, '../../..')
@@ -152,10 +158,7 @@ async function start({
   if (existsSync(path)) throw new Error('This chain instance already exists.')
   const engineId = engine()
   if (!engineId) throw new Error('Missing Docker engine ID.')
-  if (!checkImage())
-    throw new Error(
-      `Missing ${bignameImage}. To build it, run node e2e/infra/runtime/build-bigname-image.ts`,
-    )
+  requireBignameImage()
   const forkBlock = Number(
     readFileSync(join(infra, 'fork-block'), 'utf8').trim(),
   )
