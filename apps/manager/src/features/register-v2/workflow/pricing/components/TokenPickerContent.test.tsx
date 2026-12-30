@@ -1089,6 +1089,41 @@ describe('TokenPickerContentBase', () => {
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
+  it('on a refused quote keeps the page total with no fee or You pay, and still blocks payment', () => {
+    const onRetry = vi.fn()
+    renderPicker({
+      hasBudgetQuoteFailed: true,
+      onRetry,
+      selectedToken: 'USDC',
+      checkoutReceipt: { totalRaw: 1_400_000n },
+    })
+
+    expect(receiptRow('Registration total')).toHaveTextContent('$1.40')
+    expect(receiptRow('Estimated network fee')).toHaveTextContent('—')
+    expect(receiptRow('You pay')).toHaveTextContent('—')
+    expect(
+      screen.queryByRole('button', { name: /approv|register/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+  })
+
+  it('does not call a failed quote fully covered by credit that covers the price', () => {
+    renderPicker({
+      hasBudgetQuoteFailed: true,
+      selectedToken: 'USDC',
+      pricingData: 1.4,
+      accountCredit: { USDC: 5 },
+      checkoutReceipt: { totalRaw: 1_400_000n },
+    })
+
+    expect(screen.queryByText(/No additional payment needed/)).toBeNull()
+    expect(
+      screen
+        .getByRole('heading', { hidden: true, name: 'Pay with' })
+        .closest('[hidden]'),
+    ).toBeNull()
+  })
+
   it('holds checkout while a stale quote is on screen', () => {
     renderPicker({
       funding: {
@@ -1173,6 +1208,112 @@ describe('TokenPickerContentBase while a payment is in flight', () => {
   })
 })
 
+const baseSepoliaRow = (
+  status: L2PaymentOption['status'],
+  overrides: Partial<L2PaymentRow> = {},
+): L2PaymentRow => ({
+  option: {
+    id: l2PaymentOptionId(baseSepolia.id),
+    source: {
+      chain: baseSepolia,
+      usdc: emptyUsdc.address,
+      rpcUrls: [],
+      client: {} as L2Source['client'],
+    },
+    balanceRaw: 25_000_000n,
+    status,
+  },
+  amountInRaw: undefined,
+  isQuoteLoading: false,
+  isQuoteStale: false,
+  hasQuoteFailed: false,
+  isShortOfGas: false,
+  ...overrides,
+})
+// One mock behind both selects, so a test sees every selection the picker makes.
+const l2PaymentOf = (
+  rows: readonly L2PaymentRow[],
+  selectedChainId: number | undefined = undefined,
+) => {
+  const onSelect = vi.fn()
+  return {
+    rows,
+    selectedChainId,
+    selectedOrigin: undefined,
+    onSelect,
+    onFallbackSelect: onSelect,
+  }
+}
+const l2Payment = (
+  row: L2PaymentRow,
+  selectedChainId: number | undefined = undefined,
+) => l2PaymentOf([row], selectedChainId)
+
+const ethPaymentOf = (
+  row: Partial<EthPaymentRow> = {},
+  isSelected = false,
+) => ({
+  row: {
+    chargeRaw: 2_600_000_000_000_000n,
+    balanceRaw: 10n ** 18n,
+    gasReserveRaw: 0n,
+    walletUsdcRaw: 0n,
+    ethUsdRaw: undefined,
+    isQuoteLoading: false,
+    hasQuoteFailed: false,
+    ...row,
+  },
+  isSelected,
+  onSelect: vi.fn(),
+  onFallbackSelect: vi.fn(),
+})
+
+describe('TokenPickerContentBase with a method quoted for the previous budget', () => {
+  it.each([
+    [
+      'an L2',
+      () => ({
+        l2Payment: l2Payment(
+          baseSepoliaRow('available', { amountInRaw: 5_012_573n }),
+          baseSepolia.id,
+        ),
+      }),
+    ],
+    [
+      'an ETH swap',
+      () => ({
+        ethPayment: ethPaymentOf(
+          { ethUsdRaw: 200_000_000_000n, gasReserveRaw: 10n ** 15n },
+          true,
+        ),
+      }),
+    ],
+  ])(
+    'shows no fee or You pay from %s when its refresh failed',
+    (_name, method) => {
+      renderPicker({
+        hasBudgetQuoteFailed: true,
+        selectedToken: 'USDC',
+        pricingData: 1.4,
+        // The previous quote is still cached when its refresh fails.
+        funding: {
+          registration: 1.4,
+          networkFee: 3,
+          total: 4.4,
+          walletDebit: 4.4,
+          hcaCredit: 0,
+          isLoading: false,
+        },
+        checkoutReceipt: { totalRaw: 1_400_000n },
+        ...method(),
+      })
+
+      expect(receiptRow('Estimated network fee')).toHaveTextContent('—')
+      expect(receiptRow('You pay')).toHaveTextContent('—')
+    },
+  )
+})
+
 describe('TokenPickerContentBase L2 rows', () => {
   const underfunded = {
     registration: 4.8,
@@ -1182,47 +1323,6 @@ describe('TokenPickerContentBase L2 rows', () => {
     hcaCredit: 0,
     isLoading: false,
   }
-  const baseSepoliaRow = (
-    status: L2PaymentOption['status'],
-    overrides: Partial<L2PaymentRow> = {},
-  ): L2PaymentRow => ({
-    option: {
-      id: l2PaymentOptionId(baseSepolia.id),
-      source: {
-        chain: baseSepolia,
-        usdc: emptyUsdc.address,
-        rpcUrls: [],
-        client: {} as L2Source['client'],
-      },
-      balanceRaw: 25_000_000n,
-      status,
-    },
-    amountInRaw: undefined,
-    isQuoteLoading: false,
-    isQuoteStale: false,
-    hasQuoteFailed: false,
-    isShortOfGas: false,
-    ...overrides,
-  })
-  // One mock behind both selects, so a test sees every selection the picker makes.
-  const l2PaymentOf = (
-    rows: readonly L2PaymentRow[],
-    selectedChainId: number | undefined = undefined,
-  ) => {
-    const onSelect = vi.fn()
-    return {
-      rows,
-      selectedChainId,
-      selectedOrigin: undefined,
-      onSelect,
-      onFallbackSelect: onSelect,
-    }
-  }
-  const l2Payment = (
-    row: L2PaymentRow,
-    selectedChainId: number | undefined = undefined,
-  ) => l2PaymentOf([row], selectedChainId)
-
   const shortL2Payment = () => {
     const shortRow = baseSepoliaRow('insufficient')
     return l2Payment({
@@ -1705,25 +1805,6 @@ describe('TokenPickerContentBase ETH row', () => {
     hcaCredit: 0,
     isLoading: false,
   }
-  const ethPaymentOf = (
-    row: Partial<EthPaymentRow> = {},
-    isSelected = false,
-  ) => ({
-    row: {
-      chargeRaw: 2_600_000_000_000_000n,
-      balanceRaw: 10n ** 18n,
-      gasReserveRaw: 0n,
-      walletUsdcRaw: 0n,
-      ethUsdRaw: undefined,
-      isQuoteLoading: false,
-      hasQuoteFailed: false,
-      ...row,
-    },
-    isSelected,
-    onSelect: vi.fn(),
-    onFallbackSelect: vi.fn(),
-  })
-
   it('lists ETH next to a wallet that cannot pay, and selects it on click', () => {
     const ethPayment = ethPaymentOf()
     renderPicker({

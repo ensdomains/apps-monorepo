@@ -39,6 +39,7 @@ Paths are relative to `apps/manager/src/features`. "Sheet tests" means `register
 | Closing the sheet, or going back to the duration, forgets the pick: the next open starts from the fallback again, whoever picked (WEB-2139). | `renew/state/renewalUi.machine.test.ts` "forgets the pick when the sheet closes..." |
 | Buttons: "Sign approval" on the intent route, "Swap and Renew" when paid with ETH, "Renew name" / "Renew names" on the wallet route and when the selection can't pay, "Loading..." while quoting, "Renewing..." while paying. | `bulk-renew/components/BulkRenewPaymentStep.test.tsx` holds "Sign approval"; the other labels have no test |
 | On the wallet route the sheet keeps its older behaviour: no checkout receipt, short and unquoted L2s hidden. | Sheet tests "keeps a short L2 hidden in renewal", "keeps an unquoted L2 hidden in renewal", "keeps the existing token row outside registration" |
+| The budget-refusal warnings above the CTA (the gas refusal's Explorer copy, "We couldn't calculate the total") are registration-only: neither renewal sheet passes `globalErrorMessage`. | `register-v2/workflow/pricing/BEHAVIOUR.md`; no renewal test |
 
 ## Intent fee
 

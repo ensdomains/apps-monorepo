@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { EXPLORER_URL } from '@/constants'
 
-const getExplorerRegisterUrl = (label: string) =>
+export const getExplorerRegisterUrl = (label: string) =>
   EXPLORER_URL
     ? `${EXPLORER_URL}/register?${new URLSearchParams({ name: `${label}.eth` })}`
     : null
