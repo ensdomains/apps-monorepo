@@ -6,7 +6,10 @@ import {
   transformProfileRecords,
   transformToServiceFormat,
 } from '@/features/profile/utils/transformRecords'
-import { buildRecordsUpdateCalls } from './profileRecordTransactions'
+import {
+  buildRecordsUpdateCalls,
+  getRecordWrites,
+} from './profileRecordTransactions'
 
 const RESOLVER = '0x3333333333333333333333333333333333333333' as Address
 const multicallAbi = parseAbi(['function multicall(bytes[] data)'])
@@ -193,5 +196,33 @@ describe('buildRecordsUpdateCalls', () => {
       toFunctionSelector('setText(bytes32,string,string)'),
       toFunctionSelector('setAddr(bytes32,uint256,bytes)'),
     ])
+  })
+})
+
+describe('getRecordWrites', () => {
+  it('lists the trimmed values the write sets and the records it clears, leaving out unchanged ones', () => {
+    expect(
+      getRecordWrites(
+        {
+          texts: [{ key: 'description', value: 'Old bio' }],
+          coins: [{ coinType: 0, value: 'bc1q' }],
+          contentHash: 'ipfs://old',
+          abi: '[]',
+        },
+        {
+          texts: [{ key: 'com.instagram', value: ' ig ' }],
+          coins: [{ coinType: 0, value: ' ' }],
+          contentHash: ' ipfs://new ',
+          abi: '[]',
+        },
+      ),
+    ).toEqual({
+      texts: [
+        { key: 'description', value: null },
+        { key: 'com.instagram', value: 'ig' },
+      ],
+      coins: [{ coinType: 0, value: null }],
+      contentHash: 'ipfs://new',
+    })
   })
 })
