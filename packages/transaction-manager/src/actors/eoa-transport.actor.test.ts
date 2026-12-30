@@ -33,11 +33,19 @@ function eoaSigner(
   accountAddress: Address | undefined,
   { chain }: { chain?: Chain } = { chain: sepolia },
 ): EOASigner {
+  const client = {
+    chain,
+    account: accountAddress ? { address: accountAddress } : undefined,
+    getChainId: async () => chain?.id,
+  }
   return {
     type: 'eoa',
     walletClient: {
-      chain,
-      account: accountAddress ? { address: accountAddress } : undefined,
+      ...client,
+      extend: (actions: (base: typeof client) => object) => ({
+        ...client,
+        ...actions(client),
+      }),
     } as unknown as WalletClient,
   }
 }
@@ -195,5 +203,57 @@ describe('submitEOATransaction', () => {
     expect(result._unsafeUnwrapErr()).toBeInstanceOf(
       TransactionUserRejectedError,
     )
+  })
+})
+
+describe('submitEOATransaction wallet request', () => {
+  it('reports the wallet request after the live chain read and before the send', async () => {
+    const onWalletRequest = vi.fn()
+    sendTransaction.mockResolvedValueOnce('0xhash')
+
+    await submitEOATransaction({
+      request: eoaRequest(ACCOUNT),
+      signer: eoaSigner(ACCOUNT),
+      onWalletRequest,
+    })
+
+    expect(onWalletRequest).toHaveBeenCalledOnce()
+    expect(onWalletRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      sendTransaction.mock.invocationCallOrder[0] ?? 0,
+    )
+  })
+
+  it('does not report a wallet request while the chain read is still pending', async () => {
+    const onWalletRequest = vi.fn()
+    const signer = eoaSigner(ACCOUNT)
+    const held: EOASigner = {
+      ...signer,
+      walletClient: {
+        ...signer.walletClient,
+        getChainId: () => new Promise<number>(() => undefined),
+      } as WalletClient,
+    }
+
+    void submitEOATransaction({
+      request: eoaRequest(ACCOUNT),
+      signer: held,
+      onWalletRequest,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(onWalletRequest).not.toHaveBeenCalled()
+    expect(sendTransaction).not.toHaveBeenCalled()
+  })
+
+  it('does not report a wallet request when the wallet is on another chain', async () => {
+    const onWalletRequest = vi.fn()
+
+    await submitEOATransaction({
+      request: eoaRequest(ACCOUNT),
+      signer: eoaSigner(ACCOUNT, { chain: mainnet }),
+      onWalletRequest,
+    })
+
+    expect(onWalletRequest).not.toHaveBeenCalled()
   })
 })

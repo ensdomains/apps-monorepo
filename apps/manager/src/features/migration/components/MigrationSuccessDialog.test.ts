@@ -9,6 +9,9 @@ import {
 } from '@testing-library/react'
 import { type ComponentProps, createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { reportWalletPrompt } from '@/lib/wallet/walletPrompt'
+import { buildCommemorativeNftCardData } from '../commemorative-nft/cardData'
+import { createCommemorativeNftPreviewEligibility } from '../commemorative-nft/eligibility.fixture'
 import { MigrationSuccessDialog } from './MigrationSuccessDialog'
 
 // Test the dialog's actual action routing independently of portal/focus mechanics.
@@ -129,4 +132,57 @@ describe('MigrationSuccessDialog error actions', () => {
       expect(callbacks.onMint).not.toHaveBeenCalled()
     },
   )
+})
+
+describe('minting', () => {
+  afterEach(() => {
+    reportWalletPrompt(false)
+  })
+
+  const showMinting = () => {
+    const eligibility = createCommemorativeNftPreviewEligibility({})
+    render(
+      createElement(
+        I18nProvider,
+        { i18n },
+        createElement(MigrationSuccessDialog, {
+          context: 'mint-later',
+          open: true,
+          state: {
+            status: 'minting',
+            card: buildCommemorativeNftCardData({
+              eligibility,
+              minted: false,
+              ownerAddress: eligibility.ownerAddress,
+            }),
+          },
+          migratedNameCount: 1,
+          canMint: true,
+          onClose: vi.fn(),
+          onRetry: vi.fn(),
+          onOpenDashboard: vi.fn(),
+          onMint: vi.fn(),
+        }),
+      ),
+    )
+  }
+
+  it('tells the user to switch to their wallet while it holds the mint', () => {
+    reportWalletPrompt(true)
+    showMinting()
+
+    expect(
+      screen.getByText('Switch over to your wallet to confirm'),
+    ).toBeDefined()
+    expect(screen.queryByText('Minting…')).toBeNull()
+  })
+
+  it('keeps "Minting…" while the mint confirms on chain', () => {
+    showMinting()
+
+    expect(screen.getByText('Minting…')).toBeDefined()
+    expect(
+      screen.queryByText('Switch over to your wallet to confirm'),
+    ).toBeNull()
+  })
 })

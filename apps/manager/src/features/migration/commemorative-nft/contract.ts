@@ -19,6 +19,8 @@ import {
 } from 'viem'
 import { waitForTransactionReceipt } from 'viem/actions'
 import { ensureWalletChain } from '@/lib/wallet/ensureWalletChain'
+import { reportWalletPrompt } from '@/lib/wallet/walletPrompt'
+import { whileWalletAsks } from '@/lib/wallet/walletSignaturePrompt'
 import { withRequestDeadline } from '../service/requestDeadline'
 import { getCommemorativeNftContractAddress } from './config'
 import {
@@ -182,14 +184,16 @@ export const claimCommemorativeNft = async (params: {
 
   try {
     await ensureWalletChain(params.wagmiConfig, params.chainId)
-    return await writeContract(params.wagmiConfig, {
-      abi: COMMEMORATIVE_NFT_ABI,
-      account: params.walletAddress,
-      address: contractAddress,
-      functionName: 'claim',
-      args: [params.proof],
-      chainId: params.chainId,
-    })
+    return await whileWalletAsks(reportWalletPrompt, () =>
+      writeContract(params.wagmiConfig, {
+        abi: COMMEMORATIVE_NFT_ABI,
+        account: params.walletAddress,
+        address: contractAddress,
+        functionName: 'claim',
+        args: [params.proof],
+        chainId: params.chainId,
+      }),
+    )
   } catch (error) {
     throw decodeCommemorativeNftClaimError(error)
   }

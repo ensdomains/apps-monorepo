@@ -15,7 +15,10 @@ import { useRegisteringCompletion } from './hooks/useRegisteringCompletion'
 import { useRegistrationLockHeartbeat } from './hooks/useRegistrationLockHeartbeat'
 import { KEEP_BROWSER_OPEN } from './lib/keepBrowserOpen'
 import { getRegistrationStageMessages } from './lib/txStageMessages'
-import { useRegistrationTxState } from './lib/txState'
+import {
+  useRegistrationTxAwaitingWallet,
+  useRegistrationTxState,
+} from './lib/txState'
 
 const useUiRegistrationState = RegisterV2Context.createSelector((state) => {
   const transactionState = match(state.value)
@@ -94,10 +97,12 @@ const useRegisteringDisplay = () => {
     value: registrationStage,
   }
   const txState = useRegistrationTxState(registeringTx)
+  const isTxAwaitingWallet = useRegistrationTxAwaitingWallet(registeringTx)
   const stageMessages = getRegistrationStageMessages(
     registeringTx,
     txState,
     maxProgress?.stage,
+    isTxAwaitingWallet,
   )
 
   const { remainingSeconds: cooldownSeconds, isActive: isCooldownActive } =

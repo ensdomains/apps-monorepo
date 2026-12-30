@@ -6,6 +6,7 @@ import { arbitrumSepolia, baseSepolia, optimismSepolia } from 'viem/chains'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { L2Source } from '@/l2Sources'
 import type { StablecoinBalance } from '@/lib/smart-account'
+import { reportWalletPrompt } from '@/lib/wallet/walletPrompt'
 import {
   acquireRegistrationLock,
   getBlockingRegistration,
@@ -351,6 +352,22 @@ describe('TokenPickerContent', () => {
     expect(
       screen.getByRole('button', { name: 'What will I sign?' }),
     ).toBeVisible()
+  })
+
+  it('tells the user to switch to their wallet while it holds a registration signature', () => {
+    containerMocks.isApproving = true
+    reportWalletPrompt(true)
+    try {
+      renderContainer()
+
+      expect(
+        screen.getByRole('button', {
+          name: 'Switch over to your wallet to confirm',
+        }),
+      ).toBeDisabled()
+    } finally {
+      reportWalletPrompt(false)
+    }
   })
 
   it('starts registration after checking availability and preparing the session', async () => {

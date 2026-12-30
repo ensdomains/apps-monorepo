@@ -76,8 +76,12 @@ const fakePublicClient = (account: FakeAccount) =>
 const refreshAccount = vi.fn()
 const findPendingRegistration = vi.fn()
 
-const run = (account: FakeAccount) =>
+const run = (
+  account: FakeAccount,
+  onWalletRequestChange?: (isOpen: boolean) => void,
+) =>
   withdrawLeftoverFunds({
+    onWalletRequestChange,
     hca,
     owner,
     refreshAccount,
@@ -147,6 +151,44 @@ describe('withdrawLeftoverFunds', () => {
         },
       ],
     })
+  })
+
+  it('reports the wallet open only while it holds the withdrawal, not during the checks or the receipt', async () => {
+    const onWalletRequestChange = vi.fn<(isOpen: boolean) => void>()
+    findPendingRegistration.mockImplementation(async () => {
+      expect(onWalletRequestChange).not.toHaveBeenCalled()
+      return null
+    })
+    sendMock.mockImplementation(async () => {
+      expect(onWalletRequestChange.mock.calls).toEqual([[true]])
+      return hash
+    })
+    receiptMock.mockImplementation(async () => {
+      expect(onWalletRequestChange.mock.lastCall).toEqual([false])
+      return { status: 'success' } as Awaited<
+        ReturnType<typeof waitForTransactionReceipt>
+      >
+    })
+
+    await run(
+      { balances: { [TOKENS.USDC.address]: 2_713_400n } },
+      onWalletRequestChange,
+    )
+
+    expect(onWalletRequestChange.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('reports the wallet closed when the withdrawal is declined', async () => {
+    const onWalletRequestChange = vi.fn<(isOpen: boolean) => void>()
+    sendMock.mockRejectedValue(new Error('User rejected the request'))
+
+    await expect(
+      run(
+        { balances: { [TOKENS.USDC.address]: 2_713_400n } },
+        onWalletRequestChange,
+      ),
+    ).rejects.toThrow(/rejected/)
+    expect(onWalletRequestChange.mock.calls).toEqual([[true], [false]])
   })
 
   it('deploys an undeployed account before withdrawing from it', async () => {

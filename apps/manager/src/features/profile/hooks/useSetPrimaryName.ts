@@ -15,6 +15,7 @@ import {
 } from '@/lib/smart-account'
 import { publicClient } from '@/lib/wagmi'
 import { getIsSafeWalletQueryOptions } from '@/lib/wallet/safe'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import {
   setPrimaryName,
   setPrimaryNameWithEthFallback,
@@ -39,6 +40,8 @@ export interface UseSetPrimaryNameResult {
   error: Error | null
   /** Hash of the in-flight / latest transaction, tracked reactively. */
   txHash: Hex | undefined
+  /** True while the wallet holds the current EOA transaction for signing. */
+  isAwaitingWallet: boolean
   /**
    * Set while the HCA path is waiting for the user to accept the USDC funding
    * amount. The submit promise is parked until {@link approveFunding} or
@@ -70,6 +73,7 @@ export function useSetPrimaryName(
 
   const txActor = txId ? transactionManager.getTransaction(txId) : undefined
   const txHash = useSelector(txActor, (snapshot) => snapshot?.context.hash)
+  const isAwaitingWallet = useSelector(txActor, isAwaitingWalletSignature)
 
   const {
     prompt: fundingPrompt,
@@ -151,6 +155,7 @@ export function useSetPrimaryName(
     isError: mutation.isError,
     error: mutation.error,
     txHash,
+    isAwaitingWallet,
     fundingPrompt,
     approveFunding,
     declineFunding,

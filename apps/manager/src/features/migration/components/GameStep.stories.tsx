@@ -6,11 +6,13 @@ const BridgePreview = ({
   totalSteps,
   hasCollapsed,
   isAwaitingConfirmation,
+  isAwaitingWallet,
 }: {
   readonly completedSteps: number
   readonly totalSteps: number
   readonly hasCollapsed: boolean
   readonly isAwaitingConfirmation: boolean
+  readonly isAwaitingWallet?: boolean
 }) => (
   <div className="relative h-175 bg-ens-garnet-100">
     <GameStepView
@@ -19,6 +21,7 @@ const BridgePreview = ({
         currentStep: completedSteps,
         totalSteps,
         isAwaitingConfirmation,
+        ...(isAwaitingWallet ? { isAwaitingWallet } : {}),
         description: isAwaitingConfirmation
           ? 'Waiting for your transaction to confirm…'
           : 'Confirm the next transaction in your wallet…',
@@ -49,6 +52,10 @@ type Story = StoryObj<typeof meta>
 
 export const WaitingForFirstTransaction: Story = {}
 export const FirstPlankComplete: Story = { args: { completedSteps: 1 } }
+/** The wallet holds the upgrade request; nothing is submitted yet. */
+export const WalletHoldsRequest: Story = {
+  args: { completedSteps: 1, isAwaitingWallet: true },
+}
 export const WalletSubmitted: Story = {
   args: { totalSteps: 2, isAwaitingConfirmation: true },
 }

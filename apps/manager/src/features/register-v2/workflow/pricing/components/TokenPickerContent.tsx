@@ -23,6 +23,7 @@ import {
   TOKENS,
 } from '@/lib/tokens'
 import { cn } from '@/lib/utils'
+import { useIsWalletPromptOpen } from '@/lib/wallet/walletPrompt'
 import { decimalBigintToNumber } from '@/utils/formatting/decimalBigintToNumber'
 import { formatUsd } from '@/utils/formatting/formatUsdCeil'
 import { getRegistrationV2AvailabilityQueryOptions } from '../../../data/queries/availability.query'
@@ -667,6 +668,7 @@ export const TokenPickerContent = () => {
     .otherwise(() => null)
 
   const isBusy = availabilityMutation.isPending || approvalState.isApproving
+  const isWalletPromptOpen = useIsWalletPromptOpen()
   const isPaymentApprovalRequired =
     !paymentFunding || paymentFunding.walletDebitRaw > 0n
   const isQuoting = isBudgetQuoting(isBudgetRequired, paymentBudgetQuery)
@@ -703,6 +705,7 @@ export const TokenPickerContent = () => {
 
   const nextMessage = match({
     isBusy,
+    isWalletPromptOpen,
     isAwaitingPaymentApproval,
     isPaymentApprovalRequired,
     isPaidWithEth,
@@ -710,6 +713,9 @@ export const TokenPickerContent = () => {
     isLoadingBalances,
     hasFunding: !!paymentFunding,
   })
+    .with({ isBusy: true, isWalletPromptOpen: true }, () => (
+      <Trans>Switch over to your wallet to confirm</Trans>
+    ))
     .with({ isBusy: true }, () => <Trans>Registering...</Trans>)
     .with(P.union({ isLoadingBalances: true }, { isQuoting: true }), () => (
       <Trans>Loading...</Trans>

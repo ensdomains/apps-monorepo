@@ -70,6 +70,8 @@ type WithdrawLeftoverFundsModalProps = {
   readonly isLoading?: boolean
   readonly isError?: boolean
   readonly isWithdrawing?: boolean
+  /** True only while the wallet holds a withdrawal transaction. */
+  readonly isAwaitingWallet?: boolean
   /** Localized withdrawal error, if the last attempt failed. */
   readonly errorMessage?: string | null
 }
@@ -88,6 +90,7 @@ export const WithdrawLeftoverFundsModal = ({
   isLoading = false,
   isError = false,
   isWithdrawing = false,
+  isAwaitingWallet = false,
   errorMessage = null,
 }: WithdrawLeftoverFundsModalProps) => {
   const hasFunds = (leftover?.funds.length ?? 0) > 0
@@ -180,12 +183,16 @@ export const WithdrawLeftoverFundsModal = ({
               'h-11 w-full rounded bg-ens-blue font-medium font-mono text-sm text-white uppercase tracking-wider',
               'hover:bg-ens-blue-hover',
               'disabled:cursor-not-allowed disabled:opacity-50',
+              // The wallet prompt is longer than the button, so it wraps
+              isAwaitingWallet && 'h-auto min-h-11 whitespace-normal py-2',
             )}
             disabled={isWithdrawing || isLoading || !canWithdraw}
             onClick={() => void handleWithdraw()}
             type="button"
           >
-            {isWithdrawing ? (
+            {isAwaitingWallet ? (
+              <Trans>Switch over to your wallet to confirm</Trans>
+            ) : isWithdrawing ? (
               <Trans>Withdrawing…</Trans>
             ) : errorMessage ? (
               <Trans>Try Again</Trans>

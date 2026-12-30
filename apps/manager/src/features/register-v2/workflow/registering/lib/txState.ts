@@ -1,6 +1,7 @@
 import { transactionManager } from '@ens-apps/transaction-manager'
 import { useSelector } from '@xstate/react'
 import { match, P } from 'ts-pattern'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import type { RegisteringTxSnapshot, TransactionState } from './txStageMessages'
 
 const getRegistrationTxHash = (tx: RegisteringTxSnapshot) =>
@@ -15,6 +16,17 @@ const getRegistrationTxHash = (tx: RegisteringTxSnapshot) =>
     .with('waitingForEthRecordSync', () => tx.ethRecordSyncTxId)
     .with('settingPrimaryName', () => tx.primaryNameTxId)
     .otherwise(() => undefined)
+
+/** True while the wallet holds the current step's EOA transaction. */
+export const useRegistrationTxAwaitingWallet = (
+  registeringTx: RegisteringTxSnapshot,
+): boolean => {
+  const txHash = getRegistrationTxHash(registeringTx)
+  return useSelector(
+    txHash ? transactionManager.getTransaction(txHash) : undefined,
+    isAwaitingWalletSignature,
+  )
+}
 
 export const useRegistrationTxState = (
   registeringTx: RegisteringTxSnapshot,

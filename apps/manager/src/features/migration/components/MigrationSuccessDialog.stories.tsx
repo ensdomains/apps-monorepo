@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { type ComponentProps, useEffect, useState } from 'react'
 import type { Address } from 'viem'
+import { reportWalletPrompt } from '@/lib/wallet/walletPrompt'
 import { buildCommemorativeNftCardData } from '../commemorative-nft/cardData'
 import { MigrationSuccessDialog } from './MigrationSuccessDialog'
 import { PublishedNftStory, publishedNftStoryOwner } from './PublishedNftStory'
@@ -135,6 +136,19 @@ type Story = StoryObj<typeof meta>
 
 export const ReadyToMint: Story = {}
 export const Minting: Story = { args: { presentation: 'minting' } }
+/** The wallet holds the mint transaction. */
+export const MintingAwaitingWallet: Story = {
+  args: { presentation: 'minting' },
+  decorators: [
+    (Story) => {
+      useEffect(() => {
+        reportWalletPrompt(true)
+        return () => reportWalletPrompt(false)
+      }, [])
+      return <Story />
+    },
+  ],
+}
 export const Minted: Story = { args: { presentation: 'minted' } }
 export const InlineMintedProfile: Story = {
   args: { presentation: 'minted', inline: true },

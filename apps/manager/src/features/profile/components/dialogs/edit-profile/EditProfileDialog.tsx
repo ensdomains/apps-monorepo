@@ -26,7 +26,10 @@ import { editProfileDialogMachine } from './EditProfileDialog.machine'
 import type { EditProfileDialogProps } from './EditProfileDialog.types'
 import { EditProfileDialogBody } from './EditProfileDialogBody'
 import { EditProfileFloatingBar } from './EditProfileFloatingBar'
-import { EditProfilePreviewActions } from './EditProfilePreviewActions'
+import {
+  EditProfilePreviewActions,
+  getPublishActionState,
+} from './EditProfilePreviewActions'
 import { useEditProfileDialogSave } from './useEditProfileDialogSave'
 import { useEditProfilePreview } from './useEditProfilePreview'
 import { useProfileEditingView } from './useProfileEditingView'
@@ -100,6 +103,7 @@ export const EditProfileDialog = ({
     handleSave,
     handleImageUploadPrepared,
     handleSetupConfirmOpenChange,
+    isAwaitingWalletSignature,
     isFinalizingImageSave,
     isResolverAccessPending,
     resetPreparedImageSaveState,
@@ -203,10 +207,13 @@ export const EditProfileDialog = ({
           isPreviewing ? (
             <EditProfilePreviewActions
               isPublishDisabled={isResolverAccessPending}
-              isPublishing={isSaving || isSuccess || isFinalizingImageSave}
               onDiscard={handleCancelPreview}
               onEdit={handleResumeEdit}
               onPublish={handlePublish}
+              publishState={getPublishActionState({
+                isPublishing: isSaving || isSuccess || isFinalizingImageSave,
+                isAwaitingWalletSignature,
+              })}
             />
           ) : canStartEdit ? (
             <div className="flex items-center gap-3">

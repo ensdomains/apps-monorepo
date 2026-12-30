@@ -176,7 +176,7 @@ export const HcaFundingApprovalDialog = ({
         {isPending && (
           <p className="font-sans text-muted-foreground text-sm" role="status">
             {shown.kind === 'approval-wallet' ? (
-              <Trans>Waiting for your wallet</Trans>
+              <Trans>Switch over to your wallet to confirm</Trans>
             ) : (
               <Trans>Waiting for confirmation</Trans>
             )}

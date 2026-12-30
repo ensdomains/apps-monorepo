@@ -191,6 +191,54 @@ it.each(['approval', 'approval-wallet', 'approval-receipt'] as const)(
   },
 )
 
+it.each([
+  {
+    state: { kind: 'approval-wallet', prompt },
+    status: 'Switch over to your wallet to confirm',
+  },
+  {
+    state: {
+      kind: 'approval-receipt',
+      prompt,
+      hash: '0x1111111111111111111111111111111111111111111111111111111111111111',
+    },
+    status: 'Waiting for confirmation',
+  },
+] satisfies readonly {
+  readonly state: HcaFundingApprovalState
+  readonly status: string
+}[])(
+  'says "$status" while the approval is $state.kind',
+  ({ state, status }) => {
+    render(
+      <I18nProvider i18n={i18n}>
+        <HcaFundingApprovalDialog
+          onApprove={() => undefined}
+          onDecline={() => undefined}
+          state={state}
+        />
+      </I18nProvider>,
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent(status)
+  },
+)
+
+it('shows no wallet instruction before the user approves', () => {
+  render(
+    <I18nProvider i18n={i18n}>
+      <HcaFundingApprovalDialog
+        onApprove={() => undefined}
+        onDecline={() => undefined}
+        state={{ kind: 'approval', prompt }}
+      />
+    </I18nProvider>,
+  )
+
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Approve USDC' })).toBeEnabled()
+})
+
 it('keeps a focus target when consent actions become disabled during wallet pending', async () => {
   const content = (state: HcaFundingApprovalState) => (
     <I18nProvider i18n={i18n}>

@@ -141,6 +141,46 @@ describe('BackendAuthModal', () => {
     expect(backendAuthStore.get().context.modalDismissed).toBe(false)
   })
 
+  it('tells the user to switch to their wallet while the sign-in signature is pending', async () => {
+    showModal()
+    const mutateAsync = vi.fn(
+      ({
+        onWalletRequestChange,
+      }: {
+        readonly onWalletRequestChange?: (isOpen: boolean) => void
+      }) => {
+        onWalletRequestChange?.(true)
+        return new Promise<void>(() => undefined)
+      },
+    )
+    useMutationMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      mutateAsync,
+    })
+    render(<BackendAuthModal />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Switch over to your wallet to confirm',
+      }),
+    ).toBeInTheDocument()
+    expect(mutateAsync).toHaveBeenCalledOnce()
+  })
+
+  it('keeps "Signing in..." before the wallet is asked to sign', () => {
+    showModal({ isPending: true })
+
+    render(<BackendAuthModal />)
+
+    expect(screen.getByRole('button', { name: 'Signing in...' })).toBeDisabled()
+    expect(
+      screen.queryByText('Switch over to your wallet to confirm'),
+    ).not.toBeInTheDocument()
+  })
+
   it('only offers to continue without signing in after sign-in fails', () => {
     render(<BackendAuthModal />)
 

@@ -27,6 +27,7 @@ import {
   type PublicClient,
   type TransactionReceipt,
 } from 'viem'
+import { isAwaitingWalletSignature } from '@/lib/wallet/walletSignaturePrompt'
 import {
   BASE_REGISTRAR_ABI,
   NAME_WRAPPER_ABI,
@@ -235,6 +236,8 @@ export type MigrationProgress = {
   readonly description: string
   readonly txHash?: Hex
   readonly isAwaitingConfirmation?: boolean
+  /** The wallet holds this request and has not returned a hash yet. */
+  readonly isAwaitingWallet?: boolean
   readonly operations?: readonly MigrationJournalOperation[]
   readonly migratedCount?: number
   readonly copiedCount?: number
@@ -252,6 +255,7 @@ export type MigrationResult = {
 }
 
 type Tracker = {
+  awaitingWallet: (description: string) => void
   submitted: (description: string, txHash: Hex) => void
   emit: (
     description: string,
@@ -323,6 +327,7 @@ const createTracker = (
     operations?: readonly MigrationJournalOperation[],
     isRecovering?: boolean,
     isAwaitingConfirmation = false,
+    isAwaitingWallet = false,
   ) => {
     const migratedCount = operations?.filter(
       ({ action }) => action === 'migrate',
@@ -332,6 +337,7 @@ const createTracker = (
       description,
       txHash,
       ...(isAwaitingConfirmation ? { isAwaitingConfirmation } : {}),
+      ...(isAwaitingWallet ? { isAwaitingWallet } : {}),
       ...(isRecovering ? { isRecovering } : {}),
       ...(operations
         ? {
@@ -344,6 +350,9 @@ const createTracker = (
   }
   return {
     emit,
+    awaitingWallet(description) {
+      emit(description, undefined, undefined, false, false, true)
+    },
     submitted(description, txHash) {
       emit(description, txHash, undefined, false, true)
     },
@@ -593,6 +602,30 @@ const submitCalls = (
   )
 }
 
+/**
+ * Reports each change in whether the wallet holds `txId`, starting from not
+ * held; returns a stop. A batch leaves the wallet long before it has a hash.
+ */
+const followWalletRequest = (
+  txId: string,
+  onChange: (isAwaitingWallet: boolean) => void,
+): (() => void) => {
+  const actor = transactionManager.getTransaction(txId)
+  if (!actor) return () => undefined
+  let isAwaitingWallet = false
+  const report = (
+    snapshot: Parameters<typeof isAwaitingWalletSignature>[0],
+  ) => {
+    const next = isAwaitingWalletSignature(snapshot)
+    if (next === isAwaitingWallet) return
+    isAwaitingWallet = next
+    onChange(next)
+  }
+  report(actor.getSnapshot())
+  const subscription = actor.subscribe(report)
+  return () => subscription.unsubscribe()
+}
+
 const submitRequest = async (
   ctx: MigrationCtx,
   request: TransactionRequest,
@@ -612,7 +645,14 @@ const submitRequest = async (
     },
   )
   ctx.tracker.emit(description)
-  const submittedHash = (await waitForTransactionHash(txId)) as Hex
+  const stopFollowing = followWalletRequest(txId, (isAwaitingWallet) =>
+    isAwaitingWallet
+      ? ctx.tracker.awaitingWallet(description)
+      : ctx.tracker.emit(description),
+  )
+  const submittedHash = (await waitForTransactionHash(txId).finally(
+    stopFollowing,
+  )) as Hex
   await onSubmitted?.(submittedHash)
   ctx.tracker.submitted(description, submittedHash)
   const result = await waitForTransaction(txId)
