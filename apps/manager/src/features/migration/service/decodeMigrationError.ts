@@ -7,6 +7,7 @@ import {
   InvalidInputRpcError,
   parseAbi,
   TransactionRejectedRpcError,
+  UserRejectedRequestError,
 } from 'viem'
 import {
   LIB_MIGRATION_ERRORS_ABI,
@@ -69,13 +70,16 @@ const walkCauseChain = (
     ? walkCauseChain(error.cause, [...chain, error])
     : chain
 
-const isUserRejection = (err: unknown): boolean => {
+/** A wallet rejection anywhere in the cause chain: viem's error, EIP-1193 code 4001, or its message. */
+export const isUserRejection = (err: unknown): boolean => {
   if (err instanceof Error && err.name === 'MigrationUserRejectedError') {
     return true
   }
   return walkCauseChain(err).some(
     (e) =>
-      e.name === 'UserRejectedRequestError' || /user rejected/i.test(e.message),
+      e.name === 'UserRejectedRequestError' ||
+      ('code' in e && e.code === UserRejectedRequestError.code) ||
+      /user rejected/i.test(e.message),
   )
 }
 
