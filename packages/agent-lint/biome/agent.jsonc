@@ -1,6 +1,5 @@
 {
-  // The Biome half of agent-lint, which checks the lines agents add or change;
-  // humans' hooks and CI keep using the repo's own biome.jsonc files.
+  // Fast hooks check whole files; full agent-lint filters findings against the base.
   //
   // agent-lint hands Biome a copy of this file from outside the checked repo
   // (src/runtimeConfig.ts): the repo's root and nested configs never apply.

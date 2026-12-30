@@ -1,5 +1,7 @@
 # Agent checks
 
+`check-diff` reports missing related tests and reminds agents about transaction-manager instructions. For source linting, use `pnpm -w lint:agent` before handoff.
+
 `run.mjs` is the check. Claude Code, Codex, pi, and OpenCode only translate its JSON verdict. A one-line record is appended to `.git/agent-checks.log` (timestamp, agent, event, check, verdict, durationMs). That file is gitignored with the rest of `.git`. When a check finds something, the process also prints `agent-checks: feedback <check>` or `agent-checks: block <check>` on stderr.
 
 The session base is the commit recorded at SessionStart (or the first non-Stop hook) in `.git/agent-checks/sessions/`. Review uses that commit, then `AGENT_CHECKS_BASE`, then the branch upstream merge-base, and `origin/main` only after those. Commits already on the branch when the session started are not the agent's changes. `--base` still forces a base for CI.
