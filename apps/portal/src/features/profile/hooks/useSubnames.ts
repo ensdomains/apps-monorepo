@@ -1,6 +1,7 @@
 import type {
   BignameError,
   Subname as BignameSubname,
+  SubnamesResponse,
 } from '@ens-apps/indexer/bigname'
 import {
   isStale,
@@ -44,6 +45,7 @@ import {
 } from 'viem'
 import { readContract } from 'viem/actions'
 import { getAction } from 'viem/utils'
+import { envConfig } from '@/config'
 import { bigname } from '@/lib/bigname'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import { toValidDate } from '@/utils/temporal'
@@ -165,6 +167,24 @@ const toSubname =
     ]
   }
 
+const toSubnamesPage =
+  (name: string) =>
+  ({ data, page }: SubnamesResponse): SubnamesPage => ({
+    subnames: data.flatMap(toSubname(name)),
+    totalCount: page?.total_count ?? undefined,
+    nextCursor: page?.next_cursor ?? null,
+  })
+
+// A name or registry bigname has not indexed has no subnames.
+const emptyIfNotIndexed = (error: BignameError) =>
+  error.code === 'not_found'
+    ? okAsync<SubnamesPage, GetSubnamesError>({
+        subnames: [],
+        totalCount: 0,
+        nextCursor: null,
+      })
+    : errAsync(new GetSubnamesError({ cause: error }))
+
 const readSubnames = (
   name: string,
   query: {
@@ -192,23 +212,32 @@ const readSubnames = (
     isStale,
     { signal },
   )
-    .map(
-      ({ data, page }): SubnamesPage => ({
-        subnames: data.flatMap(toSubname(name)),
-        totalCount: page?.total_count ?? undefined,
-        nextCursor: page?.next_cursor ?? null,
-      }),
-    )
-    .orElse((error) =>
-      // A name bigname has not indexed has no subnames.
-      error.code === 'not_found'
-        ? okAsync<SubnamesPage, GetSubnamesError>({
-            subnames: [],
-            totalCount: 0,
-            nextCursor: null,
-          })
-        : errAsync(new GetSubnamesError({ cause: error })),
-    )
+    .map(toSubnamesPage(name))
+    .orElse(emptyIfNotIndexed)
+
+// Listed under `name`; bigname keeps an expired label here until it is released.
+const readRegistrySubnames = (
+  name: string,
+  registryAddress: Address,
+  query: { readonly pageSize: number; readonly cursor?: string },
+  signal?: AbortSignal,
+) =>
+  retryStale(
+    (requestSignal) =>
+      bigname.registryLabels(
+        envConfig.chain.id,
+        registryAddress.toLowerCase(),
+        {
+          page_size: query.pageSize,
+          ...(query.cursor && { cursor: query.cursor }),
+        },
+        { signal: requestSignal },
+      ),
+    isStale,
+    { signal },
+  )
+    .map(toSubnamesPage(name))
+    .orElse(emptyIfNotIndexed)
 
 /**
  * Every subnames query for a name sits under this key — the V1 list, the V2
@@ -221,6 +250,7 @@ export const getSubnamesQueryKey = createQueryKey<
     readonly only?: 'pages' | 'count' | 'label'
     readonly label?: string
     readonly registryAddress?: Address
+    readonly sharedRegistryAddress?: Address
   }
 >('get-subnames')
 
@@ -231,20 +261,36 @@ export const getSubnamesQueryKey = createQueryKey<
 export const getSubnamePagesQueryOptions = ({
   name,
   protocolVersion,
-}: GetSubnamesParameters) =>
+  sharedRegistryAddress,
+}: GetSubnamesParameters & {
+  /** A registry bigname files under another name; its labels are listed under this one. */
+  readonly sharedRegistryAddress?: Address
+}) =>
   resultInfiniteQueryOptions({
-    queryKey: getSubnamesQueryKey({ name, protocolVersion, only: 'pages' }),
+    queryKey: getSubnamesQueryKey({
+      name,
+      protocolVersion,
+      sharedRegistryAddress,
+      only: 'pages',
+    }),
     queryFn: ({ pageParam, signal }) =>
-      readSubnames(
-        name,
-        {
-          pageSize: SUBNAMES_PAGE_SIZE,
-          cursor: pageParam,
-          // V1 deletes are refused for a subname with subnames of its own.
-          withCounts: protocolVersion === 'ENSv1',
-        },
-        signal,
-      ),
+      sharedRegistryAddress
+        ? readRegistrySubnames(
+            name,
+            sharedRegistryAddress,
+            { pageSize: SUBNAMES_PAGE_SIZE, cursor: pageParam },
+            signal,
+          )
+        : readSubnames(
+            name,
+            {
+              pageSize: SUBNAMES_PAGE_SIZE,
+              cursor: pageParam,
+              // V1 deletes are refused for a subname with subnames of its own.
+              withCounts: protocolVersion === 'ENSv1',
+            },
+            signal,
+          ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: SubnamesPage) => last.nextCursor ?? undefined,
   })

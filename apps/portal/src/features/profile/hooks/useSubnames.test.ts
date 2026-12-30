@@ -13,7 +13,7 @@ import {
 } from './useSubnames'
 
 vi.mock('@/lib/bigname', () => ({
-  bigname: { subnames: vi.fn(), name: vi.fn() },
+  bigname: { subnames: vi.fn(), name: vi.fn(), registryLabels: vi.fn() },
 }))
 
 const { mockClient, mockEnsjsGetOwner, mockReadContract } = vi.hoisted(() => {
@@ -32,6 +32,7 @@ vi.mock('@ensdomains/ensjs/public/v1', () => ({
 }))
 
 const OWNER = '0x1234567890abcdef1234567890abcdef12345678'
+const SHARED_REGISTRY = '0xB56eeEa0aFCEbfeA3e740Ce71830381382a4F032'
 
 const row = (label: string, overrides: Partial<Subname> = {}): Subname => ({
   name: `${label}.test.eth`,
@@ -336,6 +337,48 @@ describe('getSubnamePagesQueryOptions', () => {
     await expect(
       new QueryClient().fetchInfiniteQuery(options),
     ).rejects.toMatchObject({ _tag: 'GetSubnamesError' })
+  })
+
+  it('lists a shared registry’s labels under this name, read from the registry', async () => {
+    vi.mocked(bigname.registryLabels).mockReturnValue(
+      page([row('delicious', { name: 'delicious.anchovy.eth' })], { total: 1 }),
+    )
+
+    const data = await new QueryClient().fetchInfiniteQuery(
+      getSubnamePagesQueryOptions({
+        name: 'test.eth',
+        protocolVersion: 'ENSv2',
+        sharedRegistryAddress: SHARED_REGISTRY,
+      }),
+    )
+
+    expect(bigname.subnames).not.toHaveBeenCalled()
+    expect(vi.mocked(bigname.registryLabels).mock.calls[0]?.[1]).toBe(
+      SHARED_REGISTRY.toLowerCase(),
+    )
+    expect(data.pages[0]?.subnames.map((s) => s.name)).toEqual([
+      'delicious.test.eth',
+    ])
+  })
+
+  it('is invalidated by the name’s subnames key when read from a shared registry', async () => {
+    const { queryKey } = getSubnamePagesQueryOptions({
+      name: 'test.eth',
+      protocolVersion: 'ENSv2',
+      sharedRegistryAddress: SHARED_REGISTRY,
+    })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(queryKey, { pages: [], pageParams: [] })
+
+    await queryClient.invalidateQueries({
+      queryKey: getSubnamesQueryKey({
+        name: 'test.eth',
+        protocolVersion: 'ENSv2',
+      }),
+      refetchType: 'none',
+    })
+
+    expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true)
   })
 
   it('is invalidated by the name’s subnames key', async () => {

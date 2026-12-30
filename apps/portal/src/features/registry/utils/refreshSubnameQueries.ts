@@ -8,9 +8,9 @@ import { invalidateRegistryLabelQueries } from './invalidateRegistryQueries'
 
 /**
  * After a subname is created, deleted or changed: the parent's subnames now,
- * then again with the registry's label count, table, feed and occupancy, the
- * address names lists, and each of `changedSubnames`' own expiry, once bigname
- * has indexed the write.
+ * then again with every other name's subnames, the registry's label count,
+ * table, feed and occupancy, the address names lists, and each of
+ * `changedSubnames`' own expiry, once bigname has indexed the write.
  */
 export const refreshSubnameQueries = (
   queryClient: QueryClient,
@@ -27,6 +27,8 @@ export const refreshSubnameQueries = (
     invalidateQueries: async () => {
       await Promise.all([
         invalidateSubnames(),
+        // A shared registry lists the same subnames under each name linked to it.
+        queryClient.invalidateQueries({ queryKey: [getSubnamesQueryKey.key] }),
         invalidateRegistryLabelQueries(queryClient),
         queryClient.invalidateQueries({
           queryKey: [getAddressNamesQueryKey.key],

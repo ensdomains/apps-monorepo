@@ -30,6 +30,7 @@ import { getHasRolesQueryOptions } from '@/features/registry/hooks/useHasRoles'
 import { getIsRegistryQueryOptions } from '@/features/registry/hooks/useIsRegistry'
 import { getNameRegistriesQueryOptions } from '@/features/registry/hooks/useNameRegistryDiscovery'
 import { getNameResourceIdQueryOptions } from '@/features/registry/hooks/useNameResourceId'
+import { getRegistryInfoQueryOptions } from '@/features/registry/hooks/useRegistry'
 import {
   getResourceRolesQueryOptions,
   holdsRolesOn,
@@ -45,6 +46,7 @@ import {
   getUpgradeGate,
   settledData,
 } from '@/features/registry/utils/pendingUpgradeRegistry'
+import { isSharedRegistry } from '@/features/registry/utils/sharedRegistry'
 import {
   canChangeSubnameExpiration,
   getChangeExpirationBlockedReason,
@@ -195,11 +197,14 @@ const SubregistryMessage = ({
 interface SubregistrySubnamesProps {
   readonly name: string
   readonly subregistryAddress: Address
+  /** bigname files the subregistry's labels under another name. */
+  readonly isShared: boolean
 }
 
 const SubregistrySubnames = ({
   name,
   subregistryAddress,
+  isShared,
 }: SubregistrySubnamesProps) => {
   const { address: connectedAccount } = useAccount()
 
@@ -229,7 +234,11 @@ const SubregistrySubnames = ({
     isFetchNextPageError,
     fetchNextPage,
   } = useInfiniteQuery({
-    ...getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv2' }),
+    ...getSubnamePagesQueryOptions({
+      name,
+      protocolVersion: 'ENSv2',
+      sharedRegistryAddress: isShared ? subregistryAddress : undefined,
+    }),
   })
   const subnames = useMemo(
     () => subnamePages?.pages.flatMap((page) => page.subnames),
@@ -521,6 +530,9 @@ const SubregistryCheck = ({
     isLoading,
     error,
   } = useQuery(getIsRegistryQueryOptions({ address: subregistryAddress }))
+  const registry = useQuery(
+    getRegistryInfoQueryOptions({ address: subregistryAddress }),
+  )
 
   if (isLoading) {
     return <LoadingMessage title="Checking subregistry..." />
@@ -545,8 +557,25 @@ const SubregistryCheck = ({
     )
   }
 
+  if (registry.isLoading) {
+    return <LoadingMessage title="Checking subregistry..." />
+  }
+
+  if (registry.error && registry.data === undefined) {
+    return (
+      <ErrorMessage
+        title="Failed to load subnames"
+        description={extractErrorMessage(registry.error, '')}
+      />
+    )
+  }
+
   return (
-    <SubregistrySubnames name={name} subregistryAddress={subregistryAddress} />
+    <SubregistrySubnames
+      name={name}
+      subregistryAddress={subregistryAddress}
+      isShared={isSharedRegistry(name, registry.data)}
+    />
   )
 }
 
