@@ -466,7 +466,7 @@ export const ReverseResolutionSidebar: FC<ReverseResolutionSidebarProps> = ({
     isPending: isForwardResolutionPending,
   } = useSetForwardResolution({
     chainId: forwardChainId,
-    id: SET_PRIMARY_NAME_TX_ID,
+    id: setPrimaryNameTxId,
   })
 
   // L2 reverse-registrar `setName` runs through a hook scoped to the local
