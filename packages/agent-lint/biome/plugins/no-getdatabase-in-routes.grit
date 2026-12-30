@@ -9,16 +9,14 @@ or {
   `getDatabase($...)` as $bad where {
     register_diagnostic(span=$bad, message="[no-getdatabase-in-routes] Route handlers take the database from injectDb (c.var.db), not getDatabase().", severity="error")
   },
+  // Each kind of specifier has its own condition, on the names that kind binds.
   or {
-    JsShorthandNamedImportSpecifier() as $bad,
-    JsNamedImportSpecifier(name=$imported, local_name=$local) as $bad,
-    JsDefaultImportSpecifier() as $bad
-  } where {
-    or {
-      $imported <: r"^db$",
-      $local <: r"^db$",
-      $bad <: r"^db$"
+    JsShorthandNamedImportSpecifier() as $bad where { $bad <: r"^db$" },
+    JsNamedImportSpecifier(name=$imported, local_name=$local) as $bad where {
+      or { $imported <: r"^db$", $local <: r"^db$" }
     },
+    JsDefaultImportSpecifier() as $bad where { $bad <: r"^db$" }
+  } where {
     $bad <: within JsImport() as $import where { $import <: not r"(?s)^import\s+type\b.*" },
     register_diagnostic(span=$bad, message="[no-getdatabase-in-routes] Route handlers read the injected database from c.var.db, not a module-scoped db import.", severity="error")
   }

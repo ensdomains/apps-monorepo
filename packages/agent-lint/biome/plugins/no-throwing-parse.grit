@@ -28,14 +28,15 @@ or {
     $bad <: not lifted(),
     register_diagnostic(span=$bad, message="[no-throwing-parse] v.parse, v.assert and v.parser throw a ValiError. At non-HTTP boundaries use v.safeParse or parseIntoResult and handle the failure as a value.", severity="error")
   },
+  // Each kind of specifier has its own condition, on the names that kind binds.
   or {
-    JsShorthandNamedImportSpecifier(local_name=$local) as $bad,
-    JsNamedImportSpecifier(name=$imported, local_name=$local) as $bad
-  } where {
-    or {
-      $imported <: r"^(?:parse|parseAsync|assert|parser|parserAsync)$",
+    JsShorthandNamedImportSpecifier(local_name=$local) as $bad where {
       $bad <: r"^(?:parse|parseAsync|assert|parser|parserAsync)$"
     },
+    JsNamedImportSpecifier(name=$imported, local_name=$local) as $bad where {
+      $imported <: r"^(?:parse|parseAsync|assert|parser|parserAsync)$"
+    }
+  } where {
     $bad <: within JsImport() as $import where {
       $import <: r"(?s).*\bfrom\s*['\x22]valibot['\x22].*"
     },
