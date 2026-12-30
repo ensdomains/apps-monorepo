@@ -75,9 +75,11 @@ export function ethReverseName(address: Address): string {
 export function computeResolverAddress(params: {
   readonly chainId: number
   readonly hca: Address
+  /** Which of the account's resolvers; see `computeResolverSalt`. */
+  readonly nonce?: bigint
 }): Address {
   const c = getDestinationContracts(params.chainId)
-  const salt = computeResolverSalt(params.hca)
+  const salt = computeResolverSalt(params.hca, params.nonce)
   return computeVerifiableProxyAddress({
     factory: c.verifiableFactory,
     proxyLogic: c.verifiableFactoryProxyLogic,
