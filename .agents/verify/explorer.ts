@@ -9,7 +9,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
-import { manageFork } from '../../e2e/infra/runtime/fork.ts'
+import { manageFork, readReadyFork } from '../../e2e/infra/runtime/fork.ts'
 import {
   alive,
   checkServer,
@@ -382,7 +382,10 @@ async function stop(s: Session, launching = false) {
   save({ ...s, status: 'stopped' })
   console.log(`Stopped ${s.id}. Evidence: ${directory(s)}/evidence`)
 }
-export async function explorerStack(id: string) {
+export async function explorerStack(
+  id: string,
+  check: 'manifest' | 'health' = 'health',
+) {
   const s = load(join(runs, id))
   if (
     s.mode !== 'stack' ||
@@ -390,8 +393,11 @@ export async function explorerStack(id: string) {
     s.claims.some((p) => read(claim(p)).trim() !== directory(s))
   )
     throw new Error('Expected an owned, running stack')
-  await fork(s, 'status', AbortSignal.timeout(45000))
-  const { anvilPort, apiPort, chainId, project } = forkIdentity(s)
+  const identity = forkIdentity(s)
+  if (check === 'manifest')
+    readReadyFork(join(directory(s), 'chain.json'), identity)
+  else await fork(s, 'status', AbortSignal.timeout(45000))
+  const { anvilPort, apiPort, chainId, project } = identity
   return {
     rpcUrl: `http://127.0.0.1:${anvilPort}`,
     bignameUrl: `http://127.0.0.1:${apiPort}`,

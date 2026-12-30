@@ -268,13 +268,7 @@ async function start({
   }
 }
 
-export async function manageFork(
-  action: 'up' | 'down' | 'status',
-  options: ForkOptions,
-) {
-  if (action === 'up') return start(options)
-  const { path, identity, signal } = options
-  if (action === 'down' && !existsSync(path)) return
+function readFork(path: string, identity: Identity) {
   const run: Run = JSON.parse(readFileSync(path, 'utf8'))
   if (
     !Object.entries(identity).every(
@@ -284,10 +278,29 @@ export async function manageFork(
   ) {
     throw new Error('The chain manifest does not match the instance.')
   }
-  if (action === 'down')
-    return run.status === 'stopped' ? undefined : cleanup(path, run)
-  if (run.status !== 'ready' || !run.engineId || engine() !== run.engineId)
+  return run
+}
+
+export function readReadyFork(path: string, identity: Identity) {
+  const run = readFork(path, identity)
+  if (run.status !== 'ready' || !run.engineId)
     throw new Error('The chain is not ready.')
+  return run
+}
+
+export async function manageFork(
+  action: 'up' | 'down' | 'status',
+  options: ForkOptions,
+) {
+  if (action === 'up') return start(options)
+  const { path, identity, signal } = options
+  if (action === 'down') {
+    if (!existsSync(path)) return
+    const run = readFork(path, identity)
+    return run.status === 'stopped' ? undefined : cleanup(path, run)
+  }
+  const run = readReadyFork(path, identity)
+  if (engine() !== run.engineId) throw new Error('The chain is not ready.')
   inventory(run)
   if (run.native) await nativeAnvil('status', path, run, '', signal)
   if (!(await health(run, signal, true)))

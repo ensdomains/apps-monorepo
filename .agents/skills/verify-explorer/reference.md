@@ -72,6 +72,8 @@ The shared Node runtime checks the run directory, claims, Vite process group, lo
 
 The default doctor runs a desktop browser smoke check. `--quick` skips the browser. Reports go to `evidence/doctor-<time>.txt`. A failed check exits nonzero.
 
+On a private fork, `drive` checks Anvil and bigname once before launching the browsers. Each viewport checks session ownership and the local fork manifest. Transaction approvals repeat the full health check.
+
 ## Drive (pages)
 
 1. Launch a run and keep `RUN_DIR` (see [Launch](SKILL.md#launch)).

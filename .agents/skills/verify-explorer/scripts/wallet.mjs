@@ -5,7 +5,10 @@ import { explorerStack } from '../../../verify/explorer.ts'
 export async function explorerHelpers({ page, expect, options, dir, report }) {
   if (!options.chain && options.wallet)
     throw Error('--wallet requires a private fork')
-  const stack = options.chain ? await explorerStack(options.instance) : null
+  // The CLI checked fork health before launching the browser. Recheck it before each transaction.
+  const stack = options.chain
+    ? await explorerStack(options.instance, 'manifest')
+    : null
   const walletKit = options.wallet
     ? (await import('../../../../e2e/verification/wallet.ts')).forkWallet(
         stack.rpcUrl,
