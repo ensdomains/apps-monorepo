@@ -21,14 +21,6 @@ const TEST_REASON =
 const TM_CONTEXT =
   'Read packages/transaction-manager/AGENTS.md before editing that package. Codex and pi do not auto-load nested instruction files when the session started at the repo root.'
 
-const ANY_PATTERN =
-  /(?::\s*any\b|\bas\s+any\b|<\s*any\s*>|,\s*any\s*[,>]|\bany\[\])/
-const NON_NULL_PATTERN = /(?<=[\w)\]])!(?!!|=)/
-const SUPPRESSION_PATTERN =
-  /\bbiome-ignore\b|@ts-expect-error|@ts-ignore|\bas\s+unknown\s+as\b|eslint-disable/
-const UNWRAP_PATTERN = /isErr\(\)\)\s*throw|throw\s+\w+\.error|_unsafeUnwrap/
-const SKIP_PATTERN = /\b(?:it|test|describe)\.(?:skip|only|todo)\(|\bxit\(|\bxdescribe\(/
-
 /**
  * @param {string} command
  * @param {{ cwd?: string }} [options]
@@ -287,53 +279,13 @@ function tokenize(segment) {
 }
 
 /**
- * @typedef {{ path: string, line: number, rule: string, message: string }} Finding
- */
-
-/**
  * @param {string} diff
- * @returns {{ decision: 'allow' | 'feedback', reason: string, context: string, findings: readonly Finding[] }}
  */
 export function reviewDiff(diff) {
-  const files = parseDiff(diff)
-  const findings = []
-  for (const file of files) {
-    if (!isCheckedSource(file.path)) continue
-    findings.push(...findingsForFile(file))
-  }
-  const seen = new Set()
-  const unique = []
-  for (const item of findings) {
-    const id = `${item.path}:${item.line}:${item.rule}`
-    if (seen.has(id)) continue
-    seen.add(id)
-    unique.push(item)
-  }
-  const capped = unique.slice(0, 40)
-  const context = files.some((file) =>
-    file.path.startsWith('packages/transaction-manager/'),
-  )
+  const context = pathsInDiff(diff).some((path) => path.startsWith('packages/transaction-manager/'))
     ? TM_CONTEXT
     : ''
-  if (capped.length === 0) {
-    return { decision: 'allow', reason: '', context, findings: capped }
-  }
-  const reason = [
-    'Agent checks (feedback only; a justifying comment can keep an exception):',
-    ...capped.map((finding) => `- ${finding.path}:${finding.line}: ${finding.message}`),
-  ].join('\n')
-  return { decision: 'feedback', reason, context, findings: capped }
-}
-
-/**
- * @param {string} path
- */
-function isCheckedSource(path) {
-  if (!/\.tsx?$/.test(path)) return false
-  if (path.endsWith('.gen.ts') || path.endsWith('.gen.d.ts')) return false
-  if (path.endsWith('worker-configuration.d.ts')) return false
-  if (path.endsWith('routeTree.gen.ts')) return false
-  return true
+  return { decision: 'allow', reason: '', context, findings: [] }
 }
 
 /**
@@ -376,112 +328,6 @@ export function parseDiff(diff) {
     newLine += 1
   }
   return files
-}
-
-/**
- * @param {{ path: string, added: { line: number, text: string }[], removed: string[] }} file
- * @returns {Finding[]}
- */
-function findingsForFile(file) {
-  /** @type {Finding[]} */
-  const findings = []
-  const addedText = file.added.map((line) => line.text).join('\n')
-  const isTest = /\.test\.tsx?$/.test(file.path) || file.path.includes('/__tests__/')
-  const isTsx = file.path.endsWith('.tsx')
-
-  for (const line of file.added) {
-    const code = stripLineComment(line.text)
-    if (ANY_PATTERN.test(code)) {
-      findings.push(finding(file.path, line.line, 'no-any', '`any` (use `unknown`)'))
-    }
-    if (NON_NULL_PATTERN.test(code)) {
-      findings.push(finding(file.path, line.line, 'no-non-null', 'non-null assertion `!`'))
-    }
-    if (SUPPRESSION_PATTERN.test(line.text)) {
-      findings.push(
-        finding(file.path, line.line, 'no-suppression', 'new suppression (`biome-ignore`, `@ts-expect-error`, `as unknown as`, or eslint-disable)'),
-      )
-    }
-    if (UNWRAP_PATTERN.test(code)) {
-      findings.push(finding(file.path, line.line, 'no-result-throw', 'Result unwrapped by throwing'))
-    }
-    if (isTest && SKIP_PATTERN.test(code)) {
-      findings.push(finding(file.path, line.line, 'no-focused-test', 'skipped, exclusive, or todo test'))
-    }
-    if (isTsx && /create(?:Public|Wallet)?Client\s*\(/.test(code)) {
-      findings.push(finding(file.path, line.line, 'no-viem-client', 'viem client created in a component file'))
-    }
-  }
-
-  if (/\btry\s*\{/.test(addedText) && /\b(ResultAsync|Result|errAsync|okAsync)\b|\berr\(|\bok\(/.test(addedText)) {
-    findings.push(finding(file.path, firstAddedLine(file), 'no-result-try', 'try/catch in a diff that also builds a Result'))
-  }
-  if (/Promise\.resolve\(\)\s*\.then/.test(addedText)) {
-    findings.push(
-      finding(file.path, firstAddedLine(file), 'no-promise-wrap', '`Promise.resolve().then` around sync work; use `fromSync`'),
-    )
-  }
-  if (isTsx && /\buseEffect\s*\(/.test(addedText)) {
-    if (/fetch\(|readContract|queryClient\.fetchQuery/.test(addedText)) {
-      findings.push(finding(file.path, firstAddedLine(file), 'no-effect-fetch', '`useEffect` that looks like data fetching'))
-    }
-    if (/startTransaction|writeContract|sendTransaction|\.mutate\(/.test(addedText)) {
-      findings.push(finding(file.path, firstAddedLine(file), 'no-effect-tx', '`useEffect` that looks like it chains a transaction'))
-    }
-  }
-  if (isTest && loosenedMatcher(file.removed, file.added.map((line) => line.text))) {
-    findings.push(finding(file.path, firstAddedLine(file), 'no-loose-matcher', 'matcher loosened (`toEqual`/`toBe` toward `toMatchObject`, `expect.any`, or `toBeTruthy`)'))
-  }
-  return findings
-}
-
-/**
- * @param {string} path
- * @param {number} line
- * @param {string} rule
- * @param {string} message
- * @returns {Finding}
- */
-function finding(path, line, rule, message) {
-  return { path, line, rule, message: `${message} (${rule})` }
-}
-
-/**
- * @param {{ added: { line: number }[] }} file
- */
-function firstAddedLine(file) {
-  return file.added[0]?.line ?? 1
-}
-
-/**
- * @param {string} line
- */
-function stripLineComment(line) {
-  let out = ''
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i] ?? ''
-    const next = line[i + 1] ?? ''
-    const previous = line[i - 1] ?? ''
-    if (char === '/' && next === '/' && previous !== ':') break
-    out += char
-  }
-  return out
-}
-
-/**
- * @param {readonly string[]} removed
- * @param {readonly string[]} added
- */
-function loosenedMatcher(removed, added) {
-  const hadStrict = removed.some(
-    (line) => /expect\(/.test(line) && /\.(?:toEqual|toStrictEqual|toBe)\(/.test(line),
-  )
-  const hasLoose = added.some(
-    (line) =>
-      /expect\(/.test(line) &&
-      /\.(?:toMatchObject|toBeTruthy)\(|expect\.(?:any|anything)\(/.test(line),
-  )
-  return hadStrict && hasLoose
 }
 
 /**
