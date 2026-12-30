@@ -31,6 +31,7 @@ export type MigrationError =
       message: string
     }
   | { type: 'user-rejected' }
+  | { type: 'other-tab-active' }
   | { type: 'preflight-timeout'; message: string; timeoutMs?: number }
   | { type: 'permission-missing'; tokenId?: bigint }
   | { type: 'token-owner-changed'; tokenId?: bigint }
