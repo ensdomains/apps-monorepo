@@ -51,6 +51,12 @@ describe('PaymentTokenSection', () => {
     expect(onViewProgress).toHaveBeenCalledOnce()
   })
 
+  it('keeps Start disabled while the resolver choice cannot be used', () => {
+    renderSection({ isStartBlocked: true })
+
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+  })
+
   it('offers both a fresh start and the failed run', () => {
     renderSection({ isRegistering: false, onViewProgress: vi.fn() })
 

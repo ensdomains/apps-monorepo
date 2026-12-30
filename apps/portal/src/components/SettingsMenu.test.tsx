@@ -32,6 +32,10 @@ vi.mock('./RpcSettingsDialog', () => ({
     isOpen ? <div data-testid="rpc-dialog" /> : null,
 }))
 
+vi.mock('@/features/resolver/components/DefaultResolverDialog', () => ({
+  DefaultResolverDialog: () => <div data-testid="default-resolver-dialog" />,
+}))
+
 // FEEDBACK_SURVEY_ID is read at module scope, so the env must be stubbed
 // before a fresh import of the component.
 const importSettingsMenu = async (surveyId: string | undefined) => {
@@ -132,5 +136,18 @@ describe('SettingsMenu', () => {
     )
 
     expect(await screen.findByTestId('rpc-dialog')).toBeInTheDocument()
+  })
+
+  it('opens the default resolver dialog, which is loaded on demand', async () => {
+    const user = await openMenu(undefined)
+    expect(screen.queryByTestId('default-resolver-dialog')).toBeNull()
+
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Default resolver for new names' }),
+    )
+
+    expect(
+      await screen.findByTestId('default-resolver-dialog'),
+    ).toBeInTheDocument()
   })
 })

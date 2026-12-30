@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
+import { match, P } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConnection } from 'wagmi'
 import { EntityBadge } from '@/components/EntityBadge'
@@ -55,7 +56,7 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
 
   const {
     data: resolver,
-    isLoading,
+    status,
     error,
   } = useQuery(getResolverOverviewQueryOptions({ address }))
 
@@ -69,7 +70,8 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
     rootAdminRoles.has(resolverAdminRoleOf(permission.key)),
   )
 
-  if (isLoading) return <LoadingMessage />
+  // Pending, not isLoading: a first read paused offline has no data and must not read as empty.
+  if (status === 'pending') return <LoadingMessage />
   if (error)
     return (
       <ErrorMessage
@@ -106,23 +108,35 @@ const ResolverRoles = ({ address }: { readonly address: Address }) => {
         collection="roles"
         status={resolver?.rolesStatus}
       />
-      {roles.length === 0 ? (
-        resolver?.rolesStatus && resolver.rolesStatus !== 'full' ? null : (
+      {match(resolver)
+        // A null overview means the indexer has never seen this resolver, not that nobody holds a role.
+        .with(null, () => (
+          <NoResultsMessage
+            title="Roles unavailable"
+            description="The indexer has no record of this resolver yet, so its role holders can't be listed."
+            className="mx-0"
+          />
+        ))
+        .when(
+          () => roles.length > 0,
+          () => (
+            <ResolverRolesTable
+              roles={roles}
+              isComplete={resolver?.rolesStatus === 'full'}
+              namedResources={resolver?.namedResources ?? []}
+              resolverAddress={address}
+              canManageRoles={canManageRoles}
+            />
+          ),
+        )
+        .with({ rolesStatus: P.not('full') }, () => null)
+        .otherwise(() => (
           <NoResultsMessage
             title="No role holders yet"
             description="Accounts with roles on this resolver will appear here."
             className="mx-0"
           />
-        )
-      ) : (
-        <ResolverRolesTable
-          roles={roles}
-          isComplete={resolver?.rolesStatus === 'full'}
-          namedResources={resolver?.namedResources ?? []}
-          resolverAddress={address}
-          canManageRoles={canManageRoles}
-        />
-      )}
+        ))}
       <ResolverAddUserSheet
         open={addUserOpen}
         onOpenChange={setAddUserOpen}

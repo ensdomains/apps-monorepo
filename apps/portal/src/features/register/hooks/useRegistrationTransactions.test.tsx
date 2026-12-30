@@ -1,7 +1,9 @@
 import {
   buildRegistrationRecord,
+  computeDedicatedResolverAddress,
   type EOASigner,
   REGISTRATION_TX_IDS,
+  type ResolverChoice,
   type Signer,
   type TransactionRequest,
   transactionManager,
@@ -71,6 +73,8 @@ const resumeAtCommitPrompt = (
   commitmentOnChain: boolean,
   approvalNeeded = true,
   stage = 'waitingForCommitment',
+  /** The resolver the saved run was started with; absent, the wallet's own. */
+  resolverChoice?: ResolverChoice,
 ) => {
   const { result } = renderHook(() =>
     useRegistrationTransactions({ name: 'leon.eth', duration: 31_536_000 }),
@@ -95,6 +99,7 @@ const resumeAtCommitPrompt = (
         secret: `0x${'cd'.repeat(32)}` as Hex,
       },
       commitmentTxId: REGISTRATION_TX_IDS.commit,
+      resolverChoice,
     },
     1,
   )
@@ -113,6 +118,43 @@ const resumeAtCommitPrompt = (
 }
 
 describe('useRegistrationTransactions after a resume', () => {
+  it.each([
+    [
+      'an existing resolver',
+      {
+        kind: 'existing',
+        address: '0x5555555555555555555555555555555555555555',
+      },
+      '0x5555555555555555555555555555555555555555',
+    ],
+    [
+      'a new resolver',
+      { kind: 'new', salt: 9n },
+      computeDedicatedResolverAddress({
+        chainId: 11155111,
+        deployer: OWNER,
+        owner: OWNER,
+        salt: 9n,
+      }),
+    ],
+  ] as const)(
+    "reads and estimates against the saved run's choice of %s, not the page's",
+    (_, resolverChoice, address) => {
+      // After a reload the page is back on its default choice; the run is not.
+      const result = resumeAtCommitPrompt(
+        false,
+        true,
+        'waitingForCommitment',
+        resolverChoice,
+      )
+
+      expect(result.current.walletResolverAddress).toBe(address)
+      expect(vi.mocked(useBytecode).mock.calls.at(-1)?.[0]?.address).toBe(
+        address,
+      )
+    },
+  )
+
   it('keeps the commit step while the commitment is not on-chain', () => {
     // A run left at its commit prompt never sent the commit; dropping the step
     // made the flow look as if it had moved on to payment.
@@ -280,6 +322,73 @@ describe('useRegistrationTransactions before a run', () => {
     vi.mocked(useBytecode).mockReset()
   })
 
+  it("refuses to start while the page's resolver choice is unresolved, instead of using the wallet's own", async () => {
+    vi.mocked(useBytecode).mockReturnValue({
+      data: null,
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as never)
+    const { result } = renderHook(() =>
+      useRegistrationTransactions({
+        name: 'leon.eth',
+        duration: 31_536_000,
+        resolverChoice: null,
+      }),
+    )
+    act(() => {
+      result.current.startFlow(PAYMENT_TOKENS[0].address, 5_000_000n)
+    })
+    const send = vi.spyOn(result.current.actor, 'send')
+    const [firstStep] = result.current.transactions
+
+    await act(async () => {
+      // onStart is typed void but is async; Promise.resolve adopts what it returns.
+      await expect(Promise.resolve(firstStep?.onStart())).rejects.toThrow(
+        /resolver/i,
+      )
+    })
+    expect(send).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'START_REGISTRATION' }),
+    )
+    send.mockRestore()
+  })
+
+  it('still waits on a timed-out setup bundle while the resolver choice is unresolved', async () => {
+    vi.mocked(useBytecode).mockReturnValue({
+      data: '0x6080',
+      isSuccess: true,
+      refetch: vi.fn(),
+    } as never)
+    const { result } = renderHook(() =>
+      useRegistrationTransactions({
+        name: 'leon.eth',
+        duration: 31_536_000,
+        resolverChoice: null,
+      }),
+    )
+    act(() => {
+      result.current.startFlow(PAYMENT_TOKENS[0].address, 5_000_000n)
+    })
+    // The bundle may still land: Start must wait on it, whatever the page's
+    // choice now says, since the run keeps the resolver it started with.
+    const { actor } = result.current
+    vi.spyOn(actor, 'getSnapshot').mockReturnValue({
+      ...actor.getSnapshot(),
+      value: 'error',
+    } as ReturnType<typeof actor.getSnapshot>)
+    vi.spyOn(transactionManager, 'hasTimedOutBundle').mockReturnValue(true)
+    const send = vi.spyOn(actor, 'send').mockImplementation(() => {})
+    const [firstStep] = result.current.transactions
+
+    await act(async () => {
+      // onStart is typed void but is async; Promise.resolve adopts what it returns.
+      await Promise.resolve(firstStep?.onStart())
+    })
+
+    expect(send).toHaveBeenCalledWith({ type: 'RETRY' })
+    vi.restoreAllMocks()
+  })
+
   it("lists the deploy step for the wallet's first registration", () => {
     const result = render()
 
@@ -342,6 +451,39 @@ describe('useRegistrationTransactions before a run', () => {
       wallet.canBatchAtomically = false
     }
   })
+
+  it.each([
+    [
+      'a chosen existing resolver',
+      {
+        kind: 'existing',
+        address: '0x5555555555555555555555555555555555555555',
+      },
+    ],
+    ['a new resolver with its own salt', { kind: 'new', salt: 9n }],
+  ] as const)(
+    'reads %s, not the wallet resolver, before starting',
+    (_, resolverChoice) => {
+      const { result } = renderHook(() =>
+        useRegistrationTransactions({
+          name: 'leon.eth',
+          duration: 31_536_000,
+          resolverChoice,
+        }),
+      )
+
+      const read = vi.mocked(useBytecode).mock.calls.at(-1)?.[0]
+      expect(read?.address).toBe(result.current.walletResolverAddress)
+      expect(result.current.walletResolverAddress).not.toBe(
+        renderHook(() =>
+          useRegistrationTransactions({
+            name: 'leon.eth',
+            duration: 31_536_000,
+          }),
+        ).result.current.walletResolverAddress,
+      )
+    },
+  )
 
   it('drops the deploy step once the wallet has a resolver', () => {
     vi.mocked(useBytecode).mockReturnValue({

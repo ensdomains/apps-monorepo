@@ -23,10 +23,12 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { getHasRolesQueryOptions } from '@/features/registry/hooks/useHasRoles'
+import { SmartAccountRemovalNotice } from '@/features/resolver/components/SmartAccountRemovalNotice'
 import type {
   ResolverRolesAction,
   ResolverRolesSaveAction,
 } from '@/features/resolver/helpers/prepareResolverRolesIntent'
+import type { SmartAccountStatus } from '@/features/resolver/helpers/smartAccountStatus'
 import { useResolverCallerAdminRoles } from '@/features/resolver/hooks/useResolverCallerAdminRoles'
 import { useResolverRolesMutations } from '@/features/resolver/hooks/useResolverRolesMutations'
 import { buildResolverRolesTransactions } from '@/features/resolver/utils/buildResolverRolesTransactions'
@@ -67,6 +69,8 @@ type ResolverRolesSidebarProps = PropsWithChildren<{
   readonly setOpen: React.Dispatch<React.SetStateAction<boolean>>
   readonly resolverAddress: Address
   readonly canManageRoles: boolean
+  /** Whether `group`'s account is an ENS App smart account; unknown until read. */
+  readonly smartAccountStatus?: SmartAccountStatus
 }>
 
 const NO_ROLES: readonly ResolverRole[] = []
@@ -189,11 +193,13 @@ const ConfirmSaveDialog = ({
   onOpenChange,
   isPending,
   onConfirm,
+  smartAccountStatus,
 }: {
   readonly save: ResolverRolesSaveAction | null
   readonly onOpenChange: (open: boolean) => void
   readonly isPending: boolean
   readonly onConfirm: () => void
+  readonly smartAccountStatus: SmartAccountStatus
 }) => {
   const isRoot = save?.resource === ROOT_RESOURCE
 
@@ -221,7 +227,15 @@ const ConfirmSaveDialog = ({
             <p className="text-p">Granting: {save.rolesToGrant.join(', ')}</p>
           )}
           {save && save.rolesToRevoke.length > 0 && (
-            <p className="text-p">Revoking: {save.rolesToRevoke.join(', ')}</p>
+            <>
+              <p className="text-p">
+                Revoking: {save.rolesToRevoke.join(', ')}
+              </p>
+              <SmartAccountRemovalNotice
+                status={smartAccountStatus}
+                extent="some-roles"
+              />
+            </>
           )}
         </DialogHeader>
         <DialogFooter>
@@ -234,7 +248,11 @@ const ConfirmSaveDialog = ({
             type="button"
             variant={isRoot ? 'danger' : 'default'}
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={
+              isPending ||
+              (Boolean(save?.rolesToRevoke.length) &&
+                smartAccountStatus === 'checking')
+            }
           >
             Confirm
           </Button>
@@ -252,6 +270,7 @@ const RemoveUserDialog = ({
   revocations,
   isPending,
   onConfirm,
+  smartAccountStatus,
 }: {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
@@ -259,6 +278,7 @@ const RemoveUserDialog = ({
   readonly revocations: readonly ResolverRevocation[]
   readonly isPending: boolean
   readonly onConfirm: () => void
+  readonly smartAccountStatus: SmartAccountStatus
 }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent>
@@ -288,6 +308,10 @@ const RemoveUserDialog = ({
             </AlertDescription>
           </Alert>
         )}
+        <SmartAccountRemovalNotice
+          status={smartAccountStatus}
+          extent="all-roles"
+        />
       </DialogHeader>
       <DialogFooter>
         <DialogClose asChild>
@@ -299,7 +323,11 @@ const RemoveUserDialog = ({
           type="button"
           variant="danger"
           onClick={onConfirm}
-          disabled={isPending || revocations.length === 0}
+          disabled={
+            isPending ||
+            revocations.length === 0 ||
+            smartAccountStatus === 'checking'
+          }
         >
           {isPending ? 'Removing...' : 'Remove'}
         </Button>
@@ -316,6 +344,7 @@ export const ResolverRolesSidebar = ({
   setOpen,
   resolverAddress,
   canManageRoles,
+  smartAccountStatus = 'unknown',
 }: ResolverRolesSidebarProps) => {
   const isMobile = useIsMobile()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -597,6 +626,7 @@ export const ResolverRolesSidebar = ({
           }}
           isPending={saveMutation.isPending}
           onConfirm={handleConfirmSave}
+          smartAccountStatus={smartAccountStatus}
         />
 
         {selectedAccount && (
@@ -607,6 +637,7 @@ export const ResolverRolesSidebar = ({
             revocations={revocations}
             isPending={removeUserMutation.isPending}
             onConfirm={handleRemoveUser}
+            smartAccountStatus={smartAccountStatus}
           />
         )}
         <TransactionModal transactions={transactions} />

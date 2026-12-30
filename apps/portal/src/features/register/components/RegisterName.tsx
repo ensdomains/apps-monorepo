@@ -10,12 +10,15 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { MessageCard } from '@/components/ui/message-card'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
+import { useInheritedResolverSummary } from '@/features/register/hooks/useInheritedResolverSummary'
 import { useRegistrationFlowView } from '@/features/register/hooks/useRegistrationFlowView'
+import { useRegistrationResolverChoice } from '@/features/register/hooks/useRegistrationResolverChoice'
 import { useRegistrationResume } from '@/features/register/hooks/useRegistrationResume'
 import { useRegistrationSuccessRedirect } from '@/features/register/hooks/useRegistrationSuccessRedirect'
 import { useRegistrationTransactions } from '@/features/register/hooks/useRegistrationTransactions'
 import { getDurationInSecondsFromYears } from '@/features/register/utils/registrationDuration'
 import { shouldShowNameTaken } from '@/features/register/utils/registrationPage'
+import { ResolverChoiceField } from '@/features/resolver/components/ResolverChoiceField'
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import { useConnectModal } from '@/features/wallet/ConnectModalProvider'
@@ -25,6 +28,7 @@ import {
   validateNameLength,
   validateRegistrableEthName,
 } from '@/utils/token/nameValidation'
+import { InheritedResolverNotice } from './InheritedResolverNotice'
 import { PaymentTokenSection } from './PaymentTokenSection'
 import { RegisterNameForm } from './RegisterNameForm'
 import { RegisterNameCheckoutSummary } from './RegisterNameSummary'
@@ -39,9 +43,13 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     getDurationInSecondsFromYears(1),
   )
 
-  const { isConnected } = useConnection()
+  const { isConnected, address } = useConnection()
   const { openConnectModal } = useConnectModal()
-  const { openModal } = useTransactionModal()
+  const { openModal, isOpen: isModalOpen } = useTransactionModal()
+  const resolver = useRegistrationResolverChoice({
+    name,
+    isAttemptOpen: isModalOpen,
+  })
 
   const {
     transactions,
@@ -54,7 +62,22 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
     paid,
     startFlow,
     resumeFlow,
-  } = useRegistrationTransactions({ name, duration, analyticsFlowId })
+    walletResolverAddress,
+    walletResolverCode,
+  } = useRegistrationTransactions({
+    name,
+    duration,
+    analyticsFlowId,
+    // Null, not absent: an unresolved choice must stop the run, not become the wallet's resolver.
+    resolverChoice: resolver.runResolverChoice ?? null,
+  })
+  const inheritedResolver = useInheritedResolverSummary({
+    resolver: walletResolverAddress,
+    wallet: address,
+    code: walletResolverCode,
+    isRunActive: hasActiveRun,
+    isChoiceResolved: resolver.runResolverChoice !== undefined,
+  })
 
   const resume = useRegistrationResume({
     name,
@@ -121,6 +144,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
   usePreventUnload(isRegistering)
 
   const handleConfirm = (selectedTokenAddress: Address, tokenPrice: bigint) => {
+    resolver.confirmResolverChoice()
     startFlow(selectedTokenAddress, tokenPrice)
     openModal()
   }
@@ -227,6 +251,26 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
             disabled={isRegistering}
           />
           <RegisterNameCheckoutSummary name={name} duration={duration} />
+          {resolver.defaultResolver && !hasActiveRun && (
+            <ResolverChoiceField
+              label={`Resolver for ${name}`}
+              draft={resolver.draft}
+              onDraftChange={resolver.setDraft}
+              defaultResolver={resolver.defaultResolver}
+              otherResolvers={resolver.otherResolvers}
+              otherResolversStatus={resolver.otherResolversStatus}
+              allowCreate
+              problem={
+                resolver.outcome?.kind === 'blocked'
+                  ? resolver.outcome.problem
+                  : null
+              }
+              disabled={isRegistering}
+            />
+          )}
+          {inheritedResolver && (
+            <InheritedResolverNotice name={name} summary={inheritedResolver} />
+          )}
           <PaymentTokenSection
             // The section snapshots the selected token WITH its quote, and the
             // quote is duration-keyed — remount on duration change so a stale
@@ -239,6 +283,7 @@ export const RegisterName = ({ name }: RegisterNameProps) => {
             isConnected={isConnected}
             isRegistering={isRegistering}
             onViewProgress={hasActiveRun ? openModal : undefined}
+            isStartBlocked={!resolver.resolverChoice}
           />
           <TransactionModal transactions={transactions} />
         </>

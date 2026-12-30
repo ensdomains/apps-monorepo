@@ -11,6 +11,7 @@ import {
   findDeployedProxyAddress,
   getDestinationContracts,
 } from '@ens-apps/smart-account'
+import { TaggedError } from '@ens-apps/utils/neverthrow'
 import { normalizeReferrer } from '@ens-apps/utils/referrer'
 import { publicResolverMultiAddrSnippet } from '@ensdomains/ensjs-abi/v1/publicResolver'
 import {
@@ -56,6 +57,10 @@ import { namehash, packetToBytes } from 'viem/ens'
 import type { Signer } from '../..'
 import { VERIFIABLE_FACTORY_ABI } from '../../contracts/abis/VerifiableFactory.abi'
 import { getSmartAccountAddress } from '../../helpers/getSmartAccountAddress'
+import {
+  planResolver,
+  type ResolverChoice,
+} from './registration.resolverChoice'
 
 // `MIN_COMMITMENT_AGE` is an immutable on ETHRegistrar; ensjs-abi does not (yet)
 // expose a dedicated snippet for it.
@@ -408,13 +413,15 @@ export function computeDedicatedResolverAddress(input: {
   readonly deployer: Address
   /** The account the resolver grants its roles to. */
   readonly owner: Address
+  /** A new resolver's own salt; omitted, the wallet's fixed one. */
+  readonly salt?: bigint
 }): Address {
   const contracts = getDestinationContracts(input.chainId)
   return computeVerifiableProxyAddress({
     factory: contracts.verifiableFactory,
     proxyLogic: contracts.verifiableFactoryProxyLogic,
     deployer: input.deployer,
-    salt: computeResolverSalt(input.owner),
+    salt: input.salt ?? computeResolverSalt(input.owner),
   })
 }
 
@@ -426,27 +433,66 @@ export function hasDeployedCode(code: Hex | null | undefined): boolean {
   return Boolean(code && code !== '0x')
 }
 
+/** Reading the resolver's code failed, so whether it must be deployed is unknown. */
+export class ResolverDeploymentCheckError extends TaggedError(
+  'ResolverDeploymentCheckError',
+)<{
+  readonly message: string
+  readonly cause: unknown
+}> {}
+
+/** A chosen existing resolver has no contract: the run cannot deploy someone else's resolver. */
+export class ChosenResolverNotDeployedError extends TaggedError(
+  'ChosenResolverNotDeployedError',
+)<{
+  readonly message: string
+  readonly cause: unknown
+}> {}
+
 /**
- * Find the wallet's resolver and whether it still has to be deployed.
+ * Find the resolver the run uses and whether it still has to be deployed. A
+ * chosen existing resolver must already be deployed: the run cannot deploy it.
  */
 export function checkResolverDeploymentActor(input: {
   readonly owner: Address
   readonly signer: Signer
   readonly publicClient: PublicClient
-}): ResultAsync<{ resolverAddress: Address; deployed: boolean }, Error> {
+  readonly choice?: ResolverChoice
+}): ResultAsync<
+  { resolverAddress: Address; deployed: boolean },
+  ResolverDeploymentCheckError | ChosenResolverNotDeployedError
+> {
+  const plan = planResolver(input.choice)
   return fromPromise(
     (async () => {
-      const resolverAddress = computeDedicatedResolverAddress({
-        chainId: requireChainId(input.publicClient, 'registration'),
-        deployer: getSignerAddress(input.signer),
-        owner: input.owner,
-      })
+      const resolverAddress =
+        plan.kind === 'given'
+          ? plan.address
+          : computeDedicatedResolverAddress({
+              chainId: requireChainId(input.publicClient, 'registration'),
+              deployer: getSignerAddress(input.signer),
+              owner: input.owner,
+              salt: plan.salt,
+            })
       const code = await input.publicClient.getCode({
         address: resolverAddress,
       })
       return { resolverAddress, deployed: hasDeployedCode(code) }
     })(),
-    (error) => new Error(`Failed to check resolver deployment: ${error}`),
+    (cause) =>
+      new ResolverDeploymentCheckError({
+        message: `Failed to check resolver deployment: ${cause}`,
+        cause,
+      }),
+  ).andThen((found) =>
+    plan.kind === 'given' && !found.deployed
+      ? errAsync(
+          new ChosenResolverNotDeployedError({
+            message: `The chosen resolver ${found.resolverAddress} has no contract deployed`,
+            cause: found.resolverAddress,
+          }),
+        )
+      : okAsync(found),
   )
 }
 
@@ -459,11 +505,13 @@ export function submitResolverDeploymentActor(input: {
   signer: import('../..').Signer
   publicClient: PublicClient
   id?: string
+  /** A new resolver's own salt; omitted, the wallet's fixed one. */
+  readonly salt?: bigint
 }): ResultAsync<{ txId: string; salt: bigint }, Error> {
   return ResultAsync.fromPromise(
     Promise.resolve().then(() => {
       const accountAddress = getSignerAddress(input.signer)
-      const salt = computeResolverSalt(input.owner)
+      const salt = input.salt ?? computeResolverSalt(input.owner)
       const chain = requireEnsChain(input.publicClient, 'registration')
 
       const request = createTransactionRequest({
@@ -471,7 +519,11 @@ export function submitResolverDeploymentActor(input: {
         from: accountAddress,
         chainId: chain.id,
         calls: [
-          encodeDeployDedicatedResolverCall({ owner: input.owner, chain }),
+          encodeDeployDedicatedResolverCall({
+            owner: input.owner,
+            chain,
+            salt,
+          }),
         ],
       })
 
@@ -505,6 +557,8 @@ export function submitResolverDeploymentActor(input: {
 export function encodeDeployDedicatedResolverCall(input: {
   owner: Address
   chain: Chain
+  /** A new resolver's own salt; omitted, the wallet's fixed one. */
+  readonly salt?: bigint
 }): { to: Address; data: Hex; value: bigint } {
   return {
     to: getChainContractAddress({
@@ -519,7 +573,7 @@ export function encodeDeployDedicatedResolverCall(input: {
           chain: input.chain,
           contract: 'ensPermissionedResolverImpl',
         }),
-        computeResolverSalt(input.owner),
+        input.salt ?? computeResolverSalt(input.owner),
         getResolverInitCalldata(input.owner),
       ],
     }),
@@ -1335,6 +1389,8 @@ export function submitEoaSetupBundleActor(input: {
   /** The account the resolver grants its roles to. */
   readonly resolverOwner: Address
   readonly shouldDeployResolver: boolean
+  /** A new resolver's own salt; omitted, the wallet's fixed one. */
+  readonly resolverSalt?: bigint
   /** The name owner, who pays the registrar. */
   readonly owner: Address
   readonly duration: bigint
@@ -1380,6 +1436,7 @@ export function submitEoaSetupBundleActor(input: {
                 encodeDeployDedicatedResolverCall({
                   owner: input.resolverOwner,
                   chain,
+                  salt: input.resolverSalt,
                 }),
               ]
             : []),

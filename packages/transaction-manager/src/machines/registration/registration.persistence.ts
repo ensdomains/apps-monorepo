@@ -14,6 +14,7 @@ import type {
   RegistrationContext,
   UnsettledL2Bridge,
 } from './registration.machine'
+import type { ResolverChoice } from './registration.resolverChoice'
 import type { RegistrationMachineActor } from './registration.types'
 
 /**
@@ -88,6 +89,9 @@ export type PersistedRegistrationContext = {
   ethFunding?: EthFunding
   /** The ETH swap still confirming, so a resumed run counts it. */
   pendingEthSwap?: PendingEthSwap
+
+  /** The resolver the new name gets, so a resumed run deploys or reads the same one. */
+  resolverChoice?: ResolverChoice
 
   // Flow state
   resolverAddress?: Address
@@ -254,6 +258,7 @@ export function serializeRegistrationContext(
     isL2BridgeFromPriorRun: context.isL2BridgeFromPriorRun,
     ethFunding: context.ethFunding,
     pendingEthSwap: context.pendingEthSwap,
+    resolverChoice: context.resolverChoice,
     resolverAddress: context.resolverAddress,
     resolverTxId: context.resolverTxId,
     resolverSalt: context.resolverSalt,
@@ -362,6 +367,14 @@ const persistedContextSchema = v.object({
   ethFunding: v.optional(v.object({ displayedCharge: v.optional(v.bigint()) })),
   pendingEthSwap: v.optional(
     v.object({ hash: hashSchema, deadline: v.bigint() }),
+  ),
+  // Optional: records written before the choice existed resume on the wallet's resolver.
+  resolverChoice: v.optional(
+    v.variant('kind', [
+      v.object({ kind: v.literal('wallet') }),
+      v.object({ kind: v.literal('existing'), address: addressSchema }),
+      v.object({ kind: v.literal('new'), salt: v.bigint() }),
+    ]),
   ),
   resolverAddress: v.optional(addressSchema),
   resolverTxId: v.optional(v.string()),

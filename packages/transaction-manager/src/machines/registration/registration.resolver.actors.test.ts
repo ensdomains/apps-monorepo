@@ -22,7 +22,7 @@ import { sepolia } from 'viem/chains'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VERIFIABLE_FACTORY_ABI } from '../../contracts/abis/VerifiableFactory.abi'
 import type { EOASigner } from '../../types/signer.types'
-import type { EoaTransactionRequest } from '../../types/transaction.types'
+import type { EOATransactionRequest } from '../../types/transaction.types'
 import {
   checkResolverDeploymentActor,
   computeDedicatedResolverAddress,
@@ -35,7 +35,7 @@ import {
 const mocks = vi.hoisted(() => ({
   startTransaction: vi.fn(
     (
-      _intent: { readonly request: EoaTransactionRequest },
+      _intent: { readonly request: EOATransactionRequest },
       _signer: unknown,
       _options: { readonly id?: string },
     ) => 'tx-1',
@@ -156,11 +156,99 @@ describe('checkResolverDeploymentActor', () => {
       publicClient,
     })
 
-    expect(result._unsafeUnwrapErr().message).toMatch(/rpc down/)
+    const error = result._unsafeUnwrapErr()
+    expect(error._tag).toBe('ResolverDeploymentCheckError')
+    expect(error.message).toMatch(/rpc down/)
+  })
+})
+
+describe('checkResolverDeploymentActor with a chosen resolver', () => {
+  const CHOSEN = '0x5555555555555555555555555555555555555555' as Address
+
+  it('uses a chosen existing resolver that has code', async () => {
+    const { getCode, publicClient } = publicClientWithCode('0x6080')
+
+    const result = await checkResolverDeploymentActor({
+      owner: WALLET,
+      signer,
+      publicClient,
+      choice: { kind: 'existing', address: CHOSEN },
+    })
+
+    expect(result.isOk() && result.value).toEqual({
+      resolverAddress: CHOSEN,
+      deployed: true,
+    })
+    expect(getCode).toHaveBeenCalledWith({ address: CHOSEN })
+  })
+
+  it('refuses a chosen existing resolver with no code, since the run cannot deploy it', async () => {
+    const { publicClient } = publicClientWithCode(undefined)
+
+    const result = await checkResolverDeploymentActor({
+      owner: WALLET,
+      signer,
+      publicClient,
+      choice: { kind: 'existing', address: CHOSEN },
+    })
+
+    const error = result._unsafeUnwrapErr()
+    expect(error._tag).toBe('ChosenResolverNotDeployedError')
+    expect(error.message).toMatch(/no contract deployed/)
+  })
+
+  it("puts a new resolver at its own salt's address, not the wallet's", async () => {
+    const { publicClient } = publicClientWithCode(undefined)
+
+    const result = await checkResolverDeploymentActor({
+      owner: WALLET,
+      signer,
+      publicClient,
+      choice: { kind: 'new', salt: 42n },
+    })
+
+    const address = computeDedicatedResolverAddress({
+      chainId: sepolia.id,
+      deployer: WALLET,
+      owner: WALLET,
+      salt: 42n,
+    })
+    expect(address).not.toBe(
+      computeDedicatedResolverAddress({
+        chainId: sepolia.id,
+        deployer: WALLET,
+        owner: WALLET,
+      }),
+    )
+    expect(result.isOk() && result.value).toEqual({
+      resolverAddress: address,
+      deployed: false,
+    })
   })
 })
 
 describe('submitResolverDeploymentActor', () => {
+  it('deploys a new resolver with its own salt', async () => {
+    const { publicClient } = publicClientWithCode(undefined)
+
+    const result = await submitResolverDeploymentActor({
+      name: 'leon',
+      owner: WALLET,
+      signer,
+      publicClient,
+      salt: 42n,
+    })
+
+    expect(result.isOk() && result.value).toEqual({ txId: 'tx-1', salt: 42n })
+    const intent = mocks.startTransaction.mock.calls.at(-1)?.[0]
+    if (!intent) throw new Error('no deploy was started')
+    const { args } = decodeFunctionData({
+      abi: VERIFIABLE_FACTORY_ABI,
+      data: intent.request.data,
+    })
+    expect(args?.[1]).toBe(42n)
+  })
+
   it("deploys with the owner's fixed salt", async () => {
     const { publicClient } = publicClientWithCode(undefined)
 
@@ -175,7 +263,7 @@ describe('submitResolverDeploymentActor', () => {
     expect(result._unsafeUnwrap()).toEqual({ txId: 'tx-1', salt })
 
     const [intent] = mocks.startTransaction.mock.calls.at(-1) as unknown as [
-      { request: EoaTransactionRequest },
+      { request: EOATransactionRequest },
     ]
     expect(intent.request.to).toBe(CONTRACTS.ensVerifiableFactory.address)
     const { functionName, args } = decodeFunctionData({

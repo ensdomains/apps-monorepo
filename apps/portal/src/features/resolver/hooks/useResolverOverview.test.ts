@@ -2,6 +2,8 @@ import { BignameError } from '@ens-apps/indexer/bigname'
 import { QueryClient } from '@tanstack/react-query'
 import { errAsync, okAsync } from 'neverthrow'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getCanSetEthAddressOnResolverQueryOptions } from '../queries/getCanSetEthAddressOnResolver'
+import { getResolverHasCodeQueryOptions } from '../queries/getResolverHasCode'
 import {
   formatRoleHolderCount,
   getResolverNodesQueryOptions,
@@ -530,5 +532,32 @@ describe('invalidateResolverOverview', () => {
     expect(queryClient.getQueryState(registryHasRolesKey)?.isInvalidated).toBe(
       false,
     )
+  })
+
+  it('marks the registration checks on this resolver stale, so a granted role unblocks Start', async () => {
+    const queryClient = new QueryClient()
+    const OTHER = '0x2222222222222222222222222222222222222222'
+    const account = '0x3333333333333333333333333333333333333333'
+    const canSet = getCanSetEthAddressOnResolverQueryOptions({
+      resolverAddress: ADDRESS,
+      name: 'alice.eth',
+      account,
+    }).queryKey
+    const otherCanSet = getCanSetEthAddressOnResolverQueryOptions({
+      resolverAddress: OTHER,
+      name: 'alice.eth',
+      account,
+    }).queryKey
+    const hasCode = getResolverHasCodeQueryOptions({
+      resolverAddress: ADDRESS,
+    }).queryKey
+    for (const key of [canSet, otherCanSet, hasCode])
+      queryClient.setQueryData(key, false)
+
+    await invalidateResolverOverview(queryClient, ADDRESS)
+
+    expect(queryClient.getQueryState(canSet)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(hasCode)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(otherCanSet)?.isInvalidated).toBe(false)
   })
 })

@@ -17,6 +17,8 @@ type PaymentTokenSectionProps = {
    * leave a closed modal with no way back.
    */
   readonly onViewProgress?: () => void
+  /** Keeps Start disabled while something before payment is unresolved, such as the resolver choice. */
+  readonly isStartBlocked?: boolean
 }
 
 export const PaymentTokenSection = ({
@@ -27,6 +29,7 @@ export const PaymentTokenSection = ({
   isConnected,
   isRegistering = false,
   onViewProgress,
+  isStartBlocked = false,
 }: PaymentTokenSectionProps) => {
   const [selectedTokenData, setSelectedTokenData] =
     useState<TokenWithPriceAndBalance | null>(null)
@@ -47,7 +50,7 @@ export const PaymentTokenSection = ({
   }
 
   const handleBuyName = () => {
-    if (selectedTokenData) {
+    if (selectedTokenData && !isStartBlocked) {
       onConfirm(selectedTokenData.address, selectedTokenData.price.total)
     }
   }
@@ -67,7 +70,7 @@ export const PaymentTokenSection = ({
         <Button
           className="w-full"
           onClick={handleBuyName}
-          disabled={!selectedTokenData}
+          disabled={!selectedTokenData || isStartBlocked}
           variant="default"
         >
           Start
