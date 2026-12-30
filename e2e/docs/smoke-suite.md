@@ -61,7 +61,7 @@ Nightly runs every manager and migration spec.
 | Bulk renew | Explorer | V1 + V2 | `registration.spec.ts`: two V1 and two V2 names: one approval per renewer | per PR |
 | Bulk renew | Manager | V2 | `bulk-renew.spec.ts`: a wallet holding a V1 and a V2 name can bulk-renew only the V2 one | per PR |
 | Set primary (name) | Manager | V2 | `primaryName.spec.ts`: Set primary name | per PR |
-| Set primary (name) | Explorer | V2 | **gap** | — |
+| Set primary (name) | Explorer | V2 | `primaryName.spec.ts`: an owner sets a name that does not resolve to them from its page: ETH address, then `default.reverse`, and the UniversalResolver returns it forward-verified (WEB-1545, about 25s; see [the test plan](./set-primary-name-web1545-test-plan.md)) | per PR |
 | Set primary (subname) | Explorer | V1 | cross-app `v1-4ld-observers.spec.ts`: explorer sets a V1 4LD primary name that survives migration | local, real bigname |
 | Set primary (subname) | Manager | V2 | cross-app `v2-4ld-observers.spec.ts`: manager sets a native 4LD primary name visible in explorer | local, real bigname |
 | Set primary (subname) | Explorer | V2 | **gap** | — |
