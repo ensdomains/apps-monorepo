@@ -34,7 +34,7 @@ Preconditions:
 - **Short label (`search-short`).** Fill `ab`. The text `Names are at least 3 characters` is visible.
 - **Keyboard dialog (`search-dialog`, desktop).** On `/gregskril.eth`, press `ControlOrMeta+k`. `getByRole('dialog', { name: 'Search' })` is visible; fill its `combobox` with `nick.eth` and click the option containing `View ENS name details`. The URL is `/nick.eth`, the dialog is hidden, the `h1` contains `nick.eth`.
 - **Sidebar search (`search-sidebar`).** Open `/gregskril.eth`. On mobile, click `getByRole('button', { name: 'Open navigation' })` to open the `Sidebar` sheet. At either width, fill the visible `getByRole('combobox', { name: 'Search...' })` with `nick.eth` and click the matching option. The URL is `/nick.eth` and the `h1` contains `nick.eth`. On mobile, check that `getByRole('dialog', { name: 'Sidebar' })` is hidden.
-- **Proof.** Each drive folder holds `video.webm`, one screenshot and ARIA snapshot per step, and `result.json`: the result list under the input, the page reached, and its URL and `h1`.
+- **Proof.** Each drive folder holds `video.webm`, one screenshot and ARIA snapshot per step, and `report.json`: the result list under the input, the page reached, and its URL and `h1`.
 
 ## Gotchas
 

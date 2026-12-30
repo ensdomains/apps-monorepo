@@ -129,13 +129,13 @@ const claimOutDir = () => {
 }
 
 const outDir = claimOutDir()
-if (!explorer) mkdirSync(join(outDir, 'steps'), { recursive: true })
+mkdirSync(join(outDir, 'steps'), { recursive: true })
 const videoTmp = join(outDir, 'video-tmp')
 mkdirSync(videoTmp, { recursive: true })
 // The script that was run is part of the evidence.
 copyFileSync(journeyPath, join(outDir, 'script.mjs'))
 
-const consoleLog = join(outDir, explorer ? 'console.jsonl' : 'console.log')
+const consoleLog = join(outDir, 'console.jsonl')
 const networkLog = join(outDir, 'network.jsonl')
 writeFileSync(consoleLog, '')
 writeFileSync(networkLog, '')
@@ -145,9 +145,7 @@ const jsonl = (file, data) =>
     `${JSON.stringify({ time: new Date().toISOString(), ...data })}\n`,
   )
 const log = (message) =>
-  explorer
-    ? jsonl(consoleLog, { type: 'journey', text: redact(message) })
-    : appendFileSync(consoleLog, `[journey] ${redact(message)}\n`)
+  jsonl(consoleLog, { type: 'journey', text: redact(message) })
 const viewport =
   viewportName === 'mobile'
     ? { width: 390, height: 844 }
@@ -157,6 +155,8 @@ const viewport =
 const baseURL = options['base-url']
 
 const report = {
+  app: options.app,
+  mode: options.mode ?? (options.chain ? 'stack' : 'dev'),
   journey: journeyName,
   journeyFile: journeyPath,
   instance: options.instance ?? null,
@@ -164,9 +164,9 @@ const report = {
   head: options.head ?? null,
   viewport: viewportName,
   viewportSize: viewport,
-  consent,
-  stack: Boolean(options.chain),
-  wallet: Boolean(options.wallet),
+  consent: explorer ? null : consent,
+  stack: null,
+  wallet: null,
   label: options.label ?? null,
   timeoutSeconds,
   startedAt: new Date().toISOString(),
@@ -185,21 +185,8 @@ const report = {
 const writeReports = (videoName) => {
   report.finishedAt = new Date().toISOString()
   report.video = videoName
-  if (explorer) {
-    Object.assign(report, {
-      script: journeyName,
-      scriptFile: journeyPath,
-      runId: options.instance,
-      runMode: options.mode,
-      baseURL,
-      status: report.verdict === 'pass' ? 'pass' : 'fail',
-    })
-    console.log(`RESULT=${report.status} ${journeyName} ${viewportName}`)
-    if (report.error) console.log(`ERROR=${report.error.split('\n')[0]}`)
-    console.log(`EVIDENCE=${outDir}`)
-  }
   writeFileSync(
-    join(outDir, explorer ? 'result.json' : 'report.json'),
+    join(outDir, 'report.json'),
     `${JSON.stringify(report, null, 2)}\n`,
   )
   const lines = [
@@ -209,13 +196,10 @@ const writeReports = (videoName) => {
     `- url: ${report.url}`,
     `- git HEAD: ${report.head ?? 'unknown'}`,
     `- viewport: ${report.viewport} (${viewport.width}x${viewport.height})`,
-    ...(explorer
-      ? [
-          `- Final URL: ${report.finalUrl}`,
-          `- Page errors: ${report.pageErrors}; blocked requests: ${report.blockedRequests}`,
-          `- Path: ${report.path ?? '-'}; label: ${report.label ?? '-'}`,
-        ]
-      : [`- consent cookie: ${report.consent}`]),
+    `- Final URL: ${report.finalUrl ?? '-'}`,
+    `- Page errors: ${report.pageErrors}; blocked requests: ${report.blockedRequests}`,
+    `- Path: ${report.path ?? '-'}; label: ${report.label ?? '-'}`,
+    ...(report.consent ? [`- consent cookie: ${report.consent}`] : []),
     `- started: ${report.startedAt}`,
     `- finished: ${report.finishedAt}`,
     `- video: ${report.video ?? 'none'}`,
@@ -234,17 +218,15 @@ const writeReports = (videoName) => {
       '## Notes',
       ...report.notes.map((n) => `- step ${n.step}: ${n.text}`),
     )
-  if (explorer)
-    lines.push(
-      '',
-      '## Files',
-      ...readdirSync(outDir).map((file) => `- ${file}`),
-    )
-  if (report.error) lines.push('', '## Error', '', '```', report.error, '```')
-  writeFileSync(
-    join(outDir, explorer ? 'SUMMARY.md' : 'report.md'),
-    `${lines.join('\n')}\n`,
+  lines.push(
+    '',
+    '## Files',
+    ...readdirSync(outDir, { recursive: true }).map((file) => `- ${file}`),
   )
+  if (report.error) lines.push('', '## Error', '', '```', report.error, '```')
+  writeFileSync(join(outDir, 'report.md'), `${lines.join('\n')}\n`)
+  if (report.error) console.log(`ERROR=${report.error.split('\n')[0]}`)
+  process.stdout.write(`verdict=${report.verdict} evidence=${outDir}\n`)
 }
 
 const within = (promise, ms) =>
@@ -266,7 +248,6 @@ process.on('exit', () => {
   report.error = report.harnessError =
     'the process ended before the run did, for example through process.exit()'
   writeReports(null)
-  process.stdout.write(`verdict=error evidence=${outDir}\n`)
   process.exitCode = 2
 })
 
@@ -403,6 +384,12 @@ const work = (async () => {
     report.feature = journeyModule.meta?.feature ?? null
     report.title = journeyModule.meta?.title ?? null
     const endpoints = explorer ? null : await checkStack(options)
+    if (endpoints)
+      report.stack = {
+        rpcUrl: endpoints.rpc,
+        bignameUrl: endpoints.indexer,
+        chainId: 11155111,
+      }
     browser = await chromium.launch({
       executablePath: explorer
         ? process.env.VERIFY_EXPLORER_CHROMIUM
@@ -452,24 +439,20 @@ const work = (async () => {
         const location = message.location()
         const text = redact(message.text())
         const url = redact(location.url ?? '')
-        if (explorer)
-          jsonl(consoleLog, { type: message.type(), text, location: url })
-        else
-          appendFileSync(
-            consoleLog,
-            `[${message.type()}] ${text} (${url}:${location.lineNumber ?? 0})\n`,
-          )
+        jsonl(consoleLog, {
+          type: message.type(),
+          text,
+          location: url,
+          line: location.lineNumber,
+        })
       })
       candidate.on('pageerror', (error) => {
         report.pageErrors++
-        if (explorer)
-          jsonl(consoleLog, {
-            type: 'pageerror',
-            text: redact(error.message),
-            stack: redact(error.stack),
-          })
-        else
-          appendFileSync(consoleLog, `[pageerror] ${redact(error.message)}\n`)
+        jsonl(consoleLog, {
+          type: 'pageerror',
+          text: redact(error.message),
+          stack: redact(error.stack),
+        })
       })
     })
     const recordRequest = (req, status) =>
@@ -538,22 +521,14 @@ const work = (async () => {
         throw error
       } finally {
         record.ms = Date.now() - started
-        const base = `${n}-${slug(name) || 'step'}${explorer && record.status === 'fail' ? '-failure' : ''}`
-        const screenshot = explorer
-          ? `${base}.png`
-          : join('steps', `${base}.png`)
-        await within(page.screenshot({ path: join(outDir, screenshot) }), 8000)
-        if (explorer) {
-          const aria = `${base}.aria.yml`
-          await snapshot(aria)
-          Object.assign(record, {
-            n: Number(n),
-            label: name,
-            ok: record.status === 'pass',
-            screenshot,
-            aria,
-          })
-        }
+        const base = `steps/${n}-${slug(name) || 'step'}${record.status === 'fail' ? '-failure' : ''}`
+        record.screenshot = `${base}.png`
+        record.aria = `${base}.aria.yml`
+        await within(
+          page.screenshot({ path: join(outDir, record.screenshot) }),
+          8000,
+        )
+        await snapshot(record.aria)
       }
     }
 
@@ -734,6 +709,4 @@ try {
 }
 writeReports(videoName)
 isReported = true
-if (!explorer)
-  process.stdout.write(`verdict=${report.verdict} evidence=${outDir}\n`)
 process.exit(exitCode)

@@ -58,7 +58,7 @@ function walletPage(page, app) {
   }
 }
 
-export async function injectWallet({ page, expect, options, endpoints, log }) {
+export async function injectWallet({ page, expect, options, endpoints, log, report }) {
   const auth = await import('../../../../e2e/helpers/manager-auth.ts')
   const { forkWallet } = await import('../../../../e2e/verification/wallet.ts')
   const { inject, Web3RequestKind, chain, privateKeys, addresses: accounts } = forkWallet(endpoints.rpc, 2)
@@ -69,6 +69,7 @@ export async function injectWallet({ page, expect, options, endpoints, log }) {
     permitted: [],
   })
   const kind = Web3RequestKind.SendTransaction
+  report.wallet = { accounts, chainId: chain.id, approvals: 0 }
   const pendingTransaction = () => wallet.getPendingRequestCount(kind) > 0
   return {
     accounts,
@@ -95,6 +96,7 @@ export async function injectWallet({ page, expect, options, endpoints, log }) {
         throw new Error('Approval requires the connected Manager page and exactly one pending transaction')
       }
       await authorizeOrFail(wallet, kind)
+      report.wallet.approvals++
       log('Approved a transaction on the private chain')
     },
   }

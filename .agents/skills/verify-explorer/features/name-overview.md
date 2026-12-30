@@ -32,7 +32,7 @@ Preconditions:
 - **ENSv2 name (`overview-v2`).** Go to `/jooooe.eth`. The `h1` is `jooooe.eth`, visible text `ENSv2` and `Subregistry` show, and `getByRole('link', { name: /Role holders \d+/ })` has `href` `/jooooe.eth/roles`.
 - **Missing subname (`overview-missing`).** Go to `/zz-verify-missing.gregskril.eth`. `getByRole('heading', { name: 'Name not found', level: 2 })` and the text `zz-verify-missing.gregskril.eth does not exist.` are visible.
 - **Available name (`overview-available`).** Go to `/zz-verify-nonexistent-8f3a2c91.eth`. `getByRole('heading', { name: 'zz-verify-nonexistent-8f3a2c91.eth is available!', level: 2 })` is visible and `getByRole('link', { name: 'Register' })` has `href` `/register?name=zz-verify-nonexistent-8f3a2c91.eth`.
-- **Proof.** A screenshot of each state with the name heading; the counter values as notes in `result.json`.
+- **Proof.** A screenshot of each state with the name heading; the counter values as notes in `report.json`.
 
 ## Gotchas
 

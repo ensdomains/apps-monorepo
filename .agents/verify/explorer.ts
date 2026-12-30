@@ -9,7 +9,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
-import { manageFork, type Run } from '../../e2e/infra/runtime/fork.ts'
+import { manageFork } from '../../e2e/infra/runtime/fork.ts'
 import {
   alive,
   checkServer,
@@ -64,12 +64,13 @@ type Session = {
   startedAt: string
   readyAt?: string
   readyMs?: number
-  stack?: Run
   failure?: string
 }
 const directory = (s: Session) => join(runs, s.id)
-const save = (s: Session) =>
-  write(join(directory(s), 'run.json'), JSON.stringify(s, null, 2))
+function save(s: Session & { stack?: unknown }) {
+  const { stack: _legacy, ...session } = s
+  write(join(directory(s), 'run.json'), JSON.stringify(session, null, 2))
+}
 const server = (s: Session) => ({ pid: s.pid ?? 0, port: s.port, config })
 const live = (s: Session) =>
   (s.status === 'starting' && alive(s.launcherPid)) || (s.pid && alive(s.pid))
@@ -127,6 +128,15 @@ function prerequisites() {
     usage('Docker Compose is older than 2.24.4')
   requireBignameImage()
 }
+const forkIdentity = (s: Session) =>
+  ({
+    id: s.id,
+    project: `verify-explorer-${s.id.toLowerCase()}`,
+    anvilPort: s.claims[1],
+    apiPort: s.claims[2],
+    chainId: 11155111,
+  }) as const
+
 async function fork(
   s: Session,
   action: 'up' | 'down' | 'status',
@@ -134,28 +144,11 @@ async function fork(
 ) {
   const dir = directory(s)
   const path = join(dir, 'chain.json')
-  const identity = {
-    id: s.id,
-    project: `verify-explorer-${s.id.toLowerCase()}`,
-    anvilPort: s.claims[1],
-    apiPort: s.claims[2],
-    chainId: 11155111,
-  } as const
-  if (
-    s.stack &&
-    (identity.project !== s.stack.project ||
-      identity.anvilPort !== s.stack.anvilPort ||
-      identity.apiPort !== s.stack.apiPort)
-  )
-    throw new Error('Fork does not match the Explorer session')
-  // Sessions started by the previous launcher stored the manifest in run.json.
-  if (action !== 'up' && !existsSync(path) && s.stack)
-    write(path, JSON.stringify({ ...s.stack, ...identity, status: 'ready' }))
   const evidence = join(dir, 'evidence/stack')
   mkdirSync(evidence, { recursive: true })
   await manageFork(action, {
     path,
-    identity,
+    identity: forkIdentity(s),
     signal,
     accountCount: wallets,
     onSeeded: ({ accounts, usdcBalance }) => {
@@ -169,10 +162,6 @@ async function fork(
       )
     },
   })
-  if (action === 'up') {
-    s.stack = JSON.parse(read(path))
-    save(s)
-  }
 }
 async function reserve(
   mode: Session['mode'],
@@ -297,13 +286,14 @@ async function startApp(s: Session, signal: AbortSignal) {
     'xdg/state',
   ])
     mkdirSync(join(cache, path), { recursive: true })
-  if (s.stack) {
-    const rpc = `http://127.0.0.1:${s.stack.anvilPort}`
+  if (s.mode === 'stack') {
+    const { anvilPort, apiPort } = forkIdentity(s)
+    const rpc = `http://127.0.0.1:${anvilPort}`
     Object.assign(env, {
       VITE_RPC_URL: rpc,
       VITE_RPC_URL_SERVER: rpc,
       ANVIL_RPC_URL: rpc,
-      VITE_BIGNAME_API_URL: `http://127.0.0.1:${s.stack.apiPort}`,
+      VITE_BIGNAME_API_URL: `http://127.0.0.1:${apiPort}`,
       E2E_BUNDLER_URL: 'http://127.0.0.1:9',
       E2E_PAYMASTER_URL: 'http://127.0.0.1:9',
       E2E_ORCHESTRATOR_URL: 'http://127.0.0.1:9',
@@ -379,6 +369,14 @@ async function stop(s: Session, launching = false) {
     throw new Error('Launch still in progress')
   if (s.claims.some((p) => read(claim(p)).trim() !== directory(s)))
     throw new Error('Run lost port ownership; refusing cleanup')
+  if (
+    s.mode === 'stack' &&
+    (s.status === 'running' || 'stack' in s) &&
+    !existsSync(join(directory(s), 'chain.json'))
+  )
+    throw new Error(
+      'Missing chain.json for an existing fork; keeping port claims',
+    )
   if (s.pid) await stopVite(server(s))
   if (s.mode === 'stack') await fork(s, 'down', new AbortController().signal)
   for (const p of s.claims)
@@ -396,11 +394,12 @@ export async function explorerStack(id: string) {
   )
     throw new Error('Expected an owned, running stack')
   await fork(s, 'status', AbortSignal.timeout(45000))
+  const { anvilPort, apiPort, chainId, project } = forkIdentity(s)
   return {
-    rpcUrl: `http://127.0.0.1:${s.claims[1]}`,
-    bignameUrl: `http://127.0.0.1:${s.claims[2]}`,
-    chainId: 11155111,
-    project: s.stack?.project,
+    rpcUrl: `http://127.0.0.1:${anvilPort}`,
+    bignameUrl: `http://127.0.0.1:${apiPort}`,
+    chainId,
+    project,
   }
 }
 function target(s: Session): Target {

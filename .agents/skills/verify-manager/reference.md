@@ -57,8 +57,8 @@ What the script receives:
 - `context`: the Playwright `BrowserContext` of that page, with video, trace and the consent cookie already set.
 - `baseURL`: the instance URL, `http://127.0.0.1:<port>`.
 - `expect`: Playwright's `expect`, with its web-first assertions that wait and retry.
-- `step(name, fn, options)`: runs `fn`, then saves a screenshot as `steps/NN-<name>.png` and records the step's time and pass or fail in the report. A failing step ends the script. With `{ soft: true }` a failure is recorded with its screenshot and the script goes on.
-- `log(text)`: writes one line into the run's `console.log`.
+- `step(name, fn, options)`: runs `fn`, then saves `steps/NN-<name>.png` and `steps/NN-<name>.aria.yml` (both with a `-failure` suffix on failure) and records the step's time and pass or fail in the report. A failing step ends the script. With `{ soft: true }` a failure is recorded with its screenshot and the script goes on.
+- `log(text)`: writes one line into the run's `console.jsonl`.
 - `hydrated(locator, { timeout })`: waits until React has hydrated the element (the element carries a `__reactProps` key; default timeout 60 s). Call it before typing into any input: React discards text typed into an element it has not hydrated.
 
 ### Test wallet
@@ -111,7 +111,7 @@ await step('Search my names', async () => {
 
 Evidence goes in `.verify/manager/` in the worktree. The [launcher](../../verify/manager.ts) creates `.verify/.gitignore` with `*` if the file is missing.
 
-- `runs/<UTC timestamp>-<script name>-<viewport>[-<label>]-s<slot>/` per drive: `report.json` and `report.md` (script, instance, URL, git HEAD, viewport, steps, verdict, error), `script.mjs` (a copy of the script that ran), `steps/NN-<slug>.png`, `final.png`, `final.aria.yml` (ARIA snapshot of the body), `trace.zip` (Playwright trace with screenshots and DOM snapshots), `video.webm`, `console.log` (console, page errors, the script's `log` lines) and `network.jsonl` (every response with status, failed requests). `console.log` and `network.jsonl` cut query strings and long token-like path segments from http, https, ws and wss URLs.
+- `runs/<UTC timestamp>-<script name>-<viewport>[-<label>]-s<slot>/` per drive: `report.json` and `report.md` (script, instance, URL, git HEAD, viewport, steps, verdict, error), `script.mjs` (a copy of the script that ran), `steps/NN-<slug>.png`, `steps/NN-<slug>.aria.yml`, `final.png`, `final.aria.yml` (ARIA snapshot of the body), `trace.zip` (Playwright trace with screenshots and DOM snapshots), `video.webm`, `console.jsonl` (console, page errors, the script's `log` lines) and `network.jsonl` (every response with status, failed requests). `console.jsonl` and `network.jsonl` cut query strings and long token-like path segments from http, https, ws and wss URLs.
 - `scripts/` holds the drive scripts you write, if you keep them here.
 - Keep `trace.zip` and all logs inside the team. The [recorder](../../verify/drive.mjs) saves video and screenshots without redaction. Before sharing any of them in a public pull request, watch each recording in full and inspect each screenshot for private details. Omit sensitive files or redact a copy and review the entire copy again. Share only files you have verified are safe.
 - `logs/<instance-id>.server.log` (copied at stop) and `logs/<instance-id>-warmup/`.

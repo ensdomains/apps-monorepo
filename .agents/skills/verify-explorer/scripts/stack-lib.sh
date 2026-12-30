@@ -16,31 +16,33 @@ ve_engine_id() { docker info --format '{{.ID}}' 2>/dev/null || true; }
 VE_RUN_ID_PATTERN='^[0-9]{8}T[0-9]{6}Z-(dev|preview|stack)-[0-9]+-[0-9]+$'
 ve_project_of() { printf 'verify-explorer-%s' "$(echo "$1" | tr '[:upper:]' '[:lower:]')"; }
 
-# Loads the stack fields of RUN_DIR/run.json into VE_* variables. The project's name is never taken
-# from the file alone: it must be the one the run's id gives, for a run folder named by that id.
+# Check the fork against the session and its claimed ports before using it.
 ve_stack_load() {
   local run_dir=$1 key value expected
-  VE_RUN_ID='' VE_PROJECT='' VE_FORK_BLOCK='' VE_IMAGE='' VE_ANVIL_PORT='' VE_API_PORT='' VE_ENGINE_ID=''
+  VE_RUN_ID='' VE_PROJECT='' VE_ANVIL_PORT='' VE_API_PORT='' VE_ENGINE_ID=''
   while IFS='=' read -r key value; do
     [[ $key == VE_* ]] && printf -v "$key" '%s' "$value"
   done < <(node -e '
-    const run = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))
-    const s = run.stack ?? {}
-    const pairs = { VE_RUN_ID: run.id, VE_PROJECT: s.project, VE_FORK_BLOCK: s.forkBlock, VE_IMAGE: s.bignameImage,
+    const read = name => JSON.parse(require("node:fs").readFileSync(`${process.argv[1]}/${name}.json`, "utf8"))
+    const run = read("run")
+    const s = read("chain")
+    if (s.id !== run.id || s.status !== "ready" || s.chainId !== 11155111 ||
+        s.anvilPort !== run.claims[1] || s.apiPort !== run.claims[2]) process.exit(2)
+    const pairs = { VE_RUN_ID: run.id, VE_PROJECT: s.project,
       VE_ANVIL_PORT: s.anvilPort, VE_API_PORT: s.apiPort, VE_ENGINE_ID: s.engineId, VE_NATIVE: s.native ? 1 : 0 }
     for (const [k, v] of Object.entries(pairs)) {
       const text = v == null ? "" : String(v)
-      if (!/^[A-Za-z0-9._:\/@+-]*$/.test(text)) { console.error(`run.json: ${k} has unexpected characters`); process.exit(2) }
+      if (!/^[A-Za-z0-9._:\/@+-]*$/.test(text)) { console.error(`chain.json: ${k} has unexpected characters`); process.exit(2) }
       console.log(`${k}=${text}`)
-    }' "$run_dir/run.json")
+    }' "$run_dir")
 
-  [[ -n $VE_PROJECT ]] || ve_die "$run_dir is not a stack run (run.json has no stack.project)"
+  [[ -n $VE_PROJECT && -n $VE_ENGINE_ID ]] || ve_die "chain.json does not match the running session"
   [[ $(dirname "$run_dir") == "$VE_HOME/runs" && $VE_RUN_ID == "$(basename "$run_dir")" ]] ||
     ve_die "run.json in $run_dir names run '$VE_RUN_ID', which is not the folder's own run under $VE_HOME/runs; nothing was touched"
   [[ $VE_RUN_ID =~ $VE_RUN_ID_PATTERN ]] || ve_die "'$VE_RUN_ID' is not a run id the launcher makes; nothing was touched"
   expected=$(ve_project_of "$VE_RUN_ID")
   [[ $VE_PROJECT == "$expected" ]] ||
-    ve_die "run.json names the Compose project '$VE_PROJECT', but run $VE_RUN_ID owns '$expected'; nothing was touched"
+    ve_die "chain.json names the Compose project '$VE_PROJECT', but run $VE_RUN_ID owns '$expected'; nothing was touched"
 }
 
 

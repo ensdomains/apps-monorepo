@@ -30,8 +30,7 @@ const drive = async (name, body, timeout = '60', { PATH = process.env.PATH, hasV
     JSON.stringify({ app, 'base-url': baseURL, worktree, evidence: root, out, timeout })]
   const exitCode = await new Promise((done) => execFile(process.execPath, args, { env: { ...process.env, PATH } }, (error) => done(error?.code ?? 0)))
   assert.equal(existsSync(join(out, 'video.webm')), hasVideo)
-  const file = app === 'manager' ? 'report.json' : 'result.json'
-  return { exitCode, report: JSON.parse(readFileSync(join(out, file), 'utf8')), out }
+  return { exitCode, report: JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')), out }
 }
 
 it('keeps Explorer notes and failure evidence in the shared runner', async () => {
@@ -41,11 +40,11 @@ it('keeps Explorer notes and failure evidence in the shared runner', async () =>
     throw new Error('broken')
   })`, '60', { app: 'explorer' })
   assert.equal(exitCode, 1)
-  assert.equal(report.status, 'fail')
-  assert.equal(report.steps[0].screenshot, '01-open-failure.png')
+  assert.equal(report.verdict, 'fail')
+  assert.equal(report.steps[0].screenshot, 'steps/01-open-failure.png')
   assert.ok(existsSync(join(out, report.steps[0].screenshot)))
   assert.match(readFileSync(join(out, report.steps[0].aria), 'utf8'), /Test page/)
-  assert.match(readFileSync(join(out, 'SUMMARY.md'), 'utf8'), /step 1: before failure/)
+  assert.match(readFileSync(join(out, 'report.md'), 'utf8'), /step 1: before failure/)
 })
 
 for (const [name, exitCode, verdict, error, body, timeout] of [
@@ -116,7 +115,10 @@ for (const [name, exitCode, verdict, error, body, timeout] of [
 }
 
 it('keeps WebM without transcoding by default', async () => {
-  const { report } = await drive('webm', `await step('open', () => page.goto('/'))`)
+  const { report, out } = await drive('webm', `await step('open', () => page.goto('/'))`)
+  assert.equal(report.steps[0].screenshot, 'steps/01-open.png')
+  assert.ok(existsSync(join(out, report.steps[0].screenshot)))
+  assert.match(readFileSync(join(out, report.steps[0].aria), 'utf8'), /Test page/)
   assert.equal(report.video, 'video.webm')
   assert.equal('gif' in report, false)
 })
@@ -148,7 +150,7 @@ it('cuts query strings and key-like path segments from the network log', async (
       await page.evaluate((url) => console.log('cannot load ' + url + '. Refused'), page.url().split('?')[0])
     }
   })`)
-  const log = ['network.jsonl', 'console.log'].map((file) => readFileSync(join(out, file), 'utf8')).join('')
+  const log = ['network.jsonl', 'console.jsonl'].map((file) => readFileSync(join(out, file), 'utf8')).join('')
   assert.match(log, /cannot load .*<token>\. Refused/)
   assert.match(log, new RegExp(`/v2/${name}`))
   for (const key of keys) assert.doesNotMatch(log, new RegExp(key))

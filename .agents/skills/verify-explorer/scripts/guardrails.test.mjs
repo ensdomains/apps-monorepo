@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -29,40 +30,92 @@ function fixture(context, commands) {
       mode: 'stack',
       pid: process.pid,
       port: 26605,
-      stack: {
-        project: `verify-explorer-${id.toLowerCase()}`,
-        engineId: 'fixture',
-        apiPort: 26606,
-      },
+      claims: [26605, 26606, 26607],
     }),
   )
-  const invoke = (...args) =>
-    spawnSync(
-      args[0].endsWith('.sh') ? 'bash' : process.execPath,
-      args[0].endsWith('.sh') ? args : ['../../../verify/cli.ts', ...args],
-      {
-        cwd: import.meta.dirname,
-        encoding: 'utf8',
-        env: {
-          PATH: process.env.PATH,
-          HOME: home,
-          VERIFY_EXPLORER_HOME: home,
-          BASH_ENV: startup,
-        },
-      },
-    )
-  return { run, invoke }
+  writeFileSync(
+    join(run, 'chain.json'),
+    JSON.stringify({
+      id,
+      project: `verify-explorer-${id.toLowerCase()}`,
+      engineId: 'fixture',
+      status: 'ready',
+      chainId: 11155111,
+      anvilPort: 26606,
+      apiPort: 26607,
+    }),
+  )
+  const options = {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH,
+      HOME: home,
+      VERIFY_EXPLORER_HOME: home,
+      BASH_ENV: startup,
+    },
+  }
+  const invoke = (...args) => spawnSync('bash', args, options)
+  const verify = (...args) =>
+    spawnSync(process.execPath, ['../../../verify/cli.ts', ...args], options)
+  return { run, invoke, verify }
 }
 
+for (const status of ['running', 'starting']) {
+  it(`keeps the claims when a ${status} fork loses its manifest`, (context) => {
+    const { run, verify } = fixture(context, '')
+    const file = join(run, 'run.json')
+    const session = JSON.parse(readFileSync(file, 'utf8'))
+    const path = join(run, 'chain.json')
+    const stack = JSON.parse(readFileSync(path, 'utf8'))
+    rmSync(path)
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...session,
+        status,
+        stack: status === 'starting' ? stack : undefined,
+        checkout: join(import.meta.dirname, '../../../..'),
+        launcherPid: 10000,
+        noApp: true,
+        pid: undefined,
+      }),
+    )
+    for (const port of session.claims) {
+      const slot = join(run, '../../slots', String(port))
+      mkdirSync(slot, { recursive: true })
+      writeFileSync(join(slot, 'claim'), run)
+    }
+    const stop = verify('stop', session.id)
+    assert.equal(stop.status, 1, stop.stderr)
+    assert.match(stop.stderr, /Missing chain.json/)
+    assert.equal(existsSync(path), false)
+    assert.equal(
+      readFileSync(join(run, '../../slots/26605/claim'), 'utf8'),
+      run,
+    )
+  })
+}
+
+it('rejects a fork manifest pointing outside the claimed ports', (context) => {
+  const { run, invoke } = fixture(context, '')
+  const path = join(run, 'chain.json')
+  const chain = JSON.parse(readFileSync(path, 'utf8'))
+  writeFileSync(path, JSON.stringify({ ...chain, apiPort: 26608 }))
+  const result = invoke('stack.sh', run, 'api', '/status')
+  assert.equal(result.status, 2, result.stderr)
+  assert.match(result.stderr, /chain.json does not match/)
+})
+
 it('rejects a missing run before cleanup starts', (context) => {
-  const { invoke, run } = fixture(context, '')
-  const result = invoke('stop', '20260101T000000Z-dev-26606-10001')
+  const { verify } = fixture(context, '')
+  const result = verify('stop', '20260101T000000Z-dev-26606-10001')
   assert.equal(result.status, 2, result.stderr)
   assert.match(result.stderr, /no run.json/)
 })
 
 it('refuses health checks and cleanup after another session claims the port', (context) => {
-  const { invoke, run } = fixture(context, '')
+  const { verify, run } = fixture(context, '')
   const file = join(run, 'run.json')
   const session = JSON.parse(readFileSync(file, 'utf8'))
   const slot = join(run, '../../slots/26605')
@@ -79,10 +132,10 @@ it('refuses health checks and cleanup after another session claims the port', (c
       noApp: true,
     }),
   )
-  const doctor = invoke('doctor', session.id, '--quick')
+  const doctor = verify('doctor', session.id, '--quick')
   assert.equal(doctor.status, 1, doctor.stderr)
   assert.match(doctor.stderr, /lost its ports/)
-  const stop = invoke('stop', session.id)
+  const stop = verify('stop', session.id)
   assert.equal(stop.status, 1, stop.stderr)
   assert.match(stop.stderr, /lost port ownership/)
   assert.equal(readFileSync(claim, 'utf8'), 'another session')
@@ -114,7 +167,9 @@ function stackEvidence(context, command, response, expectedExit) {
 
 it('routes native Cast to this run only after checking ownership', (context) => {
   const { invoke } = fixture(context, '')
-  const result = invoke('-c', `
+  const result = invoke(
+    '-c',
+    `
     source ./lib.sh
     source ./stack-lib.sh
     VE_NATIVE=1 VE_ANVIL_PORT=26608
@@ -123,9 +178,14 @@ it('routes native Cast to this run only after checking ownership', (context) => 
     ve_cast block-number
     ve_native() { return 1; }
     ve_cast chain-id
-  `)
+  `,
+  )
   assert.equal(result.status, 1, result.stderr)
-  assert.equal(result.stdout, 'http://127.0.0.1:26608 block-number\n', result.stderr)
+  assert.equal(
+    result.stdout,
+    'http://127.0.0.1:26608 block-number\n',
+    result.stderr,
+  )
 })
 
 it('keeps a successful cast value on its own line even without a trailing newline', (context) => {

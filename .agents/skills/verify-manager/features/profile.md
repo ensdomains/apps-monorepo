@@ -38,6 +38,6 @@ Preconditions:
 
 - The [loading screen](../../../../apps/manager/src/features/profile/components/view/ProfileHeaderLoading.tsx) already shows the name. The [Share profile button](../../../../apps/manager/src/features/profile/components/view/ProfileShareAction.tsx) marks the switch to the profile. [Owner and date fields](../../../../apps/manager/src/features/profile/components/view/ProfileDetails.tsx) can arrive separately, so await each one you need.
 - The fixtures exist only in development servers and debug builds, and are not payment destinations.
-- Hydration mismatch errors for the address page's "Search names" input appear in `console.log`; they are not failures.
+- Hydration mismatch errors for the address page's "Search names" input appear in `console.jsonl`; they are not failures.
 - For "Profile actions", check the owner's edit bar. Approve the expected edit transaction and reload to verify its result. Repeat with the second account to check that it lacks owner actions.
 - A name's state on Sepolia (owner, expiry) can change; assert structure, not a date.

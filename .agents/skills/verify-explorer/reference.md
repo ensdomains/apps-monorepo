@@ -59,7 +59,7 @@ Use a local engine with BuildKit. [Compose](../../../e2e/infra/docker-compose.bi
 - `cast`: runs against the session's Anvil, on the host for native forks or inside the Anvil container otherwise (`cast call`, `cast send --unlocked --from <account>`, `cast rpc`, `cast keccak`, `cast block`).
 - `api`: a GET on the run's bigname API.
 - `cast` and `api` keep their output in `evidence/chain/<time>-<command>.txt` and print `STACK_EVIDENCE=<file>` last. Exit 0 when the call succeeded.
-- For ad hoc requests to Anvil or bigname, use loopback and the corresponding port from `run.json` (`stack.anvilPort` or `stack.apiPort`).
+- For ad hoc requests to Anvil or bigname, use loopback and the corresponding port from `chain.json` (`anvilPort` or `apiPort`). `run.json` holds session details and port claims. Stop sessions that only have an embedded fork manifest with their original launcher before upgrading.
 
 ## Doctor
 
@@ -81,7 +81,7 @@ The default doctor runs a desktop browser smoke check. `--quick` skips the brows
    pnpm verify drive <session> .agents/skills/verify-explorer/scripts/snapshot.mjs --path /tld/eth --viewport both
    ```
 
-   Each `EVIDENCE=` folder holds `01-open-<path>.png` and `01-open-<path>.aria.yml` (here `01-open-tld-eth.aria.yml`), the video, and notes in `SUMMARY.md` with the title, the `h1` and the final URL. Read both `.aria.yml` files and turn each line you need into a role and an accessible name: `- link "eth"` becomes `getByRole('link', { name: 'eth', exact: true })`. A name listed more than once needs a region scope. The mobile snapshot has no sidebar links while the sheet is closed.
+   Each `evidence=` folder holds `steps/01-open-<path>.png` and `steps/01-open-<path>.aria.yml` (here `steps/01-open-tld-eth.aria.yml`), the video, and notes in `report.md` with the title, the `h1` and the final URL. Read both `.aria.yml` files and turn each line you need into a role and an accessible name: `- link "eth"` becomes `getByRole('link', { name: 'eth', exact: true })`. A name listed more than once needs a region scope. The mobile snapshot has no sidebar links while the sheet is closed.
 3. Write your script with the run's evidence, as `$RUN_DIR/evidence/scripts/<name>.mjs` (create the folder), or in a temporary folder. Never in the skill folder: `drive.mjs` refuses a script there. Name it for what it checks; its evidence folders take that name. Follow the script contract below.
 4. Drive it at both viewports:
 
@@ -89,7 +89,7 @@ The default doctor runs a desktop browser smoke check. `--quick` skips the brows
    pnpm verify drive <session> "$RUN_DIR/evidence/scripts/<name>.mjs" --viewport both
    ```
 
-5. Read each viewport's `SUMMARY.md`, any `-failure.png`, `console.jsonl` and `network.jsonl`, then report (see Evidence).
+5. Read each viewport's `report.md`, any `-failure.png`, `console.jsonl` and `network.jsonl`, then report (see Evidence).
 
 ```bash
 pnpm verify drive <session> <script.mjs> [--viewport desktop|mobile|both] [--path /url/path] [--label text] [--trace] [--allow-third-party] [--wallet] [--timeout seconds]
@@ -101,11 +101,11 @@ pnpm verify drive <session> <script.mjs> [--viewport desktop|mobile|both] [--pat
 - `--viewport` defaults to `both`: desktop 1280x800, then mobile 390x844 with touch. Each viewport gets a fresh Chromium context with locale `en-US` and timezone UTC.
 - Third-party analytics and support hosts are blocked by default: `edge.ens.domains` (PostHog), `posthog.com`, `pulse.walletconnect.org`, `intercom.io`, `intercomcdn.com`, `intercomassets.com`, `intercom-attachments.com`, subdomains included. An unblocked home page load on 2026-12-09, before any consent, made one GET to `edge.ens.domains` under `/array/<project key>/` (PostHog remote config), one GET of the Intercom widget script from `widget.intercom.io`, and one POST to `pulse.walletconnect.org/e`. Runs with the block on also logged a blocked POST to `edge.ens.domains/flags/`. Each blocked request is logged in `network.jsonl` with `"blocked":true`. `--allow-third-party` turns the block off. The consent banner still appears with the block on.
 - `--trace` also writes a Playwright `trace.zip`.
-- `--label` and `--path` are recorded in `result.json` and `SUMMARY.md`; neither changes the folder name.
+- `--label` and `--path` are recorded in `report.json` and `report.md`; neither changes the folder name.
 - For a `--fork --no-app` run, relaunch without `--no-app` before driving pages. The driver checks the run status and requires a live server process that owns port `P`.
 - Drives of different runs can run at the same time. The browser keeps the real HOME and the shared Playwright browser install; each drive gets its own Chromium context and evidence folder.
 - Exit 0: the script passed at every viewport. Exit 1: a health check or viewport failed. Exit 2: invalid usage.
-- Prints `RESULT=pass|fail <script> <viewport>`, `ERROR=<first line>` on failure, and `EVIDENCE=<folder>` per viewport.
+- Prints `verdict=<verdict> evidence=<folder>` and, when available, `ERROR=<first line>` per viewport.
 
 Per viewport it writes `evidence/drives/<UTC time>-<script>-<viewport>/`:
 
@@ -113,14 +113,15 @@ Per viewport it writes `evidence/drives/<UTC time>-<script>-<viewport>/`:
 |---|---|
 | `video.webm` | video of the whole context, sized to the viewport |
 | `wallet.jsonl` | with `--wallet`, each approval's time, request kind and outcome |
-| `NN-<step>.png`, `NN-<step>.aria.yml` | screenshot and ARIA snapshot after each step |
-| `NN-<step>-failure.png`, `NN-<step>-failure.aria.yml` | the same at the moment a step threw |
+| `steps/NN-<step>.png`, `steps/NN-<step>.aria.yml` | screenshot and ARIA snapshot after each step |
+| `steps/NN-<step>-failure.png`, `steps/NN-<step>-failure.aria.yml` | the same at the moment a step threw |
+| `final.png`, `final.aria.yml` | final viewport and ARIA snapshot |
 | `console.jsonl` | console messages and uncaught page errors (`"type":"pageerror"`) |
 | `network.jsonl` | method, URL, status, resource type, failure text, blocked requests |
-| `result.json` | script, feature, viewport, pass or fail, error, steps with artifact paths, notes, final URL, run mode, HEAD, video |
+| `report.json` | script, feature, viewport, `verdict`, error, steps with artifact paths, notes, final URL, run mode, HEAD, video |
 | `script.mjs` | copy of the script that ran |
 | `trace.zip` | with `--trace` only |
-| `SUMMARY.md` | the result, the video, and the list of artifacts |
+| `report.md` | the result, the video, and the list of artifacts |
 
 ### Script contract
 
@@ -148,10 +149,10 @@ What it receives:
 
 What each helper does:
 
-- `step(label, fn)` awaits `fn`, then saves `NN-<label>.png` and `NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `NN-<label>-failure.png` and `-failure.aria.yml` and throws on, which ends the script as failed.
+- `step(label, fn)` awaits `fn`, then saves `steps/NN-<label>.png` and `steps/NN-<label>.aria.yml` and returns what `fn` returned. When `fn` throws, it saves `steps/NN-<label>-failure.png` and `-failure.aria.yml` and throws on, which ends the script as failed.
 - Each screenshot captures only the current viewport. `toBeVisible()` can pass for a control below the fold, especially on mobile. Before the step ends, call `await target.scrollIntoViewIfNeeded()` and then `await expect(target).toBeInViewport()` on the control you want in the screenshot.
-- `note(text)` records an observed value under the current step in `result.json` and `SUMMARY.md`.
-- `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `result.json`.
+- `note(text)` records an observed value under the current step in `report.json` and `report.md`.
+- `meta.title` and `meta.feature` (a feature file name without `.md`) are copied into `report.json`.
 
 The scenario passes when its default export resolves and, if `meta.failOnPageError` is true, the page raised no uncaught error. A failed assertion, locator timeout or other thrown error fails that viewport.
 

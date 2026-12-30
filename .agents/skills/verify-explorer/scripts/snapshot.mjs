@@ -1,6 +1,6 @@
 // Discovery tool, driven with pnpm verify drive <session> <this file> --path </url/path>: opens the
 // page, waits for it to settle, and saves its screenshot and ARIA snapshot
-// (01-open-<path>.png and .aria.yml). Read the .aria.yml to choose roles and accessible
+// (steps/01-open-<path>.png and .aria.yml). Read the .aria.yml to choose roles and accessible
 // names for your own script. Proves nothing about the page.
 export const meta = {
   title: 'Screenshot and ARIA snapshot of one page',
