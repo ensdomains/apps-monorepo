@@ -11,6 +11,7 @@ import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { PageHeading } from '@/components/PageHeading'
 import { Button } from '@/components/ui/button'
 import { RegistryAddUserSheet } from '@/features/registry/components/v2/RegistryAddUserSheet'
+import { RegistryEmancipationStatus } from '@/features/registry/components/v2/RegistryEmancipationStatus'
 import { RegistryRolesTable } from '@/features/registry/components/v2/RegistryRolesTable'
 import { RegistryUpgradeStatus } from '@/features/registry/components/v2/RegistryUpgradeStatus'
 import { getRegistryInfoQueryOptions } from '@/features/registry/hooks/useRegistry'
@@ -23,7 +24,7 @@ import {
 import { RoleContractGate } from '@/features/roles/components/RoleContractGate'
 import { useCallerAdminRoles } from '@/features/roles/hooks/useCallerAdminRoles'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
-import { canManageRegistryRootRoles } from '@/lib/roles/permissions'
+import { canGrantRegistryRootRoles } from '@/lib/roles/permissions'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 
 export const Route = createFileRoute('/registry/$address/roles')({
@@ -57,7 +58,8 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
 
   const callerAddress = walletClient?.account?.address
 
-  const isAdmin = canManageRegistryRootRoles(
+  // Add user is the only control here; Edit is gated in RegistryRolesTable.
+  const isAdmin = canGrantRegistryRootRoles(
     useCallerAdminRoles({
       registryAddress: address,
       resource: ROOT_RESOURCE_ID,
@@ -120,6 +122,7 @@ const RegistryRoles = ({ address }: { readonly address: Address }) => {
         </EntityBadge>
       </div>
       <RegistryUpgradeStatus address={address} name={registry.name} />
+      <RegistryEmancipationStatus address={address} />
       <RegistryRolesTable address={address} disableEdit={roleGate !== 'open'} />
       {canEditRoles && (
         <RegistryAddUserSheet

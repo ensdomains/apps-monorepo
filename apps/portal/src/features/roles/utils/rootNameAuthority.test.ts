@@ -1,7 +1,7 @@
 import type { Role } from '@ensdomains/ensjs/utils/v2'
 import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { rootNameAuthority } from './rootNameAuthority'
+import { getRegistryWideRoles, rootNameAuthority } from './rootNameAuthority'
 
 const ALICE: Address = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const BOB: Address = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
@@ -59,7 +59,7 @@ describe('rootNameAuthority', () => {
   it('says nothing for the .eth registry root', () => {
     // As measured: registrar, register-reserved, set-parent and set-uri govern
     // the registry, and renew can only extend an expiry. None of it is
-    // authority against a 2LD's owner, so the section stays silent there.
+    // authority against a 2LD's owner, so nobody is listed there.
     expect(
       rootNameAuthority([
         holder(ALICE, 'ROLE_REGISTRAR', 'ROLE_REGISTRAR_ADMIN', 'ROLE_RENEW'),
@@ -82,6 +82,16 @@ describe('rootNameAuthority', () => {
     ).toEqual([])
   })
 
+  it.each<Role>(['ROLE_UPGRADE', 'ROLE_UPGRADE_ADMIN'])(
+    'counts %s only where Upgrade can reach the name',
+    (role) => {
+      expect(rootNameAuthority([holder(ALICE, role)])).toEqual([])
+      expect(
+        rootNameAuthority([holder(ALICE, role)], { isUpgradeAuthority: true }),
+      ).toEqual([{ account: ALICE, powers: ['ROLE_UPGRADE'] }])
+    },
+  )
+
   it('keeps only the holders with authority', () => {
     expect(
       rootNameAuthority([
@@ -89,5 +99,56 @@ describe('rootNameAuthority', () => {
         holder(BOB, 'ROLE_UNREGISTER'),
       ]),
     ).toEqual([{ account: BOB, powers: ['ROLE_UNREGISTER'] }])
+  })
+})
+
+describe('getRegistryWideRoles', () => {
+  const ROOT = [holder(ALICE, 'ROLE_UNREGISTER', 'ROLE_UPGRADE')]
+  const run = (
+    overrides: Partial<Parameters<typeof getRegistryWideRoles>[0]> = {},
+  ) =>
+    getRegistryWideRoles({
+      holders: ROOT,
+      isPendingUpgrade: false,
+      isEmancipated: false,
+      isVerifiedUserRegistry: true,
+      ...overrides,
+    })
+
+  it('lists Upgrade on a current UserRegistry the chain says is not emancipated', () => {
+    expect(run()).toEqual({
+      isEmancipated: false,
+      holders: [
+        { account: ALICE, powers: ['ROLE_UNREGISTER', 'ROLE_UPGRADE'] },
+      ],
+    })
+  })
+
+  it.each<[string, Partial<Parameters<typeof getRegistryWideRoles>[0]>]>([
+    [
+      'a registry that is not a current UserRegistry, like .eth',
+      { isVerifiedUserRegistry: false },
+    ],
+    ['a registry not yet checked', { isVerifiedUserRegistry: undefined }],
+    ['an emancipation not yet read', { isEmancipated: undefined }],
+    ['a registry that needs an upgrade', { isPendingUpgrade: true }],
+  ])('leaves Upgrade out on %s', (_, overrides) => {
+    expect(run(overrides)).toEqual({
+      isEmancipated: false,
+      holders: [{ account: ALICE, powers: ['ROLE_UNREGISTER'] }],
+    })
+  })
+
+  it('lists nobody once the chain says emancipated, over an indexer still listing removed roles', () => {
+    expect(run({ isEmancipated: true })).toEqual({
+      isEmancipated: true,
+      holders: [],
+    })
+  })
+
+  it('never calls a registry that needs an upgrade emancipated', () => {
+    expect(
+      run({ isPendingUpgrade: true, isEmancipated: true }).isEmancipated,
+    ).toBe(false)
   })
 })

@@ -3,6 +3,7 @@ import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { getNameRolesForAccountQueryOptions } from '@/features/roles/hooks/useNameRolesForAccount'
 import { getRegistryRootRoleHoldersQueryOptions } from '@/features/roles/hooks/useRegistryRootRoleHolders'
+import { getIsRegistryEmancipatedQueryOptions } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
 import { getRegistryHistoryQueryOptions } from '../components/v2/RegistryHistory'
 import { getRegistryInfoQueryOptions } from '../hooks/useRegistry'
@@ -33,6 +34,8 @@ const ROLE_KEYS = [
     account: ACCOUNT,
   }).queryKey,
   getRegistryRootRoleCountsQueryOptions({ registryAddress: REGISTRY }).queryKey,
+  // Removing the last blocking role emancipates the registry.
+  getIsRegistryEmancipatedQueryOptions({ registryAddress: REGISTRY }).queryKey,
 ]
 
 const BIGNAME_KEYS = [

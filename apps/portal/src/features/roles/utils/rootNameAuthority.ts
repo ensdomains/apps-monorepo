@@ -7,8 +7,10 @@ import type { RootRoleHolder } from '@/features/roles/hooks/useRegistryRootRoleH
  * A role held at `ROOT_RESOURCE` applies to every resource in the registry,
  * because `EnhancedAccessControl` ORs an account's root roles with its
  * per-resource ones. Only the powers below act on a name; the rest of the root
- * set (registrar, register-reserved, set-parent, set-uri, can-name, upgrade)
- * governs the registry itself and says nothing about who can touch this name.
+ * set (registrar, register-reserved, set-parent, set-uri, can-name) governs the
+ * registry itself and says nothing about who can touch this name.
+ *
+ * Upgrade counts only on a current UserRegistry not yet emancipated, the one registry that then takes any new code.
  *
  * Each power counts the regular role or its `_ADMIN` variant. Holding the admin
  * variant at root is the same authority in practice: it authorises granting the
@@ -36,6 +38,11 @@ const NAME_AUTHORITY: readonly {
   { power: 'ROLE_SET_SUBREGISTRY', admin: 'ROLE_SET_SUBREGISTRY_ADMIN' },
 ]
 
+const UPGRADE_AUTHORITY = {
+  power: 'ROLE_UPGRADE',
+  admin: 'ROLE_UPGRADE_ADMIN',
+} as const satisfies (typeof NAME_AUTHORITY)[number]
+
 export type RootAuthorityHolder = {
   readonly account: RootRoleHolder['account']
   /** The powers this account can exercise over the name, by regular role name. */
@@ -45,16 +52,59 @@ export type RootAuthorityHolder = {
 /**
  * Narrow registry-root holders to those who can act against this name, and to
  * the powers that do so. Empty when nobody can, which is the case for a `.eth`
- * 2LD.
+ * 2LD, as the `.eth` registry can't be upgraded.
  */
 export const rootNameAuthority = (
   holders: readonly RootRoleHolder[] | undefined,
-): readonly RootAuthorityHolder[] =>
-  (holders ?? [])
+  {
+    isUpgradeAuthority = false,
+  }: {
+    /** Whether Upgrade can reach the name, see `getRegistryWideRoles`. */
+    readonly isUpgradeAuthority?: boolean
+  } = {},
+): readonly RootAuthorityHolder[] => {
+  const authority = isUpgradeAuthority
+    ? [...NAME_AUTHORITY, UPGRADE_AUTHORITY]
+    : NAME_AUTHORITY
+  return (holders ?? [])
     .map(({ account, roles }) => ({
       account,
-      powers: NAME_AUTHORITY.filter(
-        ({ power, admin }) => roles.includes(power) || roles.includes(admin),
-      ).map(({ power }) => power),
+      powers: authority
+        .filter(
+          ({ power, admin }) => roles.includes(power) || roles.includes(admin),
+        )
+        .map(({ power }) => power),
     }))
     .filter(({ powers }) => powers.length > 0)
+}
+
+/** What a name page's registry-wide section lists, from the chain's answers and the indexed holders. */
+export const getRegistryWideRoles = ({
+  holders,
+  isPendingUpgrade,
+  isEmancipated,
+  isVerifiedUserRegistry,
+}: {
+  readonly holders: readonly RootRoleHolder[] | undefined
+  /** Undefined while unknown. */
+  readonly isPendingUpgrade: boolean | undefined
+  /** On-chain `isEmancipated()`; undefined while unknown. */
+  readonly isEmancipated: boolean | undefined
+  /** Whether it runs the current UserRegistry code; undefined while unknown. */
+  readonly isVerifiedUserRegistry: boolean | undefined
+}): {
+  readonly isEmancipated: boolean
+  readonly holders: readonly RootAuthorityHolder[]
+} =>
+  // Once the chain says emancipated, a holder the indexer still lists is indexing lag.
+  isPendingUpgrade === false && isEmancipated === true
+    ? { isEmancipated: true, holders: [] }
+    : {
+        isEmancipated: false,
+        holders: rootNameAuthority(holders, {
+          isUpgradeAuthority:
+            isPendingUpgrade === false &&
+            isEmancipated === false &&
+            isVerifiedUserRegistry === true,
+        }),
+      }

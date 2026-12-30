@@ -1,0 +1,75 @@
+import type { RegistryRole } from '@ens-apps/indexer/bigname'
+import type { Role } from '@ensdomains/ensjs/utils/v2'
+import type { Address } from 'viem'
+import type { RootRoleHolder } from '@/features/roles/hooks/useRegistryRootRoleHolders'
+import { registryRootPermissions } from '@/lib/roles/permissions'
+
+/** Root roles that keep a registry from being emancipated (`UNEMANCIPATED_ROLE_BITMAP`). */
+export const EMANCIPATION_BLOCKING_ROLES: readonly Role[] = [
+  'ROLE_SET_SUBREGISTRY',
+  'ROLE_SET_SUBREGISTRY_ADMIN',
+  'ROLE_SET_RESOLVER',
+  'ROLE_SET_RESOLVER_ADMIN',
+  'ROLE_UNREGISTER',
+  'ROLE_UNREGISTER_ADMIN',
+  'ROLE_CAN_TRANSFER_ADMIN',
+]
+
+export type EmancipationBlocker = {
+  readonly account: Address
+  /** The role switches still on, e.g. `Unregister: Admin, User`. */
+  readonly switches: readonly string[]
+}
+
+export type RegistryEmancipation =
+  | { readonly status: 'unknown' }
+  | { readonly status: 'unreadable' }
+  | { readonly status: 'emancipated' }
+  | {
+      readonly status: 'not-emancipated'
+      readonly blockers: readonly EmancipationBlocker[]
+    }
+
+const isBlockingRole = (role: RegistryRole): role is Role =>
+  EMANCIPATION_BLOCKING_ROLES.some((blocking) => blocking === role)
+
+const toSwitches = (roles: readonly Role[]): readonly string[] =>
+  registryRootPermissions.flatMap(({ key, adminKey, title }) => {
+    const boxes = [
+      roles.includes(adminKey) ? 'Admin' : null,
+      key && roles.includes(key) ? 'User' : null,
+    ].filter((box) => box !== null)
+    return boxes.length > 0 ? [`${title}: ${boxes.join(', ')}`] : []
+  })
+
+/** Whether a registry is emancipated, and which accounts' roles stop it if not. */
+export const getRegistryEmancipation = ({
+  isPendingUpgrade,
+  isEmancipated,
+  isEmancipationUnreadable = false,
+  holders,
+}: {
+  /** Undefined while unknown. */
+  readonly isPendingUpgrade: boolean | undefined
+  /** On-chain `isEmancipated()`; undefined while unknown. */
+  readonly isEmancipated: boolean | undefined
+  /** Whether the `isEmancipated()` read failed with no earlier answer. */
+  readonly isEmancipationUnreadable?: boolean
+  /** Root role holders from the indexer, which can lag the chain. */
+  readonly holders: readonly RootRoleHolder[] | undefined
+}): RegistryEmancipation => {
+  // A registry pending an upgrade is never called emancipated (WEB-2084).
+  if (isPendingUpgrade !== false) return { status: 'unknown' }
+  if (isEmancipated === undefined)
+    return { status: isEmancipationUnreadable ? 'unreadable' : 'unknown' }
+  if (isEmancipated) return { status: 'emancipated' }
+  return {
+    status: 'not-emancipated',
+    blockers: (holders ?? [])
+      .map(({ account, roles }) => ({
+        account,
+        switches: toSwitches(roles.filter(isBlockingRole)),
+      }))
+      .filter(({ switches }) => switches.length > 0),
+  }
+}

@@ -2,7 +2,9 @@ import type { Role } from '@ensdomains/ensjs/utils/v2'
 import { describe, expect, it } from 'vitest'
 import {
   canCallerSetManagerRole,
+  canGrantRegistryRootRoles,
   canManageRegistryRootRoles,
+  isIgnoredNameRole,
   isManagerRoleSettable,
   permissions,
 } from './permissions'
@@ -75,6 +77,27 @@ describe('permissions', () => {
     ).toBe(false)
   })
 
+  it.each<[Role, boolean]>([
+    ['ROLE_RENEW', true],
+    ['ROLE_RENEW_ADMIN', true],
+    ['ROLE_UPGRADE', true],
+    ['ROLE_UPGRADE_ADMIN', true],
+    ['ROLE_REGISTRAR', true],
+    ['ROLE_REGISTER_RESERVED_ADMIN', true],
+    ['ROLE_SET_PARENT', true],
+    ['ROLE_SET_URI', true],
+    ['ROLE_SET_RESOLVER', false],
+    ['ROLE_SET_SUBREGISTRY_ADMIN', false],
+    ['ROLE_UNREGISTER', false],
+    ['ROLE_CAN_TRANSFER_ADMIN', false],
+    ['ROLE_WAS_RESERVED', false],
+  ])(
+    'ignores %s on a name: %s, as only the registry root checks it',
+    (role, ignored) => {
+      expect(isIgnoredNameRole(role)).toBe(ignored)
+    },
+  )
+
   it('lets any root _ADMIN holder manage registry roles, not only the registrar admin', () => {
     expect(
       canManageRegistryRootRoles(new Set<Role>(['ROLE_SET_RESOLVER_ADMIN'])),
@@ -84,4 +107,21 @@ describe('permissions', () => {
     ).toBe(false)
     expect(canManageRegistryRootRoles(new Set<Role>())).toBe(false)
   })
+
+  it.each<[Role, boolean]>([
+    ['ROLE_UNREGISTER_ADMIN', true],
+    ['ROLE_CAN_TRANSFER_ADMIN', false],
+  ])(
+    'offers Add user to a holder of only %s: %s, as Can Transfer is not granted there',
+    (role, canGrant) => {
+      expect(canGrantRegistryRootRoles(new Set<Role>([role]))).toBe(canGrant)
+    },
+  )
+
+  it.each<Role>(['ROLE_UNREGISTER_ADMIN', 'ROLE_CAN_TRANSFER_ADMIN'])(
+    'lets a holder of only %s manage registry roles, so it can turn its role off',
+    (role) => {
+      expect(canManageRegistryRootRoles(new Set<Role>([role]))).toBe(true)
+    },
+  )
 })

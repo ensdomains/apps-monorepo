@@ -2,6 +2,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { getNameRolesForAccountQueryKey } from '@/features/roles/hooks/useNameRolesForAccount'
 import { getRegistryRootRoleHoldersQueryKey } from '@/features/roles/hooks/useRegistryRootRoleHolders'
+import { getIsRegistryEmancipatedQueryKey } from '@/features/transfer/queries/getIsRegistryEmancipated'
 import { registryHistoryTimelineQueryKey } from '../components/v2/RegistryHistory'
 import { getRegistryInfoQueryKey } from '../hooks/useRegistry'
 import { getRegistryLabelsQueryKey } from '../hooks/useRegistryLabels'
@@ -19,6 +20,8 @@ const ROOT_ROLE_KEYS: ReadonlySet<unknown> = new Set([
   getNameRolesForAccountQueryKey.key,
   // Holder counts that keep the last Upgrade holder in the edit sheet (on-chain).
   getRegistryRootRoleCountsQueryKey.key,
+  // Whether the registry is emancipated (on-chain).
+  getIsRegistryEmancipatedQueryKey.key,
 ])
 
 /** Read from bigname: needs polling until it has indexed the transaction. */

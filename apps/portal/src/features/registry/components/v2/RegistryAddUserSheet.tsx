@@ -24,6 +24,7 @@ import { TransactionModal } from '@/features/transaction-manager/components/Tran
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
 import { ROOT_RESOURCE_ID } from '@/lib/resource/resourceId'
+import { registryRootGrantPermissions } from '@/lib/roles/permissions'
 import { RegistryRolePermissionList } from './RegistryRolePermissionList'
 
 const GRANT_REGISTRY_ROLES_TX_ID = 'tx-grant-registry-roles'
@@ -186,6 +187,7 @@ export const RegistryAddUserSheet = ({
 
               <Field data-invalid={formError?.field === 'roles'}>
                 <RegistryRolePermissionList
+                  rows={registryRootGrantPermissions}
                   selectedRoles={selectedRoles}
                   callerAdminRoles={callerAdminRoles}
                   onToggle={toggleRole}
