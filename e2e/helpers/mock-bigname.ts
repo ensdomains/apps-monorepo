@@ -20,6 +20,9 @@
  * and what the portal's restore-previous-registry notice reads (WEB-2199):
  *   bignameMock.setSubregistryHistory(namehash(name), { previousRegistry })
  *   bignameMock.setRootRoleHolders(previousRegistry, [{ address, powers }])
+ *
+ * and a registry the portal's registry contract page can open (WEB-2332):
+ *   bignameMock.addRegistry(registryAddress)
  */
 import type { Page, Route } from '@playwright/test'
 import { type Address, namehash } from 'viem'
@@ -158,6 +161,14 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
       readonly isPartial: boolean
     }
   >()
+
+  /** `registryAddress.toLowerCase()` of the registries bigname has indexed; every other one answers 404. */
+  const indexedRegistries = new Set<string>()
+
+  /** Serve `registryAddress` from `/v1/registries/{chain}/{address}`: no name, no labels, no creation event. */
+  function addRegistry(registryAddress: Address) {
+    indexedRegistries.add(registryAddress.toLowerCase())
+  }
 
   /**
    * Configure the label counts bigname reports for `registryAddress`.
@@ -553,6 +564,29 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
           : notFound
       },
     },
+    {
+      method: 'GET',
+      path: /^\/v1\/registries\/\d+\/([^/]+)$/,
+      reply: ({ match }) => {
+        const address = match[1]?.toLowerCase() ?? ''
+        if (!indexedRegistries.has(address)) return notFound
+        return ok({
+          data: {
+            chain_id: CHAIN_ID,
+            address,
+            name: null,
+            parent_registry: null,
+            created_block_number: 0,
+            created_at: null,
+            created_transaction_hash: null,
+            created_basis: 'declared',
+            counts: { labels: 0 },
+            referenced_by: { data: [], page: EMPTY_PAGE.page },
+          },
+          meta: META,
+        })
+      },
+    },
     // A registry or resolver nobody registered is one bigname has not indexed.
     {
       method: 'GET',
@@ -677,5 +711,6 @@ export function createBignameMock(options: { nowSeconds?: () => number } = {}) {
     setRegistryOccupants,
     setSubregistryHistory,
     setRootRoleHolders,
+    addRegistry,
   }
 }

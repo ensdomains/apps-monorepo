@@ -7,7 +7,11 @@ import {
 import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { getResolver } from '@ensdomains/ensjs/public'
 import { registryRoles } from '@ensdomains/ensjs/utils/v2'
-import { setRecords, setResolver } from '@ensdomains/ensjs/wallet/v2'
+import {
+  deploySubregistry,
+  setRecords,
+  setResolver,
+} from '@ensdomains/ensjs/wallet/v2'
 import { proxyDeployedEventSnippet } from '@ensdomains/ensjs-abi/v2'
 import {
   type Web3ProviderBackend,
@@ -20,8 +24,10 @@ import {
   createWalletClient,
   getAddress,
   http,
+  keccak256,
   parseAbi,
   parseEventLogs,
+  stringToBytes,
 } from 'viem'
 import {
   installLegacyRegistryImplementations,
@@ -36,7 +42,7 @@ import {
 import { test } from '../../../fixtures/playwright.portal.fixture.js'
 import type { V1Records } from '../../../fixtures/v1-records.js'
 import type { Participant } from '../../../fixtures/wallets.js'
-import { publicClient } from '../../../helpers/anvil-client.js'
+import { publicClient, testClient } from '../../../helpers/anvil-client.js'
 import { connectWithHeadlessWallet } from '../../../helpers/portal-auth.js'
 import { expectRecordsResolve } from '../../../helpers/resolve-records.js'
 import { ETH_REGISTRY } from '../../../helpers/role-assertions.js'
@@ -876,5 +882,216 @@ test.describe('Registry upgrade, Case B: an interrupted upgrade continues (WEB-2
     const resumeFrom = await publicClient.getBlockNumber()
     await page.getByRole('button', { name: 'Upgrade registry' }).click()
     await expectFinishesCopy(page, wallet, { ...start, partial, resumeFrom })
+  })
+})
+
+/*
+ * WEB-2332 (#1882): the registry contract page's Type row.
+ *
+ * Bug: any registry not on the (mainnet-only) untrusted list read "Verified
+ * ENS V2 permissioned registry" with a badge: a registry on an outdated
+ * implementation, one not deployed by the user-registry factory, and every
+ * registry on Sepolia.
+ * Fix: "Verified" needs the factory's `verifyContract` to return the approved
+ * `ensUserRegistryImpl`; a revert, another implementation, or a read still
+ * pending or failed reads the plain "ENSv2 permissioned registry". The root
+ * and `.eth` keep "Official".
+ * Reached here and not by the unit tests: the route wiring, a real factory
+ * answering for real proxies on the fork (including a byte-for-byte copy of a
+ * verified proxy at another address), and a failed read in the browser.
+ */
+test.describe('Registry contract type label (WEB-2332)', () => {
+  test.use({ mockBignameEnabled: true })
+
+  const FACTORY = SEPOLIA.ensUserRegistryFactory.address
+  // The PR also rewrites "ENS V2" as "ENSv2"; either spelling passes so the pre-fix run fails on the label, not the copy.
+  const VERIFIED = /^Verified ENS ?[Vv]2 permissioned registry$/
+  const PLAIN = /^ENS ?[Vv]2 permissioned registry$/
+  const factoryAbi = parseAbi([
+    'function verifyContract(address proxy) view returns (address)',
+  ])
+
+  const deployRegistry = async (
+    implAddress: Address,
+    deployer: Account,
+  ): Promise<Address> => {
+    const hash = await deploySubregistry(
+      walletFor(deployer) as never,
+      {
+        factoryAddress: FACTORY,
+        implAddress,
+        salt: BigInt(
+          keccak256(
+            stringToBytes(
+              `web2332:${implAddress}:${Date.now()}:${Math.random()}`,
+            ),
+          ),
+        ),
+      } as never,
+    )
+    const receipt = await publicClient.waitForTransactionReceipt({
+      hash: hash as `0x${string}`,
+    })
+    const [deployed] = parseEventLogs({
+      abi: proxyDeployedEventSnippet,
+      eventName: 'ProxyDeployed',
+      logs: receipt.logs,
+    })
+    assert(deployed, 'the factory deployed a proxy')
+    return getAddress((deployed.args as { proxyAddress: Address }).proxyAddress)
+  }
+
+  /** The implementation the factory vouches for at `registry`, or null when it reverts. */
+  const factoryVouchesFor = (registry: Address) =>
+    publicClient
+      .readContract({
+        address: FACTORY,
+        abi: factoryAbi,
+        functionName: 'verifyContract',
+        args: [registry],
+      })
+      .then(getAddress, () => null)
+
+  const hex = (address: Address) => address.slice(2).toLowerCase()
+
+  /**
+   * Opens the page and returns once its RPC reads have drained and React has
+   * rendered: the plain label is also what a pending check shows, so a
+   * negative read any earlier would pass on a page that has not decided.
+   */
+  const openRegistry = async (page: Page, registry: Address) => {
+    let inFlight = 0
+    const isRpc = (url: string) => new URL(url).pathname === '/rpc'
+    const onRequest = (request: { url: () => string }) => {
+      if (isRpc(request.url())) inFlight++
+    }
+    const onDone = (request: { url: () => string }) => {
+      if (isRpc(request.url())) inFlight--
+    }
+    page.on('request', onRequest)
+    page.on('requestfinished', onDone)
+    page.on('requestfailed', onDone)
+    const slotRead = page.waitForResponse(
+      (response) =>
+        isRpc(response.url()) &&
+        (response.request().postData() ?? '').includes('eth_getStorageAt') &&
+        (response.request().postData() ?? '')
+          .toLowerCase()
+          .includes(hex(registry)),
+      { timeout: 60_000 },
+    )
+    await page.goto(`${PORTAL_APP_URL}/registry/${registry}`)
+    const main = page.locator('main')
+    await expect(main.getByText('Registry contract')).toBeVisible({
+      timeout: 60_000,
+    })
+    await expect(main.getByText(registry)).toBeVisible()
+    await slotRead
+    await expect.poll(() => inFlight, { timeout: 30_000 }).toBe(0)
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    )
+    page.off('request', onRequest)
+    page.off('requestfinished', onDone)
+    page.off('requestfailed', onDone)
+    return main
+  }
+
+  const expectType = async (page: Page, registry: Address, type: RegExp) => {
+    const main = await openRegistry(page, registry)
+    const value = main.getByText(/permissioned registry$/)
+    await expect(value, registry).toHaveText(type)
+    await expect(
+      value.locator('svg.lucide-badge-check'),
+      `${registry} badge`,
+    ).toHaveCount(type === VERIFIED ? 1 : 0)
+  }
+
+  test('a byte-for-byte copy of a verified registry at another address is not called verified', {
+    tag: '@smoke',
+  }, async ({ portalPage: page, wallets, mockBigname }) => {
+    const original = await deployRegistry(
+      CURRENT_IMPL,
+      wallets.account('owner'),
+    )
+    const copy = getAddress(
+      `0x${keccak256(stringToBytes(`web2332-copy:${original}`)).slice(-40)}`,
+    )
+    const code = await publicClient.getCode({ address: original })
+    assert(code, 'the original proxy has code')
+    await testClient.setCode({ address: copy, bytecode: code })
+    expect(await publicClient.getCode({ address: copy })).toBe(code)
+    expect(await factoryVouchesFor(original), 'the original').toBe(
+      getAddress(CURRENT_IMPL),
+    )
+    expect(await factoryVouchesFor(copy), 'the copy').toBeNull()
+    mockBigname.addRegistry(original)
+    mockBigname.addRegistry(copy)
+
+    // Positive control: the same page still calls a genuine registry verified.
+    await expectType(page, original, VERIFIED)
+    await expectType(page, copy, PLAIN)
+  })
+
+  test('a registry the factory deployed on an outdated implementation is not called verified', async ({
+    portalPage: page,
+    wallets,
+    mockBigname,
+  }) => {
+    await installLegacyRegistryImplementations()
+    const registry = await deployRegistry(
+      LEGACY_REGISTRY_IMPLEMENTATIONS.v1,
+      wallets.account('owner'),
+    )
+    expect(await factoryVouchesFor(registry)).toBe(
+      getAddress(LEGACY_REGISTRY_IMPLEMENTATIONS.v1),
+    )
+    mockBigname.addRegistry(registry)
+
+    await expectType(page, registry, PLAIN)
+  })
+
+  test('a failed factory read leaves a genuine registry unverified until a read succeeds', async ({
+    portalPage: page,
+    wallets,
+    mockBigname,
+  }) => {
+    const registry = await deployRegistry(
+      CURRENT_IMPL,
+      wallets.account('owner'),
+    )
+    expect(await factoryVouchesFor(registry)).toBe(getAddress(CURRENT_IMPL))
+    mockBigname.addRegistry(registry)
+
+    let failedReads = 0
+    const failFactoryReads = (route: import('@playwright/test').Route) => {
+      const body = (route.request().postData() ?? '').toLowerCase()
+      if (!body.includes(hex(FACTORY)) || !body.includes(hex(registry)))
+        return route.fallback()
+      failedReads++
+      return route.fulfill({ status: 503, body: 'unavailable' })
+    }
+    await page.route('**/rpc', failFactoryReads)
+
+    await expectType(page, registry, PLAIN)
+    expect(failedReads, 'the page asked the factory').toBeGreaterThan(0)
+
+    await page.unroute('**/rpc', failFactoryReads)
+    await expectType(page, registry, VERIFIED)
+  })
+
+  // Guard: unchanged by the fix (green before and after, beyond the ENS V2 -> ENSv2 copy).
+  test('the .eth registry keeps its Official label and badge', async ({
+    portalPage: page,
+    mockBigname,
+  }) => {
+    mockBigname.addRegistry(ETH_REGISTRY)
+    const main = await openRegistry(page, ETH_REGISTRY)
+    const value = main.getByText(/^Official ENS ?[Vv]2 \.eth registry$/)
+    await expect(value).toBeVisible()
+    await expect(value.locator('svg.lucide-badge-check')).toHaveCount(1)
   })
 })
