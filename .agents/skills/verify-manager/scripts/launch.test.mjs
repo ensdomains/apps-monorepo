@@ -1,4 +1,3 @@
-import { appEnvironment, cloudflareDrift } from './config.ts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -17,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { it } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { appEnvironment, cloudflareDrift } from './config.ts'
 
 // A free port in place of the port of a real slot, so that several test runs and instances can work at once.
 const reservation = createServer().listen(0, '127.0.0.1')
@@ -51,10 +51,10 @@ function fixture(
   )
   const path = join(verify, 'manager.ts')
   const launcher = readFileSync(path, 'utf8')
-  assert.match(launcher, /const portBase = 26550/)
+  assert.match(launcher, /const PORT_BASE = 26550/)
   writeFileSync(
     path,
-    launcher.replace('const portBase = 26550', 'const portBase = ' + port),
+    launcher.replace('const PORT_BASE = 26550', `const PORT_BASE = ${port}`),
   )
   writeFileSync(
     join(verify, 'drive.mjs'),
@@ -149,7 +149,7 @@ it('refuses a server that took the port after the port check', async (context) =
   await delay(8000)
 })
 
-it('gives the app of a private fork local endpoints only', async (context) => {
+it('gives the app of a private fork local endpoints only', () => {
   const environment = appEnvironment(26595)
   for (const name of ['VITE_RPC_URL', 'VITE_RPC_URL_SERVER', 'ANVIL_RPC_URL'])
     assert.equal(environment[name], 'http://127.0.0.1:26596')

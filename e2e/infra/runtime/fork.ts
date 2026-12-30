@@ -47,18 +47,18 @@ function nativeAnvil(
 }
 
 type Identity = {
-  id: string
-  project: string
-  anvilPort: number
-  apiPort: number
-  chainId: 11155111
+  readonly id: string
+  readonly project: string
+  readonly anvilPort: number
+  readonly apiPort: number
+  readonly chainId: 11155111
 }
 export type Run = Identity & {
-  native?: boolean
-  forkBlock: number
-  engineId: string
-  bignameImage: string
-  status: 'starting' | 'ready' | 'stopped'
+  readonly native?: boolean
+  readonly forkBlock: number
+  readonly engineId: string
+  readonly bignameImage: string
+  readonly status: 'starting' | 'ready' | 'stopped'
 }
 function engine() {
   return docker(['info', '--format', '{{.ID}}'], 'Docker is unavailable.')
@@ -181,11 +181,11 @@ async function health(run: Run, signal: AbortSignal, diagnostics = false) {
 }
 
 type ForkOptions = {
-  path: string
-  identity: Identity
-  accountCount: 2 | 4 | readonly string[]
-  onSeeded?: (wallet: Awaited<ReturnType<typeof seedFork>>) => void
-  signal: AbortSignal
+  readonly path: string
+  readonly identity: Identity
+  readonly accountCount: 2 | 4 | readonly string[]
+  readonly onSeeded?: (wallet: Awaited<ReturnType<typeof seedFork>>) => void
+  readonly signal: AbortSignal
 }
 
 async function start({

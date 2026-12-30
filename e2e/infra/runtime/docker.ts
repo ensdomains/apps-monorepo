@@ -6,7 +6,7 @@ let socket: string | undefined
 
 // Docker errors can contain the upstream RPC URL.
 function invoke(
-  args: string[],
+  args: readonly string[],
   failure: string,
   env: NodeJS.ProcessEnv,
   command = 'docker',
@@ -37,7 +37,7 @@ function localDocker() {
   return { ...environment, DOCKER_HOST: socket }
 }
 
-export function docker(args: string[], failure: string) {
+export function docker(args: readonly string[], failure: string) {
   return invoke(args, failure, localDocker())
 }
 

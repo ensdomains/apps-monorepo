@@ -146,12 +146,11 @@ const jsonl = (file, data) =>
   )
 const log = (message) =>
   jsonl(consoleLog, { type: 'journey', text: redact(message) })
+const desktop = explorer
+  ? { width: 1280, height: 800 }
+  : { width: 1440, height: 900 }
 const viewport =
-  viewportName === 'mobile'
-    ? { width: 390, height: 844 }
-    : explorer
-      ? { width: 1280, height: 800 }
-      : { width: 1440, height: 900 }
+  viewportName === 'mobile' ? { width: 390, height: 844 } : desktop
 const baseURL = options['base-url']
 
 const report = {
@@ -542,7 +541,9 @@ const work = (async () => {
           { timeout },
         )
       } finally {
-        await handle.dispose().catch(() => {})
+        await handle.dispose().catch(() => {
+          // Navigation may have already destroyed the element handle.
+        })
       }
     }
 
@@ -607,12 +608,11 @@ isOver = true
 for (const record of report.steps) {
   if (record.status === 'running') {
     record.status = 'fail'
-    record.error =
-      outcome.kind === 'timeout'
-        ? 'still running when the run timed out'
-        : outcome.kind === 'signal'
-          ? 'still running when the run was interrupted'
-          : 'did not finish'
+    if (outcome.kind === 'timeout')
+      record.error = 'still running when the run timed out'
+    else if (outcome.kind === 'signal')
+      record.error = 'still running when the run was interrupted'
+    else record.error = 'did not finish'
   }
 }
 let exitCode

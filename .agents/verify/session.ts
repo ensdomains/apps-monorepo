@@ -33,7 +33,7 @@ export function write(path: string, text: string) {
 }
 export const read = (path: string) =>
   existsSync(path) ? readFileSync(path, 'utf8') : ''
-export function command(bin: string, args: string[], allowed = [0]) {
+export function command(bin: string, args: readonly string[], allowed = [0]) {
   const result = spawnSync(bin, args, {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
@@ -111,7 +111,7 @@ export async function locked<T>(
 
 export async function run(
   bin: string,
-  args: string[],
+  args: readonly string[],
   signal: AbortSignal,
   options: { cwd?: string; env?: NodeJS.ProcessEnv; log?: string } = {},
 ) {
@@ -137,14 +137,18 @@ export async function run(
   }
 }
 
-export type Server = { pid: number; port: number; config: string }
+export type Server = {
+  readonly pid: number
+  readonly port: number
+  readonly config: string
+}
 export function startVite(
   app: string,
   env: NodeJS.ProcessEnv,
   log: string,
   config: string,
   port: number,
-  args: string[],
+  args: readonly string[],
 ) {
   const fd = openSync(log, 'w')
   try {
@@ -300,14 +304,14 @@ export async function ready(
   throw new Error(`Vite did not serve ${marker} within ${seconds}s`)
 }
 export type Target = {
-  app: 'manager' | 'explorer'
-  id: string
-  url: string
-  evidence: string
-  head: string
-  slot?: number
-  mode?: string
-  chain?: string
+  readonly app: 'manager' | 'explorer'
+  readonly id: string
+  readonly url: string
+  readonly evidence: string
+  readonly head: string
+  readonly slot?: number
+  readonly mode?: string
+  readonly chain?: string
 }
 
 // Keep each scenario in a fresh process: scripts may install timers, throw or exit.
@@ -340,7 +344,7 @@ export async function scenario(
 }
 
 export async function main(
-  fn: (args: string[], signal: AbortSignal) => Promise<void>,
+  fn: (args: readonly string[], signal: AbortSignal) => Promise<void>,
 ) {
   process.umask(0o077)
   const controller = new AbortController()

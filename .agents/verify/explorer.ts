@@ -49,22 +49,22 @@ const runs = join(state, 'runs')
 const slot = (port: number) => join(state, 'slots', String(port))
 const claim = (port: number) => join(slot(port), 'claim')
 type Session = {
-  id: string
-  checkout: string
-  mode: 'dev' | 'preview' | 'stack'
-  port: number
-  claims: number[]
-  url: string
-  status: 'starting' | 'running' | 'stopped'
-  launcherPid: number
-  pid?: number
-  noApp: boolean
-  head: string
-  fingerprint: string
-  startedAt: string
-  readyAt?: string
-  readyMs?: number
-  failure?: string
+  readonly id: string
+  readonly checkout: string
+  readonly mode: 'dev' | 'preview' | 'stack'
+  readonly port: number
+  readonly claims: readonly number[]
+  readonly url: string
+  readonly status: 'starting' | 'running' | 'stopped'
+  readonly launcherPid: number
+  readonly pid?: number
+  readonly noApp: boolean
+  readonly head: string
+  readonly fingerprint: string
+  readonly startedAt: string
+  readonly readyAt?: string
+  readonly readyMs?: number
+  readonly failure?: string
 }
 const directory = (s: Session) => join(runs, s.id)
 function save(s: Session & { stack?: unknown }) {
@@ -301,9 +301,7 @@ async function startApp(s: Session, signal: AbortSignal) {
   }
   const args = s.mode === 'preview' ? await preview(s, env, signal) : []
   signal.throwIfAborted()
-  s.pid = startVite(app, env, join(dir, 'server.log'), config, s.port, args)
-  save(s)
-  await ready(server(s), signal, title, 120)
+  return startVite(app, env, join(dir, 'server.log'), config, s.port, args)
 }
 async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
   const dir = directory(s)
@@ -348,7 +346,7 @@ async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
         pass('Worker Open Graph image and metadata')
       }
       if (!quick) {
-        await scenario(target(s), join(scripts, 'doctor-smoke.mjs'), signal, {
+        await scenario(target(s), join(scripts, 'doctorSmoke.mjs'), signal, {
           label: 'doctor',
         })
         pass('browser smoke')
@@ -381,8 +379,7 @@ async function stop(s: Session, launching = false) {
   if (s.mode === 'stack') await fork(s, 'down', new AbortController().signal)
   for (const p of s.claims)
     if (read(claim(p)).trim() === directory(s)) rmSync(claim(p))
-  s.status = 'stopped'
-  save(s)
+  save({ ...s, status: 'stopped' })
   console.log(`Stopped ${s.id}. Evidence: ${directory(s)}/evidence`)
 }
 export async function explorerStack(id: string) {
@@ -433,7 +430,7 @@ export async function explorerSession(
 }
 export async function explorer(
   action: string,
-  args: string[],
+  args: readonly string[],
   signal: AbortSignal,
 ) {
   if (action === 'cleanup' && !args.length) {
@@ -470,7 +467,9 @@ export async function explorer(
     (values['no-app'] && !values.fork)
   )
     usage('Expected explorer start [--preview | --fork [--no-app]]')
-  const arg = values.fork ? 'stack' : values.preview ? 'preview' : 'dev'
+  let arg: Session['mode'] = 'dev'
+  if (values.fork) arg = 'stack'
+  if (values.preview) arg = 'preview'
   if (arg === 'stack') {
     try {
       prerequisites()
@@ -478,17 +477,24 @@ export async function explorer(
       usage(message(error))
     }
   }
-  const s = await reserve(arg, Boolean(values['no-app']), signal)
+  let s = await reserve(arg, Boolean(values['no-app']), signal)
   console.log(`RUN_DIR=${directory(s)}`)
   try {
     if (s.mode === 'stack') await fork(s, 'up', signal)
-    if (!s.noApp) await startApp(s, signal)
-    s.status = 'running'
+    if (!s.noApp) {
+      s = { ...s, pid: await startApp(s, signal) }
+      save(s)
+      await ready(server(s), signal, title, 120)
+    }
+    s = { ...s, status: 'running' }
     save(s)
     await doctor(s, signal, false)
-    s.readyAt = new Date().toISOString()
-    s.readyMs = Date.now() - Date.parse(s.startedAt)
-    save(s)
+    const readyAt = new Date().toISOString()
+    save({
+      ...s,
+      readyAt,
+      readyMs: Date.parse(readyAt) - Date.parse(s.startedAt),
+    })
     console.log(
       s.noApp
         ? `ANVIL=http://localhost:${s.claims[1]}\nBIGNAME=http://localhost:${s.claims[2]}`
@@ -496,9 +502,8 @@ export async function explorer(
     )
     console.log(`Session: ${s.id}`)
   } catch (error) {
-    s.failure = message(error)
     try {
-      await stop(s, true)
+      await stop({ ...s, failure: message(error) }, true)
     } catch (cleanup) {
       console.error(`Retry pnpm verify stop ${s.id}: ${message(cleanup)}`)
     }

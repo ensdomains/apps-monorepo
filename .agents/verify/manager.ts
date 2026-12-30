@@ -36,7 +36,7 @@ import {
   write,
 } from './session.ts'
 
-const portBase = 26550
+const PORT_BASE = 26550
 const scripts = join(root, '.agents/skills/verify-manager/scripts')
 const app = join(root, 'apps/manager')
 const config = join(scripts, 'vite.verify.config.mjs')
@@ -45,28 +45,26 @@ const marker = 'placeholder=".eth"'
 const { HOME, TMPDIR, VERIFY_MANAGER_STATE_ROOT } = process.env
 const state =
   VERIFY_MANAGER_STATE_ROOT ||
-  (TMPDIR
-    ? join(TMPDIR, 'verify-manager')
-    : HOME
-      ? join(HOME, '.local/state/verify-manager')
-      : '')
+  (TMPDIR && join(TMPDIR, 'verify-manager')) ||
+  (HOME && join(HOME, '.local/state/verify-manager')) ||
+  ''
 const directory = (id: string) => join(state, 'instances', id)
 const slotPath = (slot: number) => join(state, 'slots', String(slot))
-export const portOf = (slot: number) => portBase + 5 * slot
+export const portOf = (slot: number) => PORT_BASE + 5 * slot
 const owner = (slot: number) => read(join(slotPath(slot), 'owner'))
 const ownerText = (pid: number, id: string) =>
   `pid=${pid}\ninstance=${id}\nworktree=${root}\n`
 type Instance = {
-  id: string
-  slot: number
-  worktree: string
-  port: number
-  pgid: number | 'pending'
-  stack: boolean
-  url: string
-  network?: string
-  head: string
-  started: string
+  readonly id: string
+  readonly slot: number
+  readonly worktree: string
+  readonly port: number
+  readonly pgid: number | 'pending'
+  readonly stack: boolean
+  readonly url: string
+  readonly network?: string
+  readonly head: string
+  readonly started: string
 }
 const meta = (id: string) => join(directory(id), 'meta.json')
 const load = (id: string): Instance => JSON.parse(read(meta(id)))
@@ -213,7 +211,7 @@ async function launch(
   if (!existsSync(join(app, 'node_modules/vite/bin/vite.js')))
     throw new Error('Install Manager dependencies first')
   mkdirSync(join(state, 'slots'), { recursive: true })
-  const m = await locked(join(state, 'claim'), signal, async () => {
+  let m = await locked(join(state, 'claim'), signal, async () => {
     const slots = requested
       ? [Number(requested)]
       : Array.from({ length: 10 }, (_, i) => i)
@@ -289,7 +287,7 @@ async function launch(
       '--mode',
       'development',
     ])
-    m.pgid = pid
+    m = { ...m, pgid: pid }
     write(join(dir, 'pid'), String(pid))
     try {
       write(
@@ -379,7 +377,7 @@ function ensureEvidence() {
 }
 export async function manager(
   action: string,
-  args: string[],
+  args: readonly string[],
   signal: AbortSignal,
 ) {
   if (!state) usage('Set HOME, TMPDIR or VERIFY_MANAGER_STATE_ROOT')

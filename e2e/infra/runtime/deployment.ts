@@ -6,12 +6,12 @@ export const consumers = [
 ]
 
 // Match the pinned bigname manifests for the December 2026 Sepolia deployment.
-type Contract = { address: string }
+type Contract = { readonly address: string }
 export type Deployment = {
-  ensRegistry: Contract
-  ensEthRegistrar: Contract
-  usdc: Contract
-  dai: Contract
+  readonly ensRegistry: Contract
+  readonly ensEthRegistrar: Contract
+  readonly usdc: Contract
+  readonly dai: Contract
 }
 export function checkDeployment(
   forkBlock: number,

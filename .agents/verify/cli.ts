@@ -15,7 +15,11 @@ pnpm verify explorer cleanup
 Explorer drive: [--path /route] [--trace] [--allow-third-party]
 Manager drive: [--consent denied|pending]`
 
-async function drive(target: Target, args: string[], signal: AbortSignal) {
+async function drive(
+  target: Target,
+  args: readonly string[],
+  signal: AbortSignal,
+) {
   const string = { type: 'string' } as const
   const flag = { type: 'boolean' } as const
   const explorer = target.app === 'explorer'
@@ -83,11 +87,10 @@ await main(async ([command, id, ...args], signal) => {
     )
   )
     usage(help)
-  const app = /^m\d-[\w.-]+$/.test(id)
-    ? 'manager'
-    : /^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id)
-      ? 'explorer'
-      : usage(help)
+  const isManager = /^m\d-[\w.-]+$/.test(id)
+  if (!isManager && !/^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id))
+    usage(help)
+  const app = isManager ? 'manager' : 'explorer'
   const session =
     app === 'manager'
       ? (await import('./manager.ts')).managerSession

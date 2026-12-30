@@ -101,7 +101,7 @@ function fixture(context) {
       env: {
         PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
         VERIFY_MANAGER_STATE_ROOT: state,
-        NODE_OPTIONS: '--import=' + join(root, 'fixture.mjs'),
+        NODE_OPTIONS: `--import=${join(root, 'fixture.mjs')}`,
         ...environment,
       },
       encoding: 'utf8',
@@ -151,7 +151,7 @@ it('requires a home only when neither state location is set', (context) => {
 })
 
 it('passes the home fallback to the private fork', (context) => {
-  const { root, run, vite, command } = fixture(context)
+  const { root, run, vite } = fixture(context)
   const environment = {
     HOME: root,
     VERIFY_MANAGER_STATE_ROOT: undefined,
@@ -240,7 +240,7 @@ for (const changed of [true, false]) {
 
 for (const failure of ['FAIL_METADATA', 'FAIL_HANDOFF']) {
   it(`retries fork cleanup after ${failure}`, (context) => {
-    const { command, run, slot, vite } = fixture(context)
+    const { run, slot, vite } = fixture(context)
     const result = run(['manager', 'start', '--fork', '--slot', '3'], {
       COMMAND: vite,
       [failure]: 'yes',
@@ -260,7 +260,7 @@ it('requires Node 24', (context) => {
     old,
     "Object.defineProperty(process.versions,'node',{value:'22.14.0'})",
   )
-  const result = run(['manager', 'list'], { NODE_OPTIONS: '--import=' + old })
+  const result = run(['manager', 'list'], { NODE_OPTIONS: `--import=${old}` })
   assert.equal(result.status, 2)
   assert.match(result.stderr, /Node 24/)
 })
