@@ -140,7 +140,7 @@ test('app-scoped typecheck is allowed in the form the hook recommends', () => {
   )
 })
 
-test('diff review flags added violations and ignores context, comments, and prefix bangs', () => {
+test('diff review leaves type assertions to the linter', () => {
   const diff = [
     'diff --git a/src/pay.ts b/src/pay.ts',
     '--- a/src/pay.ts',
@@ -157,12 +157,11 @@ test('diff review flags added violations and ignores context, comments, and pref
     '',
   ].join('\n')
   const review = reviewDiff(diff)
-  const rules = review.findings.map((finding) => finding.rule)
-  assert.deepEqual(rules, ['no-any', 'no-non-null'])
-  assert.equal(review.decision, 'feedback')
+  assert.deepEqual(review.findings, [])
+  assert.equal(review.decision, 'allow')
 })
 
-test('diff review flags result, effect, client, and test-weakening patterns', () => {
+test('diff review leaves component and test code to the linter', () => {
   const diff = [
     'diff --git a/src/Widget.tsx b/src/Widget.tsx',
     '--- a/src/Widget.tsx',
@@ -185,15 +184,7 @@ test('diff review flags result, effect, client, and test-weakening patterns', ()
     '+    const client = {} as unknown as WalletClient',
     '',
   ].join('\n')
-  const rules = reviewDiff(diff).findings.map((finding) => finding.rule)
-  assert.ok(rules.includes('no-effect-fetch'))
-  assert.ok(rules.includes('no-effect-tx'))
-  assert.ok(rules.includes('no-viem-client'))
-  assert.ok(rules.includes('no-result-try'))
-  assert.ok(rules.includes('no-promise-wrap'))
-  assert.ok(rules.includes('no-loose-matcher'))
-  assert.ok(rules.includes('no-focused-test'))
-  assert.ok(rules.includes('no-suppression'))
+  assert.deepEqual(reviewDiff(diff).findings, [])
 })
 
 test('a clean diff that touches transaction-manager asks for its AGENTS.md', () => {
@@ -604,7 +595,7 @@ test('command bans look at the executable, not quoted text', () => {
   )
 })
 
-test('comment suppressions are reported and duplicate hunks collapse', () => {
+test('single and repeated suppression comments produce no lint feedback', () => {
   const line = [
     'diff --git a/src/a.ts b/src/a.ts',
     '--- a/src/a.ts',
@@ -614,9 +605,9 @@ test('comment suppressions are reported and duplicate hunks collapse', () => {
     '',
   ].join('\n')
   const once = reviewDiff(line)
-  assert.ok(once.findings.some((finding) => finding.rule === 'no-suppression'))
+  assert.deepEqual(once.findings, [])
   const twice = reviewDiff(`${line}${line}`)
-  assert.equal(twice.findings.filter((finding) => finding.rule === 'no-suppression').length, 1)
+  assert.deepEqual(twice.findings, [])
 })
 
 test('spec files run and deleted tests do not', () => {

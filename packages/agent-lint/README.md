@@ -1,8 +1,8 @@
 # agent-lint
 
-A stricter check for the code AI agents write. It is not a requirement: it is good when an agent's change passes it, and an agent pipeline can use it as a gate. Humans' hooks and CI do not run it.
+A stricter check for the code AI agents write. Git hooks run the Biome and GritQL rules as feedback on whole files. Run `pnpm -w lint:agent:fast` for staged paths (the default) or `pnpm -w lint:agent:fast --changed --since=origin/main` for paths changed by commits. Biome reads the working-tree contents of selected paths, including unstaged edits.
 
-It looks only at what a change adds: existing code that breaks a rule never blocks it. That is what lets the rules be stricter than the repo's own gate, which has to pass on all the code already there.
+The full command compares against the base and includes ESLint and TypeScript. It looks only at what a change adds: existing code that breaks a rule never blocks it.
 
 ## Running it
 

@@ -6,8 +6,8 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "agent-lint": "node --max-old-space-size=8192 --experimental-strip-types --disable-warning=ExperimentalWarning src/cli.ts",
-    "docs:rules": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/writeDocs.ts",
+    "agent-lint": "node --max-old-space-size=8192 src/cli.ts",
+    "docs:rules": "node src/writeDocs.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check",
     "test": "vitest",
