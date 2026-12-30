@@ -50,15 +50,15 @@ Use a local engine with BuildKit. [Compose](../../../e2e/infra/docker-compose.bi
 ### Tools for a stack run
 
 ```bash
-.agents/skills/verify-explorer/scripts/stack.sh "$RUN_DIR" status
-.agents/skills/verify-explorer/scripts/stack.sh "$RUN_DIR" cast <cast arguments>
-.agents/skills/verify-explorer/scripts/stack.sh "$RUN_DIR" api /v1/names/<name>
+pnpm verify status <session>
+pnpm --silent verify cast <session> <cast arguments>
+pnpm --silent verify api <session> /v1/names/<name>
 ```
 
 - `status`: Anvil's head, safe and finalized blocks; bigname's `indexed_block` and status; the runner's state and its terminal errors.
 - `cast`: runs against the session's Anvil, on the host for native forks or inside the Anvil container otherwise (`cast call`, `cast send --unlocked --from <account>`, `cast rpc`, `cast keccak`, `cast block`).
 - `api`: a GET on the run's bigname API.
-- `cast` and `api` keep their output in `evidence/chain/<time>-<command>.txt` and print `STACK_EVIDENCE=<file>` last. Exit 0 when the call succeeded.
+- `cast` and `api` keep their output in `evidence/chain/<time>-<command>-<pid>.txt` and print `STACK_EVIDENCE=<file>` last. Exit 0 when the call succeeded. Use `--silent` to prevent pnpm from echoing arguments before redaction. Never pass secrets as arguments.
 - For ad hoc requests to Anvil or bigname, use loopback and the corresponding port from `chain.json` (`anvilPort` or `apiPort`). `run.json` holds session details and port claims. Stop sessions that only have an embedded fork manifest with their original launcher before upgrading.
 
 ## Doctor
@@ -68,7 +68,7 @@ pnpm verify doctor <session>
 pnpm verify doctor <session> --quick
 ```
 
-The shared Node runtime checks the run directory, claims, Vite process group, loopback listeners and home page. Preview also checks the build fingerprint and Open Graph response. Stack mode verifies Docker ownership, the Anvil and API port bindings, Sepolia and bigname catch-up. Use `stack.sh "$RUN_DIR" status` for detailed head, finality and runner diagnostics.
+The shared Node runtime checks the run directory, claims, Vite process group, loopback listeners and home page. Preview also checks the build fingerprint and Open Graph response. Stack mode verifies Docker ownership, the Anvil and API port bindings, Sepolia and bigname catch-up. Use `pnpm verify status <session>` for detailed head, finality and runner diagnostics.
 
 The default doctor runs a desktop browser smoke check. `--quick` skips the browser. Reports go to `evidence/doctor-<time>.txt`. A failed check exits nonzero.
 
@@ -170,21 +170,21 @@ How to write it:
 ## Probe (Worker routes)
 
 ```bash
-.agents/skills/verify-explorer/scripts/probe.sh "$RUN_DIR" <path> [--label text] [--accept html|any] [--expect-status N] [--expect-type type]
+pnpm verify probe <session> <path> [--label text] [--accept html|any] [--expect-status N] [--expect-type type]
 ```
 
 - Use a preview run. In a dev run every path returns the app HTML.
 - Requests `http://localhost:P<path>`. `--accept html` sends a browser `Accept` header; `any` (the default) sends `*/*`.
-- Writes `evidence/probes/<UTC time>-<label>/`: `request.txt`, `status.txt`, `response-headers.txt`, `body.<ext>` (`png`, `html`, `json`, `txt`, ... from the content type) and `summary.txt`. The label defaults to the path.
-- The summary reports status, type, bytes, time and `cache-control`. For PNGs it adds dimensions (`file`). For HTML it adds `<title>`, `og:title`, `og:image`, `og:image:alt` and `og:description`.
+- Writes `evidence/probes/<UTC time>-<label>-<suffix>/`: `request.txt`, `status.txt`, `response-headers.txt`, `body.<ext>` (`png`, `html`, `json`, `txt`, ... from the content type) and `summary.txt`. The label defaults to the path. Interrupted transfers retain `body.raw`.
+- The summary reports status, type, bytes, time and `cache-control`. For PNGs it adds dimensions. For HTML it adds `<title>`, `og:title`, `og:image`, `og:image:alt` and `og:description`.
 - Exit 0: every expectation held. Exit 1: an expectation failed. Exit 2: bad usage, the run is not alive, or its port is outside `VERIFY_EXPLORER_PORTS` or not held by the run.
 - `--expect-type image/png` matches a prefix of the content type.
 
 ## Evidence
 
 - Cite the evidence folder and `video.webm` for each run. Review recordings for private information before sharing.
-- Exercise the real user path: search, links, buttons and the sidebar, the way a user reaches the feature. No internal setters, test-only endpoints or storage edits. On a stack run, setting up the chain with `stack.sh cast` (a balance, a mined block) is allowed around a drive, never in place of the user action the feature is about.
-- On a stack run, check a write on the chain (`stack.sh cast call`) and in bigname (`stack.sh api`) as well as on the page, and cite the `evidence/chain/` files.
+- Exercise the real user path: search, links, buttons and the sidebar, the way a user reaches the feature. No internal setters, test-only endpoints or storage edits. On a stack run, setting up the chain with `pnpm --silent verify cast <session>` (a balance, a mined block) is allowed around a drive, never in place of the user action the feature is about.
+- On a stack run, check a write on the chain (`pnpm --silent verify cast <session> call`) and in bigname (`pnpm --silent verify api <session>`) as well as on the page, and cite the `evidence/chain/` files.
 - Capture the action and the resulting state: a step per user action, each with its screenshot and ARIA snapshot. Assert the end state (URL, heading, row, message), not only that a page loaded.
 - Verify side effects alongside what is visible: for the Worker, the response headers and body files; for pages, `network.jsonl` and `console.jsonl`.
 - Mocks only where a production boundary already isolates the external system. The default third-party block is the only one here; say so when a proof depends on analytics, Intercom or WalletConnect events and rerun with `--allow-third-party`.

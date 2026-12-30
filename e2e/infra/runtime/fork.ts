@@ -25,7 +25,7 @@ const worktree = resolve(import.meta.dirname, '../../..')
 const infra = join(worktree, 'e2e/infra')
 const native = join(infra, 'runtime/native.sh')
 
-function nativeAnvil(
+export function nativeAnvil(
   action: 'start' | 'status' | 'stop',
   path: string,
   run: Run,
@@ -60,7 +60,7 @@ export type Run = Identity & {
   readonly bignameImage: string
   readonly status: 'starting' | 'ready' | 'stopped'
 }
-function engine() {
+export function engine() {
   return docker(['info', '--format', '{{.ID}}'], 'Docker is unavailable.')
 }
 
@@ -111,17 +111,24 @@ async function waitFor(
   throw new Error(`Timed out waiting for ${description}.`)
 }
 
-async function health(run: Run, signal: AbortSignal, diagnostics = false) {
-  const anvil = run.native ? undefined : runningService(run, 'anvil')
+export function checkApiPort(run: Run) {
   const api = runningService(run, 'bigname-api')
   if (
-    (anvil &&
-      docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
-        `127.0.0.1:${run.anvilPort}`) ||
     docker(['port', api, '3000'], 'Cannot inspect bigname.') !==
-      `127.0.0.1:${run.apiPort}`
+    `127.0.0.1:${run.apiPort}`
   )
     throw new Error('Private fork ports changed.')
+}
+
+async function health(run: Run, signal: AbortSignal, diagnostics = false) {
+  const anvil = run.native ? undefined : runningService(run, 'anvil')
+  if (
+    anvil &&
+    docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
+      `127.0.0.1:${run.anvilPort}`
+  )
+    throw new Error('Private fork ports changed.')
+  checkApiPort(run)
   const runner = runningService(run, 'bigname-runner')
   if (
     docker(

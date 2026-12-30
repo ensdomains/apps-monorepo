@@ -22,7 +22,7 @@ function invoke(
     : result.stdout.trim()
 }
 
-function localDocker() {
+export function localDocker() {
   if ('DOCKER_HOST' in process.env || 'DOCKER_CONFIG' in process.env)
     throw new Error(
       'Use the local Docker context without host or config overrides.',

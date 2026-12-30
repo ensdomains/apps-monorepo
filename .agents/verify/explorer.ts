@@ -10,6 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
 import { manageFork, readReadyFork } from '../../e2e/infra/runtime/fork.ts'
+import { chainCommand, probe } from './inspect.ts'
 import {
   alive,
   checkServer,
@@ -163,15 +164,19 @@ async function fork(
     },
   })
 }
+function portRange() {
+  const range = process.env.VERIFY_EXPLORER_PORTS || '26600-26649'
+  const [lo, hi] = range.split('-').map(Number)
+  if (!/^\d+-\d+$/.test(range) || lo < 1024 || hi > 65535 || lo > hi)
+    usage('Invalid VERIFY_EXPLORER_PORTS')
+  return { lo, hi, range }
+}
 async function reserve(
   mode: Session['mode'],
   noApp: boolean,
   signal: AbortSignal,
 ) {
-  const range = process.env.VERIFY_EXPLORER_PORTS || '26600-26649'
-  const [lo, hi] = range.split('-').map(Number)
-  if (!/^\d+-\d+$/.test(range) || lo < 1024 || hi > 65535 || lo > hi)
-    usage('Invalid VERIFY_EXPLORER_PORTS')
+  const { lo, hi, range } = portRange()
   mkdirSync(runs, { recursive: true })
   mkdirSync(join(state, 'slots'), { recursive: true })
   mkdirSync(join(state, 'locks'), { recursive: true })
@@ -303,6 +308,10 @@ async function startApp(s: Session, signal: AbortSignal) {
   signal.throwIfAborted()
   return startVite(app, env, join(dir, 'server.log'), config, s.port, args)
 }
+const ownsPorts = (s: Session) =>
+  s.status === 'running' &&
+  s.claims.every((p) => read(claim(p)).trim() === directory(s))
+
 async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
   const dir = directory(s)
   mkdirSync(join(dir, 'evidence'), { recursive: true })
@@ -313,11 +322,7 @@ async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
     console.log(`PASS ${text}`)
   }
   try {
-    if (
-      s.status !== 'running' ||
-      s.claims.some((p) => read(claim(p)).trim() !== dir)
-    )
-      throw new Error('Session is stopped or lost its ports')
+    if (!ownsPorts(s)) throw new Error('Session is stopped or lost its ports')
     if (s.mode === 'stack') {
       await fork(s, 'status', signal)
       pass('private Sepolia fork and bigname at chain head')
@@ -382,16 +387,44 @@ async function stop(s: Session, launching = false) {
   save({ ...s, status: 'stopped' })
   console.log(`Stopped ${s.id}. Evidence: ${directory(s)}/evidence`)
 }
+export async function inspectExplorer(
+  id: string,
+  action: 'probe' | 'cast' | 'api',
+  args: readonly string[],
+  signal: AbortSignal,
+) {
+  const s = load(join(runs, id))
+  const dir = directory(s)
+  if (!ownsPorts(s)) usage('Session is stopped or lost its ports')
+  if (action === 'probe') {
+    const { lo, hi } = portRange()
+    if (s.noApp || s.port < lo || s.port > hi)
+      usage('Expected an app server in the configured port range')
+    try {
+      checkServer(server(s))
+      await probe(join(dir, 'evidence'), s, args, signal)
+      return
+    } catch (error) {
+      usage(message(error))
+    }
+  }
+  if (s.mode !== 'stack') usage('Expected a private Explorer fork')
+  const path = join(dir, 'chain.json')
+  let run: ReturnType<typeof readReadyFork>
+  try {
+    run = readReadyFork(path, forkIdentity(s))
+  } catch (error) {
+    usage(message(error))
+  }
+  return chainCommand(dir, run, action, args, signal)
+}
+
 export async function explorerStack(
   id: string,
   check: 'manifest' | 'health' = 'health',
 ) {
   const s = load(join(runs, id))
-  if (
-    s.mode !== 'stack' ||
-    s.status !== 'running' ||
-    s.claims.some((p) => read(claim(p)).trim() !== directory(s))
-  )
+  if (s.mode !== 'stack' || !ownsPorts(s))
     throw new Error('Expected an owned, running stack')
   const identity = forkIdentity(s)
   if (check === 'manifest')

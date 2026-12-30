@@ -19,7 +19,7 @@ When a link to the Explorer is shared, chat apps and crawlers read the page HTML
 - Open an `/og/...png` URL directly in a browser.
 - Neither path runs in dev mode.
 
-## Driving it with probe.sh
+## Driving it with pnpm verify probe
 
 Preconditions:
 
@@ -27,9 +27,9 @@ Preconditions:
 - `gregskril.eth` has the text record `avatar` = `https://gregskril.com/img/profile.jpg` and is owned by `0x179A862703a4adfb29896552DF9e307980D19285` (baseline).
 - `P` below is the run's port.
 
-Each command below runs as `.agents/skills/verify-explorer/scripts/probe.sh "$RUN_DIR" <arguments>`.
+Each command below runs as `pnpm verify probe <session> <arguments>`.
 
-- **Default card (`og-default`).** `/og/default.png --expect-status 200 --expect-type image/png`. Summary: `image: PNG image data, 2400 x 1260`, `cache-control: public, max-age=3600, s-maxage=3600`.
+- **Default card (`og-default`).** `/og/default.png --expect-status 200 --expect-type image/png`. Summary: `image: 2400 x 1260`, `cache-control: public, max-age=3600, s-maxage=3600`.
 - **Name card (`og-name`).** `/og/gregskril.eth.png --expect-status 200 --expect-type image/png`. Summary: `1200 x 630`. Open `body.png`: the card shows the avatar photo, `gregskril.eth` and the owner address. The first request takes about 1 to 2 s (RPC reads and the avatar fetch).
 - **Address card (`og-addr`).** `/og/addr/0x179A862703a4adfb29896552DF9e307980D19285.png --expect-status 200 --expect-type image/png`. Summary: `1200 x 630`. `body.png` shows an `address` chip and the full address.
 - **TLD card (`og-tld`).** `/og/tld/eth.png --expect-status 200 --expect-type image/png`. Summary: `1200 x 630`.
@@ -47,7 +47,7 @@ Each command below runs as `.agents/skills/verify-explorer/scripts/probe.sh "$RU
 - The `og:image` URL is always `https://<request host>/...`, so under the local http preview it reads `https://localhost:P/...` and does not load as written; probe the path itself over http.
 - The static default card is 2400x1260 and every rendered card is 1200x630. Compare cards by the dimensions in the summary.
 - `--accept any` sends `*/*`, which the Worker treats as a navigation: a page path then returns the injected HTML, the same as `--accept html`.
-- The Worker ignores the method: a POST to `/og/default.png` returns the image. A POST to a page path returns 405 from the asset layer. `probe.sh` sends GET only; check another method with `curl -X POST http://localhost:P/<path>`.
+- The Worker ignores the method: a POST to `/og/default.png` returns the image. A POST to a page path returns 405 from the asset layer. `pnpm verify probe` sends GET only; check another method with `curl -X POST http://localhost:P/<path>`.
 - Name lookups never fail the page (from the Worker code; not forced in a run): when RPC reads fail, a name page still returns 200 with the description `ENS profile for <name>`, and a card whose avatar cannot load is rendered without it. Confirm the avatar in `body.png` and `og:image:alt` in the summary.
 - Responses carry `cf-cache-status: HIT` locally; it is not a real cache hit.
 - `/assets/*`, `/icons/*` and `/client/*` skip the Worker and come from the asset store; an unknown file there returns the app HTML with status 200.

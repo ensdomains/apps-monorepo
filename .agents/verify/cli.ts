@@ -9,6 +9,10 @@ pnpm verify explorer start [--fork [--no-app] | --preview]
 pnpm verify check <session> [search]
 pnpm verify drive <session> <script.mjs> [--viewport desktop|mobile|both] [--wallet] [--label text] [--timeout seconds]
 pnpm verify doctor <session> [--quick]
+pnpm verify probe <explorer-session> /path [--accept html|any] [--label text] [--expect-status N] [--expect-type type]
+pnpm verify status <explorer-session>
+pnpm verify cast <explorer-session> <cast arguments>
+pnpm verify api <explorer-session> /path
 pnpm verify stop <session>
 pnpm verify manager list
 pnpm verify explorer cleanup
@@ -75,7 +79,20 @@ await main(async ([command, id, ...args], signal) => {
     return (await import('./manager.ts')).manager(id, args, signal)
   if (command === 'explorer')
     return (await import('./explorer.ts')).explorer(id, args, signal)
-  if (!['check', 'doctor', 'stop', 'drive', 'status'].includes(command) || !id)
+  if (!id) usage(help)
+  const isManager = /^m\d-[\w.-]+$/.test(id)
+  if (!isManager && !/^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id))
+    usage(help)
+  if (command === 'probe' || command === 'cast' || command === 'api') {
+    if (isManager || !args.length) usage(help)
+    return (await import('./explorer.ts')).inspectExplorer(
+      id,
+      command,
+      args,
+      signal,
+    )
+  }
+  if (!['check', 'doctor', 'stop', 'drive', 'status'].includes(command))
     usage(help)
   if (
     command !== 'drive' &&
@@ -86,9 +103,6 @@ await main(async ([command, id, ...args], signal) => {
         (command === 'doctor' && args[0] === '--quick'))
     )
   )
-    usage(help)
-  const isManager = /^m\d-[\w.-]+$/.test(id)
-  if (!isManager && !/^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id))
     usage(help)
   const app = isManager ? 'manager' : 'explorer'
   const session =
