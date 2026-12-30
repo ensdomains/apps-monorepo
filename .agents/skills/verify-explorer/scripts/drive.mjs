@@ -7,6 +7,7 @@
 // --wallet (stack runs only): the headless wallet of the browser tests, on the run's own Anvil.
 // Exit 0: the script passed at every viewport. 1: it failed. 2: harness or run-health error.
 import { execFileSync, spawn } from 'node:child_process'
+import { createHook } from 'node:async_hooks'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -43,7 +44,9 @@ const isThirdParty = (url) => {
   return THIRD_PARTY_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
 }
 
+let isHarnessError = false
 const harnessError = (message) => {
+  isHarnessError = true
   console.error(`drive: ${message}`)
   process.exit(2)
 }
@@ -226,12 +229,11 @@ const fullFfmpeg = () => {
 }
 
 // One conversion, ended through its own child handle when its time limit passes.
-const convertToGif = (ffmpeg, input, output, { fps, width }, limitMs) =>
+const runFfmpeg = (ffmpeg, args, limitMs) =>
   new Promise((resolve) => {
-    const filter = `fps=${fps},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5`
     const child = spawn(
       ffmpeg,
-      ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-vf', filter, '-loop', '0', output],
+      ['-hide_banner', '-loglevel', 'error', '-y', ...args],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     )
     let stderr = ''
@@ -263,6 +265,19 @@ const convertToGif = (ffmpeg, input, output, { fps, width }, limitMs) =>
         })
     })
   })
+
+// Two calls, first the palette: one call for both keeps every picture in memory.
+const convertToGif = async (ffmpeg, input, output, { fps, width }, limitMs) => {
+  const deadline = Date.now() + limitMs
+  const palette = `${output}.palette.png`
+  const scale = `fps=${fps},scale=${width}:-2:flags=lanczos`
+  const first = await runFfmpeg(ffmpeg, ['-i', input, '-vf', `${scale},palettegen=stats_mode=diff`, palette], limitMs)
+  const outcome = first.ok
+    ? await runFfmpeg(ffmpeg, ['-i', input, '-i', palette, '-lavfi', `${scale}[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=5`, '-loop', '0', output], deadline - Date.now())
+    : first
+  fs.rmSync(palette, { force: true })
+  return outcome
+}
 
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
@@ -344,13 +359,94 @@ const slug = (text) =>
 const rel = (dir, file) => path.relative(dir, file)
 const appendJsonl = (file, entry) =>
   fs.appendFileSync(file, `${JSON.stringify(entry)}\n`)
-const trim = (url) => (url.length > 300 ? `${url.slice(0, 300)}...` : url)
+// Cuts key-like values (20 or more letters and digits, such as an RPC key) and user:key@ from every URL.
+// Names, file names, addresses and hashes stay, since they are evidence.
+const cutKeys = (text) =>
+  String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
+    url.replace(/^(\w+:\/\/)[^/?#]*@/, '$1<key>@').replace(/([/=])(?!0x[\da-fA-F]+(?![\w-]|\.\w))[\w-]{20,}(?![\w-]|\.\w)/g, '$1<key>'),
+  )
+const trim = (address) => {
+  const url = cutKeys(address)
+  return url.length > 300 ? `${url.slice(0, 300)}...` : url
+}
 
 const uniqueDir = (base) => {
   let dir = base
   for (let n = 2; fs.existsSync(dir); n++) dir = `${base}-${n}`
   fs.mkdirSync(dir, { recursive: true })
   return dir
+}
+
+// What the script starts must be over when it returns. A call that is still running then rejects,
+// and Node reports that rejection only if nothing in the script waits for the call.
+const watchScript = () => {
+  let endScript
+  const scriptEnd = new Promise((done) => {
+    endScript = done
+  })
+  const untilEnd = (name, result) =>
+    typeof result?.then === 'function'
+      ? Promise.race([result, scriptEnd.then(() => { throw new Error(`${name} was still running when the script returned`) })])
+      : result
+  const awaited = (name, call) => (...args) => untilEnd(name, call(...args))
+
+  const checkedMatchers = (matchers, isPromise) => new Proxy({}, {
+    get: (_target, name) => {
+      const matcher = matchers[name]
+      if (typeof matcher === 'object') return checkedMatchers(matcher, isPromise && name === 'not')
+      if (typeof matcher !== 'function') return matcher
+      return (...args) => {
+        if (isPromise) throw new Error(`expect got a promise before ${name}: await the value first`)
+        return untilEnd(`expect ${name}`, matcher(...args))
+      }
+    },
+  })
+  const checkedExpect = (original) => new Proxy(original, {
+    apply: (_target, _self, args) => checkedMatchers(original(...args), typeof args[0]?.then === 'function'),
+    get: (_target, name) => {
+      if (name === 'poll') return (...args) => checkedMatchers(original.poll(...args), false)
+      if (name === 'soft') return (...args) => checkedMatchers(original.soft(...args), typeof args[0]?.then === 'function')
+      if (name === 'configure' || name === 'extend') return (...args) => checkedExpect(original[name](...args))
+      return original[name]
+    },
+  })
+
+  // Timers and requests that the script or a module of its own starts, not the runner or a package.
+  const calledByScript = () => {
+    const callers = String(new Error().stack).split('\n').slice(1)
+    return callers.find((line) => line.includes(import.meta.url) === false && /node:|\(<anonymous>\)/.test(line) === false)?.includes('/node_modules/') === false
+  }
+  const timers = new Map()
+  const hook = createHook({
+    init: (id, type, _trigger, timer) => {
+      if (type === 'Timeout' && calledByScript()) timers.set(id, timer)
+    },
+    // A timer is over once it fires, an interval only when it is cleared.
+    before: (id) => {
+      if (!timers.get(id)?._repeat) timers.delete(id)
+    },
+    destroy: (id) => timers.delete(id),
+  }).enable()
+  const { fetch } = globalThis
+  globalThis.fetch = (...args) => (calledByScript() ? untilEnd('fetch', fetch(...args)) : fetch(...args))
+
+  return {
+    awaited,
+    checkedExpect,
+    // Ends the script's calls. True when a timer of the script is still running.
+    finish: async () => {
+      // One turn, so that a timer the script has just cleared is gone.
+      await new Promise(setImmediate)
+      endScript()
+      await new Promise(setImmediate)
+      // AbortSignal.timeout has a timer that nobody can clear, and Node does not wait for it either.
+      return [...timers.values()].some((timer) => timer.hasRef())
+    },
+    stop: () => {
+      hook.disable()
+      globalThis.fetch = fetch
+    },
+  }
 }
 
 const runViewport = async ({
@@ -360,7 +456,6 @@ const runViewport = async ({
   runDir,
   scriptFile,
   scriptName,
-  mod,
   viewportName,
   args,
   stack,
@@ -387,8 +482,8 @@ const runViewport = async ({
   const result = {
     script: scriptName,
     scriptFile,
-    feature: mod.meta?.feature ?? null,
-    title: mod.meta?.title ?? null,
+    feature: null,
+    title: null,
     viewport: viewportName,
     viewportSize: options.viewport,
     label: args.label || null,
@@ -415,6 +510,47 @@ const runViewport = async ({
       ? { accounts: walletKit.addresses, chainId: stack.chainId, approvals: 0 }
       : null,
   }
+
+  // A promise the script did not await can reject after its step, or when the context closes.
+  let lateError = null
+  const keepLateError = (error) => {
+    lateError ??= `a promise the script did not await was rejected: ${String(error?.stack ?? error)}`
+  }
+  process.on('unhandledRejection', keepLateError)
+  // A throw in an event listener or a timer of the script ends the script as a failure.
+  let interrupt
+  const interrupted = new Promise((_done, reject) => {
+    interrupt = reject
+  })
+  interrupted.catch(() => {})
+  const keepThrow = (error) => {
+    lateError ??= `the script threw outside its own flow: ${String(error?.stack ?? error)}`
+    interrupt(lateError)
+  }
+  process.on('uncaughtException', keepThrow)
+  // A script that ends the process itself, for example with process.exit(), gets a report too.
+  const reportExit = () => {
+    if (isHarnessError) return
+    result.status = 'fail'
+    result.error = 'the process ended before the run did, for example through process.exit()'
+    result.video = null
+    result.gif = { status: 'none', reason: 'the process ended before the run did' }
+    for (const entry of result.steps) {
+      if (!entry.ok) entry.error ??= 'did not finish'
+    }
+    fs.writeFileSync(path.join(dir, 'result.json'), `${JSON.stringify(result, null, 2)}\n`)
+    writeSummary(dir, result)
+    printResult(dir, result)
+    process.exitCode = 1
+  }
+  process.on('exit', reportExit)
+
+  // Imported only now, since the script can end the process or throw at its top level too.
+  const mod = await Promise.race([interrupted, import(pathToFileURL(scriptFile).href)])
+  if (typeof mod.default !== 'function')
+    harnessError(`${scriptFile} has no default export function`)
+  result.feature = mod.meta?.feature ?? null
+  result.title = mod.meta?.title ?? null
 
   // VERIFY_EXPLORER_CHROMIUM: a Chromium executable to use instead of the build the pinned Playwright expects.
   const browser = await chromium.launch({
@@ -489,18 +625,32 @@ const runViewport = async ({
   ) => {
     if (!wallet) throw new Error('approve() needs --wallet on a stack run')
     let timer
+    // The wallet library only prints a transaction that fails, and its authorize then never returns.
+    const print = console.error
+    const failure = new Promise((resolve) => {
+      console.error = (...details) => {
+        print(...details)
+        if (details[0] === 'Error submitting transaction')
+          resolve(`failed: ${details[1]?.shortMessage ?? details[1]}`)
+      }
+    })
     const outcome = await Promise.race([
       wallet.authorize(kind).then(() => 'approved'),
+      failure,
       new Promise((resolve) => {
         timer = setTimeout(() => resolve('timeout'), timeoutMs)
       }),
-    ])
+    ]).finally(() => {
+      console.error = print
+    })
     clearTimeout(timer)
     appendJsonl(walletFile, {
       time: new Date().toISOString(),
       kind,
-      outcome,
+      outcome: cutKeys(outcome),
     })
+    if (outcome.startsWith('failed'))
+      throw new Error(`the approved ${kind} ${outcome}`)
     if (outcome !== 'approved')
       throw new Error(`no ${kind} request reached the wallet and was sent within ${timeoutMs / 1000} s`)
     result.wallet.approvals++
@@ -527,7 +677,7 @@ const runViewport = async ({
     appendJsonl(consoleFile, {
       time: new Date().toISOString(),
       type: message.type(),
-      text: message.text(),
+      text: cutKeys(message.text()),
       location: message.location()?.url ? trim(message.location().url) : null,
     })
   })
@@ -536,8 +686,8 @@ const runViewport = async ({
     appendJsonl(consoleFile, {
       time: new Date().toISOString(),
       type: 'pageerror',
-      text: error.message,
-      stack: error.stack ?? null,
+      text: cutKeys(error.message),
+      stack: error.stack ? cutKeys(error.stack) : null,
     })
   })
 
@@ -554,7 +704,9 @@ const runViewport = async ({
   }
 
   let stepNumber = 0
+  let isOver = false
   const step = async (label, fn) => {
+    if (isOver) throw new Error('the run has ended')
     stepNumber++
     const base = `${String(stepNumber).padStart(2, '0')}-${slug(label)}`
     const entry = { n: stepNumber, label, ok: false }
@@ -562,11 +714,11 @@ const runViewport = async ({
     console.log(`  step ${base}`)
     try {
       const value = await fn()
-      entry.ok = true
+      if (!isOver) entry.ok = true
       Object.assign(entry, await capture(base))
       return value
     } catch (error) {
-      entry.error = String(error?.message ?? error).split('\n')[0]
+      entry.error = cutKeys(error?.message ?? error).split('\n')[0]
       Object.assign(entry, await capture(`${base}-failure`))
       throw error
     }
@@ -577,11 +729,12 @@ const runViewport = async ({
     console.log(`  note ${entry.text}`)
   }
 
+  const watch = watchScript()
   try {
-    await mod.default({
+    await Promise.race([interrupted, mod.default({
       page,
-      expect,
-      step,
+      expect: watch.checkedExpect(expect),
+      step: watch.awaited('step', step),
       note,
       baseURL: run.url,
       viewport: viewportName,
@@ -589,21 +742,31 @@ const runViewport = async ({
       stack,
       wallet,
       accounts: walletKit?.addresses ?? [],
-      approve,
-      connectWallet,
-      switchAccount,
+      approve: watch.awaited('approve', approve),
+      connectWallet: watch.awaited('connectWallet', connectWallet),
+      switchAccount: watch.awaited('switchAccount', switchAccount),
       Web3RequestKind: kinds,
-    })
+    })])
+    const hasTimer = await watch.finish()
+    if (lateError === null && hasTimer)
+      throw new Error('a timer of the script was still running when it returned: await it or clear it')
     if (mod.meta?.failOnPageError && result.pageErrors > 0) {
       throw new Error(
         `${result.pageErrors} uncaught page error(s), see console.jsonl`,
       )
     }
+    if (result.steps.length === 0)
+      throw new Error('the script ran no step, so it checked nothing')
     result.status = 'pass'
   } catch (error) {
     result.error = String(error?.stack ?? error)
   }
-  result.finalUrl = page.url()
+  isOver = true
+  watch.stop()
+  for (const entry of result.steps) {
+    if (!entry.ok) entry.error ??= 'did not finish'
+  }
+  result.finalUrl = cutKeys(page.url())
   if (args.trace)
     await context.tracing
       .stop({ path: path.join(dir, 'trace.zip') })
@@ -611,11 +774,26 @@ const runViewport = async ({
   const video = page.video()
   await context.close()
   await browser.close()
-  if (video) fs.renameSync(await video.path(), path.join(dir, 'video.webm'))
+  // Playwright throws here when a very short run recorded no picture.
+  const recording = await video?.path().catch(() => null)
+  if (recording && fs.existsSync(recording)) fs.renameSync(recording, path.join(dir, 'video.webm'))
+  if (lateError) {
+    result.status = 'fail'
+    result.error ??= lateError
+  }
+  // A failed step fails the run, also when the script caught its error.
+  const failed = result.steps.find((entry) => entry.error !== undefined)
+  if (failed) {
+    result.status = 'fail'
+    result.error ??= `step ${failed.n} failed: ${failed.error}`
+  }
+  if (result.error) result.error = cutKeys(result.error)
   result.finishedAt = new Date().toISOString()
   // The GIF never changes the verdict.
   if (!fs.existsSync(path.join(dir, 'video.webm'))) {
     result.video = null
+    result.status = 'fail'
+    result.error ??= 'no video was written'
     result.gif = { status: 'none', reason: 'no video was written' }
   } else if (args.noGif) {
     result.gif = { status: 'skipped', reason: '--no-gif' }
@@ -630,12 +808,20 @@ const runViewport = async ({
     `${JSON.stringify(result, null, 2)}\n`,
   )
   writeSummary(dir, result)
-  console.log(`RESULT=${result.status} ${scriptName} ${viewportName}`)
+  // Until here, since a timer of the script can throw while the GIF is made.
+  process.off('unhandledRejection', keepLateError)
+  process.off('uncaughtException', keepThrow)
+  process.off('exit', reportExit)
+  printResult(dir, result)
+  return result.status === 'pass'
+}
+
+const printResult = (dir, result) => {
+  console.log(`RESULT=${result.status} ${result.script} ${result.viewport}`)
   if (result.status !== 'pass')
     console.log(`ERROR=${String(result.error).split('\n')[0]}`)
   console.log(gifLine(dir, result.gif))
   console.log(`EVIDENCE=${dir}`)
-  return result.status === 'pass'
 }
 
 const writeSummary = (dir, result) => {
@@ -696,9 +882,6 @@ const main = async () => {
   const run = readRun(runDir)
   const scriptFile = resolveScript(args.script)
   const scriptName = slug(path.basename(scriptFile).replace(/\.m?js$/, ''))
-  const mod = await import(pathToFileURL(scriptFile).href)
-  if (typeof mod.default !== 'function')
-    harnessError(`${scriptFile} has no default export function`)
 
   const require = createRequire(path.join(CHECKOUT, 'e2e', 'package.json'))
   const { chromium, expect: baseExpect } = require('@playwright/test')
@@ -723,7 +906,6 @@ const main = async () => {
       runDir,
       scriptFile,
       scriptName,
-      mod,
       viewportName,
       args,
       stack,
