@@ -3,9 +3,11 @@ import { CircleAlert } from 'lucide-react'
 import { match } from 'ts-pattern'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { MessageCard } from '@/components/ui/message-card'
+import { dnsRegistrarV2 } from '@/config'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { getTLD, isClaimable } from '@/utils/ens/tldHelpers'
 import { isAscii } from '@/utils/token/ascii'
+import { isAlreadyImported } from '../helpers/dnsClaim'
 import { getDnsTldStatusQueryOptions } from '../queries/getDnsTldStatus'
 import type { DnsImportStep, DnsImportType } from '../types'
 import { CustomTldMessage } from './CustomTldMessage'
@@ -83,7 +85,7 @@ export const DnsImportFlow = ({
     return <CustomTldMessage tld={getTLD(name)} />
   }
 
-  if (ownerQuery.data) {
+  if (isAlreadyImported(ownerQuery.data, dnsRegistrarV2 !== null)) {
     return (
       <MessageCard
         icon={<CircleAlert className="size-6" strokeWidth={1.5} />}

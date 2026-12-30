@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_ENS_NETWORK?: string
   readonly VITE_RPC_URL?: string
   readonly VITE_BIGNAME_API_URL?: string
+  /** The v2 DNS registrar. Unset: DNS imports use the v1 registrar. */
+  readonly VITE_DNS_REGISTRAR_V2?: string
   readonly VITE_TIME_TRAVEL?: string
   readonly VITE_TIME_TRAVEL_RPC?: string
   readonly VITE_DQA?: string

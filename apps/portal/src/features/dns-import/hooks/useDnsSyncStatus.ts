@@ -1,5 +1,6 @@
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Address, isAddressEqual } from 'viem'
+import { dnsRegistrarV2 } from '@/config'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { isClaimable } from '@/utils/ens/tldHelpers'
 import { getDnsOwnerQueryOptions } from '../queries/getDnsOwner'
@@ -37,10 +38,15 @@ export const useDnsSyncStatus = ({
 }: UseDnsSyncStatusParams) => {
   const queryClient = useQueryClient()
 
-  // DNS import writes to the v1 registry, so only v1-owned DNS 2LDs can be
-  // out of sync. (v2 has no DNS registrar yet.)
-  const isApplicable =
+  const isDnsManaged =
     isClaimable(name) && protocolVersion === 'ENSv1' && !!manager
+  // A v2 name can be out of sync too, once the v2 DNS registrar is set.
+  const isApplicable =
+    isDnsManaged ||
+    (dnsRegistrarV2 !== null &&
+      isClaimable(name) &&
+      protocolVersion === 'ENSv2' &&
+      !!manager)
 
   // Non-strict: any lookup failure returns null — for detection, an unreadable
   // record simply means there is nothing to compare against.
@@ -80,13 +86,13 @@ export const useDnsSyncStatus = ({
     status,
     dnsOwner,
     /**
-     * Whether the name is an onchain-imported DNS 2LD at all — true even when
+     * Whether the name is a DNS 2LD that ENSv1 imported at all — true even when
      * the `_ens` record is unreadable, which `status` deliberately flattens
      * into `not-applicable`. Callers that describe the *roles* (the owner row
      * naming the DNS Owner and the Manager separately) need the distinction
      * between "not a DNS name" and "a DNS name whose record we can't read".
      */
-    isDnsManaged: isApplicable,
+    isDnsManaged,
     /** The first `_ens` read, so a row can wait instead of flashing "unknown". */
     isLoading: isApplicable && dnsOwnerQuery.isLoading,
     refresh,

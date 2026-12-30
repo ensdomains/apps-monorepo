@@ -1,5 +1,6 @@
 import { buildConfig, type EnsNetwork, isEnsNetwork } from '@ens-apps/config'
 import { PORTAL_ENDPOINTS } from './endpoints'
+import { parseDnsRegistrarV2 } from './utils/ens/parseDnsRegistrarV2'
 
 /**
  * The portal's composition root for configuration: the only browser-side
@@ -55,5 +56,10 @@ export const envConfig = buildConfig({
   // explorer runs without it. Keep in step with the validation in vite.config.ts.
   allowMissingEndpoints: true,
 })
+
+/** Set it on the day that v2 imports start. Null keeps the v1 import flow. */
+export const dnsRegistrarV2 = parseDnsRegistrarV2(
+  import.meta.env?.VITE_DNS_REGISTRAR_V2,
+)
 
 export const { chain, rpcUrls } = envConfig

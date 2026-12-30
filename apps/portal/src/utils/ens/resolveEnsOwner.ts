@@ -107,12 +107,13 @@ export const getExpiredV2Token = async (
 /**
  * Resolve the owner of an ENS name across the V2 and V1 registries.
  *
- * V2 is tried first, but only for `.eth` names, because DNS names are V1-only:
+ * V2 is tried first for `.eth` names. DNS names are V1-only until the V2 DNS
+ * registrar starts, so they need `hasV2DnsNames`. Before that,
  * `.eth` is the sole TLD with a subregistry under the V2 root, so a DNS name
  * has no registry containing it and `findOwner` has nothing to walk into.
  * (`getNameRegistries` returns `[0x0, 0x0, root]` for `alice.xyz` versus
  * `[0x0, ethRegistry, root]` for `alice.eth`.) Querying V2 for a DNS name is
- * therefore always a wasted round trip that can only return zero — never a
+ * then a wasted round trip that can only return zero — never a
  * verdict that the name is unowned.
  *
  * Falls back to the V1 registry, which is where both DNS imports and
@@ -123,6 +124,7 @@ export const getExpiredV2Token = async (
 export async function resolveEnsOwner(
   client: EnsResolveClient,
   name: string,
+  { hasV2DnsNames = false }: { readonly hasV2DnsNames?: boolean } = {},
 ): Promise<ResolvedEnsOwner> {
   const v1EthRegistry = getChainContractAddress({
     chain: client.chain,
@@ -132,7 +134,9 @@ export async function resolveEnsOwner(
   const labels = name.split('.')
   const tld = labels[labels.length - 1]
 
-  if (tld === 'eth' && labels.length >= 2) {
+  const isEth = tld === 'eth'
+
+  if ((isEth || hasV2DnsNames) && labels.length >= 2) {
     const v2 = await resolveV2EthOwner(client, name)
     if (v2) {
       return {
@@ -143,7 +147,8 @@ export async function resolveEnsOwner(
     }
     // A migrated name that expired still has a V2 token; its V1 entry is left
     // behind and must not make it read as ENSv1 (and hide its V2 renewal).
-    if (labels.length === 2 && (await getExpiredV2Token(client, name)))
+    // Imported DNS names do not expire.
+    if (isEth && labels.length === 2 && (await getExpiredV2Token(client, name)))
       return null
   }
 
