@@ -1,11 +1,43 @@
 import { describe, expect, it, vi } from 'vitest'
-import { NO_EDITABLE_TYPES } from '@/utils/records/editRecordUtils'
+import {
+  ALL_EDITABLE_TYPES,
+  NO_EDITABLE_TYPES,
+} from '@/utils/records/editRecordUtils'
 import {
   getRecordSaveEligibility,
   uploadImagesBeforeSaveReview,
 } from './recordSaveFlow'
 
 describe('getRecordSaveEligibility', () => {
+  it.each(['edit', 'delete'])(
+    'blocks the whole save when a refresh hides a pending %s',
+    (kind) => {
+      const visible = { type: 'text', key: 'name', value: 'Alice' } as const
+      const editedValues = new Map([['text-name', 'Bob']])
+      const deletedIds = new Set<string>()
+      if (kind === 'edit') editedValues.set('text-custom', 'new')
+      else deletedIds.add('text-custom')
+      const input = {
+        records: [{ ...visible, value: 'Bob', isEdited: true }],
+        editableTypes: ALL_EDITABLE_TYPES,
+        changesCount: 2,
+        draft: {
+          originalRecords: [visible],
+          pendingChanges: { newRecords: [], editedValues, deletedIds },
+        },
+      }
+      expect(getRecordSaveEligibility(input).canSave).toBe(false)
+      expect(
+        getRecordSaveEligibility({
+          ...input,
+          draft: {
+            ...input.draft,
+            originalRecords: [visible, { ...visible, key: 'custom' }],
+          },
+        }).canSave,
+      ).toBe(true)
+    },
+  )
   it('blocks a valid pending record the wallet can no longer edit', () => {
     expect(
       getRecordSaveEligibility({

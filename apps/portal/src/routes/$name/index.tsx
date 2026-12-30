@@ -6,6 +6,7 @@ import {
   useParams,
   useRouterState,
 } from '@tanstack/react-router'
+import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConnection, useEnsResolver } from 'wagmi'
 import { AvailableNameMessage } from '@/components/AvailableNameMessage'
@@ -27,6 +28,7 @@ import { DnsManagerRow } from '@/features/ownership/components/DnsManagerRow'
 import { NameOwnerRow } from '@/features/ownership/components/NameOwnerRow'
 import { ExpiryWithRegistrationData } from '@/features/profile/components/ExpiryWithRegistrationData'
 import { GraceBanner } from '@/features/profile/components/GraceBanner'
+import { IncompleteProfile } from '@/features/profile/components/IncompleteProfile'
 import { NameProfileCard } from '@/features/profile/components/NameProfileCard'
 import { ParentName } from '@/features/profile/components/ParentName'
 import {
@@ -44,6 +46,7 @@ import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { useGraceStatus } from '@/features/profile/hooks/useGraceStatus'
 import { getNameAvailabilityQueryOptions } from '@/features/profile/hooks/useNameAvailability'
 import { getProfileQueryOptions } from '@/features/profile/hooks/useProfile'
+import { gracePresentation } from '@/features/profile/registrationDecisions'
 import { RegistrationSuccessBanner } from '@/features/register/components/RegistrationSuccessBanner'
 import { readRegistrationSuccessState } from '@/features/register/types/registrationSuccessState'
 import { SubnameOwnerNotice } from '@/features/registry/components/v2/SubnameOwnerNotice'
@@ -67,16 +70,14 @@ import { validateNameLength } from '@/utils/token/nameValidation'
 export const Route = createFileRoute('/$name/')({
   component: App,
   notFoundComponent: () => <NotFoundMessage />,
-  // The loader waits on the profile, so show a shell instead of a blank page.
   pendingComponent: () => <LoadingSpinner title="Loading profile..." />,
   loader: ({ params }) => {
     const tld = getTLD(params.name)
-    return Promise.all([
-      queryClient.prefetchQuery(getProfileQueryOptions({ name: params.name })),
-      ...(tld !== 'eth'
-        ? [queryClient.prefetchQuery(getDnsSecEnabledQueryOptions({ tld }))]
-        : []),
-    ])
+    void queryClient.prefetchQuery(
+      getProfileQueryOptions({ name: params.name }),
+    )
+    if (tld !== 'eth')
+      return queryClient.prefetchQuery(getDnsSecEnabledQueryOptions({ tld }))
   },
 })
 
@@ -90,12 +91,16 @@ const profileGridClassName =
 /** A name with no registry entry has only what its resolver returns. */
 const OffchainNameProfile = ({
   name,
+  isPartial,
+  isFetching,
   resolverAddress,
   records,
 }: {
   readonly name: string
   readonly resolverAddress?: Address
   readonly records?: GetRecordsReturnType
+  readonly isPartial?: boolean
+  readonly isFetching: boolean
 }) => (
   <div className="flex flex-col gap-8">
     <NameHeading name={name} />
@@ -112,6 +117,8 @@ const OffchainNameProfile = ({
           <RecordCount
             name={name}
             records={records}
+            isPartial={isPartial}
+            isFetching={isFetching}
             resolverAddress={resolverAddress}
           />
         </div>
@@ -119,6 +126,16 @@ const OffchainNameProfile = ({
     </div>
   </div>
 )
+
+const offchainProfileState = (input: {
+  readonly hasRecords: boolean
+  readonly isPartial: boolean
+  readonly isError: boolean
+}) =>
+  match(input)
+    .with({ hasRecords: true }, () => 'resolved' as const)
+    .with({ isPartial: true }, { isError: true }, () => 'unavailable' as const)
+    .otherwise(() => 'missing' as const)
 
 const Profile = ({
   name,
@@ -253,25 +270,35 @@ const Profile = ({
     // Case 2: a 3LD+ with no registry entry. An offchain (CCIP-Read) subname
     // still resolves, so show its records read-only, as ens-app-v3 does.
     if (!is2LD(name)) {
-      if (hasResolvedRecords(profileQuery.data?.records)) {
-        return (
+      const state = offchainProfileState({
+        hasRecords: hasResolvedRecords(profileQuery.data?.records),
+        isPartial: profileQuery.data?.isPartial === true,
+        isError: profileQuery.isError,
+      })
+      return match(state)
+        .with('resolved', () => (
           <OffchainNameProfile
             name={name}
             resolverAddress={resolverAddress}
             records={profileQuery.data?.records}
+            isPartial={profileQuery.data?.isPartial}
+            isFetching={profileQuery.isFetching}
           />
-        )
-      }
-      return (
-        <NotFoundMessage
-          title="Name not found"
-          description={
-            <>
-              <strong>{name}</strong> does not exist.
-            </>
-          }
-        />
-      )
+        ))
+        .with('unavailable', () => (
+          <IncompleteProfile isFetching={profileQuery.isFetching} />
+        ))
+        .with('missing', () => (
+          <NotFoundMessage
+            title="Name not found"
+            description={
+              <>
+                <strong>{name}</strong> does not exist.
+              </>
+            }
+          />
+        ))
+        .exhaustive()
     }
 
     // Case 3: A DNS 2LD with no registry entry — offer the import flow, or
@@ -411,10 +438,12 @@ const Profile = ({
   // Suppress the upgrade prompt whenever the name is expired (grace period or
   // fully expired past grace) — the user must extend/renew first. The upgrade
   // banner reappears once the name is active again.
+  const { ownerLabel, hasLeaseStatus } = gracePresentation(grace)
   const showUpgradeBanner =
     resolvedProtocolVersion === 'ENSv1' &&
     isMigratableByConnectedOwner &&
-    !grace.isExpired
+    hasLeaseStatus &&
+    grace.isExpired === false
 
   return (
     <div className="flex flex-col gap-8">
@@ -452,7 +481,11 @@ const Profile = ({
       <div className="flex flex-row justify-between items-center">
         <NameHeading name={name} />
         <div className={cn('flex flex-row flex-wrap justify-end gap-2')}>
-          <SetPrimaryNameButton name={name} isExpired={grace.isExpired} />
+          <SetPrimaryNameButton
+            name={name}
+            isExpired={grace.isExpired}
+            canStart={hasLeaseStatus}
+          />
           <ExtendNameButton
             name={name}
             protocolVersion={resolvedProtocolVersion}
@@ -475,7 +508,7 @@ const Profile = ({
             name={name}
             owner={ownerQuery.data.owner}
             protocolVersion={resolvedProtocolVersion}
-            label={grace.isInGrace ? 'Previous owner' : 'Owner'}
+            label={ownerLabel}
           />
           <DnsManagerRow
             name={name}
@@ -513,6 +546,8 @@ const Profile = ({
             <RecordCount
               name={name}
               records={profileQuery.data?.records}
+              isPartial={profileQuery.data?.isPartial}
+              isFetching={profileQuery.isFetching}
               resolverAddress={resolverAddress}
             />
           )}

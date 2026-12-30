@@ -74,6 +74,7 @@ const model = (
   isLoadMoreError: false,
   isLoading: false,
   error: null,
+  refreshError: null,
   sourcesError: null,
   openIds: new Set(),
   toggleAction: vi.fn(),
@@ -82,6 +83,40 @@ const model = (
 })
 
 describe('HistoryTimelineView', () => {
+  it.each([0, 1])(
+    'warns after a failed refresh with %i cached rows',
+    (count) => {
+      render(
+        <HistoryTimelineView
+          model={model({
+            actions: model().actions.slice(0, count),
+            refreshError: new GetTimelineEventPageError({
+              cause: new BignameError({ code: 'stale', message: 'behind' }),
+            }),
+          })}
+        />,
+      )
+      expect(screen.getByRole('alert')).toHaveTextContent(/refresh/i)
+      expect(rowCount()).toBe(count)
+    },
+  )
+  it('discloses that the recovered registration is only part of the history', () => {
+    render(
+      <HistoryTimelineView
+        model={model({
+          isPartial: true,
+          actions: [action('a', 'registered', 1)],
+        })}
+      />,
+    )
+    expect(rowCount()).toBe(1)
+    expect(
+      screen.getByText(
+        /only the latest on-chain registration matching your filters/i,
+      ),
+    ).toBeTruthy()
+  })
+
   it('keeps a matched transaction whole rather than narrowing it', () => {
     const register: Action = {
       ...action('r', 'registered', 5),

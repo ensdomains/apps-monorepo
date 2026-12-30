@@ -12,6 +12,7 @@ export type UseGraceStatusReturnType = {
   isInGrace: boolean
   isExpired: boolean
   graceEndDate: Date | null
+  cachedGraceEndDate?: Date | null
   isLoading: boolean
   error: Error | null
 }
@@ -29,6 +30,56 @@ export const v2GraceStatus = (
     isInGrace: nowSeconds > expiry && nowSeconds < graceEndSeconds,
     isExpired: nowSeconds > expiry,
     graceEndDate: new Date(graceEndSeconds * 1000),
+  }
+}
+
+const cachedV1GraceEnd = (
+  data:
+    | {
+        readonly expiry: bigint
+        readonly gracePeriod: number
+        readonly status: string
+      }
+    | null
+    | undefined,
+  nowSeconds: number,
+) => {
+  if (data?.status !== 'gracePeriod') return null
+  const end = Number(data.expiry + BigInt(data.gracePeriod))
+  return nowSeconds < end ? new Date(end * 1000) : null
+}
+
+export const getV2GraceState = (
+  {
+    data,
+    error,
+    isLoading,
+  }: {
+    readonly data?: {
+      readonly expiry: number | null
+      readonly graceEnd: number | null
+    }
+    readonly error: Error | null
+    readonly isLoading: boolean
+  },
+  nowSeconds: number,
+): UseGraceStatusReturnType => {
+  const status =
+    data && data.expiry !== null
+      ? v2GraceStatus(
+          { expiry: data.expiry, graceEnd: data.graceEnd },
+          nowSeconds,
+        )
+      : null
+  if (status && error === null && isLoading === false)
+    return { ...status, isLoading, error }
+  return {
+    isInGrace: false,
+    isExpired: false,
+    graceEndDate: null,
+    cachedGraceEndDate: error && status?.isInGrace ? status.graceEndDate : null,
+    isLoading,
+    error,
   }
 }
 
@@ -63,6 +114,10 @@ export function useGraceStatus({
         graceEndDate: null,
         isLoading: false,
         error: v1Query.error,
+        cachedGraceEndDate: cachedV1GraceEnd(
+          v1Query.data,
+          Math.floor(Date.now() / 1000),
+        ),
       }
     }
     const data = v1Query.data
@@ -85,44 +140,8 @@ export function useGraceStatus({
     }
   }
 
-  if (protocolVersion === 'ENSv2') {
-    if (v2Query.isLoading) {
-      return {
-        isInGrace: false,
-        isExpired: false,
-        graceEndDate: null,
-        isLoading: true,
-        error: null,
-      }
-    }
-    if (v2Query.error) {
-      return {
-        isInGrace: false,
-        isExpired: false,
-        graceEndDate: null,
-        isLoading: false,
-        error: v2Query.error,
-      }
-    }
-    const data = v2Query.data
-    if (!data || data.expiry === null) {
-      return {
-        isInGrace: false,
-        isExpired: false,
-        graceEndDate: null,
-        isLoading: false,
-        error: null,
-      }
-    }
-    return {
-      ...v2GraceStatus(
-        { expiry: data.expiry, graceEnd: data.graceEnd },
-        Math.floor(Date.now() / 1000),
-      ),
-      isLoading: false,
-      error: null,
-    }
-  }
+  if (protocolVersion === 'ENSv2')
+    return getV2GraceState(v2Query, Math.floor(Date.now() / 1000))
 
   return {
     isInGrace: false,

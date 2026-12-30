@@ -74,10 +74,17 @@ export const useSaveRecordsFlow = ({
     useTransactionModal()
   const { run, isRunning, isCurrent, imageDialog, operation, uploadImage } =
     imageEditor
-  const { validationErrors, hasDisallowedChanges, canSave } = useMemo(
-    () => getRecordSaveEligibility({ records, editableTypes, changesCount }),
-    [records, editableTypes, changesCount],
-  )
+  const { validationErrors, hasDisallowedChanges, canSave, missingOriginal } =
+    useMemo(
+      () =>
+        getRecordSaveEligibility({
+          draft,
+          records,
+          editableTypes,
+          changesCount,
+        }),
+      [draft, records, editableTypes, changesCount],
+    )
   const latest = useRef({ ...draft, canSave, pendingImages })
   useLayoutEffect(() => {
     latest.current = { ...draft, canSave, pendingImages }
@@ -266,6 +273,7 @@ export const useSaveRecordsFlow = ({
       isWrongChain,
       errorMessage: imageSaveError ?? saveError?.message,
       hasValidationErrors: validationErrors.length > 0,
+      missingOriginal,
       hasDisallowedChanges,
     },
   }

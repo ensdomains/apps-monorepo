@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const CONTROLLER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const REGISTRY = '0x1111111111111111111111111111111111111111'
+let cachedGraceEndDate: Date | null = null
 
 let routeName = 'jobintime.xyz'
 vi.mock('@tanstack/react-router', () => ({
@@ -46,6 +47,7 @@ vi.mock('@tanstack/react-query', async () => {
 vi.mock('@/features/profile/hooks/useGraceStatus', () => ({
   useGraceStatus: () => ({
     isInGrace: false,
+    cachedGraceEndDate,
     isExpired: false,
     graceEndDate: null,
     isLoading: false,
@@ -118,6 +120,7 @@ const OwnershipRoute = (
 ).component
 
 beforeEach(() => {
+  cachedGraceEndDate = null
   routeName = 'jobintime.xyz'
   ownerQuery = { data: null, isLoading: false, error: null }
 })
@@ -145,6 +148,14 @@ describe('ownership route', () => {
 })
 
 describe('ownership route — Owner row', () => {
+  it('keeps the previous owner label during a failed grace refresh', () => {
+    resolveAs('ENSv2')
+    cachedGraceEndDate = new Date('2030-01-01')
+    render(<OwnershipRoute />)
+    expect(screen.getByTestId('owner-row')).toHaveTextContent(
+      '"label":"Previous owner"',
+    )
+  })
   const resolveAs = (protocolVersion: 'ENSv1' | 'ENSv2') => {
     routeName = 'alice.eth'
     ownerQuery = {

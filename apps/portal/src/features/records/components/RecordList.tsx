@@ -11,6 +11,7 @@ import {
 import { Search } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { EditNoteIcon } from '@/assets/icons'
+import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NoResultsMessage } from '@/components/NoResultsMessage'
 import { PageHeading } from '@/components/PageHeading'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -20,6 +21,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group'
+import { recordDiscovery } from '@/features/profile/recordDiscovery'
 import {
   RECORD_EDIT_LOCK_TITLE,
   RecordEditLockReason,
@@ -33,12 +35,16 @@ import type { ProtocolVersion } from '@/utils/types'
 export const RecordList = ({
   name,
   records: rawRecords,
+  isPartial,
+  isFetching,
   canEdit = false,
   editLock,
   protocolVersion,
 }: {
   name: string
   records: GetRecordsReturnType
+  readonly isPartial?: boolean
+  readonly isFetching: boolean
   /** Whether the connected user can edit records */
   canEdit?: boolean
   /** Set when the owner is shut out of their own records, to say why. */
@@ -67,6 +73,11 @@ export const RecordList = ({
   })
 
   const recordCount = records.length
+  const discovery = recordDiscovery({
+    isPartial,
+    isFetching,
+    count: recordCount,
+  })
 
   const searchRecordsId = useId()
 
@@ -78,7 +89,7 @@ export const RecordList = ({
             parent={{ type: 'name', name }}
             className="w-full lg:flex-1 [&_a]:min-w-0 [&_a]:[overflow-wrap:anywhere]"
           >
-            {recordCount > 0 ? `Records (${recordCount})` : 'Records'}
+            {discovery === 'complete' ? `Records (${recordCount})` : 'Records'}
           </PageHeading>
           {canEdit && (
             <Button
@@ -118,7 +129,22 @@ export const RecordList = ({
           </AlertDescription>
         </Alert>
       )}
-      {recordCount > 0 ? (
+      {discovery === 'loading' && <LoadingSpinner title="Loading records..." />}
+      {discovery === 'unavailable' && (
+        <NoResultsMessage
+          title="Records unavailable"
+          description="Couldn’t load the full record list. Try again later."
+          className="mx-0"
+        />
+      )}
+      {discovery === 'partial' && (
+        <p role="status">
+          {isFetching
+            ? 'Looking for more records…'
+            : 'Some records may be missing.'}
+        </p>
+      )}
+      {recordCount > 0 && (
         <div className="overflow-x-auto">
           <RecordsTable
             name={name}
@@ -126,7 +152,8 @@ export const RecordList = ({
             protocolVersion={protocolVersion}
           />
         </div>
-      ) : (
+      )}
+      {discovery === 'empty' && (
         <NoResultsMessage
           title="No records set"
           description="Records store information linked to this name like addresses or profile information."

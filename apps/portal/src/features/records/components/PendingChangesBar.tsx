@@ -15,6 +15,7 @@ export const PendingChangesBar = ({
   isConnected = true,
   errorMessage,
   hasValidationErrors = false,
+  missingOriginal = false,
   hasDisallowedChanges = false,
 }: {
   updatesCount: number
@@ -29,9 +30,11 @@ export const PendingChangesBar = ({
   isConnected?: boolean
   errorMessage?: string
   hasValidationErrors?: boolean
+  missingOriginal?: boolean
   hasDisallowedChanges?: boolean
 }) => {
-  const isBlocked = hasValidationErrors || hasDisallowedChanges
+  const isBlocked =
+    hasValidationErrors || hasDisallowedChanges || missingOriginal
   const canSave = changesCount > 0 && !isBlocked && !isSaving
   useHotkey('Mod+S', onSave, { enabled: canSave })
 
@@ -91,6 +94,12 @@ export const PendingChangesBar = ({
           <span className="font-medium">{updatesCount} </span>
           {updatesCount === 1 ? 'update' : 'updates'}
         </span>
+        {missingOriginal && (
+          <span role="alert" className="text-p text-danger-text">
+            A changed record is missing. Wait for the full list or discard your
+            changes.
+          </span>
+        )}
         {hasValidationErrors && (
           <span className="text-p text-danger-text flex items-center gap-1">
             <AlertCircle className="size-3" />

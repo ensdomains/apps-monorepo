@@ -22,6 +22,7 @@ import { chain } from '@/config'
 import { useDnsOffchainName } from '@/features/dns-import/hooks/useDnsOffchainName'
 import { HistoryTimeline } from '@/features/history/components/HistoryTimeline'
 import { RESOLVER_HISTORY_TYPES } from '@/features/history/eventTypes'
+import { IncompleteProfile } from '@/features/profile/components/IncompleteProfile'
 import { InfoRow } from '@/features/profile/components/InfoRow'
 import {
   type GetEnsOwnerReturnType,
@@ -403,7 +404,11 @@ const getOwnerlessFallback = ({
   readonly profileQuery: {
     readonly isLoading: boolean
     readonly error: unknown
-    readonly data?: { readonly records?: GetRecordsReturnType }
+    readonly isFetching: boolean
+    readonly data?: {
+      readonly records?: GetRecordsReturnType
+      readonly isPartial?: boolean
+    }
   }
   readonly notRegistered: ReactElement
 }) => {
@@ -416,7 +421,12 @@ const getOwnerlessFallback = ({
         description={extractErrorMessage(profileQuery.error)}
       />
     )
-  return hasResolvedRecords(profileQuery.data?.records) ? null : notRegistered
+  if (hasResolvedRecords(profileQuery.data?.records)) return null
+  return profileQuery.data?.isPartial ? (
+    <IncompleteProfile isFetching={profileQuery.isFetching} />
+  ) : (
+    notRegistered
+  )
 }
 
 function RouteComponent() {

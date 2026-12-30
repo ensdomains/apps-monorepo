@@ -8,10 +8,10 @@ import { mock } from '@wagmi/connectors'
 import { okAsync, ResultAsync } from 'neverthrow'
 import type { PropsWithChildren } from 'react'
 import { custom } from 'viem'
-import { sepolia } from 'viem/chains'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createConfig, useWalletClient, WagmiProvider } from 'wagmi'
 import { connect } from 'wagmi/actions'
+import { chain } from '@/config'
 import { getIsPermissionedResolver } from '@/features/resolver/hooks/useIsPermissionedResolver'
 import {
   closeTransactionModal,
@@ -32,11 +32,6 @@ vi.mock('@tanstack/react-router', () => ({
     latestLocation: { pathname: '/test.eth/edit-records' },
     subscribe: () => () => {},
   }),
-}))
-
-vi.mock('@/lib/wagmi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/wagmi')>()),
-  ensChain: sepolia,
 }))
 
 vi.mock('@/features/resolver/hooks/useIsPermissionedResolver', () => ({
@@ -85,10 +80,10 @@ const setup = async ({
   uploadImage = vi.fn<UploadImage>().mockResolvedValue(undefined),
 } = {}) => {
   const config = createConfig({
-    chains: [sepolia],
+    chains: [chain],
     connectors: [mock({ accounts: [OWNER] })],
     transports: {
-      [sepolia.id]: custom({
+      [chain.id]: custom({
         request: async () =>
           Promise.reject(new Error('Unexpected RPC request')),
       }),

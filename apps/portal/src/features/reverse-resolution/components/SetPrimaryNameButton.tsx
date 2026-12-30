@@ -77,16 +77,19 @@ const ResolverSetupActions = ({
 export const SetPrimaryNameButton = ({
   name,
   isExpired,
+  canStart = true,
   size,
   fallbackTransactions,
 }: {
   readonly name: string
   readonly isExpired: boolean
+  readonly canStart?: boolean
   readonly size?: 'sm' | 'default'
   readonly fallbackTransactions?: readonly Transaction[]
 }) => {
   const {
     isOffered,
+    canResume,
     shouldShowResolverSetup,
     setupReason,
     checkAgain,
@@ -103,7 +106,7 @@ export const SetPrimaryNameButton = ({
   const isMissing = setupReason === 'missing-resolver'
   return (
     <>
-      {shouldShowResolverSetup && (
+      {canStart && shouldShowResolverSetup && (
         <Dialog>
           <DialogTrigger asChild>
             <Button type="button" size={size} variant="outline">
@@ -130,7 +133,7 @@ export const SetPrimaryNameButton = ({
           </DialogContent>
         </Dialog>
       )}
-      {isOffered && (
+      {(canResume || (canStart && isOffered)) && (
         <Button
           type="button"
           size={size}

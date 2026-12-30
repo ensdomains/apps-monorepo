@@ -118,6 +118,12 @@ export const HistoryTimelineView = ({
   )
 
   const showBreak = hasMore && breakContent != null
+  const refreshWarning = model.refreshError && (
+    <ErrorMessage
+      compact
+      description="Couldn’t refresh history. Events may be missing."
+    />
+  )
 
   const breakRow =
     breakContent === 'load-more' ? (
@@ -134,11 +140,18 @@ export const HistoryTimelineView = ({
 
   // Rendered by both branches: a failed source with nothing to show is exactly
   // when "No history yet" would otherwise pass unavailable history off as none.
-  const disclosures = sourcesError && (
-    <ErrorMessage
-      compact
-      description="Couldn't load this name's first event, so it may be missing below."
-    />
+  const disclosures = model.isPartial ? (
+    <p className="text-sm text-muted-foreground">
+      Full history is unavailable. Only the latest on-chain registration
+      matching your filters is shown.
+    </p>
+  ) : (
+    sourcesError && (
+      <ErrorMessage
+        compact
+        description="Couldn't load this name's first event, so it may be missing below."
+      />
+    )
   )
 
   // Still offer the break with no rows: a page whose boundary trim empties it
@@ -148,11 +161,13 @@ export const HistoryTimelineView = ({
     return (
       <div className="flex w-full min-w-0 flex-col gap-4">
         {header}
-        <EmptyTimelineMessage
-          canLoadMore={showBreak}
-          title={emptyTitle}
-          description={emptyDescription}
-        />
+        {refreshWarning ?? (
+          <EmptyTimelineMessage
+            canLoadMore={showBreak}
+            title={emptyTitle}
+            description={emptyDescription}
+          />
+        )}
         {showBreak && <TimelineFrame>{breakRow}</TimelineFrame>}
         {disclosures}
       </div>
@@ -170,6 +185,7 @@ export const HistoryTimelineView = ({
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 sm:gap-6">
       {header}
+      {refreshWarning}
 
       <TimelineFrame>
         <ActionTimeline

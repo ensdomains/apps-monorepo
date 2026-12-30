@@ -67,10 +67,46 @@ const renderFeed = (pages: readonly TimelinePage[]) => {
       },
     ),
     queryFn,
+    client,
   }
 }
 
 describe('useTimelinePagesModel', () => {
+  it('reports a failed refresh of an empty page without blocking the feed', async () => {
+    const { result, queryFn, client } = renderFeed([page([])])
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    const error = new Error('offline')
+    queryFn.mockImplementationOnce(() => {
+      throw error
+    })
+    await act(() => client.refetchQueries())
+    await waitFor(() => expect(result.current.refreshError).toBe(error))
+    expect(result.current.error).toBeNull()
+  })
+  it('keeps the recovered actions visible after a failed refresh', async () => {
+    const { result, queryFn, client, rerender } = renderFeed([
+      { ...page(events(1)), isPartial: true },
+    ])
+    await waitFor(() => expect(result.current.actions).toHaveLength(1))
+    queryFn.mockImplementationOnce(() => {
+      throw new Error('503')
+    })
+    await act(() => client.refetchQueries())
+    expect(client.getQueryState(['timeline-window-test', 'a'])?.status).toBe(
+      'error',
+    )
+    rerender({ subject: 'a' })
+    expect(result.current.error).toBeNull()
+    expect(result.current.actions).toHaveLength(1)
+  })
+  it('does not count the last partial page as a complete history', async () => {
+    const { result } = renderFeed([{ ...page(events(1)), isPartial: true }])
+
+    await waitFor(() => expect(result.current.actions).toHaveLength(1))
+    expect(result.current.isPartial).toBe(true)
+    expect(result.current.totalCount).toBeUndefined()
+  })
+
   it('windows a fully-loaded feed that is still too long to render', async () => {
     // The case the network cannot page: everything is in hand and the list is
     // still too long to render.

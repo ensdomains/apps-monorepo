@@ -1,19 +1,41 @@
 import { BignameError } from '@ens-apps/indexer/bigname'
+import { getRecords as readRecords } from '@ensdomains/ensjs/public'
 import { getRecordKeys } from '@ensdomains/ensjs/public/v2'
-import { errAsync, okAsync } from 'neverthrow'
-import type { Address } from 'viem'
+import { QueryClient } from '@tanstack/react-query'
+import { errAsync, ok, okAsync } from 'neverthrow'
+import { type Address, namehash, zeroAddress } from 'viem'
+import { getBlockNumber } from 'viem/actions'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bigname } from '@/lib/bigname'
 import { resolveV2EthOwner } from '@/utils/ens/resolveEnsOwner'
-import { getProfile, isUnindexedResolver, parseRecordKeys } from './useProfile'
+import {
+  getProfile,
+  getProfileQueryOptions,
+  isUnindexedResolver,
+  parseRecordKeys,
+} from './useProfile'
 import { getRecords } from './useRecords'
 
-const { mockReadContract } = vi.hoisted(() => ({ mockReadContract: vi.fn() }))
+const { mockReadContract, legacyLogs, codeAt } = vi.hoisted(() => ({
+  mockReadContract: vi.fn(),
+  legacyLogs: vi.fn(),
+  codeAt: vi.fn(),
+}))
 
 vi.mock('@/lib/bigname', () => ({
   bigname: { nameRecords: vi.fn(), resolverRecords: vi.fn() },
 }))
 vi.mock('./useRecords', () => ({ getRecords: vi.fn() }))
+vi.mock('@ensdomains/ensjs/public', async (original) => ({
+  ...(await original<typeof import('@ensdomains/ensjs/public')>()),
+  getRecords: vi.fn(),
+}))
+vi.mock('viem/actions', async (original) => ({
+  ...(await original<typeof import('viem/actions')>()),
+  getBlockNumber: vi.fn(),
+  getLogs: legacyLogs,
+  getCode: codeAt,
+}))
 vi.mock('@ensdomains/ensjs/public/v2', () => ({ getRecordKeys: vi.fn() }))
 vi.mock('@/utils/ens/resolveEnsOwner', () => ({
   resolveV2EthOwner: vi.fn(),
@@ -52,14 +74,17 @@ const inventory = (
     }),
   )
 
-const resolverInventory = (knownKeys: readonly string[]) =>
+const resolverInventory = (
+  knownKeys: readonly string[],
+  resolver = PARENT_RESOLVER,
+) =>
   vi.mocked(bigname.resolverRecords).mockReturnValue(
     okAsync({
       data: {
         namespace: 'ens',
         resolver: {
           chain_id: 1,
-          address: PARENT_RESOLVER.toLowerCase() as Address,
+          address: resolver.toLowerCase() as Address,
         },
         records: {},
         inventory: {
@@ -124,7 +149,7 @@ describe('getProfile', () => {
     expect(requested()?.texts).toContain('org.custom')
   })
 
-  it('reads the defaults for a name bigname has not indexed, and fails on other errors', async () => {
+  it('reads the defaults for an unindexed name or an overloaded indexer', async () => {
     vi.mocked(bigname.nameRecords).mockReturnValue(
       errAsync(new BignameError({ code: 'not_found', message: 'gone' })),
     )
@@ -134,9 +159,68 @@ describe('getProfile', () => {
     vi.mocked(bigname.nameRecords).mockReturnValue(
       errAsync(new BignameError({ code: 'overloaded', message: 'busy' })),
     )
-    expect(
-      (await getProfile({ name: 'busy.eth' }))._unsafeUnwrapErr()._tag,
-    ).toBe('GetProfileError')
+    expect(await getProfile({ name: 'busy.eth' })).toMatchObject({
+      value: { isPartial: true },
+    })
+  })
+
+  it('uses the legacy registry resolver inventory when normal resolution is empty and the name is stale', async () => {
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    mockReadContract.mockResolvedValueOnce(LEGACY_RESOLVER)
+    resolverInventory(['text:legacy', 'addr:2'], LEGACY_RESOLVER)
+    await getProfile({ name: 'lapsed.eth' })
+    const request = vi.mocked(getRecords).mock.lastCall?.[0]
+    expect(request?.resolver).toEqual({ address: LEGACY_RESOLVER })
+    expect(request?.texts).toContain('legacy')
+    expect(request?.coins).toContain(2)
+    expect(getRecordKeys).not.toHaveBeenCalled()
+  })
+
+  it('keeps direct legacy records when the expanded read exceeds the RPC limit', async () => {
+    inventory(['text:indexed'])
+    mockReadContract.mockResolvedValueOnce(LEGACY_RESOLVER)
+    resolverInventory(['text:legacy'], LEGACY_RESOLVER)
+    const defaults = {
+      resolverAddress: LEGACY_RESOLVER,
+      texts: [{ key: 'name', value: 'Alice' }],
+      coins: [],
+      contentHash: null,
+      abi: null,
+    }
+    const actual =
+      await vi.importActual<typeof import('./useRecords')>('./useRecords')
+    vi.mocked(readRecords).mockRejectedValueOnce(new Error('RPC limit'))
+    vi.mocked(getRecords)
+      .mockReturnValueOnce(
+        okAsync({ ...defaults, resolverAddress: zeroAddress }),
+      )
+      .mockReturnValueOnce(okAsync(defaults))
+      .mockImplementationOnce(actual.getRecords)
+    const client = new QueryClient()
+    const options = getProfileQueryOptions({ name: 'lapsed.eth' })
+    const inventoryRead = vi
+      .mocked(bigname.resolverRecords)
+      .getMockImplementation()
+    if (inventoryRead === undefined)
+      throw new Error('Missing resolver inventory')
+    let initial: unknown
+    vi.mocked(bigname.resolverRecords).mockImplementationOnce((...args) => {
+      initial = client.getQueryData(options.queryKey)
+      return inventoryRead(...args)
+    })
+    const profile = await client.fetchQuery(options)
+    expect(initial).toEqual({ records: defaults, isPartial: true })
+    expect(vi.mocked(getRecords).mock.calls[1]?.[0].texts).not.toContain(
+      'legacy',
+    )
+    expect(vi.mocked(getRecords).mock.calls[2]?.[0].texts).toContain('legacy')
+    expect(vi.mocked(getRecords).mock.calls[1]?.[0].texts).not.toContain(
+      'indexed',
+    )
+    expect(vi.mocked(getRecords).mock.calls[2]?.[0].texts).toContain('indexed')
+    expect(profile).toEqual({ records: defaults, isPartial: true })
   })
 
   it('does not show the legacy records of a name held in ENSv2', async () => {
@@ -197,8 +281,222 @@ describe('isUnindexedResolver', () => {
 })
 
 describe('getProfile with a resolver bigname does not attribute', () => {
+  const answer = () =>
+    vi.mocked(getRecords).mockReturnValue(
+      okAsync({
+        resolverAddress: PARENT_RESOLVER,
+        texts: [],
+        coins: [],
+        contentHash: null,
+        abi: null,
+      }),
+    )
+
+  it('publishes the answering resolver defaults while log discovery is still running', async () => {
+    answer()
+    const failure = errAsync<never, BignameError>(
+      new BignameError({ code: 'network', message: 'offline' }),
+    )
+    vi.mocked(bigname.nameRecords).mockReturnValue(failure)
+    vi.mocked(bigname.resolverRecords).mockReturnValue(failure)
+    const client = new QueryClient()
+    const options = getProfileQueryOptions({ name: 'alice.eth' })
+    let initial: unknown
+    vi.mocked(getRecordKeys).mockImplementation(async () => {
+      initial = client.getQueryData(options.queryKey)
+      return { texts: ['custom'], coinTypes: [] }
+    })
+    const result = await client.fetchQuery(options)
+    expect(initial).toMatchObject({
+      records: { resolverAddress: PARENT_RESOLVER },
+      isPartial: true,
+    })
+    expect(result.isPartial).toBeFalsy()
+    expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain('custom')
+  })
+
+  it('tries the answering resolver when the name has no indexed entry', async () => {
+    answer()
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'not_found', message: 'unindexed' })),
+    )
+    resolverInventory(['text:custom', 'addr:2'])
+    await getProfile({ name: 'child.alice.eth' })
+    expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain('custom')
+    expect(vi.mocked(getRecords).mock.lastCall?.[0].coins).toContain(2)
+    expect(getRecordKeys).not.toHaveBeenCalled()
+  })
+
+  it('uses the resolver inventory for records predating the V2 registry', async () => {
+    answer()
+    vi.mocked(bigname.nameRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    resolverInventory(['text:legacy', 'addr:2'])
+    await getProfile({ name: 'alice.eth' })
+    const reread = vi.mocked(getRecords).mock.calls[1]?.[0]
+    expect(reread?.texts).toContain('legacy')
+    expect(reread?.coins).toContain(2)
+    expect(getRecordKeys).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'stale',
+    'network',
+    'malformed_response',
+    'request_timeout',
+    'overloaded',
+  ] as const)(
+    'recovers public resolver events before V2 when both inventories fail: %s',
+    async (code) => {
+      const resolverAddress = '0x8FADE66B79cC9f707aB26799354482EB93a5B7dD'
+      const failure = errAsync<never, BignameError>(
+        new BignameError({ code, message: 'unavailable' }),
+      )
+      vi.mocked(bigname.nameRecords).mockReturnValue(failure)
+      vi.mocked(bigname.resolverRecords).mockReturnValue(failure)
+      vi.mocked(getRecords).mockReturnValue(
+        okAsync({
+          resolverAddress,
+          texts: [],
+          coins: [],
+          contentHash: null,
+          abi: null,
+        }),
+      )
+      legacyLogs.mockImplementation(
+        async (_, { address, args, event, fromBlock, toBlock }) => {
+          if (
+            address !== resolverAddress ||
+            args.node !== namehash('alice.eth') ||
+            fromBlock > 12_230_000n ||
+            toBlock !== 'latest'
+          )
+            return []
+          if (event.name === 'AddressChanged')
+            return [{ args: { coinType: 2n } }]
+          return [
+            { args: { key: event.inputs.length === 4 ? 'custom' : 'older' } },
+          ]
+        },
+      )
+      await getProfile({ name: 'alice.eth' })
+      const reread = vi.mocked(getRecords).mock.calls[1]?.[0]
+      expect(reread?.texts).toEqual(expect.arrayContaining(['custom', 'older']))
+      expect(reread?.coins).toContain(2)
+      expect(legacyLogs).toHaveBeenCalledTimes(3)
+      expect(codeAt).not.toHaveBeenCalled()
+      expect(getRecordKeys).not.toHaveBeenCalled()
+    },
+  )
+
+  it('forwards cancellation and skips a reread after late inventory success', async () => {
+    answer()
+    inventory([])
+    resolverInventory(['text:extra'])
+    const controller = new AbortController()
+    const response = vi.mocked(bigname.resolverRecords).getMockImplementation()
+    if (response === undefined) throw new Error('missing inventory')
+    vi.mocked(bigname.resolverRecords).mockImplementationOnce((...args) => {
+      controller.abort()
+      return response(...args)
+    })
+    await getProfile({ name: 'alice.eth' }, controller.signal)
+    expect(vi.mocked(bigname.resolverRecords).mock.calls[0]?.[3]?.signal).toBe(
+      controller.signal,
+    )
+    expect(getRecords).toHaveBeenCalledOnce()
+  })
+
+  it('requests the full resolver history without a head lookup or range cap', async () => {
+    answer()
+    inventory([])
+    vi.mocked(bigname.resolverRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'network', message: 'offline' })),
+    )
+    vi.mocked(getRecordKeys).mockResolvedValue({
+      texts: ['older'],
+      coinTypes: [],
+    })
+    await getProfile({ name: 'alice.eth' })
+    expect(getRecordKeys).toHaveBeenCalledOnce()
+    expect(getRecordKeys).toHaveBeenCalledWith(expect.anything(), {
+      name: 'alice.eth',
+      resolverAddress: PARENT_RESOLVER,
+    })
+    expect(vi.mocked(getRecords).mock.calls[1]?.[0]?.texts).toContain('older')
+    expect(getBlockNumber).not.toHaveBeenCalled()
+  })
+
+  it('keeps defaults as partial data without retrying rejected ranges', async () => {
+    answer()
+    inventory([])
+    vi.mocked(bigname.resolverRecords).mockReturnValue(
+      errAsync(new BignameError({ code: 'stale', message: 'behind' })),
+    )
+    vi.mocked(getRecordKeys).mockRejectedValue(new Error('range too large'))
+    expect(await getProfile({ name: 'alice.eth' })).toMatchObject({
+      value: { records: { resolverAddress: PARENT_RESOLVER }, isPartial: true },
+    })
+    expect(getRecordKeys).toHaveBeenCalledOnce()
+  })
+  it.each(['name', 'resolver'])(
+    'discovers non-default keys when the %s snapshot is stale',
+    async (source) => {
+      const stale = errAsync<never, BignameError>(
+        new BignameError({ code: 'stale', message: 'snapshot unavailable' }),
+      )
+      inventory([])
+      if (source === 'name')
+        vi.mocked(bigname.nameRecords).mockReturnValue(stale)
+      vi.mocked(bigname.resolverRecords).mockReturnValue(stale)
+      answer()
+      const actual =
+        await vi.importActual<typeof import('./useRecords')>('./useRecords')
+      vi.mocked(readRecords).mockRejectedValueOnce(new Error('RPC limit'))
+      vi.mocked(getRecords)
+        .mockReturnValueOnce(
+          okAsync({
+            resolverAddress: PARENT_RESOLVER,
+            texts: [],
+            coins: [],
+            contentHash: null,
+            abi: null,
+          }),
+        )
+        .mockImplementationOnce(actual.getRecords)
+      vi.mocked(getRecordKeys).mockResolvedValueOnce({
+        texts: ['test'],
+        coinTypes: [60n],
+      })
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { staleTime: Infinity } },
+      })
+      const options = getProfileQueryOptions({ name: 'coinbasey.eth' })
+      expect(await client.fetchQuery(options)).toHaveProperty('isPartial', true)
+
+      const read =
+        source === 'name' ? bigname.nameRecords : bigname.resolverRecords
+      expect(vi.mocked(read).mock.calls.length).toBeGreaterThan(1)
+      expect(getRecordKeys).toHaveBeenNthCalledWith(1, expect.anything(), {
+        resolverAddress: PARENT_RESOLVER,
+        name: 'coinbasey.eth',
+      })
+      expect(requested()?.coins).toContain(60)
+      expect(vi.mocked(getRecords).mock.calls[1]?.[0]?.texts).toContain('test')
+      if (source === 'name') expect(bigname.resolverRecords).toHaveBeenCalled()
+      inventory(['text:recovered'], [], PARENT_RESOLVER)
+      await client.fetchQuery(options)
+      expect(vi.mocked(getRecords).mock.lastCall?.[0].texts).toContain(
+        'recovered',
+      )
+    },
+  )
+
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getRecordKeys).mockReset()
   })
 
   it('reads the keys the answering resolver holds for the name', async () => {
@@ -217,6 +515,7 @@ describe('getProfile with a resolver bigname does not attribute', () => {
       expect.any(Number),
       PARENT_RESOLVER.toLowerCase(),
       { name: '1.dragonsy.eth', values: false, include: ['inventory'] },
+      { signal: undefined },
     )
     const reread = vi.mocked(getRecords).mock.calls[1]?.[0]
     expect(reread?.texts).toEqual(
@@ -248,7 +547,7 @@ describe('getProfile with a resolver bigname does not attribute', () => {
 
     const profile = await getProfile({ name: '1.dragonsy.eth' })
 
-    expect(profile._unsafeUnwrap()).toEqual({ records })
+    expect(profile).toEqual(ok({ records, isPartial: true }))
   })
 
   it('reads the keys on-chain when bigname has none for the resolver', async () => {
@@ -286,7 +585,7 @@ describe('getProfile with a resolver bigname does not attribute', () => {
 
     const profile = await getProfile({ name: '1.dragonsy.eth' })
 
-    expect(profile._unsafeUnwrap()).toEqual({ records })
+    expect(profile).toEqual(ok({ records, isPartial: true }))
     expect(getRecords).toHaveBeenCalledOnce()
   })
 })

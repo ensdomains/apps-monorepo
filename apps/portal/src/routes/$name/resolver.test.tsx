@@ -36,6 +36,7 @@ vi.mock('wagmi', async (importOriginal) => {
 })
 
 type QueryResult = {
+  isFetching?: boolean
   data: unknown
   error: unknown
   isLoading: boolean
@@ -176,6 +177,24 @@ describe('resolver route', () => {
 
   // An offchain (CCIP-Read) subname has no registry entry; its records show it exists.
   it.each([
+    {
+      label: 'waits for ownerless discovery',
+      owner: null,
+      profile: {
+        ...settled({ records: { texts: [], coins: [] }, isPartial: true }),
+        isFetching: true,
+      },
+      expected: 'Loading profile...',
+    },
+    {
+      label: 'reports partial discovery without declaring the name missing',
+      owner: null,
+      profile: {
+        ...settled({ records: { texts: [], coins: [] }, isPartial: true }),
+        isFetching: false,
+      },
+      expected: 'Records unavailable',
+    },
     {
       label: 'shows the resolver of an ownerless subname whose records resolve',
       owner: null,

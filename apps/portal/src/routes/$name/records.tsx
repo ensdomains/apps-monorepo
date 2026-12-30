@@ -42,7 +42,7 @@ export const Route = createFileRoute('/$name/records')({
   component: App,
   notFoundComponent: () => <NotFoundMessage />,
   loader: ({ params }) => {
-    return queryClient.prefetchQuery(
+    void queryClient.prefetchQuery(
       getProfileQueryOptions({ name: params.name }),
     )
   },
@@ -108,6 +108,8 @@ function App() {
     <RecordList
       name={name}
       records={profileQuery.data.records}
+      isPartial={profileQuery.data.isPartial}
+      isFetching={profileQuery.isFetching}
       canEdit={canEdit}
       editLock={editLock}
       protocolVersion={ownerQuery.data?.protocolVersion}

@@ -10,6 +10,26 @@ const run = (type: RecordType | '', key: string, value: string) =>
 
 describe('getAddRecordStatus', () => {
   it.each([
+    ['text', 'custom', 'new'],
+    ['address', 'ETH', ETH_ADDRESS],
+  ] as const)(
+    'prevents adding a %s before or over an existing record',
+    (type, key, value) => {
+      const input = { type, key, value }
+      expect(getAddRecordStatus({ ...input, isPartial: true }).status).toBe(
+        'incomplete',
+      )
+      const existing = [
+        { type: 'text', key: 'custom', value: 'old' },
+        { type: 'address', key: 'eth', id: 60, value: ETH_ADDRESS },
+      ] as const
+      expect(getAddRecordStatus({ ...input, existing }).status).toBe('invalid')
+      expect(getAddRecordStatus({ ...input, existing: [] }).status).toBe(
+        'ready',
+      )
+    },
+  )
+  it.each([
     ['', ETH_ADDRESS],
     ['   ', ETH_ADDRESS],
     ['', ''],

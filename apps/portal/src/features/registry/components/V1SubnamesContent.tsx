@@ -4,6 +4,7 @@ import { match } from 'ts-pattern'
 import { useAccount } from 'wagmi'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { LoadingMessage } from '@/components/LoadingMessage'
+import { Button } from '@/components/ui/button'
 import {
   type SubnameRow,
   SubnamesTable,
@@ -39,6 +40,8 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isRefetchError,
+    refetch,
     fetchNextPage,
   } = useInfiniteQuery(
     getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv1' }),
@@ -157,8 +160,8 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
 
   if (isLoading) return <LoadingMessage title="Loading subnames..." />
 
-  // A failed Load more keeps the subnames already shown.
-  if (error && !isFetchNextPageError) {
+  // Keep the list and its delete queue mounted on a failed refresh or Load more.
+  if (error && !data) {
     return (
       <ErrorMessage
         title="Failed to load subnames"
@@ -179,6 +182,23 @@ export const V1SubnamesContent = ({ name }: V1SubnamesContentProps) => {
 
   return (
     <>
+      {isRefetchError && (
+        <ErrorMessage
+          compact
+          description={
+            <>
+              Couldn’t refresh subnames. Some may be missing.
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => void refetch()}
+              >
+                Retry
+              </Button>
+            </>
+          }
+        />
+      )}
       <SubnamesTable
         subnames={visibleRows}
         totalCount={

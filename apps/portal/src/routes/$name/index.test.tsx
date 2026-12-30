@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestWrapper } from '@/test-utils'
+import { queryClient } from '@/utils/queryClient'
 
 const CONTROLLER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const REGISTRY = '0x1111111111111111111111111111111111111111'
@@ -9,8 +10,11 @@ const RESOLVER = '0x2222222222222222222222222222222222222222'
 let protocolVersion: 'ENSv1' | 'ENSv2' = 'ENSv1'
 let routeName = 'alice.eth'
 let hasOwner = true
-let profile: { records: unknown } | undefined
+let profile: { records: unknown; isPartial?: boolean } | undefined
+let isFetchingProfile = false
 let isInGrace = false
+let graceError: Error | null = null
+let canResume = false
 let migrationStatus: {
   isMigratableByConnectedOwner: boolean
   isWrapped: boolean
@@ -65,6 +69,8 @@ vi.mock('wagmi', async (importOriginal) => {
 vi.mock('@/features/profile/hooks/useGraceStatus', () => ({
   useGraceStatus: () => ({
     isInGrace,
+    error: graceError,
+    cachedGraceEndDate: graceError ? new Date('2030-01-01') : null,
     isExpired: isInGrace,
     graceEndDate: isInGrace ? new Date('2030-01-01') : null,
   }),
@@ -126,10 +132,16 @@ vi.mock('@/features/renew/components/ExtendNameButton', () => ({
   }) => <div data-testid="renew-button">{protocolVersion}</div>,
 }))
 // Its eligibility is covered in primaryNamePlan.test.ts.
-vi.mock(
-  '@/features/reverse-resolution/components/SetPrimaryNameButton',
-  () => ({ SetPrimaryNameButton: () => null }),
-)
+vi.mock('@/features/reverse-resolution/hooks/useSetPrimaryNameFlow', () => ({
+  useSetPrimaryNameFlow: () => ({
+    isOffered: canResume === false,
+    canResume,
+    transactions: [],
+  }),
+}))
+vi.mock('@/features/transaction-manager/components/TransactionModal', () => ({
+  TransactionModal: () => <div data-testid="primary-modal" />,
+}))
 
 // The row's own V1-vs-V2 behaviour is covered in NameOwnerRow.test.tsx.
 vi.mock('@/features/ownership/components/NameOwnerRow', () => ({
@@ -160,7 +172,12 @@ vi.mock('@tanstack/react-query', async () => {
             error: null,
           }
         case 'profile':
-          return { data: profile, isLoading: false, error: null }
+          return {
+            data: profile,
+            isLoading: false,
+            isFetching: isFetchingProfile,
+            error: null,
+          }
         case 'check-name-availability':
           return {
             data: { isAvailable: false },
@@ -176,6 +193,34 @@ vi.mock('@tanstack/react-query', async () => {
 
 // See the note in ./ownership/index.test.tsx — `Route` is the mocked options object.
 const { Route } = await import('./index')
+const { Route: EditRoute } = await import('./edit-records')
+
+it.each([
+  ['overview', Route],
+  ['editor', EditRoute],
+] as const)(
+  'opens the %s before the profile scan finishes',
+  async (_, route) => {
+    const prefetch = vi
+      .spyOn(queryClient, 'prefetchQuery')
+      .mockImplementation(() => new Promise<void>(() => {}))
+    try {
+      if ('loader' in route && typeof route.loader === 'function') {
+        const loaded = route.loader({ params: { name: 'alice.eth' } })
+        expect(prefetch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            queryKey: ['profile', { name: 'alice.eth' }],
+          }),
+        )
+        expect(
+          await Promise.race([loaded, Promise.resolve('blocked')]),
+        ).not.toBe('blocked')
+      } else throw new Error('Missing route loader')
+    } finally {
+      prefetch.mockRestore()
+    }
+  },
+)
 const NameRoute = (Route as unknown as { component: () => React.ReactElement })
   .component
 
@@ -186,6 +231,33 @@ const renderRoute = () =>
   render(<NameRoute />, { wrapper: createTestWrapper() })
 
 describe('name route — Owner row', () => {
+  it('keeps the previous owner and withholds primary selection on a failed grace refresh', () => {
+    protocolVersion = 'ENSv2'
+    const { rerender } = renderRoute()
+    const modal = screen.getByTestId('primary-modal')
+    expect(
+      screen.getByRole('button', { name: 'Set primary name' }),
+    ).toBeVisible()
+    graceError = new Error('offline')
+    try {
+      rerender(<NameRoute />)
+      expect(
+        screen.queryByRole('button', { name: 'Set primary name' }),
+      ).toBeNull()
+      expect(screen.getByTestId('primary-modal')).toBe(modal)
+      canResume = true
+      rerender(<NameRoute />)
+      expect(
+        screen.getByRole('button', { name: 'Set primary name' }),
+      ).toBeVisible()
+      expect(screen.getByTestId('owner-row')).toHaveTextContent(
+        '"label":"Previous owner"',
+      )
+    } finally {
+      graceError = null
+      canResume = false
+    }
+  })
   // WEB-1468: this page and the ownership page must not name different
   // addresses for the same V1 name, so both go through NameOwnerRow.
   it('delegates the V1 owner row to the shared component', () => {
@@ -237,6 +309,31 @@ describe('name route — ownerless subname', () => {
     routeName = 'alice.eth'
     hasOwner = true
     profile = undefined
+    isFetchingProfile = false
+  })
+
+  it('waits for custom keys before deciding an ownerless name is missing', () => {
+    routeName = 'jesse.base.eth'
+    hasOwner = false
+    profile = { records: { texts: [], coins: [] }, isPartial: true }
+    isFetchingProfile = true
+    const { rerender } = renderRoute()
+    expect(screen.queryByText('Name not found')).toBeNull()
+    expect(screen.getByText('Loading profile...')).toBeVisible()
+    isFetchingProfile = false
+    profile = {
+      records: { texts: [{ key: 'custom', value: 'gm' }], coins: [] },
+    }
+    rerender(<NameRoute />)
+    expect(screen.getByRole('heading', { name: routeName })).toBeVisible()
+  })
+
+  it('reports incomplete discovery rather than absence when the scan fails', () => {
+    routeName = 'jesse.base.eth'
+    hasOwner = false
+    profile = { records: { texts: [], coins: [] }, isPartial: true }
+    renderRoute()
+    expect(screen.getByText('Records unavailable')).toBeVisible()
   })
 
   // An offchain (CCIP-Read) subname has no registry owner.

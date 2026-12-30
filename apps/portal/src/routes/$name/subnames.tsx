@@ -14,6 +14,7 @@ import { LoadingMessage } from '@/components/LoadingMessage'
 import { NameNotRegisteredMessage } from '@/components/NameNotRegisteredMessage'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { MessageCard } from '@/components/ui/message-card'
 import {
   type SubnameRow,
@@ -227,6 +228,8 @@ const SubregistrySubnames = ({
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isRefetchError,
+    refetch,
     fetchNextPage,
   } = useInfiniteQuery({
     ...getSubnamePagesQueryOptions({ name, protocolVersion: 'ENSv2' }),
@@ -347,11 +350,10 @@ const SubregistrySubnames = ({
   const parentExpiry = toParentExpiry({
     isLoading: ancestorExpiry.isLoading,
     namesAbove,
-    firstToExpire: ancestorExpiry.firstToExpire,
+    firstToExpire: ancestorExpiry.displayExpiry,
   })
   // A subname with no expiry of its own lasts until the first name above it expires, so that's what to extend.
-  const expiresWithName =
-    parentExpiry.status === 'ready' ? parentExpiry.parentExpiryName : undefined
+  const expiresWithName = ancestorExpiry.firstToExpire?.name
 
   const unregisterResources = useMemo(
     () =>
@@ -437,7 +439,7 @@ const SubregistrySubnames = ({
   }
 
   // A failed Load more keeps the subnames already shown.
-  if (subnamesError && !isFetchNextPageError) {
+  if (subnamesError && !subnamePages) {
     return (
       <ErrorMessage
         title="Failed to load subnames"
@@ -458,8 +460,27 @@ const SubregistrySubnames = ({
 
   return (
     <>
+      {isRefetchError && (
+        <ErrorMessage
+          compact
+          description={
+            <>
+              Couldn’t refresh subnames. Some may be missing.{' '}
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => void refetch()}
+              >
+                Retry
+              </Button>
+            </>
+          }
+        />
+      )}
       <SubnamesTable
         subnames={subnameRows}
+        isRefreshError={isRefetchError}
+        isPartial={subnamePages?.pages[0]?.isPartial}
         totalCount={withoutHidden(
           subnamePages?.pages[0]?.totalCount,
           (subnames?.length ?? 0) - subnameRows.length,

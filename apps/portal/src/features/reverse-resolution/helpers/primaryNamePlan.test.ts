@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canResumePrimaryName,
   getPrimaryNamePlan,
   getResolverSetupReason,
   isPlannedSigner,
@@ -208,6 +209,19 @@ describe('shouldBundlePrimaryNameCalls', () => {
 
 describe('isPlannedSigner', () => {
   const scope = { account: ACCOUNT.toLowerCase() as `0x${string}`, nonce: 'n' }
+
+  it.each([
+    [ACCOUNT, true, true],
+    [OTHER, true, false],
+    [ACCOUNT, false, false],
+  ] as const)(
+    'checks reopening for %s with pending state %s',
+    (account, isInFlight, expected) => {
+      expect(canResumePrimaryName({ scope, account, isInFlight })).toBe(
+        expected,
+      )
+    },
+  )
 
   it('accepts the wallet the attempt was planned for, in any case', () => {
     expect(isPlannedSigner(scope, ACCOUNT)).toBe(true)

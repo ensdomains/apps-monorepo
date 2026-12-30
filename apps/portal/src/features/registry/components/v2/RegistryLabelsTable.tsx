@@ -146,7 +146,7 @@ export const RegistryLabelsTable = ({ address }: { address: Address }) => {
   const parentExpiry = toParentExpiry({
     isLoading: registryQuery.isLoading || ancestorExpiry.isLoading,
     namesAbove,
-    firstToExpire: ancestorExpiry.firstToExpire,
+    firstToExpire: ancestorExpiry.displayExpiry,
   })
 
   const loader = useListLoader({

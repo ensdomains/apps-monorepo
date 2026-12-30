@@ -117,6 +117,25 @@ describe('SubnamesTable', () => {
     expect(screen.getByPlaceholderText('Search...')).toBeInTheDocument()
   })
 
+  it('discloses a V2-only result instead of claiming the parent has no children', () => {
+    render(<SubnamesTable subnames={[]} name="test.eth" isPartial />)
+    expect(screen.getByText(/only ENSv2 subnames/i)).toBeInTheDocument()
+    expect(screen.queryByText('No subnames yet')).toBeNull()
+  })
+
+  it('does not infer a total from V2 rows when legacy children may exist', () => {
+    render(
+      <SubnamesTable
+        subnames={[createMockSubname('one.test.eth')]}
+        name="test.eth"
+        isPartial
+      />,
+    )
+    expect(screen.getByText('Subnames')).toBeInTheDocument()
+    expect(screen.queryByText('Subnames (1)')).toBeNull()
+    expect(screen.queryByText(/Showing 1 of 1/)).toBeNull()
+  })
+
   it('renders empty state without search input when no subnames', () => {
     render(<SubnamesTable subnames={[]} name="test.eth" />)
 

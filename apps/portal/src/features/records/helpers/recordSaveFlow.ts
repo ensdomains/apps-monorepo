@@ -1,6 +1,7 @@
 import {
   type EditableRecord,
   type EditableTypes,
+  getRecordId,
   hasDisallowedChanges,
 } from '@/utils/records/editRecordUtils'
 import { validateRecords } from '@/utils/records/validateRecord'
@@ -14,23 +15,39 @@ export type RecordSaveDraft = Readonly<
   Pick<SaveRecordsTransactionParameters, 'originalRecords' | 'pendingChanges'>
 >
 
+const hasMissingOriginal = ({
+  originalRecords,
+  pendingChanges,
+}: RecordSaveDraft) => {
+  const ids = new Set(originalRecords.map(getRecordId))
+  return [
+    ...pendingChanges.editedValues.keys(),
+    ...pendingChanges.deletedIds,
+  ].some((id) => ids.has(id) === false)
+}
+
 export const getRecordSaveEligibility = ({
+  draft,
   records,
   editableTypes,
   changesCount,
 }: {
+  readonly draft?: RecordSaveDraft
   readonly records: EditableRecord[]
   readonly editableTypes: EditableTypes
   readonly changesCount: number
 }) => {
   const validationErrors = validateRecords(records)
+  const missingOriginal = draft && hasMissingOriginal(draft)
   const hasPermissionChanges = hasDisallowedChanges(records, editableTypes)
 
   return {
+    missingOriginal,
     validationErrors,
     hasDisallowedChanges: hasPermissionChanges,
     canSave:
       changesCount > 0 &&
+      missingOriginal !== true &&
       validationErrors.length === 0 &&
       !hasPermissionChanges,
   }

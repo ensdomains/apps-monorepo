@@ -13,6 +13,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 type QueryResult = {
+  isFetching?: boolean
   data: unknown
   error: unknown
   isLoading: boolean
@@ -104,6 +105,23 @@ beforeEach(() => {
 })
 
 describe('address route', () => {
+  it.each([true, false])(
+    'does not report missing while discovery is partial (fetching %s)',
+    (isFetching) => {
+      routeName = 'jesse.base.eth'
+      profileResult = {
+        ...settled({ records: { coins: [], texts: [] }, isPartial: true }),
+        isFetching,
+      }
+      render(<AddressRoute />)
+      expect(screen.queryByText('Name not registered')).toBeNull()
+      expect(
+        screen.getByText(
+          isFetching ? 'Loading profile...' : 'Records unavailable',
+        ),
+      ).toBeVisible()
+    },
+  )
   // jobintime.xyz on Sepolia: ENS1 record, no registry entry, resolves fine.
   it('shows the resolved addresses of a gasless DNS name', () => {
     offchain = { isLoading: false, resolvedAddress: RESOLVED }

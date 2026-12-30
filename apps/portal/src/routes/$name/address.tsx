@@ -33,6 +33,7 @@ import {
   getReverseMatchesQueryOptions,
   type ReverseMatchResult,
 } from '@/features/forward-resolution/components/hooks/useReverseMatch'
+import { IncompleteProfile } from '@/features/profile/components/IncompleteProfile'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
 import { getProfileQueryOptions } from '@/features/profile/hooks/useProfile'
 import { useNameResolverAddress } from '@/features/records/hooks/useNameResolverAddress'
@@ -185,6 +186,8 @@ function RouteComponent() {
     !offchain.resolvedAddress &&
     !hasResolvedRecords(profileQuery.data?.records)
   ) {
+    if (profileQuery.data?.isPartial)
+      return <IncompleteProfile isFetching={profileQuery.isFetching} />
     return (
       <NameNotRegisteredMessage
         name={name}
