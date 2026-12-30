@@ -60,6 +60,7 @@ online pass of the same suites (results below)._
 | `alto`, `paymaster` | 4337, 3002 | bundler and paymaster for the HCA path |
 | `panoptes-*`, `v1-subgraph` | 5655, 5656 | the portal's indexers |
 | `anvil-mainnet` | 8546 | mainnet fork, used only by the metadata service |
+| `avatar-worker` | 8788 | opt-in (`--profile avatar-worker`) avatar/header upload worker (euc.li) against the Sepolia fork, for the `avatar-worker` project |
 | dev servers | 3000/3001 (yours); 3010 manager + 3011 explorer with the mock wallet (manual testing); 3012 manager + 3013 explorer without it (Playwright) | all from this checkout |
 
 Start everything with `bash e2e/infra/scripts/start-local-env.sh`; stop with

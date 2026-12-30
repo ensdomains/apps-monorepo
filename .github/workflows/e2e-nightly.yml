@@ -4,7 +4,8 @@ name: E2E Nightly
 # because it takes too long: every manager, portal and cross-app spec, where
 # e2e.yml runs only the `@smoke` subset (see e2e/docs/smoke-suite.md).
 # manager-migration runs every migration spec here; metadata runs the ENS
-# Metadata Service V2 against the forks. Later projects (manager-premium, the
+# Metadata Service V2 against the forks; avatar-worker runs the avatar upload
+# worker against the Sepolia fork. Later projects (manager-premium, the
 # V1 shape matrix) join this matrix with the batches that land their specs.
 #
 # Unlike e2e.yml's `changes` job, this always runs every project regardless
@@ -40,6 +41,7 @@ jobs:
           - { project: portal, shardIndex: 2, shardTotal: 2 }
           - { project: cross-app, shardIndex: 1, shardTotal: 1 }
           - { project: metadata, shardIndex: 1, shardTotal: 1 }
+          - { project: avatar-worker, shardIndex: 1, shardTotal: 1 }
 
     steps:
       # ── checkout & toolchain ──────────────────────────────────────
@@ -100,7 +102,7 @@ jobs:
           SERVICES="anvil alto paymaster"
 
           # Manager and cross-app jobs use Rhinestone and need the mockestrator
-          if [[ "${{ matrix.config.project }}" != "portal" && "${{ matrix.config.project }}" != "metadata" ]]; then
+          if [[ "${{ matrix.config.project }}" != "portal" && "${{ matrix.config.project }}" != "metadata" && "${{ matrix.config.project }}" != "avatar-worker" ]]; then
             SERVICES="$SERVICES mockestrator"
           fi
 
@@ -142,6 +144,15 @@ jobs:
             echo "✅ Metadata service ready"
           fi
 
+          if [[ "${{ matrix.config.project }}" == "avatar-worker" ]]; then
+            # Built here from the public repo at the commit pinned in
+            # e2e/infra/Dockerfile.avatar-worker; there is no prebuilt image.
+            docker compose -f e2e/infra/docker-compose.yml --profile avatar-worker up -d --build avatar-worker
+            echo "Waiting for the avatar worker..."
+            timeout 300 bash -c 'until curl -sf -X OPTIONS -H "Origin: http://localhost" -H "Access-Control-Request-Method: PUT" http://127.0.0.1:8788/sepolia/health.eth > /dev/null 2>&1; do sleep 5; done'
+            echo "✅ Avatar worker ready"
+          fi
+
       # ── write .env from checked-in CI templates ─────────────────
       - name: Copy CI env files
         run: |
@@ -171,6 +182,8 @@ jobs:
             cross-app) APPS="manager:3000 portal:3001" ;;
             # The metadata project calls the service's HTTP API; no app.
             metadata) APPS="" ;;
+            # The avatar-worker project calls the worker's HTTP API; no app.
+            avatar-worker) APPS="" ;;
           esac
 
           # One app at a time: two cold vite starts at once compete for the
