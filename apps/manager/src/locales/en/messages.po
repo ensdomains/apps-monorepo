@@ -3803,6 +3803,10 @@ msgstr "This name points to an address that isn’t a working resolver, so its r
 msgid "This parent has subnames whose protections cannot be preserved by this upgrade yet."
 msgstr "This parent has subnames whose protections cannot be preserved by this upgrade yet."
 
+#: src/features/register-v2/service/registrationFailure.ts
+msgid "This step could not be processed. Try again."
+msgstr "This step could not be processed. Try again."
+
 #: src/features/migration/components/SelectNamesStep.tsx
 msgid "This subname must be included through its parent name. It cannot be copied on its own."
 msgstr "This subname must be included through its parent name. It cannot be copied on its own."
