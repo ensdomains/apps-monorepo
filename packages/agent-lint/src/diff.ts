@@ -1,4 +1,4 @@
-import type { ChangedFile, FileStatus, LineRange } from './types.ts'
+import type { ChangedFile, Deletion, FileStatus, LineRange } from './types.ts'
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
@@ -21,6 +21,18 @@ export const hunkRange = (header: string): LineRange | undefined => {
         start,
         end: start + count - 1,
         replaces: { start: Number(match[1]), count: countOf(match[2]) },
+      }
+}
+
+/** What a hunk that adds no line removed, from its `@@ -a,b +c,0 @@` header. */
+export const hunkDeletion = (header: string): Deletion | undefined => {
+  const match = HUNK_HEADER.exec(header)
+  return match === null || countOf(match[4]) !== 0
+    ? undefined
+    : {
+        after: Number(match[3]),
+        start: Number(match[1]),
+        count: countOf(match[2]),
       }
 }
 
@@ -103,9 +115,15 @@ const parseSection = (
     const range = line.startsWith('@@') ? hunkRange(line) : undefined
     return range === undefined ? [] : [range]
   })
-  return renameFrom === undefined
-    ? { path: newPath, status, ranges }
-    : { path: newPath, status, oldPath: unquotePath(renameFrom), ranges }
+  const deletions = lines.flatMap((line) => {
+    const deletion = line.startsWith('@@') ? hunkDeletion(line) : undefined
+    return deletion === undefined ? [] : [deletion]
+  })
+  const file: ChangedFile =
+    renameFrom === undefined
+      ? { path: newPath, status, ranges }
+      : { path: newPath, status, oldPath: unquotePath(renameFrom), ranges }
+  return deletions.length === 0 ? file : { ...file, deletions }
 }
 
 /** The new path from `diff --git a/x b/x`, used when no `+++` line exists. */

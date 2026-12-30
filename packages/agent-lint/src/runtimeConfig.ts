@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { biomeConfig, packageDir } from './paths.ts'
@@ -29,4 +29,9 @@ export const runtimeBiomeConfig = (): {
   const path = join(dir, 'biome.jsonc')
   writeFileSync(path, text)
   return { path, dir }
+}
+
+/** Removes the folder `runtimeBiomeConfig` made, with the settings in it. */
+export const removeRuntimeBiomeConfig = (dir: string): void => {
+  rmSync(dir, { recursive: true, force: true })
 }

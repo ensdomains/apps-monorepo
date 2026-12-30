@@ -3,10 +3,36 @@ language js(typescript, jsx)
 
 // Rule: neverthrow.md "Compose with ResultFn generators and yield*" (Must): inside a
 // ResultFn generator `yield*` already unwraps async Results, so `yield* await x` is
-// redundant and wrong. The finding sits on the awaited call's name, so editing a long
-// call's arguments does not report it again.
+// redundant and wrong, whatever x is. The finding sits on the awaited call's name, so
+// editing a long call's arguments does not report it again.
+// The same section guards a failed precondition with `yield*` inside the generator; the
+// repository writes `return yield* new SomeError(...)`, and `return err(...)` is the form
+// for outside a generator. A function nested in
+// the generator is outside it, so its `return err(...)` passes, and so does a test case
+// that checks what the runner does with a returned Err.
 
-JsYieldExpression(argument=JsYieldArgument(expression=JsAwaitExpression(argument=JsCallExpression(callee=$callee)))) as $yield where {
-  $yield <: r"(?s)yield\*.*",
-  register_diagnostic(span=$callee, message="[no-yield-await] Never write yield* await in a ResultFn generator: yield* already unwraps async Results.", severity="error")
+or {
+  JsYieldExpression(argument=JsYieldArgument(expression=JsAwaitExpression(argument=JsCallExpression(callee=$span)))) as $yield where {
+    $yield <: r"(?s)yield\*.*",
+    register_diagnostic(span=$span, message="[no-yield-await] Never write yield* await in a ResultFn generator: yield* already unwraps async Results.", severity="error")
+  },
+  JsYieldExpression(argument=JsYieldArgument(expression=JsAwaitExpression(argument=$span))) as $yield where {
+    $yield <: r"(?s)yield\*.*",
+    $span <: not JsCallExpression(),
+    register_diagnostic(span=$span, message="[no-yield-await] Never write yield* await in a ResultFn generator: yield* already unwraps async Results.", severity="error")
+  },
+  JsReturnStatement(argument=`err($...)`) as $return where {
+    $return <: within `ResultFn($...)`,
+    $return <: not within or { `it($...)`, `test($...)`, `describe($...)` },
+    $return <: not within or {
+      JsArrowFunctionExpression(),
+      JsFunctionExpression(),
+      JsFunctionDeclaration(),
+      JsMethodObjectMember(),
+      JsMethodClassMember()
+    } as $inner where {
+      $inner <: within JsFunctionBody() as $outer where { $outer <: within `ResultFn($...)` }
+    },
+    register_diagnostic(span=$return, message="[no-yield-await] Inside a ResultFn generator, fail with return yield* new SomeError(...) (or return yield* err(...)), not return err(...).", severity="error")
+  }
 }

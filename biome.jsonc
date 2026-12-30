@@ -60,7 +60,13 @@
         "noDocumentCookie": "error"
       },
       "style": {
-        "noNonNullAssertion": "error"
+        "noNonNullAssertion": "error",
+        // 3094: the longest source file today, so that none has to be split for this rule.
+        // The rule counts line breaks between tokens: those inside a block comment, a template literal or JSX text do not count.
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": { "maxLines": 3094 }
+        }
       },
       "a11y": {
         "noLabelWithoutControl": "error",
@@ -162,7 +168,9 @@
             "noDocumentCookie": "warn"
           },
           "style": {
-            "noNonNullAssertion": "warn"
+            "noNonNullAssertion": "warn",
+            // Off here, as the complexity limit is.
+            "noExcessiveLinesPerFile": "off"
           },
           "a11y": {
             "noLabelWithoutControl": "warn",

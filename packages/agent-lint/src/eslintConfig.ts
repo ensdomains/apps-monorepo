@@ -4,6 +4,7 @@ import type { ESLint, Linter } from 'eslint'
 import testingLibrary from 'eslint-plugin-testing-library'
 import tseslint from 'typescript-eslint'
 import { agentPlugin } from '../rules/index.ts'
+import { typescriptEslintPlugin } from './namingConvention.ts'
 import { TEST_LIKE_GLOBS } from './testLike.ts'
 
 const TYPED_FILES = ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts']
@@ -31,7 +32,7 @@ export const isPlugin = (value: unknown): value is ESLint.Plugin =>
  * accept although ESLint runs them unchanged, so each is checked when the
  * configuration is built. Only a broken install fails the check.
  */
-const asPlugin = (name: string, plugin: unknown): ESLint.Plugin => {
+export const asPlugin = (name: string, plugin: unknown): ESLint.Plugin => {
   if (isPlugin(plugin)) return plugin
   throw new TypeError(
     `${name} is not an ESLint plugin: a rule has no create function`,
@@ -58,12 +59,16 @@ export const INVARIANT_PACKAGES: ReadonlyArray<string> = [
 ]
 
 const BOOLEAN_NAME =
-  '^(?:(?:is|has|should|can|cannot)[A-Z0-9]|(?:IS|HAS|SHOULD|CAN)_[A-Z0-9_]+$)'
+  '^(?:(?:is|has|should|can)[0-9]*[A-Z]|(?:IS|HAS|SHOULD|CAN)_[A-Z0-9_]+$)'
+
+/** Boolean attributes of the DOM and of Radix, which a class field may mirror. */
+const DOM_BOOLEAN_NAMES =
+  '^(?:_.*|disabled|checked|required|readOnly|open|hidden|selected|multiple|autoFocus|autoPlay|controls|loop|muted|playsInline|defaultChecked|defaultOpen|indeterminate|inert|draggable|spellCheck|noValidate|formNoValidate|allowFullScreen|async|defer|reversed|modal|asChild|forceMount)$'
 
 /**
- * The ESLint half of agent-lint: only rules that need type information or
- * scope analysis, which Biome cannot express. Everything Biome can check
- * lives in biome/agent.jsonc.
+ * The ESLint half of agent-lint: only rules that need type information,
+ * scope analysis or comments, which Biome cannot express. Everything Biome
+ * can check lives in biome/agent.jsonc.
  */
 export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
   {
@@ -93,7 +98,10 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       reportUnusedInlineConfigs: 'off',
     },
     plugins: {
-      '@typescript-eslint': tseslint.plugin,
+      '@typescript-eslint': asPlugin(
+        'typescript-eslint',
+        typescriptEslintPlugin,
+      ),
       '@eslint-react': eslintReact,
       '@tanstack/query': asPlugin('@tanstack/eslint-plugin-query', query),
       agent: asPlugin('the agent rules', agentPlugin),
@@ -105,11 +113,44 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     files: TYPED_FILES,
     ignores: [...TEST_LIKE_GLOBS],
     rules: {
-      // core.md "No unchecked casts around a type error" (Must).
+      // core.md "Type-safety first" (no unchecked cast around a type error,
+      // Must).
       'agent/no-unchecked-cast': 'error',
-      // TypeScript README: booleans are prefixed is, has, should or can.
+      // TypeScript README: camelCase values and functions, PascalCase types,
+      // UPPER_SNAKE constants; booleans are prefixed is, has, should or can.
       '@typescript-eslint/naming-convention': [
         'error',
+        {
+          // A component held in a variable or a parameter is PascalCase.
+          selector: 'variable',
+          format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
+          leadingUnderscore: 'allowSingleOrDouble',
+        },
+        {
+          selector: 'function',
+          format: ['camelCase', 'PascalCase'],
+          leadingUnderscore: 'allowSingleOrDouble',
+        },
+        {
+          selector: 'parameter',
+          format: ['camelCase', 'PascalCase'],
+          leadingUnderscore: 'allowSingleOrDouble',
+        },
+        { selector: 'typeLike', format: ['PascalCase'] },
+        {
+          // A destructured name is the source object's.
+          selector: ['variable', 'parameter'],
+          modifiers: ['destructured'],
+          format: null,
+        },
+        {
+          // A class field, unless it mirrors a DOM attribute.
+          selector: ['classProperty', 'parameterProperty', 'accessor'],
+          types: ['boolean'],
+          format: null,
+          custom: { regex: BOOLEAN_NAME, match: true },
+          filter: { regex: DOM_BOOLEAN_NAMES, match: false },
+        },
         {
           selector: ['variable', 'parameter'],
           types: ['boolean'],
@@ -127,12 +168,23 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
           filter: { regex: '^_', match: false },
         },
       ],
-      // react.md: no && whose left side can render 0, '' or 0n.
+      // react.md: no && whose left side can render 0, NaN or 0n.
       '@eslint-react/no-leaked-conditional-rendering': 'error',
+      // react.md: the same for a branded number or bigint, which that rule reads as an object.
+      'agent/no-leaked-branded-number': 'error',
+      // TypeScript README and react.md: a test for one variant of a state takes match.
+      'agent/match-state-variants': 'error',
       // core.md and the TypeScript README: never mutate shared state.
       'agent/no-shared-mutation': 'error',
       // react.md: helpers that use nothing from their component live at module scope.
       'agent/hoist-pure-helpers': 'error',
+      // react.md, tanstack-query.md, xstate.md and web3.md: no fetch, request or transaction start from an effect through a helper.
+      'agent/no-effect-helper-io': 'error',
+      // tanstack-query.md: no effect reacts to a mutation's state, also one a
+      // custom use…Mutation hook made.
+      'agent/no-effect-on-mutation-result': 'error',
+      // tanstack-query.md and web3.md: no network or chain read while a component or hook renders.
+      'agent/no-read-in-render': 'error',
       // tanstack-query.md: each resource is an options factory.
       '@tanstack/query/prefer-query-options': 'error',
       // neverthrow.md and core.md: never discard a failure Result.
@@ -141,7 +193,45 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       'agent/no-number-on-bigint': 'error',
       // styling.md: size icons with size-* classes.
       'agent/icon-size-classes': 'error',
+      // core.md and the TypeScript README: no let reassigned across several steps.
+      'agent/no-reassigned-let': 'error',
+      // tanstack-query.md: a Result-returning queryFn goes through resultQueryOptions.
+      'agent/result-query-fn-wrapper': 'error',
+      // neverthrow.md: every member of a Result error channel is a tagged error, also when inferred.
+      'agent/tagged-error-channel': 'error',
+      // drizzle.md: a column type that shared-schema exports is imported, not re-spelled.
+      'agent/shared-schema-types': 'error',
+      // TypeScript README and core.md: names say what a value means, not its
+      // type, an abbreviation or a placeholder.
+      'agent/no-vague-names': 'error',
+      // tanstack-query.md › Define data as query-options factories, not custom
+      // hook wrappers: a use… hook that only returns a query hook’s result,
+      // without a comment giving the reason.
+      'agent/no-wrapper-query-hook': 'error',
+      // tanstack-query.md: a query client this file does not make itself takes a
+      // resource's options factory, not an inline queryKey or queryFn.
+      'agent/client-query-options': 'error',
+      // web3.md: in a flow whose Result return type is inferred, a client
+      // comes from the safe accessor, not from a bare wagmi getter.
+      'agent/safe-client-accessor-inferred': 'error',
+      // TypeScript automated rules, no-deprecated-apis: no API that its
+      // library, or our own code, marks as deprecated.
+      '@typescript-eslint/no-deprecated': 'error',
     },
+  },
+  {
+    // tanstack-query.md: each query's error is handled on its own, also where
+    // a component copied it into a name of its own.
+    files: ['**/*.tsx'],
+    ignores: [...TEST_LIKE_GLOBS],
+    rules: { 'agent/independent-query-errors': 'error' },
+  },
+  {
+    // react.md "Use route-level error boundaries": route error screens offer
+    // a way out, routers log caught errors, no boundary wraps the whole app.
+    files: ['**/apps/**/*.ts', '**/apps/**/*.tsx'],
+    ignores: [...TEST_LIKE_GLOBS],
+    rules: { 'agent/route-error-recovery': 'error' },
   },
   {
     // core.md "Errors as values": test helpers such as e2e stand-ins are held
@@ -179,7 +269,28 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       '**/packages/utils/src/tanstack-query/neverthrow/**',
       '**/packages/utils/src/xstate/**',
     ],
-    rules: { 'agent/no-throw': 'error' },
+    rules: {
+      'agent/no-throw': 'error',
+      // neverthrow.md "Result for sync, ResultAsync for async" and "The
+      // generator runner does not catch", core.md "Errors as values": no
+      // rejection leaves a fallible function.
+      'agent/no-escaping-rejection': 'error',
+    },
+  },
+  {
+    // web3.md "Every write goes through the transaction manager": in
+    // components and use* hooks, the plugin no-chained-writes' ground, a write
+    // chained after a mutation whose function writes.
+    files: ['**/*.tsx', '**/use*.ts'],
+    ignores: [...TEST_LIKE_GLOBS, '**/rhinestone-browser-debug/**'],
+    rules: { 'agent/no-chained-mutation-writes': 'error' },
+  },
+  {
+    // styling.md "Design tokens over arbitrary values": a bracketed value
+    // passes only with a comment beside it that names it and says why.
+    files: ['**/*.ts', '**/*.tsx'],
+    ignores: ['**/*.test.*', '**/*.spec.*', '**/e2e/**', '**/*.stories.tsx'],
+    rules: { 'agent/no-arbitrary-tailwind': 'error' },
   },
   {
     // STYLEGUIDE "Accessibility", Greptile button-type-attr: the shadcn Button
@@ -190,17 +301,67 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     rules: { 'agent/button-type': 'error' },
   },
   {
+    // STYLEGUIDE "Number of Props" and react.md: a component takes at most
+    // ten props. shadcn's own components in components/ui are left as
+    // generated.
+    files: ['**/*.tsx'],
+    ignores: [...TEST_LIKE_GLOBS, '**/components/ui/**'],
+    rules: { 'agent/max-component-props': 'error' },
+  },
+  {
+    // react.md "Split components by complexity, not by line count": a file
+    // exports one component, where agent/max-component-props looks.
+    files: ['**/*.tsx'],
+    ignores: [...TEST_LIKE_GLOBS, '**/components/ui/**'],
+    rules: { 'agent/one-exported-component': 'error' },
+  },
+  {
+    // TypeScript README "Type-safety: strict and no holes": a ts-expect-error
+    // or ts-ignore directive carries its reason, in tests too
+    // (suppression-with-reason); a ts-nocheck directive suppresses a whole
+    // file, which no reason excuses.
+    files: TYPED_FILES,
+    rules: {
+      '@typescript-eslint/ban-ts-comment': [
+        'error',
+        {
+          'ts-expect-error': 'allow-with-description',
+          'ts-ignore': 'allow-with-description',
+          'ts-nocheck': true,
+          'ts-check': false,
+          minimumDescriptionLength: 3,
+        },
+      ],
+    },
+  },
+  {
     files: TEST_FILES,
+    // Testing Library's own queries only: a helper or a Durable Object's
+    // getByName is not a query with a findBy form.
+    settings: { 'testing-library/custom-queries': 'off' },
     rules: {
       // testing.md: query the way a user does, and wait with findBy.
       'agent/no-foreign-testid': 'error',
       'testing-library/prefer-find-by': 'error',
+      // testing.md: the braced and unawaited waitFor forms prefer-find-by misses.
+      'agent/find-by-in-wait-for': 'error',
     },
   },
   {
-    // testing.md: drive interaction with userEvent. Only the Explorer has
-    // @testing-library/user-event installed.
-    files: ['**/apps/portal/**/*.test.ts', '**/apps/portal/**/*.test.tsx'],
+    // testing.md: drive interaction with userEvent. Only the Explorer and the
+    // Manager have @testing-library/user-event installed;
+    // test/userEventProjects.test.ts keeps these paths equal to the projects
+    // that install it.
+    files: [
+      '**/apps/portal/**/*.test.ts',
+      '**/apps/portal/**/*.test.tsx',
+      '**/apps/portal/**/*.spec.ts',
+      '**/apps/portal/**/*.spec.tsx',
+      '**/apps/manager/**/*.test.ts',
+      '**/apps/manager/**/*.test.tsx',
+      '**/apps/manager/**/*.spec.ts',
+      '**/apps/manager/**/*.spec.tsx',
+    ],
     rules: { 'testing-library/prefer-user-event': 'error' },
   },
 ]
@@ -210,10 +371,25 @@ const TYPED_RULES: ReadonlyArray<string> = [
   'agent/no-unchecked-cast',
   '@typescript-eslint/naming-convention',
   '@eslint-react/no-leaked-conditional-rendering',
+  'agent/no-leaked-branded-number',
+  'agent/match-state-variants',
   'agent/no-shared-mutation',
+  'agent/no-effect-helper-io',
+  'agent/no-chained-mutation-writes',
+  'agent/no-effect-on-mutation-result',
+  'agent/no-read-in-render',
   'agent/must-use-result',
   'agent/no-number-on-bigint',
+  'agent/result-query-fn-wrapper',
+  'agent/tagged-error-channel',
+  'agent/shared-schema-types',
+  'agent/client-query-options',
+  'agent/safe-client-accessor-inferred',
+  '@typescript-eslint/no-deprecated',
+  'agent/independent-query-errors',
+  'agent/route-error-recovery',
   'agent/no-throw',
+  'agent/no-escaping-rejection',
 ]
 
 /**

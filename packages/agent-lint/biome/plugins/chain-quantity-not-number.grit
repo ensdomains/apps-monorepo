@@ -1,0 +1,18 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: web3.md "Use BigInt for every blockchain numeric value" (Must): wei amounts, token
+// ids, gas, salts and role bitmaps are bigint, never number. Only names that can mean
+// nothing but a chain quantity are read. Times, durations, block numbers, nonces, chain ids
+// and fuses are left to agent/no-number-on-bigint, which lets them through as numbers today.
+
+or {
+  TsPropertySignatureTypeMember(name=$name, type_annotation=TsTypeAnnotation(ty=$type)),
+  JsPropertyClassMember(name=$name, property_annotation=TsTypeAnnotation(ty=$type)),
+  JsFormalParameter(binding=$name, type_annotation=TsTypeAnnotation(ty=$type)),
+  JsVariableDeclarator(id=$name, variable_annotation=TsTypeAnnotation(ty=$type))
+} as $bad where {
+  $name <: r"^(?:wei|[a-z][A-Za-z0-9]*Wei|tokenId|[a-z][A-Za-z0-9]*TokenId|gasLimit|gasPrice|maxFeePerGas|maxPriorityFeePerGas|salt|[a-z][A-Za-z0-9]*Salt|roleBitmap|[a-z][A-Za-z0-9]*RoleBitmap)$",
+  $type <: r"^(?:number|number\s*\|\s*(?:undefined|null)|(?:undefined|null)\s*\|\s*number)$",
+  register_diagnostic(span=$bad, message="[chain-quantity-not-number] Type a chain quantity as bigint, never number: convert to a number only for display.", severity="error")
+}

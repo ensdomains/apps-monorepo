@@ -1,0 +1,18 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: TypeScript README "Naming conventions": one or two generic parameters may use the
+// conventional single letters; with three or more, each gets a T-prefixed name (TData,
+// TError). Flags a type parameter list of three or more with a name that is not T followed
+// by a capital or a digit. Whether the role is clear from the constraint stays a reading.
+// Augmentations in `declare module` and `declare global` repeat a library's own names and
+// are left alone.
+
+TsTypeParameters(items=$parameters) as $list where {
+  $parameters <: [$first, $second, $third, ...],
+  $list <: not within or { TsExternalModuleDeclaration(), TsGlobalDeclaration() },
+  $parameters <: some TsTypeParameter(name=$parameterName) where {
+    $parameterName <: not r"^T[A-Z0-9][A-Za-z0-9]*$"
+  },
+  register_diagnostic(span=$list, message="[generic-parameter-names] With three or more type parameters, give each a T-prefixed name (TData, TError).", severity="error")
+}

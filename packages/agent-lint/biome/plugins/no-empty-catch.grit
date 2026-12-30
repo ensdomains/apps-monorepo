@@ -2,10 +2,12 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: core.md "Errors as values" (Must): no empty catch. Flags an empty catch block
-// and a `.catch` whose handler returns nothing while its result is thrown away. A
-// comment of 15 characters or more inside says why, which is the wiki's documented
-// deviation, so it passes. Biome's noEmptyBlockStatements would also flag no-op
-// functions such as `accept: () => {}`, which are not error handling.
+// and a `.catch` whose result is thrown away while its handler, an arrow or a function
+// expression (named or not), does nothing: an empty body, or an arrow that only returns
+// `undefined`, `null` or a literal nobody reads. A comment of 15 characters or more
+// inside says why, which is the wiki's documented deviation, so it passes. Biome's
+// noEmptyBlockStatements would also flag no-op functions such as `accept: () => {}`,
+// which are not error handling.
 
 or {
   JsCatchClause(body=JsBlockStatement(statements=[]) as $block) where {
@@ -22,10 +24,25 @@ or {
       `() => undefined`,
       `($error) => undefined`,
       `() => null`,
-      `($error) => null`
+      `($error) => null`,
+      `function () {}`,
+      `function ($error) {}`,
+      `function $name() {}`,
+      `function $name($error) {}`,
+      JsArrowFunctionExpression(body=$value) where {
+        $value <: or {
+          JsBooleanLiteralExpression(),
+          JsNumberLiteralExpression(),
+          JsBigintLiteralExpression(),
+          JsStringLiteralExpression(),
+          `-$number` where { $number <: JsNumberLiteralExpression() },
+          JsArrayExpression(elements=[]),
+          JsParenthesizedExpression(expression=JsObjectExpression(members=[]))
+        }
+      }
     },
     $handler <: not r"(?s).*/[/*].{15,}.*"
   }
 } as $bad where {
-  register_diagnostic(span=$bad, message="[no-empty-catch] Do not swallow an error. Handle it, return it as a value, or let it propagate; if ignoring it is right, say why in a comment inside the block.", severity="error")
+  register_diagnostic(span=$bad, message="[no-empty-catch] Do not swallow an error. Handle it, return it as a value, or let it propagate; if dropping it is right, say why in a comment of 15 characters or more inside the catch.", severity="error")
 }

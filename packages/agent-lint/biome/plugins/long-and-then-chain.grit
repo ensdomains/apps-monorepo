@@ -1,0 +1,63 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: neverthrow.md "Compose with ResultFn generators and yield*": a multi-step flow is a
+// ResultFn generator, not a long .andThen chain. A flow of three or more .andThen or
+// .asyncAndThen steps is reported once, at its outermost chain. A step's callback that
+// returns a chain adds that chain's steps to the flow; a chain anywhere else in a callback
+// (inside .map, Result.combine, .orElse) is a flow of its own.
+
+pattern step() { or { `andThen`, `asyncAndThen` } }
+
+pattern unwrapped($expression) {
+  or { $expression, JsParenthesizedExpression(expression=$expression) }
+}
+
+pattern returning($flow) {
+  or {
+    JsArrowFunctionExpression(body=unwrapped($flow)),
+    JsArrowFunctionExpression(body=JsFunctionBody(statements=some JsReturnStatement(argument=unwrapped($flow)))),
+    JsFunctionExpression(body=JsFunctionBody(statements=some JsReturnStatement(argument=unwrapped($flow))))
+  }
+}
+
+pattern with_one_step() {
+  JsCallExpression(callee=JsStaticMemberExpression(object=$object, member=$member)) where {
+    or { $member <: step(), $object <: with_one_step() }
+  }
+}
+
+pattern with_two_steps() {
+  JsCallExpression(callee=JsStaticMemberExpression(object=$object, member=$member), arguments=JsCallArguments(args=$arguments)) where {
+    or {
+      $object <: with_two_steps(),
+      and {
+        $member <: step(),
+        or { $object <: with_one_step(), $arguments <: some returning(with_one_step()) }
+      }
+    }
+  }
+}
+
+pattern with_three_steps() {
+  JsCallExpression(callee=JsStaticMemberExpression(object=$object, member=$member), arguments=JsCallArguments(args=$arguments)) where {
+    or {
+      $object <: with_three_steps(),
+      and {
+        $member <: step(),
+        or {
+          $object <: with_two_steps(),
+          $arguments <: some returning(with_two_steps()),
+          and { $object <: with_one_step(), $arguments <: some returning(with_one_step()) }
+        }
+      }
+    }
+  }
+}
+
+JsCallExpression() as $chain where {
+  $chain <: with_three_steps(),
+  $chain <: not within JsStaticMemberExpression(object=$outer) where { $outer <: $chain },
+  $chain <: not within JsCallExpression(callee=JsStaticMemberExpression(member=step()), arguments=JsCallArguments(args=some returning($chain))),
+  register_diagnostic(span=$chain, message="[long-and-then-chain] Write this multi-step flow as a ResultFn generator with yield* instead of three or more .andThen or .asyncAndThen steps, chained or nested.", severity="error")
+}

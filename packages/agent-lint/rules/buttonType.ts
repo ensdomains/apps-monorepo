@@ -38,7 +38,6 @@ export const buttonType = createRule({
     },
     schema: [],
   },
-  defaultOptions: [],
   create(context) {
     return {
       JSXOpeningElement(element) {

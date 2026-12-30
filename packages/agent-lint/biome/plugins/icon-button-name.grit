@@ -1,0 +1,50 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: react.md "Build accessible, semantic, keyboard-operable UI" (aria-label on an
+// icon-only button): a button or Button whose only child is an icon, with no aria-label,
+// aria-labelledby or title, has no accessible name. An icon is an svg element without a
+// <title>, or a name imported from lucide-react, whose icons render no title. Other icon
+// components (the apps' own, Simple Icons) may render a <title> that names the button, so
+// they are left alone. A spread of props may carry the name, so an element with one is left
+// alone, and so is an icon that carries its own label.
+
+pattern naming_attribute() {
+  r"(?s)^(?:aria-label|aria-labelledby|title)(?:=.*)?$"
+}
+
+pattern icon_element() {
+  or {
+    JsxSelfClosingElement(name=$icon, attributes=$icon_attributes) where {
+      $icon_attributes <: not some naming_attribute(),
+      or {
+        $icon <: r"^svg$",
+        $icon <: within JsModule() as $module where {
+          $module <: contains JsImport() as $import where {
+            $import <: r"(?s).*\bfrom\s*['\x22]lucide-react['\x22].*",
+            $import <: contains JsIdentifierBinding() as $imported where { $imported <: $icon }
+          }
+        }
+      }
+    },
+    JsxElement(JsxOpeningElement(name=$svg, attributes=$svg_attributes), $svg_children, $svg_closing) where {
+      $svg <: r"^svg$",
+      $svg_attributes <: not some naming_attribute(),
+      $svg_children <: not contains r"(?s)^<title\b.*"
+    }
+  }
+}
+
+JsxElement(JsxOpeningElement(name=$tag, attributes=$attributes), $children, $closing) as $bad where {
+  $tag <: r"^(?:button|Button)$",
+  $attributes <: not some naming_attribute(),
+  $attributes <: not some JsxSpreadAttribute(),
+  $children <: some icon_element(),
+  // Whitespace and comments beside the icon; a binding here would have to hold for every child.
+  $children <: every or {
+    icon_element(),
+    r"^\s*$",
+    r"(?s)^\{\s*(?:/\*.*\*/\s*)?\}$"
+  },
+  register_diagnostic(span=$bad, message="[icon-button-name] Give this icon-only button an accessible name with aria-label (or aria-labelledby).", severity="error")
+}

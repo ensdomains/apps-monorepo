@@ -1,0 +1,13 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: web3.md "Every write goes through the transaction manager" (Must). A write made
+// as a client's method imports nothing, so noRestrictedImports cannot see it: a call of
+// writeContract, sendTransaction, sendRawTransaction, sendCalls or deployContract (and
+// their Sync forms) on any object. The transaction manager, the workers, the Manager's
+// debug app, the dev time-travel tool and scripts are exempt by the plugin's includes.
+
+JsCallExpression(callee=JsStaticMemberExpression(member=$method)) as $bad where {
+  $method <: r"^(?:writeContract|sendTransaction|sendRawTransaction|sendCalls|deployContract)(?:Sync)?$",
+  register_diagnostic(span=$bad, message="[no-client-method-writes] Send every write through the transaction manager (startTransaction), not a client's own write method.", severity="error")
+}

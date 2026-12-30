@@ -87,19 +87,19 @@ const chunks = <T>(
   )
 
 /** Runs Biome's linter with the agent configuration over files relative to `cwd`. */
-export const runBiome = (opts: {
+export const runBiome = (options: {
   readonly biome: string
   readonly config: string
   readonly cwd: string
   readonly files: ReadonlyArray<string>
 }): CheckerRun =>
-  chunks(opts.files, 200)
+  chunks(options.files, 200)
     .map((batch) => {
       const result = spawnSync(
-        opts.biome,
+        options.biome,
         [
           'lint',
-          `--config-path=${opts.config}`,
+          `--config-path=${options.config}`,
           '--reporter=json',
           '--max-diagnostics=none',
           '--colors=off',
@@ -108,7 +108,7 @@ export const runBiome = (opts: {
           '--',
           ...batch,
         ],
-        { cwd: opts.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+        { cwd: options.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
       )
       if (result.error !== undefined) {
         return {

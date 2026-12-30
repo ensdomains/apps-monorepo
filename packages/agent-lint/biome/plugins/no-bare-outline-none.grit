@@ -5,16 +5,38 @@ language js(typescript, jsx)
 // "Focus Visible", Greptile focus-visible-rings. Reads the whole className or cn, cva,
 // clsx, tw or twm call, so a ring in a sibling string counts, and accepts focus-visible,
 // focus-within and focus: styles. Which class helper may be used is another rule's
-// business; this one reads every call that takes classes.
+// business; this one reads every call that takes classes. A style prop that sets the
+// outline to none or 0 is read with its element's className.
+// Behind any variant chain (group-, peer-, arbitrary variants) outline-none is read on an
+// element or in a call. On a component's className only the old variant list, group- and
+// peer- are read; any other variant chain (focus-visible:, max-md:, [&...]:) is left alone,
+// since the component's own classes, which this file cannot see, may hold the ring.
 
 or {
-  JsxAttribute() as $n where { $n <: r"(?s)^className=.*" },
-  JsCallExpression() as $n where {
-    $n <: r"(?s)^(?:cn|cva|clsx|tw|twm)\(.*",
-    $n <: not within JsxAttribute()
+  or {
+    JsxAttribute() as $n where { $n <: r"(?s)^className=.*" },
+    JsCallExpression() as $n where {
+      $n <: r"(?s)^(?:cn|cva|clsx|tw|twm)\(.*",
+      $n <: not within JsxAttribute()
+    }
+  } where {
+    or {
+      $n <: r"(?s).*(?:^|[\s'\x22`])(?:(?:focus|hover|active|disabled|sm|md|lg|xl|dark|data-\[[^\]]*\]|aria-\[[^\]]*\]|group-[\w\-\[\]=&/]*|peer-[\w\-\[\]=&/]*):)*outline-(?:none|0)(?:$|[\s'\x22`]).*",
+      and {
+        $n <: r"(?s).*(?:^|[\s'\x22`])(?:[\w\-\[\]=&/>*~]+:)+outline-(?:none|0)(?:$|[\s'\x22`]).*",
+        $n <: not within or {
+          JsxOpeningElement(name=r"^[A-Z].*"),
+          JsxSelfClosingElement(name=r"^[A-Z].*")
+        }
+      }
+    },
+    $n <: not r"(?s).*(?:focus-visible\]?|focus-within|focus):(?:[a-z0-9\[\]\-=:]*:)*(?:ring|border|bg|shadow|underline|text|opacity|outline-(?:1|2|4|8|offset)).*",
+    register_diagnostic(span=$n, message="[no-bare-outline-none] Keep a visible focus style: pair outline-none with a focus-visible: ring.", severity="error")
+  },
+  JsxAttribute() as $n where {
+    $n <: r"(?s)^style=.*\boutline(?:Style)?\s*:\s*(?:'none'|\x22none\x22|0|'0'|\x220\x22)(?:$|[\s,}]).*",
+    $n <: within or { JsxOpeningElement() as $element, JsxSelfClosingElement() as $element },
+    $element <: not r"(?s).*(?:focus-visible\]?|focus-within|focus):(?:[a-z0-9\[\]\-=:]*:)*(?:ring|border|bg|shadow|underline|text|opacity|outline-(?:1|2|4|8|offset)).*",
+    register_diagnostic(span=$n, message="[no-bare-outline-none] Keep a visible focus style: a style prop that removes the outline needs a focus-visible: ring.", severity="error")
   }
-} where {
-  $n <: r"(?s).*(?:^|[\s'\x22`])(?:(?:focus|hover|active|disabled|sm|md|lg|xl|dark|data-\[[^\]]*\]|aria-\[[^\]]*\]):)*outline-(?:none|0)(?:$|[\s'\x22`]).*",
-  $n <: not r"(?s).*(?:focus-visible\]?|focus-within|focus):(?:[a-z0-9\[\]\-=:]*:)*(?:ring|border|bg|shadow|underline|text|opacity|outline-(?:1|2|4|8|offset)).*",
-  register_diagnostic(span=$n, message="[no-bare-outline-none] Keep a visible focus style: pair outline-none with a focus-visible: ring.", severity="error")
 }

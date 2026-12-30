@@ -103,6 +103,18 @@ describe('the agent Biome config', () => {
     expect(human).toBe(70)
     expect(limit(agentGroups)).toBe(human)
   })
+
+  it('sets the file-length limit of the human root config', () => {
+    const limit = (groups: Groups): unknown => {
+      const setting = groups.style?.noExcessiveLinesPerFile
+      return isRecord(setting) && isRecord(setting.options)
+        ? setting.options.maxLines
+        : undefined
+    }
+    const human = limit(ruleGroups(readJsonc(join(repoRoot, 'biome.jsonc'))))
+    expect(human).toBe(3094)
+    expect(limit(agentGroups)).toBe(human)
+  })
 })
 
 /** Names a test kind: a test, spec, end-to-end test, mock, story or fixture. */
@@ -135,11 +147,14 @@ describe('what the agent Biome config switches off', () => {
       // Agent-only rules, not on in any of main's configs.
       '**/src/routes/**, **/components/ui/**, **/*.ts: nursery/useReactFunctionComponentDefinition',
       '**/packages/utils/src/tanstack-query/**: style/noRestrictedImports',
-      '**/src/routes/**, **/*.d.ts, **/*.test-d.ts, **/MOCK.ts, **/e2e/**, **/workers/**, **/.github/**: style/useFilenamingConvention',
+      '**/src/routes/**, **/*.d.ts, **/*.test-d.ts, **/MOCK.ts, **/e2e/**, **/.github/**, !**/components/ui/**, !**/packages/transaction-manager/**, !**/packages/smart-account/**, !**/packages/shared-schema/**, !**/packages/utils/**: style/useFilenamingConvention',
       // Test kinds: off there on main too.
       `${TEST_LIKE_GLOBS.join(', ')}: complexity/noExcessiveCognitiveComplexity`,
       // Test kinds, agent-only rules.
       `${TEST_LIKE_GLOBS.join(', ')}: nursery/noJsRestrictedProperties`,
+      // Test kinds: off there on main too.
+      `${TEST_LIKE_GLOBS.join(', ')}: style/noExcessiveLinesPerFile`,
+      // Test kinds, agent-only rules.
       `${TEST_LIKE_GLOBS.join(', ')}: style/useFilenamingConvention`,
     ])
   })
@@ -163,7 +178,13 @@ describe('what the agent Biome config switches off', () => {
 })
 
 describe('the test-like file list', () => {
-  it("is main's: the root biome.jsonc's override where rules warn, each glob from **/", () => {
+  const TEST_SUPPORT_FOLDERS: ReadonlyArray<string> = [
+    '**/__mocks__/**',
+    '**/__tests__/**',
+    '**/.storybook/**',
+  ]
+
+  it("is main's, the root biome.jsonc's override where rules warn, each glob from **/, and then the test support folders", () => {
     const root = readJsonc(join(repoRoot, 'biome.jsonc'))
     const overrides =
       isRecord(root) && Array.isArray(root.overrides) ? root.overrides : []
@@ -182,7 +203,12 @@ describe('the test-like file list', () => {
           ? `**/${glob}`
           : glob,
       ),
-    ).toEqual([...TEST_LIKE_GLOBS])
+    ).toEqual(
+      TEST_LIKE_GLOBS.filter((glob) => !TEST_SUPPORT_FOLDERS.includes(glob)),
+    )
+    expect(TEST_LIKE_GLOBS.slice(-TEST_SUPPORT_FOLDERS.length)).toEqual(
+      TEST_SUPPORT_FOLDERS,
+    )
   })
 
   it('is the only list of test kinds the plugin scopes exclude', () => {
@@ -233,6 +259,32 @@ describe('the test-like file list', () => {
     expect(isRecord(testOverride) ? testOverride.includes : undefined).toEqual([
       ...TEST_LIKE_GLOBS,
     ])
+  })
+
+  it('is whole wherever a Biome scope or an ESLint block copies the list of main', () => {
+    const agent = readJsonc(biomeConfig)
+    const listsIn = (key: 'overrides' | 'plugins'): ReadonlyArray<unknown> =>
+      isRecord(agent) && Array.isArray(agent[key]) ? agent[key] : []
+    const globsOf = (entry: unknown): ReadonlyArray<string> =>
+      isRecord(entry) && Array.isArray(entry.includes)
+        ? entry.includes.flatMap((glob: unknown) =>
+            typeof glob === 'string' ? [glob.replace(/^!/u, '')] : [],
+          )
+        : []
+    const mainList = TEST_LIKE_GLOBS.filter(
+      (glob) => !TEST_SUPPORT_FOLDERS.includes(glob),
+    )
+    const copies = [
+      ...listsIn('overrides').map(globsOf),
+      ...listsIn('plugins').map(globsOf),
+      ...eslintConfig('/repo').map((block) => block.ignores ?? []),
+    ].filter((globs) => mainList.every((glob) => globs.includes(glob)))
+    expect(copies.length).toBeGreaterThan(1)
+    expect(
+      copies.map((globs) =>
+        TEST_LIKE_GLOBS.filter((glob) => !globs.includes(glob)),
+      ),
+    ).toEqual(copies.map(() => []))
   })
 })
 

@@ -3,6 +3,8 @@ language js(typescript, jsx)
 
 // Rule: web3.md "Instantiate clients once; access them through a safe accessor",
 // STYLEGUIDE.md "Golden Rules" (Must), Greptile clients-instantiated-once.
+// Runs on every source file; the modules at the app boundary that build a client per
+// chain, connection or request are exempt by the plugin's includes.
 
 or {
   `createPublicClient($...)`,
@@ -11,7 +13,11 @@ or {
   $bad <: within or {
     JsArrowFunctionExpression(),
     JsFunctionDeclaration(),
-    JsFunctionExpression()
+    JsFunctionExpression(),
+    JsMethodObjectMember(),
+    JsMethodClassMember(),
+    JsGetterObjectMember(),
+    JsGetterClassMember()
   } ,
   register_diagnostic(span=$bad, message="[no-client-in-function] Create viem clients once at module scope, not inside a function or component.", severity="error")
 }

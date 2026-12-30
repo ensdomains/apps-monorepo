@@ -268,20 +268,33 @@ describe('findings that were there before the change', () => {
     reason: 'changed-line',
   })
 
-  it('says in one line how many were left out, and lists none of them', () => {
-    const text = formatReport({
+  it('says how many were left out and names each by its place and rule, right under the head line', () => {
+    const lines = formatReport({
       ...none,
       untyped: [],
       preExisting: [old(52), old(60)],
-    })
-    const lines = text.split('\n')
-    expect(
-      lines.filter((line) => line.includes('already there before the change')),
-    ).toEqual([
-      '2 finding(s) on the changed lines were already there before the change and are not counted.',
+    }).split('\n')
+    expect(lines.slice(1, 4)).toEqual([
+      '2 finding(s) on the changed lines were already there before the change and are not counted:',
+      '  src/old.ts:52  agent/no-unchecked-cast',
+      '  src/old.ts:60  agent/no-unchecked-cast',
     ])
-    expect(text).not.toContain('src/old.ts')
-    expect(text).not.toContain('no-unchecked-cast')
+  })
+
+  it('keeps them apart from the new findings, which are listed and counted as before', () => {
+    const text = formatReport({
+      ...none,
+      findings: [finding('src/a.ts', 'error')],
+      untyped: [],
+      preExisting: [old(52)],
+    })
+    expect(text.split('\n')[0]).toBe(
+      'agent-lint: 1 new problem(s) in 1 file(s) since abcdef123: 1 error(s), 0 warning(s).',
+    )
+    expect(text).toContain(
+      '\nsrc/a.ts\n      2  error    lint/suspicious/noExplicitAny  Unexpected any.',
+    )
+    expect(text).toContain('  src/old.ts:52  agent/no-unchecked-cast')
   })
 
   it('says nothing of them when there were none', () => {

@@ -1,0 +1,64 @@
+.bare {
+  outline: none; /* expect: no-stylesheet-outline-none */
+}
+
+.zero {
+  color: red;
+  outline: 0 !important; /* expect: no-stylesheet-outline-none */
+}
+
+.style-only {
+  outline-style: none; /* expect: no-stylesheet-outline-none */
+}
+
+button:focus {
+  outline: none; /* expect: no-stylesheet-outline-none */
+}
+
+.applied {
+  @apply rounded outline-none; /* expect: no-stylesheet-outline-none */
+}
+
+@layer base {
+  .layered {
+    outline: none; /* expect: no-stylesheet-outline-none */
+  }
+}
+
+/* Replaced in another rule for the same selector's focus state. */
+.field input {
+  outline: none;
+  border: 1px solid gray;
+}
+
+.field input:focus-visible {
+  border-color: blue;
+}
+
+/* Stripped for the mouse only: the keyboard ring stays. */
+.link:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* A focus state that sets its own replacement. */
+.tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px blue;
+}
+
+/* A nested focus rule replaces it. */
+.card {
+  outline: none;
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px blue;
+  }
+}
+
+.paired {
+  @apply outline-none focus-visible:ring-2;
+}
+
+.ring {
+  outline: 2px solid blue;
+}

@@ -2,15 +2,28 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: tanstack-query.md "Build query keys with the object-param key factory",
-// STYLEGUIDE.md "Query Key Patterns", Greptile object-based-query-keys. A one-element
-// array is a scope prefix for invalidation, which the guide writes that way itself.
+// STYLEGUIDE.md "Query Key Patterns", Greptile object-based-query-keys. An array
+// of any length is a key typed in place, the one-element group key included.
+// The key is checked where it is written: a `queryKey` property, a variable named
+// `queryKey` or `…QueryKey`, and the first argument of the client methods that take
+// a key by position. The finding spans the array itself, where TanStack's
+// prefer-query-options reports a key given by position; the tool keeps one of the
+// two findings where both stand on the same key.
 
-JsPropertyObjectMember(name=$name, value=$array) as $bad where {
-  $name <: r"^queryKey$",
-  $array <: or {
-    JsArrayExpression(elements=$elements),
-    TsAsExpression(expression=JsArrayExpression(elements=$elements))
+or {
+  JsPropertyObjectMember(name=$name, value=$array) where { $name <: r"^queryKey$" },
+  JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$array)) where {
+    $name <: r"^(?:queryKey|[a-z][A-Za-z0-9]*QueryKey)$"
   },
-  $elements <: [$first, $second, ...],
-  register_diagnostic(span=$bad, message="[no-literal-query-keys] Build the query key with createQueryKey and a named params object, not a positional array.", severity="error")
+  `$client.getQueryData($array, $...)`,
+  `$client.setQueryData($array, $...)`,
+  `$client.getQueryState($array, $...)`,
+  `$client.setQueriesData($array, $...)`
+} where {
+  $array <: or {
+    JsArrayExpression(),
+    TsAsExpression(expression=JsArrayExpression()),
+    TsSatisfiesExpression(expression=JsArrayExpression())
+  },
+  register_diagnostic(span=$array, message="[no-literal-query-keys] Take the key from the resource's key function, made with createQueryKey or qk; do not type the array.", severity="error")
 }

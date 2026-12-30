@@ -1,0 +1,36 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: styling.md "Utility-first markup" (Tailwind utilities in className rather than
+// hand-written CSS): a style prop on an HTML element whose object holds only fixed
+// literal values is hand-written CSS a utility class can carry. A style with any value
+// computed at run time, a spread or a CSS custom property is left alone, and so is the
+// style prop of a component. The dev panels that style without Tailwind on purpose and the
+// worker's email templates, which need inline styles, are outside its includes.
+
+pattern literal_style_value() {
+  or {
+    JsStringLiteralExpression(),
+    JsNumberLiteralExpression(),
+    r"^-\s*[0-9][0-9_.]*$",
+    r"^`[^`$]*`$"
+  }
+}
+
+pattern literal_style_member() {
+  JsPropertyObjectMember(name=JsLiteralMemberName() as $key, value=$value) where {
+    $key <: not r"^['\x22]?--.*",
+    $value <: literal_style_value()
+  }
+}
+
+or { JsxOpeningElement(name=$tag, attributes=$attributes), JsxSelfClosingElement(name=$tag, attributes=$attributes) } where {
+  $tag <: r"^[a-z][a-z0-9]*$",
+  $attributes <: some JsxAttribute(name=$name, initializer=$initializer) as $bad where {
+    $name <: `style`,
+    $initializer <: JsxAttributeInitializerClause(value=JsxExpressionAttributeValue(expression=JsObjectExpression(members=$members))),
+    $members <: some literal_style_member(),
+    $members <: every literal_style_member()
+  },
+  register_diagnostic(span=$bad, message="[no-literal-style-prop] Write these fixed styles as Tailwind utility classes in className instead of a style prop.", severity="error")
+}

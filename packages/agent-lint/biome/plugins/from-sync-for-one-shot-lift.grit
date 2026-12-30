@@ -1,0 +1,29 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: neverthrow.md "Lift throwing code in with fromSync, fromThrowable, fromPromise": the
+// repo's fromSync lifts synchronous code that may throw, and the library's fromThrowable builds
+// a reusable wrapper. Flags a wrapper with an error mapper built and called on the spot,
+// `fromThrowable(f, errorFn)(x)` or `Result.fromThrowable(f, errorFn)(x)`, which is never reused
+// and equals `fromSync(() => f(x), errorFn)`. One with no mapper passes: fromSync needs one, and
+// adding a mapper that maps nothing makes that code longer, not clearer.
+// The callee must be imported from neverthrow in the file (`fromThrowable`, or `Result` for the
+// member form). ResultAsync.fromThrowable passes: it also catches a synchronous throw of an
+// async function, which fromPromise would not. A stored or passed wrapper passes.
+
+private pattern imported_from_neverthrow($binding) {
+  within JsModule() as $file where {
+    $file <: contains JsImport() as $import where {
+      $import <: r"(?s).*\bfrom\s*['\x22]neverthrow['\x22].*",
+      $import <: contains JsShorthandNamedImportSpecifier(local_name=$binding)
+    }
+  }
+}
+
+JsCallExpression(callee=$wrapper) as $call where {
+  or {
+    and { $wrapper <: `fromThrowable($function, $mapper)`, $call <: imported_from_neverthrow(binding=`fromThrowable`) },
+    and { $wrapper <: `Result.fromThrowable($function, $mapper)`, $call <: imported_from_neverthrow(binding=`Result`) }
+  },
+  register_diagnostic(span=$call, message="[from-sync-for-one-shot-lift] This wrapper is called at once: write fromSync(() => fn(args), errorFn) from @ens-apps/utils/neverthrow instead.", severity="error")
+}

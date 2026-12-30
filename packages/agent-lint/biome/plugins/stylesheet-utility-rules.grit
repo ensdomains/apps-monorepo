@@ -1,0 +1,98 @@
+engine biome(1.0)
+language css
+
+// Rule: styling.md "Utility-first markup": drop to a CSS file only for what utilities cannot
+// express. Flags a stylesheet rule whose selector is one bare class and whose every
+// declaration is an @apply or a property and value that a standard Tailwind utility sets
+// exactly; one declaration outside that list (a custom property, a vendor prefix, var(),
+// calc(), !important, a theme-dependent size or colour) lets the rule pass. Rules inside
+// @layer utilities, @utility, @media, @supports, @container, @keyframes or @font-face pass.
+// The settings run it on the stylesheets of the projects that use Tailwind.
+
+CssQualifiedRule() as $rule where {
+  $rule <: r"(?s)^\.-?[A-Za-z_][\w-]*\s*\{.*",
+  // Library prefixes: a library's own class names, styled only from a stylesheet; add one for each new library that renders markup with class names of its own.
+  $rule <: not r"(?s)^\.(?:intercom|[Pp]ost[Hh]og|rdp|w3m|wcm|wui|appkit|sonner|vaul|cmdk|lottie|lucide|tsqd)(?:[-_A-Z][\w-]*)?\s*\{.*",
+  $rule <: not within CssAtRule(rule=$outer) where {
+    $outer <: not r"(?s)^layer\s+(?:base|components)\s*\{.*"
+  },
+  $rule <: not contains CssNestedQualifiedRule(),
+  $rule <: not contains CssAtRule(rule=$inner) where { $inner <: not r"(?s)^apply\s.*" },
+  $rule <: contains or { CssDeclaration(), CssAtRule() },
+  $rule <: not contains CssDeclaration() as $declaration where {
+    $declaration <: not or {
+      // Spacing: 0, 1px, an even number of px, or rem in steps of 0.125.
+      r"^padding(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?\s*:\s*(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem)(?:\s+(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem)){0,3}$",
+      r"^margin(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?\s*:\s*(?:auto|-?(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem))(?:\s+(?:auto|-?(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem))){0,3}$",
+      r"^(?:gap|row-gap|column-gap)\s*:\s*(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem)(?:\s+(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem))?$",
+      r"^(?:width|min-width|max-width|inline-size|flex-basis)\s*:\s*(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem|auto|100%|50%|fit-content|min-content|max-content|100[dsl]?vw|none)$",
+      r"^(?:height|min-height|max-height|block-size)\s*:\s*(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem|auto|100%|50%|fit-content|min-content|max-content|100[dsl]?vh|none)$",
+      r"^(?:top|right|bottom|left|inset|inset-inline|inset-block|inset-inline-start|inset-inline-end)\s*:\s*(?:auto|-?(?:0|1px|\d*[02468]px|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem|100%|50%))$",
+      r"^line-height\s*:\s*(?:0|1|(?:\d+(?:\.(?:0|125|25|375|5|625|75|875)0*)?|\.(?:125|25|375|5|625|75|875)0*)rem)$",
+      // Layout keywords.
+      r"^display\s*:\s*(?:block|inline-block|inline|flex|inline-flex|grid|inline-grid|contents|flow-root|list-item|none|table|inline-table|table-caption|table-cell|table-column|table-column-group|table-footer-group|table-header-group|table-row-group|table-row)$",
+      r"^position\s*:\s*(?:static|fixed|absolute|relative|sticky)$",
+      r"^visibility\s*:\s*(?:visible|hidden|collapse)$",
+      r"^flex-direction\s*:\s*(?:row|row-reverse|column|column-reverse)$",
+      r"^flex-wrap\s*:\s*(?:wrap|wrap-reverse|nowrap)$",
+      r"^flex\s*:\s*(?:\d+|auto|none|1 1 auto|0 1 auto)$",
+      r"^(?:flex-grow|flex-shrink)\s*:\s*\d+$",
+      r"^order\s*:\s*-?\d+$",
+      r"^align-items\s*:\s*(?:flex-start|flex-end|center|baseline|stretch)$",
+      r"^align-content\s*:\s*(?:normal|center|flex-start|flex-end|space-between|space-around|space-evenly|baseline|stretch)$",
+      r"^align-self\s*:\s*(?:auto|flex-start|flex-end|center|stretch|baseline)$",
+      r"^justify-content\s*:\s*(?:normal|flex-start|flex-end|center|space-between|space-around|space-evenly|stretch|baseline)$",
+      r"^justify-items\s*:\s*(?:start|end|center|stretch|normal)$",
+      r"^(?:justify-self|place-self)\s*:\s*(?:auto|start|end|center|stretch)$",
+      r"^place-content\s*:\s*(?:center|start|end|space-between|space-around|space-evenly|baseline|stretch)$",
+      r"^place-items\s*:\s*(?:start|end|center|baseline|stretch)$",
+      r"^grid-template-(?:columns|rows)\s*:\s*(?:none|subgrid|repeat\(\d+,\s*minmax\(0,\s*1fr\)\))$",
+      r"^grid-(?:column|row)\s*:\s*(?:span \d+ / span \d+|1 / -1)$",
+      r"^grid-auto-flow\s*:\s*(?:row|column|dense|row dense|column dense)$",
+      r"^(?:overflow|overflow-x|overflow-y)\s*:\s*(?:auto|hidden|clip|visible|scroll)$",
+      r"^(?:overscroll-behavior|overscroll-behavior-x|overscroll-behavior-y)\s*:\s*(?:auto|contain|none)$",
+      r"^z-index\s*:\s*(?:auto|-?\d+)$",
+      r"^box-sizing\s*:\s*(?:border-box|content-box)$",
+      r"^isolation\s*:\s*(?:isolate|auto)$",
+      r"^float\s*:\s*(?:left|right|none)$",
+      r"^clear\s*:\s*(?:left|right|both|none)$",
+      r"^aspect-ratio\s*:\s*(?:auto|\d+\s*/\s*\d+)$",
+      r"^object-fit\s*:\s*(?:contain|cover|fill|none|scale-down)$",
+      r"^(?:table-layout)\s*:\s*(?:auto|fixed)$",
+      r"^border-collapse\s*:\s*(?:collapse|separate)$",
+      // Type keywords.
+      r"^text-align\s*:\s*(?:left|center|right|justify|start|end)$",
+      r"^text-transform\s*:\s*(?:uppercase|lowercase|capitalize|none)$",
+      r"^font-style\s*:\s*(?:italic|normal)$",
+      r"^font-weight\s*:\s*(?:[1-9]00|normal|bold)$",
+      r"^font-variant-numeric\s*:\s*(?:normal|ordinal|slashed-zero|lining-nums|oldstyle-nums|proportional-nums|tabular-nums)$",
+      r"^text-decoration-line\s*:\s*(?:underline|overline|line-through|none)$",
+      r"^text-overflow\s*:\s*(?:ellipsis|clip)$",
+      r"^white-space\s*:\s*(?:normal|nowrap|pre|pre-line|pre-wrap|break-spaces)$",
+      r"^word-break\s*:\s*(?:break-all|keep-all)$",
+      r"^overflow-wrap\s*:\s*(?:break-word|anywhere|normal)$",
+      r"^text-wrap\s*:\s*(?:wrap|nowrap|balance|pretty)$",
+      r"^list-style-type\s*:\s*(?:none|disc|decimal)$",
+      r"^list-style-position\s*:\s*(?:inside|outside)$",
+      r"^vertical-align\s*:\s*(?:baseline|top|middle|bottom|text-top|text-bottom|sub|super)$",
+      // Borders and colours that need no theme value.
+      r"^border(?:-(?:top|right|bottom|left|inline|block))?-width\s*:\s*(?:0|\d+px)$",
+      r"^border-style\s*:\s*(?:solid|dashed|dotted|double|hidden|none)$",
+      r"^border-radius\s*:\s*0$",
+      r"^(?:color|background-color|border-color|caret-color|accent-color|text-decoration-color)\s*:\s*(?:inherit|currentColor|currentcolor|transparent)$",
+      r"^(?:fill|stroke)\s*:\s*(?:none|currentColor|currentcolor)$",
+      r"^opacity\s*:\s*(?:0|1|0?\.\d{1,2}|\d{1,2}%|100%)$",
+      // Interaction keywords.
+      r"^cursor\s*:\s*(?:auto|default|pointer|wait|text|move|help|not-allowed|none|context-menu|progress|cell|crosshair|vertical-text|alias|copy|no-drop|grab|grabbing|all-scroll|col-resize|row-resize|n-resize|e-resize|s-resize|w-resize|ne-resize|nw-resize|se-resize|sw-resize|ew-resize|ns-resize|nesw-resize|nwse-resize|zoom-in|zoom-out)$",
+      r"^pointer-events\s*:\s*(?:none|auto)$",
+      r"^user-select\s*:\s*(?:none|text|all|auto)$",
+      r"^resize\s*:\s*(?:none|both|horizontal|vertical)$",
+      r"^appearance\s*:\s*(?:none|auto)$",
+      r"^scroll-behavior\s*:\s*(?:auto|smooth)$",
+      r"^touch-action\s*:\s*(?:auto|none|manipulation|pan-x|pan-y|pinch-zoom)$",
+      r"^will-change\s*:\s*(?:auto|scroll-position|contents|transform)$",
+      r"^backface-visibility\s*:\s*(?:visible|hidden)$"
+    }
+  },
+  register_diagnostic(span=$rule, message="[stylesheet-utility-rules] Write this class's styles as Tailwind utility classes in the markup; if the class belongs to a library, add the library's prefix to the list in stylesheet-utility-rules.grit.", severity="error")
+}

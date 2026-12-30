@@ -2,19 +2,79 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: react.md "Never use useEffect for data fetching" (Must) and
-// tanstack-query.md "TanStack Query owns all server and async state" (Must).
-// Syntax-only approximation: a useEffect callback that contains a recognisable
-// network call. Covers the common forms (fetch, axios, ky, response.json(),
-// XMLHttpRequest). It cannot see a fetch hidden behind a helper function.
-`useEffect($callback, $...)` as $effect where {
+// tanstack-query.md "TanStack Query owns all server and async state" (Default;
+// its narrower ban on fetching in a useEffect is Must).
+// Syntax-only approximation: an effect callback that contains, an event
+// listener it registers included, a recognisable network call (fetch, axios,
+// ky, response.json(), XMLHttpRequest), a chain or ENS client read, or a
+// reader's result put into state: a call named fetch..., get..., read... or
+// query..., awaited in a function that calls a set... function or with a .then
+// handler that does. A fetch through a helper of the repo is the typed rule
+// agent/no-effect-helper-io's.
+or {
+  `useEffect($callback, $...)`,
+  `React.useEffect($callback, $...)`,
+  `useLayoutEffect($callback, $...)`,
+  `React.useLayoutEffect($callback, $...)`
+} as $effect where {
   $callback <: contains or {
     `fetch($...)`,
+    `window.fetch($...)`,
+    `globalThis.fetch($...)`,
     `axios($...)`,
     `axios.$method($...)`,
     `ky($...)`,
     `ky.$method($...)`,
     `$response.json()`,
-    `new XMLHttpRequest()`
+    `new XMLHttpRequest()`,
+    // viem and wagmi reads, bare or on a client.
+    `$client.$read($...)` where {
+      $read <: r"^(?:readContract|readContracts|multicall|simulateContract|getBalance|getBlock|getBlockNumber|getBytecode|getCode|getLogs|getContractEvents|getStorageAt|getTransactionReceipt|getEnsName|getEnsAddress|getEnsAvatar|getEnsText|getEnsResolver)$"
+    },
+    // getTransaction is a chain read only on a client: the transaction
+    // manager's getTransaction looks up a transaction it already holds.
+    `$client.getTransaction($...)` where {
+      $client <: r"(?i)^.*client.*$"
+    },
+    `$read($...)` where {
+      $read <: r"^(?:readContract|readContracts|multicall|simulateContract|getEnsName|getEnsAddress|getEnsAvatar|getEnsText|getEnsResolver)$"
+    },
+    // ENSjs reads, which take the client first.
+    `$read($client, $...)` where {
+      $read <: r"^(?:getRecords|getOwner|getExpiry|getName|getResolver|getPrice|getAvailable|getWrapperData|getWrapperName|getAddressRecord|getTextRecord|getContentHashRecord|getAbiRecord|getSupportedInterfaces|getDecodedName|getNamesForAddress|getSubnames|getNameHistory|getSubgraphRecords|getSubgraphRegistrant|getDnsOwner|getDnsImportData)$",
+      $client <: r"(?i)^.*client.*$"
+    },
+    // A reader's result put into state: a call named fetch..., get..., read...
+    // or query... (browser APIs on navigator, window or document aside),
+    // awaited in a function that calls a set... function, or with a .then
+    // handler that is or calls one.
+    `$reader($...).then($handler, $...)` where {
+      $reader <: r"^(?:[\w$]+\.)*(?:fetch|get|read|query)[A-Z][\w$]*$",
+      $reader <: not r"^(?:navigator|window|document|globalThis)\..*$",
+      $handler <: or {
+        r"^set[A-Z][\w$]*$",
+        contains `$setter($...)` where {
+          $setter <: r"^set[A-Z][\w$]*$",
+          $setter <: not r"^set(?:Timeout|Interval|Immediate)$"
+        }
+      },
+      $handler <: not r"^set(?:Timeout|Interval|Immediate)$"
+    },
+    $function where {
+      $function <: or {
+        JsArrowFunctionExpression(),
+        JsFunctionDeclaration(),
+        JsFunctionExpression()
+      },
+      $function <: contains `await $reader($...)` where {
+        $reader <: r"^(?:[\w$]+\.)*(?:fetch|get|read|query)[A-Z][\w$]*$",
+        $reader <: not r"^(?:navigator|window|document|globalThis)\..*$"
+      },
+      $function <: contains `$setter($...)` where {
+        $setter <: r"^set[A-Z][\w$]*$",
+        $setter <: not r"^set(?:Timeout|Interval|Immediate)$"
+      }
+    }
   },
-  register_diagnostic(span=$effect, message="[no-effect-data-fetching] Never fetch data in useEffect. Route it through TanStack Query (useQuery / useQueries / useSuspenseQuery) so caching, deduplication and error handling come from one place.", severity="error")
+  register_diagnostic(span=$effect, message="[no-effect-data-fetching] Never fetch data in useEffect. Route it through TanStack Query (useQuery / useQueries / useSuspenseQuery) so caching, deduplication and error handling come from one place; from an event listener, invalidate the query or set state that its key holds.", severity="error")
 }

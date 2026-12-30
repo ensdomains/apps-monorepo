@@ -1,0 +1,24 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: valibot.md "Validate inbound HTTP bodies with vValidator at the boundary" (Must): the
+// vValidator middleware is placed after the auth and db middleware. Flags a vValidator(...)
+// argument of a route call that comes before, in the same argument list, a bare
+// requireAuth, requireJWT, verifyJWT or injectDb, or a spread ...requireAuth.
+
+JsCallExpression(arguments=JsCallArguments(args=$arguments)) where {
+  $arguments <: [
+    ...,
+    `vValidator($...)` as $validator,
+    ...,
+    or {
+      `requireAuth`,
+      `requireJWT`,
+      `verifyJWT`,
+      `injectDb`,
+      JsSpread(argument=`requireAuth`)
+    },
+    ...
+  ],
+  register_diagnostic(span=$validator, message="[validator-after-middleware] Place vValidator after the auth and db middleware (requireAuth, injectDb) in the route's argument list.", severity="error")
+}

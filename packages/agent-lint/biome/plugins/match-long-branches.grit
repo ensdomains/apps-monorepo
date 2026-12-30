@@ -1,0 +1,39 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: TypeScript README "Explicit data flow and branching": three or more branches on one
+// value are a pattern match (ts-pattern's match), not an if / else if chain or a row of &&
+// renders. Reports an if / else if chain of three or more branches whose tests compare the
+// same value with ===, and three or more {value === x && ...} renders side by side.
+
+pattern compares_with($value, $other) {
+  or { `$value === $other`, `$value == $other` }
+}
+
+or {
+  JsIfStatement(test=$first, else_clause=JsElseClause(alternate=JsIfStatement(test=$second, else_clause=JsElseClause(alternate=$third)))) as $bad where {
+    $bad <: not within JsElseClause(alternate=$outer) where { $outer <: $bad },
+    $first <: compares_with($value, $first_case),
+    $second <: compares_with($value, $second_case),
+    $third <: or {
+      JsIfStatement(test=$third_test) where { $third_test <: compares_with($value, $third_case) },
+      not JsIfStatement()
+    }
+  },
+  or { JsxElement($opening, $children, $closing), JsxFragment($opening, $children, $closing) } as $bad where {
+    $children <: some JsxExpressionChild(expression=`$first && $first_render`) where {
+      $first <: compares_with($value, $first_case)
+    },
+    $children <: some JsxExpressionChild(expression=`$second && $second_render`) where {
+      $second <: compares_with($value, $second_case),
+      $second_case <: not $first_case
+    },
+    $children <: some JsxExpressionChild(expression=`$third && $third_render`) where {
+      $third <: compares_with($value, $third_case),
+      $third_case <: not $first_case,
+      $third_case <: not $second_case
+    }
+  }
+} where {
+  register_diagnostic(span=$bad, message="[match-long-branches] Three or more branches on one value: use ts-pattern's match with an exhaustive case per variant.", severity="error")
+}

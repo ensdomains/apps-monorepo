@@ -10,12 +10,15 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { baseExportsSettings } from './baseExports.ts'
 import { type CheckerRun, runBiome } from './biome.ts'
+import { withoutDoubleReports } from './doubleReports.ts'
 import { runEslint } from './eslint.ts'
 import {
   baseFindingsFrom,
   countKey,
   isParseFailure,
+  OWN_TEXT_RULES,
   selectAdded,
   toolPathKey,
 } from './filter.ts'
@@ -29,7 +32,10 @@ import {
   formatReport,
   summarizeUntyped,
 } from './report.ts'
-import { runtimeBiomeConfig } from './runtimeConfig.ts'
+import {
+  removeRuntimeBiomeConfig,
+  runtimeBiomeConfig,
+} from './runtimeConfig.ts'
 import { exitCode, rate } from './severity.ts'
 import { startFolder } from './startFolder.ts'
 import { checkText } from './text.ts'
@@ -129,20 +135,20 @@ const main = async (): Promise<number> => {
   )
   const base = resolveBase(root, values.base)
   const config = runtimeBiomeConfig()
-  const outcome = await check({
-    root,
-    base,
-    json: values.json,
-    biomeConfigPath: config.path,
-  }).catch((error: unknown) => {
-    rmSync(config.dir, { recursive: true, force: true })
+  try {
+    const outcome = await check({
+      root,
+      base,
+      json: values.json,
+      biomeConfigPath: config.path,
+    })
+    // A printed fix command names the config, so it stays for that command.
+    if (!outcome.printsFixCommand) removeRuntimeBiomeConfig(config.dir)
+    return outcome.code
+  } catch (error) {
+    removeRuntimeBiomeConfig(config.dir)
     throw error
-  })
-  // A printed fix command names the config, so it stays for that command.
-  if (!outcome.printsFixCommand) {
-    rmSync(config.dir, { recursive: true, force: true })
   }
-  return outcome.code
 }
 
 /** A link counts whether or not what it points at exists. */
@@ -191,10 +197,14 @@ const check = async (input: {
   )
   const textBase = [...baseTexts].filter(([path]) => SCRIPT.test(path))
   const [eslint, strict] = await Promise.all([
-    runEslint({ root, files: paths, baseTexts }),
+    runEslint({
+      root,
+      files: paths,
+      baseTexts,
+      settings: baseExportsSettings(root, baseTexts),
+    }),
     runStrictTsc({ root, changed }),
   ])
-
   const exists = (path: string): boolean => existsSync(join(root, path))
   const baseFindings = baseFindingsFrom({
     stages: [
@@ -234,6 +244,7 @@ const check = async (input: {
     ),
     changed,
     fileLevelRules: FILE_LEVEL_RULES,
+    ownTextRules: OWN_TEXT_RULES,
     base: baseCounts(
       { ...atBase, diagnostics: withPrerequisites(atBase.diagnostics, exists) },
       copiedPaths,
@@ -244,8 +255,11 @@ const check = async (input: {
     },
     headTexts,
   })
-  const findings = rate(selection.counted).map(withGuidance)
-  const preExisting = selection.preExisting.map(withGuidance)
+  // One finding for a fault that a plugin and an ESLint rule both report,
+  // judged after the comparison with the base, which sees every finding.
+  const reported = withoutDoubleReports({ ...selection, texts: headTexts })
+  const findings = rate(reported.counted).map(withGuidance)
+  const preExisting = reported.preExisting.map(withGuidance)
   const errors = [
     ...head.errors,
     ...atBase.errors,

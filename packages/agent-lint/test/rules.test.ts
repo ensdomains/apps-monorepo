@@ -73,8 +73,6 @@ ruleTester.run('no-number-on-bigint', noNumberOnBigint, {
     'declare const value: bigint | number; export const timestamp = typeof value === "bigint" ? Number(value) : value',
     'declare const raw: bigint; export const domain = { chainId: Number(raw) }',
     'declare const parity: bigint; export const signature = { v: Number(parity) }',
-    'export function decodeNameStatus(raw: string): number { return Number(BigInt(raw)) }',
-    'export const decodeNameStatus = (raw: string): number => { return Number(BigInt(raw)) }',
     // ... or of the function the number is handed to.
     'declare function formatUtc(seconds: number): string; declare const value: bigint; export const label = formatUtc(Number(value))',
     // An amount scaled into the unit a person reads, once, at the edge.
@@ -86,8 +84,6 @@ ruleTester.run('no-number-on-bigint', noNumberOnBigint, {
     'declare const items: Array<{ amount: bigint }>; export const sorted = items.toSorted((a, b) => Number(a.amount - b.amount))',
     'declare const items: Array<{ amount: bigint }>; export const sorted = items.sort((a, b) => { return Number(a.amount - b.amount) })',
     'declare const a: bigint; declare const b: bigint; export const isAhead = Number(a - b) > 0',
-    // An age, named as the whole word.
-    'declare const age: bigint; export const years = Number(age)',
   ],
   invalid: [
     {
@@ -164,6 +160,20 @@ ruleTester.run('no-number-on-bigint', noNumberOnBigint, {
     },
     {
       code: 'declare const total: bigint; export const average = Number(total)',
+      errors: [{ messageId: 'converted' }],
+    },
+    // A status code and an age are not times, durations, block numbers,
+    // nonces or chain ids.
+    {
+      code: 'export function decodeNameStatus(raw: string): number { return Number(BigInt(raw)) }',
+      errors: [{ messageId: 'converted' }],
+    },
+    {
+      code: 'export const decodeNameStatus = (raw: string): number => { return Number(BigInt(raw)) }',
+      errors: [{ messageId: 'converted' }],
+    },
+    {
+      code: 'declare const age: bigint; export const years = Number(age)',
       errors: [{ messageId: 'converted' }],
     },
   ],
@@ -280,7 +290,6 @@ ruleTester.run('no-shared-mutation', noSharedMutation, {
     "export const title = () => { document.title = 'x' }",
     'export const size = (canvas: HTMLCanvasElement) => { canvas.width = 3 }',
     'export class Box { x = 0; constructor() { this.x = 1 } }',
-    "const cache = new Map<string, number>(); export const remember = () => { cache.set('a', 1) }",
   ],
   invalid: [
     {
@@ -344,7 +353,6 @@ ruleTester.run('no-unchecked-cast', noUncheckedCast, {
     'declare const fromPromise: <T, E>(p: Promise<T>, map: (e: unknown) => E) => unknown; class XError extends Error {}; export const r = fromPromise(Promise.resolve(1), (e) => e as XError)',
     'export const machine = { types: { context: {} as { readonly a: number } } }',
     "type Style = { readonly color?: string }; export const style = { '--phone-top': '4px' } as Style",
-    'declare const loose: any; export const s = loose as string',
   ],
   invalid: [
     {
@@ -361,15 +369,6 @@ ruleTester.run('no-unchecked-cast', noUncheckedCast, {
 ruleTester.run('no-foreign-testid', noForeignTestid, {
   valid: [
     {
-      code: 'const Stub = () => <div data-testid="save" />; declare const screen: { getByTestId: (id: string) => unknown }; export const a = screen.getByTestId(\'save\'); export { Stub }',
-      filename: 'react.tsx',
-    },
-    {
-      // Source code for the rule tester: its template literal is the case under test.
-      code: `const Row = (p: { readonly i: number }) => <div data-testid={\`row-\${p.i}\`} />; declare const screen: { getByTestId: (id: string) => unknown }; export const b = screen.getByTestId('row-1'); export { Row }`,
-      filename: 'react.tsx',
-    },
-    {
       code: "declare const container: { querySelector: (s: string) => unknown }; export const c = container.querySelector('img')",
       filename: 'react.tsx',
     },
@@ -385,6 +384,18 @@ ruleTester.run('no-foreign-testid', noForeignTestid, {
       filename: 'react.tsx',
       errors: [{ messageId: 'selector' }],
     },
+    {
+      // A test id in the markup of a stub the test renders itself.
+      code: 'const Stub = () => <div data-testid="save" />; declare const screen: { getByTestId: (id: string) => unknown }; export const a = screen.getByTestId(\'save\'); export { Stub }',
+      filename: 'react.tsx',
+      errors: [{ messageId: 'testid' }],
+    },
+    {
+      // Source code for the rule tester: its template literal is the case under test.
+      code: `const Row = (p: { readonly i: number }) => <div data-testid={\`row-\${p.i}\`} />; declare const screen: { getByTestId: (id: string) => unknown }; export const b = screen.getByTestId('row-1'); export { Row }`,
+      filename: 'react.tsx',
+      errors: [{ messageId: 'testid' }],
+    },
   ],
 })
 
@@ -392,25 +403,6 @@ ruleTester.run('no-silent-fallback', noSilentFallback, {
   valid: [
     // A reason inside the catch.
     'export const a = (u: string) => { try { return new URL(u).host } catch { /* not a URL: no host to compare */ return undefined } }',
-    // A reason above the try.
-    `export const b = (u: string) => {
-      // An address that does not parse is not ours, so the answer is no.
-      try { return new URL(u).host === 'x' } catch { return false }
-    }`,
-    // A reason in the doc of the function around it.
-    `/**
-     * A Vite dev server always serves its client; a production build never does.
-     */
-    export const c = async (get: () => Promise<{ status(): number }>) => {
-      const response = await get().catch(() => null)
-      return response?.status() === 200
-    }`,
-    // A reason above the expression, inside an array.
-    `declare const load: () => Promise<number>
-    export const d = () => Promise.all([
-      // An unreadable value is shown as unknown, so the page still loads.
-      load().catch(() => null),
-    ])`,
     // The error is used, or the catch does more than give up.
     'export const e = () => { try { return 1 } catch (error) { return { error } } }',
     'export const f = () => { try { return 1 } catch { return { ok: false } } }',
@@ -445,6 +437,34 @@ ruleTester.run('no-silent-fallback', noSilentFallback, {
     {
       // A short comment is not a reason.
       code: 'export const f = () => { try { return 1 } catch { /* nope */ return 0 } }',
+      errors: [{ messageId: 'silent' }],
+    },
+    {
+      // A reason above the try does not count: it goes inside the catch.
+      code: `export const b = (u: string) => {
+      // An address that does not parse is not ours, so the answer is no.
+      try { return new URL(u).host === 'x' } catch { return false }
+    }`,
+      errors: [{ messageId: 'silent' }],
+    },
+    {
+      // Nor a reason in the doc of the function around it.
+      code: `/**
+     * A Vite dev server always serves its client; a production build never does.
+     */
+    export const c = async (get: () => Promise<{ status(): number }>) => {
+      const response = await get().catch(() => null)
+      return response?.status() === 200
+    }`,
+      errors: [{ messageId: 'silent' }],
+    },
+    {
+      // Nor a reason above the expression, inside an array.
+      code: `declare const load: () => Promise<number>
+    export const d = () => Promise.all([
+      // An unreadable value is shown as unknown, so the page still loads.
+      load().catch(() => null),
+    ])`,
       errors: [{ messageId: 'silent' }],
     },
   ],

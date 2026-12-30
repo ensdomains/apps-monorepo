@@ -138,23 +138,23 @@ const checkPackage = async (
  * run reports an error on a changed line. A package that already sets the
  * flags is not compiled.
  */
-export const runStrictTsc = async (opts: {
+export const runStrictTsc = async (options: {
   readonly root: string
   readonly changed: ReadonlyArray<ChangedFile>
 }): Promise<CheckerRun> => {
   const packages = [
     ...new Set(
-      opts.changed
+      options.changed
         .map((f) => f.path)
         .filter((f) => /\.[cm]?tsx?$/u.test(f))
         .flatMap((f) => {
-          const pkg = packageOf(opts.root, f)
+          const pkg = packageOf(options.root, f)
           return pkg === undefined ? [] : [pkg]
         }),
     ),
   ]
   const runs = await Promise.all(
-    packages.map((p) => checkPackage(opts.root, p, opts.changed)),
+    packages.map((p) => checkPackage(options.root, p, options.changed)),
   )
   const found = runs
     .flatMap((r) => r.diagnostics)

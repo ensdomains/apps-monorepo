@@ -1,0 +1,25 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: react.md "Build accessible, semantic, keyboard-operable UI" (Default): a custom
+// interactive widget is operable from the keyboard. Flags an element given a composite widget
+// role (listbox, menu, menubar, tablist, tree, treegrid, grid, radiogroup) that is in the tab
+// order (a non-negative tabIndex) and has no key handler, on itself or on an element around it.
+// Biome's useFocusableInteractive and useKeyWithClickEvents cover focusability and click
+// handlers. An element that spreads props or takes a ref may receive its handler there and
+// is left alone; a listener added on the document is out of sight.
+
+or {
+  JsxOpeningElement(attributes=$attributes),
+  JsxSelfClosingElement(attributes=$attributes)
+} as $element where {
+  $attributes <: some r"^role=(?:\"|'|\{\s*[\"'])(?:listbox|menu|menubar|tablist|tree|treegrid|grid|radiogroup)(?:\"|'|[\"']\s*\})$",
+  $attributes <: some r"^tabIndex=(?:\{\s*[0-9]+\s*\}|\"[0-9]+\"|'[0-9]+')$",
+  $attributes <: not some r"^onKey(?:Down|Up|Press)(?:Capture)?=.*",
+  $attributes <: not some JsxSpreadAttribute(),
+  $attributes <: not some r"^ref=.*",
+  $element <: not within JsxElement(opening_element=JsxOpeningElement(attributes=$outer)) where {
+    $outer <: some r"^onKey(?:Down|Up|Press)(?:Capture)?=.*"
+  },
+  register_diagnostic(span=$element, message="[composite-widget-keys] Make this widget keyboard-operable: give the focusable element with a composite role an onKeyDown handler for its arrow keys.", severity="error")
+}

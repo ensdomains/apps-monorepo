@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+.toolbar { /* expect: stylesheet-utility-rules */
+  display: flex;
+  gap: 1rem;
+}

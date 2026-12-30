@@ -1,11 +1,53 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: neverthrow.md "Never mix Result with try-catch" (Must). Subset that is
-// decidable from syntax: a try statement inside the generator passed to ResultFn
-// (the repo's Result-composition idiom). A function that returns a Result without
-// ResultFn, or one whose Result return type is only inferred, is not covered.
-`ResultFn($fn)` as $call where {
-  $fn <: contains JsTryStatement() as $try,
-  register_diagnostic(span=$try, message="[no-try-in-resultfn] Do not wrap code in try/catch inside a ResultFn generator. Lift throwing calls with fromPromise/fromSync/fromThrowable and keep failures on the Result channel.", severity="error")
+// Rule: neverthrow.md "Never mix Result with try-catch" (Must): code that handles a Result
+// has no try/catch; a plain try/catch is allowed only in a handler that touches no Result.
+// Flags a try statement inside the generator passed to ResultFn (the repo's
+// Result-composition idiom), and a try statement in any function, method or getter whose
+// own body (not a nested callback) also calls a Result method: isErr(), isOk(),
+// match(onOk, onErr), unwrapOr(), fromPromise(promise, mapper), ok() or err(). A queryFn
+// property is left to no-try-in-query-fn, which reports the same try with its own advice.
+// The conversion helpers themselves (packages/utils/src/neverthrow: fromSync,
+// fromThrowable) are where a thrown error becomes a Result, so a try there is allowed.
+
+private pattern result_function() {
+  or {
+    JsFunctionDeclaration(),
+    JsFunctionExpression(),
+    JsArrowFunctionExpression(),
+    JsMethodObjectMember(),
+    JsGetterObjectMember(),
+    JsSetterObjectMember(),
+    JsMethodClassMember(),
+    JsGetterClassMember(),
+    JsSetterClassMember(),
+    JsConstructorClassMember()
+  }
+}
+
+or {
+  `ResultFn($fn)` as $call where {
+    $fn <: contains JsTryStatement() as $try,
+    register_diagnostic(span=$try, message="[no-try-in-resultfn] Do not wrap code in try/catch inside a ResultFn generator. Lift throwing calls with fromPromise/fromSync/fromThrowable and keep failures on the Result channel.", severity="error")
+  },
+  JsTryStatement() as $try where {
+    $filename <: not r".*/packages/utils/src/neverthrow/.*",
+    $try <: not within `ResultFn($_)`,
+    $try <: not within JsPropertyObjectMember(name=$name) where { $name <: r"^queryFn$" },
+    $try <: within result_function() as $owner,
+    $owner <: contains or {
+      `$r.isErr()`,
+      `$r.isOk()`,
+      `$r.match($a, $b)`,
+      `$r.unwrapOr($a)`,
+      `fromPromise($a, $b)`,
+      `ok($a)`,
+      `err($a)`
+    } as $use where {
+      $use <: within result_function() as $useOwner,
+      $useOwner <: $owner
+    },
+    register_diagnostic(span=$try, message="[no-try-in-resultfn] Do not mix try/catch with Result handling in one function. Lift throwing calls with fromPromise/fromSync/fromThrowable and keep failures on the Result channel.", severity="error")
+  }
 }

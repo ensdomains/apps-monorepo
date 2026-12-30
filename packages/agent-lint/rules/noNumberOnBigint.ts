@@ -1,5 +1,6 @@
 import {
   AST_NODE_TYPES,
+  ASTUtils,
   ESLintUtils,
   type TSESTree,
 } from '@typescript-eslint/utils'
@@ -13,15 +14,19 @@ const mayBeBigint = (type: ts.Type): boolean =>
     : (type.getFlags() & ts.TypeFlags.BigIntLike) !== 0
 
 /**
- * Values that are times, ids, codes or small counts, never token amounts. An
- * age is the whole name only: `percentage` and `average` are not ages.
+ * Values that are times, durations, block numbers, nonces, chain ids or gas
+ * overheads, never token amounts. A gas overhead is a `uint48`, which
+ * viem's ABI types and the Rhinestone session type as `number`. A role
+ * bitmap (`fuses`), a status code or an age is not among them: those stay
+ * bigint.
  */
 const TIME_OR_COUNT =
-  /(?:timestamp|expiry|expires|seconds|duration|period|deadline|validUntil|elapsed|block|blockNumber|nonce|chainId|fuses?|overhead|status)$|^age$/iu
+  /(?:timestamp|expiry|expires|seconds|duration|period|deadline|validUntil|elapsed|block|blockNumber|nonce|chainId|overhead)$/iu
 
 /**
- * camelCase names that end in a time word (expiryDate, graceEndsAt, formatUtc)
- * and a signature's `v`. Case matters here: `update` is not a date.
+ * camelCase names that end in a time word (expiryDate, graceEndsAt,
+ * formatUtc), and a signature's `v`, a `uint8` that viem's ABI types as
+ * `number`. Case matters here: `update` is not a date.
  */
 const TIME_WORD = /(?:[a-z0-9](?:Date|At|Utc)|^(?:date|v))$/u
 
@@ -219,7 +224,8 @@ const isSignOfDifference = (
  * scaled to milliseconds, the sign of a bigint difference (a sort
  * comparator's return, or compared with 0), an
  * amount scaled by `10 ** decimals` into the unit a person reads, or a value
- * named as a time, id, code or count.
+ * named as a time, duration, block number, nonce, chain id, gas overhead or
+ * signature `v`.
  */
 const isSafeConversion = (
   call: TSESTree.CallExpression,
@@ -231,14 +237,26 @@ const isSafeConversion = (
   isNotAnAmount(lastName(argument)) ||
   isNotAnAmount(receiverName(call))
 
+/** A number written in the code: `5`, `0x10`, `1e18`, or one of these negated. */
+const isNumberLiteral = (node: TSESTree.Node): boolean =>
+  (node.type === AST_NODE_TYPES.Literal && typeof node.value === 'number') ||
+  (node.type === AST_NODE_TYPES.UnaryExpression &&
+    node.operator === '-' &&
+    isNumberLiteral(node.argument))
+
 /**
- * web3.md "On-chain quantities are bigint, never number" (Must): `Number()` on
+ * web3.md "Use BigInt for every blockchain numeric value" (Must): `Number()` on
  * a bigint amount loses precision above 2^53 and moves chain arithmetic into
- * floats. Times, ids, codes and counts convert safely, and so does an amount
- * scaled by `10 ** decimals` into the unit a person reads (STYLEGUIDE.md
- * "BigInt Handling": a value derived only for display may be a number). The
+ * floats. Values named as times, durations, block numbers, nonces and chain
+ * ids convert, since the rule cannot tell their display from arithmetic, and
+ * so do a gas overhead and a signature `v`, which viem's ABI types want as a
+ * `number`; a role bitmap, status code or age does not.
+ * An amount scaled by `10 ** decimals` into the unit a person reads converts
+ * too (STYLEGUIDE.md "BigInt Handling": a value derived only for display may
+ * be a number). The
  * rule cannot see what happens to the number afterwards: it reads names and
- * the shape of the expression.
+ * the shape of the expression. web3.md "Use BigInt for every blockchain
+ * numeric value": literals carry the `n` suffix, so `BigInt(5)` is `5n`.
  */
 export const noNumberOnBigint = createRule({
   name: 'no-number-on-bigint',
@@ -248,16 +266,40 @@ export const noNumberOnBigint = createRule({
     messages: {
       converted:
         'Keep chain quantities as bigint: Number() loses precision above 2^53. Do the arithmetic in bigint and format for display with formatUnits or formatEther.',
+      literal:
+        'Write a bigint literal with the n suffix (5n, 10n ** 18n), not BigInt() of a number.',
     },
     schema: [],
   },
-  defaultOptions: [],
   create(context) {
     const services = ESLintUtils.getParserServices(context)
     const checker = services.program.getTypeChecker()
+    /** The global BigInt, not a local of the same name. */
+    const isGlobalBigInt = (call: TSESTree.CallExpression): boolean => {
+      if (
+        call.callee.type !== AST_NODE_TYPES.Identifier ||
+        call.callee.name !== 'BigInt'
+      ) {
+        return false
+      }
+      const variable = ASTUtils.findVariable(
+        context.sourceCode.getScope(call),
+        'BigInt',
+      )
+      return variable === null || variable.defs.length === 0
+    }
+
     return {
       CallExpression(call) {
         const [argument] = call.arguments
+        if (
+          argument !== undefined &&
+          isNumberLiteral(argument) &&
+          isGlobalBigInt(call)
+        ) {
+          context.report({ node: call, messageId: 'literal' })
+          return
+        }
         if (
           call.callee.type !== 'Identifier' ||
           call.callee.name !== 'Number' ||

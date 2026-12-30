@@ -33,6 +33,9 @@ describe('severityOf', () => {
     'apps/manager/src/utils/test-utils.tsx',
     'apps/manager/src/utils/xstate-store.test-d.ts',
     'workers/api-worker/test-db.setup.ts',
+    'apps/manager/src/features/profile/service/__mocks__/changeResolver.ts',
+    'packages/utils/src/neverthrow/__tests__/helpers.ts',
+    'apps/manager/.storybook/main.ts',
   ])('warns for a rule the settings switch on in the test kind %s', (path) => {
     expect(
       severityOf({ rule: 'lint/suspicious/noExplicitAny', path }, SWITCHED_ON),
@@ -42,7 +45,7 @@ describe('severityOf', () => {
   it.each([
     'apps/portal/src/a.tsx',
     'packages/utils/src/invariant.ts',
-    'apps/manager/.storybook/main.ts',
+    'apps/manager/src/storybook.ts',
   ])('fails for the same rule in the source file %s', (path) => {
     expect(
       severityOf({ rule: 'lint/suspicious/noExplicitAny', path }, SWITCHED_ON),

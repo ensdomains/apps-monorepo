@@ -2,9 +2,34 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: STYLEGUIDE.md "Single Transaction Pattern" (read the mutation's state directly),
-// Greptile mutation-isPending-direct: never copy a mutation's state into a variable or useState.
+// Greptile mutation-isPending-direct, xstate.md "Single transactions do not need a machine":
+// never copy a mutation's state into a variable or useState. A mutation is a value named
+// ...Mutation, or one bound from a use...Mutation( call in an enclosing function, whatever
+// its name. Destructuring straight from the use...Mutation( call reads the hook and passes;
+// destructuring its state from a mutation already bound is a copy.
 
-JsVariableDeclarator(initializer=JsInitializerClause(expression=$init)) as $bad where {
-  $init <: r"^(?:useState\(\s*)?[A-Za-z_$][\w$]*[Mm]utation\.(?:isPending|isSuccess|isError|data|error)(?:\s*\))?$",
+or {
+  JsVariableDeclarator(initializer=JsInitializerClause(expression=$init)) as $bad where {
+    $init <: r"^(?:useState\(\s*)?[A-Za-z_$][\w$]*[Mm]utation\.(?:isPending|isSuccess|isError|data|error)(?:\s*\))?$"
+  },
+  JsVariableDeclarator(initializer=JsInitializerClause(expression=$init)) as $bad where {
+    $init <: or { `$mutation.$state`, `useState($mutation.$state)` },
+    $mutation <: r"^[A-Za-z_$][\w$]*$",
+    $state <: r"^(?:isPending|isSuccess|isError|data|error)$",
+    $bad <: within JsFunctionBody() as $body where {
+      $body <: contains `const $mutation = $hook($...)` where { $hook <: r"^use\w*Mutation$" }
+    }
+  },
+  JsVariableDeclarator(id=JsObjectBindingPattern() as $pattern, initializer=JsInitializerClause(expression=$mutation)) as $bad where {
+    $pattern <: r"(?s).*\b(?:isPending|isSuccess|isError|data|error)\b.*",
+    $mutation <: r"^[A-Za-z_$][\w$]*$",
+    or {
+      $mutation <: r"^[A-Za-z_$][\w$]*[Mm]utation$",
+      $bad <: within JsFunctionBody() as $body where {
+        $body <: contains `const $mutation = $hook($...)` where { $hook <: r"^use\w*Mutation$" }
+      }
+    }
+  }
+} where {
   register_diagnostic(span=$bad, message="[no-copied-mutation-state] Read the mutation's isPending, isSuccess, data or error directly instead of copying it.", severity="error")
 }

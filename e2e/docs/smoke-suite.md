@@ -8,6 +8,11 @@ A test is in the smoke suite because it covers one of the flows the team
 requires on every PR (the table below), or because it guards a fix for a
 real, funds-at-risk bug.
 
+`accessibility.spec.ts` in the portal and manager projects is in it too: axe
+checks heading order and landmarks on each app's home page, a free name's
+registration page and a registered name's page, which no lint rule can see
+on the source.
+
 ## How to run it
 
 ```bash

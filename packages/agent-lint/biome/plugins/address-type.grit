@@ -1,16 +1,35 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: web3.md "Type every address as viem's Address, not string", STYLEGUIDE.md "Address
-// Type Safety". Only names that mean an on-chain account are checked; form text such as
-// an ethAddress field is validated before it becomes an Address, and the address
-// of a mail or email object is an email address.
+// Rule: web3.md "Use the Address type and validate at the boundary with isAddress",
+// STYLEGUIDE.md "Address Type Safety". Only names that mean an on-chain account are
+// checked: `address`, a role from the list, or a name ending in one (`nftOwnerAddress`,
+// `v1ResolverAddress`). Form text such as an ethAddress field is validated before it
+// becomes an Address, and the address of a mail or email object is an email address. A
+// type's field, a class field, a local and a parameter typed string (also with undefined
+// or null), a class field or a parameter whose string type comes from a string default,
+// and a function so named whose declared return type is string are reported; a function
+// that formats, truncates, shortens or displays an address returns text, and passes.
 
 or {
   TsPropertySignatureTypeMember(),
-  JsFormalParameter()
+  JsFormalParameter(),
+  JsPropertyClassMember(),
+  JsVariableDeclarator(),
+  JsFunctionDeclaration()
 } as $bad where {
-  $bad <: r"(?s)^(?:readonly\s+)?(?:address|(?:owner|account|wallet|contract|registry|resolver|signer|token|recipient|sender|controller|manager|registrant|operator|target|user|safe|smartAccount|implementation|proxy|factory|deployer)Address)\??\s*:\s*string\s*;?$",
+  or {
+    $bad <: r"(?s)^(?:(?:readonly|private|protected|public|static|declare|override|accessor)\s+)*(?:address|(?:owner|account|wallet|contract|registry|resolver|signer|token|recipient|sender|controller|manager|registrant|operator|target|user|safe|smartAccount|implementation|proxy|factory|deployer|hca|renewer|registrar|subregistry|eoa|caller|nameWrapper|wrapper|connected|sessionKey|multicall|vault|pool|[a-z][A-Za-z0-9]*(?:Owner|Account|Wallet|Contract|Registry|Resolver|Signer|Token|Recipient|Sender|Controller|Manager|Registrant|Operator|Target|User|Safe|SmartAccount|Implementation|Proxy|Factory|Deployer|Hca|Renewer|Registrar|Subregistry|Eoa|Caller|NameWrapper|Wrapper|Connected|SessionKey|Multicall|Vault|Pool))Address)\??\s*:\s*(?:(?:undefined|null)\s*\|\s*)*string(?:\s*\|\s*(?:undefined|null))*\s*(?:=.*)?;?$",
+    and {
+      $bad <: or { JsFormalParameter(), JsPropertyClassMember() },
+      $bad <: r"(?s)^(?:(?:readonly|private|protected|public|static|declare|override|accessor)\s+)*(?:address|(?:owner|account|wallet|contract|registry|resolver|signer|token|recipient|sender|controller|manager|registrant|operator|target|user|safe|smartAccount|implementation|proxy|factory|deployer|hca|renewer|registrar|subregistry|eoa|caller|nameWrapper|wrapper|connected|sessionKey|multicall|vault|pool|[a-z][A-Za-z0-9]*(?:Owner|Account|Wallet|Contract|Registry|Resolver|Signer|Token|Recipient|Sender|Controller|Manager|Registrant|Operator|Target|User|Safe|SmartAccount|Implementation|Proxy|Factory|Deployer|Hca|Renewer|Registrar|Subregistry|Eoa|Caller|NameWrapper|Wrapper|Connected|SessionKey|Multicall|Vault|Pool))Address)\s*=\s*(?:'[^']*'|\x22[^\x22]*\x22|`[^`$]*`)\s*;?$"
+    },
+    and {
+      $bad <: or { JsVariableDeclarator(), JsFunctionDeclaration() },
+      $bad <: r"(?s)^(?:function\s+)?(?:address|(?:owner|account|wallet|contract|registry|resolver|signer|token|recipient|sender|controller|manager|registrant|operator|target|user|safe|smartAccount|implementation|proxy|factory|deployer|hca|renewer|registrar|subregistry|eoa|caller|nameWrapper|wrapper|connected|sessionKey|multicall|vault|pool|[a-z][A-Za-z0-9]*(?:Owner|Account|Wallet|Contract|Registry|Resolver|Signer|Token|Recipient|Sender|Controller|Manager|Registrant|Operator|Target|User|Safe|SmartAccount|Implementation|Proxy|Factory|Deployer|Hca|Renewer|Registrar|Subregistry|Eoa|Caller|NameWrapper|Wrapper|Connected|SessionKey|Multicall|Vault|Pool))Address)\s*(?:=\s*(?:function\s*)?)?(?:<[^>]*>)?\s*\([^)]*\)\s*:\s*(?:(?:undefined|null)\s*\|\s*)*string(?:\s*\|\s*(?:undefined|null))*\s*(?:=>|\{).*$",
+      $bad <: not r"(?s)^(?:function\s+)?(?:format|truncate|shorten|display|abbreviate)[A-Z].*"
+    }
+  },
   $bad <: not within TsPropertySignatureTypeMember() as $outer where {
     $outer <: r"(?s)^(?:readonly\s+)?(?:mail|email)\??\s*:.*"
   } ,

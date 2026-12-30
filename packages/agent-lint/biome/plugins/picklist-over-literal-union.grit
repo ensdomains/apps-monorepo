@@ -1,15 +1,43 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: valibot.md "Model closed string enums with v.picklist". A picklist cannot hold
-// true, false or null, so unions with those literals are left alone.
+// Rule: valibot.md "Model closed string enums with v.picklist and derive the union from it":
+// a closed set of string literals is modelled with v.picklist, not a bare v.string() and not
+// a v.union of v.literal. Flags a v.union of string literals (with or without a message
+// argument), and a bare v.string() (also inside v.optional, v.nullable, v.nullish or as the
+// first step of v.pipe) under an object key that names a closed set: status, kind, type,
+// stage, state, role, mode, channel or operation. A picklist cannot hold true, false or
+// null, so unions with those literals are left alone. A vendor's webhook payload
+// (routes/webhook) keeps v.string() for the vendor's own fields: their values are the
+// vendor's to extend, not a closed set of ours.
 
-`v.union([$...])` as $bad where {
-  $bad <: r"(?s)^v\.union\(\[(?:\s*v\.literal\([^()]*\)\s*,?)+\s*\]\)$",
-  $bad <: not contains or {
-    `v.literal(true)`,
-    `v.literal(false)`,
-    `v.literal(null)`
+or {
+  `v.union([$...], $...)` as $bad where {
+    $bad <: r"(?s)^v\.union\(\[(?:\s*v\.literal\([^()]*\)\s*,?)+\s*\](?:\s*,[^\[\]]*)?\)$",
+    $bad <: not contains or {
+      `v.literal(true)`,
+      `v.literal(false)`,
+      `v.literal(null)`
+    },
+    register_diagnostic(span=$bad, message="[picklist-over-literal-union] Use v.picklist([...]) for a closed set of values, not a union of v.literal.", severity="error")
   },
-  register_diagnostic(span=$bad, message="[picklist-over-literal-union] Use v.picklist([...]) for a closed set of values, not a union of v.literal.", severity="error")
+  JsPropertyObjectMember(name=$key, value=$value) as $member where {
+    $filename <: not r".*/routes/webhook/.*",
+    $key <: r"^['\"]?(?:status|kind|type|stage|state|role|mode|channel|operation)['\"]?$",
+    $member <: within or {
+      `v.object($...)`,
+      `v.strictObject($...)`,
+      `v.looseObject($...)`,
+      `v.objectWithRest($...)`
+    },
+    $value <: or {
+      `v.string($...)`,
+      `v.optional(v.string($...), $...)`,
+      `v.nullable(v.string($...), $...)`,
+      `v.nullish(v.string($...), $...)`,
+      `v.exactOptional(v.string($...), $...)`,
+      `v.pipe(v.string($...), $...)`
+    },
+    register_diagnostic(span=$value, message="[picklist-over-literal-union] This key names a closed set: list its values with v.picklist([...]), not v.string().", severity="error")
+  }
 }

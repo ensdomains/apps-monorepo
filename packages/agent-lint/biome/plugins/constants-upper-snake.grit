@@ -3,7 +3,35 @@ language js(typescript, jsx)
 
 // Rule: TypeScript README "Naming conventions" (true constants UPPER_SNAKE), STYLEGUIDE.md
 // "Constants", Greptile constants-upper-snake: a module-level const holding a number, bigint
-// or address literal is a true constant.
+// or address literal is a true constant. A number may carry a sign and an exponent; an
+// address may sit in backticks and carry a cast (`as const`, `as Address`, `as \`0x${string}\``).
+// So is a value computed only from number or bigint literals, UPPER_SNAKE names and
+// `BigInt(…)` of those, with arithmetic, bitwise and shift operators and at least one literal
+// (`24 * 60 * 60 * 1000`); a lower-case name, a member, a string or another call keeps it out.
+// A string is a true constant here only when its name says it is a fixed key, id, prefix,
+// suffix or separator and its value is one word: other strings (class lists, copy, colours,
+// icon names) are configuration as often as constants, and stay with the reviewer.
+
+pattern computed_number() {
+  or {
+    JsNumberLiteralExpression(),
+    JsBigintLiteralExpression(),
+    JsIdentifierExpression() as $constant where { $constant <: r"^[A-Z][A-Z0-9_]*$" },
+    JsParenthesizedExpression(expression=computed_number()),
+    JsCallExpression(callee=JsIdentifierExpression() as $callee, arguments=JsCallArguments(args=[computed_number()])) where {
+      $callee <: r"^BigInt$"
+    },
+    `-$negated` where { $negated <: computed_number() },
+    `+$signed` where { $signed <: computed_number() },
+    JsBinaryExpression(left=computed_number(), right=computed_number()) as $expression where {
+      $expression <: or {
+        `$left + $right`, `$left - $right`, `$left * $right`, `$left / $right`,
+        `$left % $right`, `$left ** $right`, `$left & $right`, `$left | $right`,
+        `$left ^ $right`, `$left << $right`, `$left >> $right`, `$left >>> $right`
+      }
+    }
+  }
+}
 
 JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$value)) as $bad where {
   $bad <: within JsVariableDeclaration() as $declaration ,
@@ -11,14 +39,31 @@ JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$value
   $bad <: not within or {
     JsFunctionBody(),
     JsArrowFunctionExpression(),
-    JsClassDeclaration()
+    JsClassDeclaration(),
+    JsClassExpression(),
+    JsBlockStatement(),
+    JsCaseClause(),
+    JsDefaultClause()
   } ,
-  $value <: or {
-    JsNumberLiteralExpression(),
-    JsBigintLiteralExpression(),
-    r"(?s)^['\x22]0x[0-9a-fA-F]{40}['\x22](?:\s+as\s+\w+)?$",
-    r"(?s)^-?[0-9][0-9_.]*n?(?:\s+as\s+const)?$"
-  },
   $name <: not r"^[A-Z][A-Z0-9_]*$",
+  or {
+    $value <: or {
+      JsNumberLiteralExpression(),
+      JsBigintLiteralExpression(),
+      r"(?s)^[-+]?(?:0[xXbBoO][0-9a-fA-F_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][-+]?[0-9_]+)?|\.[0-9][0-9_]*(?:[eE][-+]?[0-9_]+)?)n?(?:\s+as\s+const)?$",
+      r"^['\x22`]0x[0-9a-fA-F]{40}['\x22`](?:\s+as\s+(?:\w+|`[^`]*`))?$"
+    },
+    and {
+      $value <: or {
+        computed_number(),
+        TsAsExpression(expression=computed_number()) as $cast where { $cast <: r"(?s)^.*\bas\s+const$" }
+      },
+      $value <: contains or { JsNumberLiteralExpression(), JsBigintLiteralExpression() }
+    },
+    and {
+      $name <: r"^[a-z][A-Za-z0-9]*(?:Key|Id|Prefix|Suffix|Separator|Delimiter)$",
+      $value <: r"^(?:'[^'\s\\]+'|\x22[^\x22\s\\]+\x22|`[^`\s\\$]+`)(?:\s+as\s+(?:const|\w+))?$"
+    }
+  },
   register_diagnostic(span=$bad, message="[constants-upper-snake] Name a true constant in UPPER_SNAKE_CASE.", severity="error")
 }

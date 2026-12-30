@@ -1423,7 +1423,7 @@ Custom hooks make you carefully manage _when they run_ (dependencies, conditiona
 
 ```typescript
 // ✅ Good: Framework/Browser API wrapper
-const { address } = useAccount()
+const { address } = useConnection()
 const publicClient = usePublicClient()
 const [value, setValue] = useLocalStorageState('theme', { defaultValue: 'dark' })
 
@@ -2719,15 +2719,15 @@ export function buildApproveAndRenewSteps({
 
 ### Working with wagmi
 
-**Address / connection hooks (wagmi v3):** Both `useConnection` and `useAccount` return `address`, `chain`, `connector`, `status`, etc. Either hook is valid for getting the connected address. Do not flag `useConnection()` for address—it is correct.
+**Address / connection hooks (wagmi v3):** `useConnection` returns `address`, `chain`, `connector`, `status`, etc. Use it for the connected address. `useAccount` is its old name, which wagmi 3 keeps only as a deprecated one.
 
 ```typescript
-import { useAccount, usePublicClient, useWalletClient } from 'wagmi'
+import { useConnection, usePublicClient, useWalletClient } from 'wagmi'
 import { type Address } from 'viem'
 
 export const TransactionButton = () => {
   // Get account info
-  const { address, isConnected, chain } = useAccount()
+  const { address, isConnected, chain } = useConnection()
   
   // Get clients
   const publicClient = usePublicClient()
@@ -3841,7 +3841,7 @@ const config = { timeout: 5000, retries: 3 }
 // Imports auto-organized
 import type { Address } from 'viem'
 import { formatEther } from 'viem'
-import { useAccount } from 'wagmi'
+import { useConnection } from 'wagmi'
 
 import { Button } from '@/components/ui/button'
 ```
