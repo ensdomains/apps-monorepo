@@ -177,6 +177,36 @@ describe('resolveEnsOwner', () => {
     expect(mockGetOwnerV1).toHaveBeenCalledWith(client, { name: 'florin.xyz' })
   })
 
+  describe('with the V2 DNS registrar set', () => {
+    const options = { hasV2DnsNames: true }
+
+    it('reports the V2 owner of an imported DNS name', async () => {
+      mockGetOwnerV2.mockResolvedValueOnce(OWNER)
+      mockGetNameRegistries.mockResolvedValueOnce([
+        zeroAddress,
+        LEDGIT_REGISTRY,
+        ROOT_REGISTRY,
+      ])
+
+      expect(await resolveEnsOwner(client, 'florin.xyz', options)).toEqual({
+        owner: OWNER,
+        registryAddress: LEDGIT_REGISTRY,
+        protocolVersion: 'ENSv2',
+      })
+      expect(mockGetOwnerV1).not.toHaveBeenCalled()
+    })
+
+    it('falls back to V1 for a DNS name with no V2 owner', async () => {
+      mockGetOwnerV1.mockResolvedValueOnce({ owner: OWNER })
+
+      const result = await resolveEnsOwner(client, 'florin.xyz', options)
+
+      expect(result?.protocolVersion).toBe('ENSv1')
+      // Imported DNS names do not expire, so there is no expiry to read.
+      expect(mockReadContract).not.toHaveBeenCalled()
+    })
+  })
+
   // An unmigrated V1 name has no V2 token (a reservation has no owner), so it
   // falls back to V1; a migrated name that expired keeps its V2 token and must
   // not read as V1, which would hide its V2 renewal.

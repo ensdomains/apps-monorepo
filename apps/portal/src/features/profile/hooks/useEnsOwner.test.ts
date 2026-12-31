@@ -8,6 +8,8 @@ vi.mock('@/lib/wagmi/helpers', () => ({
   safeGetClient: () => ok(mockClient),
 }))
 
+vi.mock('@/config', () => ({ dnsRegistrarV2: null }))
+
 // Mock chain contract address lookup used by the shared resolveEnsOwner (V1
 // fallback only — the V2 path reads everything by name via the UR).
 const V2_ETH_REGISTRY = '0x00000000000000000000000000000000000e2000'

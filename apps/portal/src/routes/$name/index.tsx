@@ -6,7 +6,7 @@ import {
   useParams,
   useRouterState,
 } from '@tanstack/react-router'
-import type { Address } from 'viem'
+import { type Address, isAddressEqual } from 'viem'
 import { useConnection, useEnsResolver } from 'wagmi'
 import { AvailableNameMessage } from '@/components/AvailableNameMessage'
 import { ErrorMessage } from '@/components/ErrorMessage'
@@ -16,8 +16,10 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { NameHeading } from '@/components/NameHeading'
 import { NonNormalizedNameWarning } from '@/components/NonNormalizedNameWarning'
 import { NotFoundMessage } from '@/components/NotFoundMessage'
+import { dnsRegistrarV2 } from '@/config'
 import { DnsClaimableMessage } from '@/features/dns-import/components/DnsClaimableMessage'
 import { DnsOutOfSyncBanner } from '@/features/dns-import/components/DnsOutOfSyncBanner'
+import { OldResolverBanner } from '@/features/dns-import/components/OldResolverBanner'
 import { SyncManagerBanner } from '@/features/dns-import/components/SyncManagerBanner'
 import { useDnsSyncStatus } from '@/features/dns-import/hooks/useDnsSyncStatus'
 import { RecentHistoryTimeline } from '@/features/history/components/RecentHistoryTimeline'
@@ -432,6 +434,19 @@ const Profile = ({
       {showUpgradeBanner && <UpgradeBanner name={name} isWrapped={isWrapped} />}
 
       {dnsSync.status === 'syncable' && <SyncManagerBanner name={name} />}
+
+      {dnsRegistrarV2 &&
+        dnsSync.status === 'in-sync' &&
+        ownerQuery.data.protocolVersion === 'ENSv2' &&
+        connectedAddress &&
+        isAddressEqual(ownerQuery.data.owner, connectedAddress) && (
+          <OldResolverBanner
+            key={name}
+            name={name}
+            owner={connectedAddress}
+            registrarAddress={dnsRegistrarV2}
+          />
+        )}
 
       {dnsSync.status === 'out-of-sync' && (
         <DnsOutOfSyncBanner

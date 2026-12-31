@@ -11,14 +11,16 @@ import { importDnsName } from '@ensdomains/ensjs/dns'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { type Address, encodeFunctionData, parseAbi } from 'viem'
+import { type Address, encodeFunctionData, parseAbi, zeroAddress } from 'viem'
 import {
   useConfig,
   useConnection,
   usePublicClient,
   useReadContract,
 } from 'wagmi'
+import { dnsRegistrarV2 } from '@/config'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
+import { profileQueryKey } from '@/features/profile/hooks/useProfile'
 import { createEOASigner } from '@/features/registry/utils/signer.helpers'
 import {
   toEoaBatchIntent,
@@ -29,6 +31,14 @@ import { useTransactionModal } from '@/features/transaction-manager/hooks/useTra
 import type { Transaction } from '@/features/transaction-manager/types'
 import { getAppWalletClient } from '@/features/wallet/appWalletClient'
 import { ensChain } from '@/lib/wagmi'
+import { pollForIndexerSync } from '@/utils/query/pollForIndexerSync'
+import { getDnsClaimErrorMessage } from '../helpers/dnsClaim'
+import { keepResolver, type OldResolverChoice } from '../helpers/oldResolver'
+import {
+  type DnsClaimCall,
+  DnsClaimCheckError,
+  getDnsClaimQueryOptions,
+} from '../queries/getDnsClaim'
 import { getDnsImportDataQueryOptions } from '../queries/getDnsImportData'
 import { getDnsOwnerQueryOptions } from '../queries/getDnsOwner'
 
@@ -57,12 +67,25 @@ const publicResolverAddress = getChainContractAddress({
  *   registrar calls `setAddr` on the user's behalf).
  * - `importWithoutOwnership` — the record points elsewhere: plain
  *   `proveAndClaim`, which assigns the name to the address in the record.
+ *
+ * With the v2 DNS registrar set, both modes send `claim`, which always gives
+ * the name to the address in the record and needs no approval. Only `claim`
+ * mode can use a custom resolver. If v1 has a different manager, a v1
+ * `proveAndClaim` goes first, or `proveAndClaimWithResolver` (with the approval)
+ * when the DNS owner chooses to replace that manager's resolver.
  */
 export type DnsImportMode = 'claim' | 'importWithoutOwnership'
+
+// See the claim step for why this is an upper bound.
+const UNAPPROVED_CLAIM_GAS = 3_500_000n
 
 type ImportSteps = {
   readonly shouldApprove: boolean
   readonly shouldBundle: boolean
+  /** The v1 call that replaces an old manager before the v2 claim. */
+  readonly managerSync: DnsClaimCall | null
+  /** The v1 resolver that the DNS owner chose to keep. */
+  readonly keptResolver: Address | null
 }
 
 /**
@@ -77,14 +100,23 @@ const withoutDeclinedBundle = (
 
 type UseDnsImportTransactionsParams = {
   readonly name: string
+  /** The v2 DNS registrar. Null imports to v1 only. */
+  readonly registrarV2: Address | null
   readonly mode: DnsImportMode
+  /** A resolver to use in `claim` mode. ENSv2 only. */
+  readonly customResolver: Address | null
+  /** The DNS owner's answer when v1 has a resolver that is not ENS's own. */
+  readonly oldResolverChoice?: OldResolverChoice | null
   /** The verify step gates this — only fetch proof/approval once verified. */
   readonly enabled: boolean
 }
 
 export const useDnsImportTransactions = ({
   name,
+  registrarV2,
   mode,
+  customResolver,
+  oldResolverChoice = null,
   enabled,
 }: UseDnsImportTransactionsParams) => {
   const config = useConfig()
@@ -101,9 +133,23 @@ export const useDnsImportTransactions = ({
 
   const importDataQuery = useQuery({
     ...getDnsImportDataQueryOptions({ name }),
-    enabled: enabled && !!connectedAddress,
+    enabled: enabled && !!connectedAddress && !registrarV2,
   })
+  const claimQuery = useQuery({
+    ...getDnsClaimQueryOptions({
+      registrarAddress: registrarV2 ?? zeroAddress,
+      name,
+      from: connectedAddress ?? zeroAddress,
+      customResolver: mode === 'claim' ? customResolver : null,
+    }),
+    enabled: enabled && !!connectedAddress && !!registrarV2,
+  })
+  const callQuery = registrarV2 ? claimQuery : importDataQuery
 
+  const oldResolver = claimQuery.data?.oldResolver ?? null
+  const isReplacing = !!oldResolver && oldResolverChoice === 'replace'
+  // The v1 registrar writes the address record, so it needs the approval.
+  const needsApproval = registrarV2 ? isReplacing : mode === 'claim'
   const approvalQuery = useReadContract({
     address: publicResolverAddress,
     abi: resolverApprovalAbi,
@@ -112,10 +158,10 @@ export const useDnsImportTransactions = ({
       ? [connectedAddress as Address, dnsRegistrarAddress]
       : undefined,
     query: {
-      enabled: enabled && mode === 'claim' && !!connectedAddress,
+      enabled: enabled && needsApproval && !!connectedAddress,
     },
   })
-  const isApprovalMissing = mode === 'claim' && approvalQuery.data === false
+  const isApprovalMissing = needsApproval && approvalQuery.data === false
   // Approve + claim go out as one EIP-5792 bundle when the wallet supports it.
   // The layout is fixed when the import starts: a refetch after the approval
   // or bundle lands must not swap the modal's rows mid-flow.
@@ -123,10 +169,15 @@ export const useDnsImportTransactions = ({
   const liveSteps: ImportSteps = {
     shouldApprove: isApprovalMissing,
     shouldBundle: isApprovalMissing && canBatchAtomically,
+    managerSync:
+      (isReplacing ? oldResolver?.replace : claimQuery.data?.managerSync) ??
+      null,
+    keptResolver:
+      oldResolverChoice === 'keep' ? (oldResolver?.address ?? null) : null,
   }
   const [stepsAtStart, setStepsAtStart] = useState<ImportSteps | null>(null)
   const hasDeclinedUpgrade = useHasDeclinedAtomicUpgrade(chainId)
-  const { shouldApprove, shouldBundle } = withoutDeclinedBundle(
+  const { shouldApprove, shouldBundle, managerSync } = withoutDeclinedBundle(
     stepsAtStart ?? liveSteps,
     hasDeclinedUpgrade,
   )
@@ -145,25 +196,23 @@ export const useDnsImportTransactions = ({
 
   const buildClaimIntent = (
     from: Address,
-    dnsImportData: NonNullable<typeof importDataQuery.data>,
-  ): CustomTransactionIntent => {
-    const call = buildClaimCall(dnsImportData)
-    return toEoaCustomIntent({ from, to: call.to, data: call.data, chainId })
-  }
+    call: DnsClaimCall,
+  ): CustomTransactionIntent =>
+    toEoaCustomIntent({ from, to: call.to, data: call.data, chainId })
 
-  const buildClaimCall = (
-    dnsImportData: NonNullable<typeof importDataQuery.data>,
-  ) =>
-    importDnsName.makeFunctionData(
-      ensChain,
-      mode === 'claim'
-        ? {
-            name,
-            dnsImportData,
-            address: connectedAddress as Address,
-          }
-        : { name, dnsImportData },
-    )
+  const claimCall: DnsClaimCall | undefined =
+    claimQuery.data?.call ??
+    (importDataQuery.data &&
+      importDnsName.makeFunctionData(
+        ensChain,
+        mode === 'claim'
+          ? {
+              name,
+              dnsImportData: importDataQuery.data,
+              address: connectedAddress as Address,
+            }
+          : { name, dnsImportData: importDataQuery.data },
+      ))
 
   const getRuntime = async () => {
     const walletClient = await getAppWalletClient(config, {
@@ -180,6 +229,8 @@ export const useDnsImportTransactions = ({
     closeModal()
     clearTransaction()
     attempt.end()
+    if (stepsAtStart?.keptResolver)
+      keepResolver(name, stepsAtStart.keptResolver)
     void Promise.all([
       queryClient.invalidateQueries({
         queryKey: getEnsOwnerQueryOptions({ name }).queryKey,
@@ -187,7 +238,19 @@ export const useDnsImportTransactions = ({
       queryClient.invalidateQueries({
         queryKey: getDnsOwnerQueryOptions({ name, strict: true }).queryKey,
       }),
+      queryClient.invalidateQueries({
+        queryKey: getDnsOwnerQueryOptions({ name, strict: false }).queryKey,
+      }),
+      queryClient.invalidateQueries({ queryKey: ['dns-old-v1-resolver'] }),
     ])
+    if (dnsRegistrarV2)
+      void pollForIndexerSync({
+        invalidateQueries: () =>
+          queryClient.invalidateQueries({
+            queryKey: profileQueryKey({ name }),
+            refetchType: 'all',
+          }),
+      })
     void navigate({ to: '/$name', params: { name } })
   }
 
@@ -206,6 +269,10 @@ export const useDnsImportTransactions = ({
 
   const approveId = scopeTransactionId(
     `dns-import-approve-${name}`,
+    attempt.scope,
+  )
+  const managerSyncId = scopeTransactionId(
+    `dns-import-manager-sync-${name}`,
     attempt.scope,
   )
   const claimId = scopeTransactionId(`dns-import-claim-${name}`, attempt.scope)
@@ -232,21 +299,33 @@ export const useDnsImportTransactions = ({
       await waitForTransaction(txId)
     })
 
-  const runClaim = () =>
-    runStep(claimId, async () => {
-      const dnsImportData = importDataQuery.data
-      if (!dnsImportData) throw new Error('DNS proof not ready')
+  const runManagerSync = () =>
+    runStep(managerSyncId, async () => {
+      if (!managerSync) throw new Error('DNS proof not ready')
       const { walletClient, signer } = await getRuntime()
       const account = walletClient.account
       if (!account) throw new Error('Wallet client must have an account')
-      const call = buildClaimCall(dnsImportData)
       const txId = transactionManager.startTransaction(
-        toEoaCustomIntent({
-          from: account.address,
-          to: call.to,
-          data: call.data,
+        buildClaimIntent(account.address, managerSync),
+        signer,
+        {
+          id: managerSyncId,
+          description: `Sync manager for ${name}`,
+          publicClient,
           chainId,
-        }),
+        },
+      )
+      await waitForTransaction(txId)
+    })
+
+  const runClaim = () =>
+    runStep(claimId, async () => {
+      if (!claimCall) throw new Error('DNS proof not ready')
+      const { walletClient, signer } = await getRuntime()
+      const account = walletClient.account
+      if (!account) throw new Error('Wallet client must have an account')
+      const txId = transactionManager.startTransaction(
+        buildClaimIntent(account.address, claimCall),
         signer,
         {
           id: claimId,
@@ -260,15 +339,17 @@ export const useDnsImportTransactions = ({
 
   const runBundle = () =>
     runStep(bundleId, async () => {
-      const dnsImportData = importDataQuery.data
-      if (!dnsImportData) throw new Error('DNS proof not ready')
+      if (!claimCall) throw new Error('DNS proof not ready')
       const { walletClient, signer } = await getRuntime()
       const account = walletClient.account
       if (!account) throw new Error('Wallet client must have an account')
       const txId = transactionManager.startTransaction(
         toEoaBatchIntent([
           buildApproveIntent(account.address),
-          buildClaimIntent(account.address, dnsImportData),
+          ...(managerSync
+            ? [buildClaimIntent(account.address, managerSync)]
+            : []),
+          buildClaimIntent(account.address, claimCall),
         ]),
         signer,
         {
@@ -281,21 +362,18 @@ export const useDnsImportTransactions = ({
       await waitForTransaction(txId)
     })
 
-  const dnsImportData = importDataQuery.data
-
   const claimTransaction: Transaction = {
     id: claimId,
     title: mode === 'claim' ? 'Import name' : 'Import for DNS owner',
     transactionName: `Import ${name}`,
     intent: {
       prepare:
-        dnsImportData && connectedAddress
+        claimCall && connectedAddress
           ? ({ walletClient }) => {
-              const call = buildClaimCall(dnsImportData)
               return toEoaCustomIntent({
                 from: walletClient.account.address,
-                to: call.to,
-                data: call.data,
+                to: claimCall.to,
+                data: claimCall.data,
                 chainId,
                 // Before the approval lands, a live estimate of the claim
                 // reverts (the registrar can't setAddr yet) — fall back to a
@@ -306,12 +384,14 @@ export const useDnsImportTransactions = ({
                 // Verifying the DNSSEC chain onchain dominates the cost — a
                 // measured claim (6 RRSets, RSA + P-256) uses ~3.3M gas, so
                 // anything near 600k understates it several-fold.
-                ...(shouldApprove ? { gas: 3_500_000n } : {}),
+                ...(shouldApprove && !managerSync
+                  ? { gas: UNAPPROVED_CLAIM_GAS }
+                  : {}),
               })
             }
           : undefined,
-      isPending: importDataQuery.isLoading,
-      isError: importDataQuery.isError,
+      isPending: callQuery.isLoading,
+      isError: callQuery.isError,
     },
     onStart: runClaim,
     onDone: finishFlow,
@@ -323,15 +403,23 @@ export const useDnsImportTransactions = ({
     transactionName: `Approve DNS registrar and import ${name}`,
     intent: {
       prepare:
-        dnsImportData && connectedAddress
+        claimCall && connectedAddress
           ? ({ walletClient }) =>
               toEoaBatchIntent([
                 buildApproveIntent(walletClient.account.address),
-                buildClaimIntent(walletClient.account.address, dnsImportData),
+                ...(managerSync
+                  ? [
+                      buildClaimIntent(
+                        walletClient.account.address,
+                        managerSync,
+                      ),
+                    ]
+                  : []),
+                buildClaimIntent(walletClient.account.address, claimCall),
               ])
           : undefined,
-      isPending: importDataQuery.isLoading,
-      isError: importDataQuery.isError,
+      isPending: callQuery.isLoading,
+      isError: callQuery.isError,
     },
     onStart: runBundle,
     onDone: finishFlow,
@@ -346,11 +434,30 @@ export const useDnsImportTransactions = ({
         buildApproveIntent(walletClient.account.address),
     },
     onStart: runApprove,
+    onDone: managerSync ? runManagerSync : runClaim,
+  }
+  const managerSyncTransaction: Transaction | null = managerSync && {
+    id: managerSyncId,
+    title: 'Sync manager',
+    transactionName: `Sync manager for ${name}`,
+    intent: {
+      prepare: ({ walletClient }) =>
+        toEoaCustomIntent({
+          from: walletClient.account.address,
+          ...managerSync,
+          chainId,
+          // Reverts until the approval lands, as for the claim.
+          ...(shouldApprove ? { gas: UNAPPROVED_CLAIM_GAS } : {}),
+        }),
+    },
+    onStart: runManagerSync,
     onDone: runClaim,
   }
-  const sequentialTransactions = shouldApprove
-    ? [approveTransaction, claimTransaction]
-    : [claimTransaction]
+  const sequentialTransactions = [
+    ...(shouldApprove ? [approveTransaction] : []),
+    ...(managerSyncTransaction ? [managerSyncTransaction] : []),
+    claimTransaction,
+  ]
   const transactions: Transaction[] = shouldBundle
     ? [bundleTransaction]
     : sequentialTransactions
@@ -364,13 +471,25 @@ export const useDnsImportTransactions = ({
   return {
     transactions,
     startImport,
+    /** An attempt is in the modal. A banner shows its dialog only then. */
+    isStarted: attempt.scope !== null,
     isReady:
-      !!dnsImportData && (mode !== 'claim' || approvalQuery.data !== undefined),
+      !!claimCall &&
+      (!needsApproval || approvalQuery.data !== undefined) &&
+      (!oldResolver || oldResolverChoice !== null),
+    /** A v1 resolver that needs the DNS owner's answer before the import. */
+    oldResolver: oldResolver?.address ?? null,
     /**
      * Fetching, building or pre-verifying the DNSSEC proof failed — for any
      * reason: a DNS or RPC error as much as an oracle rejection, which ensjs
      * doesn't tell apart. Word it neutrally; the debugger finds the cause.
      */
-    isProofError: importDataQuery.isError,
+    isProofError:
+      callQuery.isError && !(claimQuery.error instanceof DnsClaimCheckError),
+    /** Why the v2 registrar refused the claim, in plain words. */
+    claimError:
+      claimQuery.error instanceof DnsClaimCheckError
+        ? getDnsClaimErrorMessage(claimQuery.error.cause)
+        : null,
   }
 }

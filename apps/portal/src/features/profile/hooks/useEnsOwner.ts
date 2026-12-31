@@ -7,6 +7,7 @@ import type {
   GetNameRegistriesErrorType,
 } from '@ensdomains/ensjs/public/v2'
 import { err, fromPromise, ok } from 'neverthrow'
+import { dnsRegistrarV2 } from '@/config'
 import { safeGetClient } from '@/lib/wagmi/helpers'
 import {
   type ResolvedEnsOwner,
@@ -44,10 +45,11 @@ export const getEnsOwner = ResultFn(async function* ({
     )
   }
 
-  // Shared resolution: V2 by name (.eth only) then V1 fallback. See
+  // Shared resolution: V2 by name (.eth, and DNS names once the V2 DNS
+  // registrar is set) then V1 fallback. See
   // resolveEnsOwner for details.
   const result = yield* fromPromise(
-    resolveEnsOwner(client, name),
+    resolveEnsOwner(client, name, { hasV2DnsNames: dnsRegistrarV2 !== null }),
     (e) =>
       new GetEnsOwnerError({
         cause: e as

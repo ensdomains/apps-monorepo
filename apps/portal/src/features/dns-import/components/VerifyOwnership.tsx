@@ -1,10 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Fuel, KeyRound } from 'lucide-react'
+import { useState } from 'react'
 import { match } from 'ts-pattern'
 import type { Address } from 'viem'
 import { useConnection } from 'wagmi'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { dnsRegistrarV2 } from '@/config'
 import { DnssecDebugLink } from '@/features/dnssec-debug/components/DnssecDebugLink'
 import { getDnsSecEnabledQueryOptions } from '@/features/profile/hooks/useDnsSecEnabled'
 import { getEnsOwnerQueryOptions } from '@/features/profile/hooks/useEnsOwner'
@@ -16,12 +20,14 @@ import { ensChain } from '@/lib/wagmi'
 import { getTLD } from '@/utils/ens/tldHelpers'
 import { truncateAddress } from '@/utils/formatting/truncateAddress'
 import { DNS_TXT_RECORD_HELPER_LINKS } from '../constants'
+import { isUsableResolver } from '../helpers/dnsClaim'
 import {
   DNS_ERROR_MESSAGES,
   type DnsErrorKind,
   deriveVerificationState,
   dnsErrorToKind,
 } from '../helpers/dnsImportStates'
+import type { OldResolverChoice } from '../helpers/oldResolver'
 import {
   type DnsRecordSpec,
   getOffchainVerificationRecord,
@@ -36,7 +42,9 @@ import { getDnsOwnerQueryOptions } from '../queries/getDnsOwner'
 import { getIsPublicSuffixQueryOptions } from '../queries/getIsPublicSuffix'
 import type { DnsImportType } from '../types'
 import { DnsRecordTable } from './DnsRecordTable'
+import { DnsResolverWarning } from './DnsResolverWarning'
 import { EnableDnssec } from './EnableDnssec'
+import { OldResolverQuestion } from './OldResolverQuestion'
 import { SupportLinkList } from './SupportLinkList'
 import {
   RefreshButton,
@@ -392,6 +400,39 @@ const OffchainActions = ({
   )
 }
 
+/** An optional resolver for an ENSv2 import. Only the DNS owner sees it. */
+const CustomResolverField = ({
+  value,
+  onChange,
+}: {
+  readonly value: string
+  readonly onChange: (value: string) => void
+}) => {
+  const isInvalid = value !== '' && !isUsableResolver(value)
+  return (
+    <div className="flex flex-col gap-3">
+      <Label htmlFor="dns-import-resolver">Custom resolver (optional)</Label>
+      <Input
+        id="dns-import-resolver"
+        placeholder="0x..."
+        value={value}
+        aria-invalid={isInvalid}
+        aria-describedby={isInvalid ? 'dns-import-resolver-error' : undefined}
+        onChange={(event) => onChange(event.target.value.trim())}
+      />
+      {isInvalid && (
+        <p
+          id="dns-import-resolver-error"
+          className="text-p text-message-danger-text"
+        >
+          This address is not valid.
+        </p>
+      )}
+      {value !== '' && <DnsResolverWarning />}
+    </div>
+  )
+}
+
 /**
  * The onchain path's final section: once a record is found, shows the
  * estimated gas cost + the owner the name will be claimed for, and drives the
@@ -413,12 +454,30 @@ const OnchainImportActions = ({
   const isActionable = found.kind === 'verified' || found.kind === 'mismatch'
   const mode = found.kind === 'verified' ? 'claim' : 'importWithoutOwnership'
 
-  const { transactions, startImport, isReady, isProofError } =
-    useDnsImportTransactions({
-      name,
-      mode,
-      enabled: isActionable,
-    })
+  const [resolverInput, setResolverInput] = useState('')
+  const canChooseResolver = dnsRegistrarV2 !== null && mode === 'claim'
+  const customResolver =
+    canChooseResolver && isUsableResolver(resolverInput) ? resolverInput : null
+  const isResolverInvalid =
+    canChooseResolver && resolverInput !== '' && !customResolver
+
+  const [oldResolverChoice, setOldResolverChoice] =
+    useState<OldResolverChoice | null>(null)
+  const {
+    transactions,
+    startImport,
+    isReady,
+    isProofError,
+    claimError,
+    oldResolver,
+  } = useDnsImportTransactions({
+    name,
+    registrarV2: dnsRegistrarV2,
+    mode,
+    customResolver,
+    oldResolverChoice,
+    enabled: isActionable && !isResolverInvalid,
+  })
 
   const ownerQuery = useQuery(getPrimaryNameQueryOptions(dnsOwner ?? undefined))
   const claimStep = transactions[transactions.length - 1]
@@ -445,6 +504,22 @@ const OnchainImportActions = ({
           </div>
         </div>
       )}
+      {canChooseResolver && (
+        <CustomResolverField
+          value={resolverInput}
+          onChange={setResolverInput}
+        />
+      )}
+      {oldResolver && (
+        <OldResolverQuestion
+          resolver={oldResolver}
+          choice={oldResolverChoice}
+          onChoiceChange={setOldResolverChoice}
+        />
+      )}
+      {isActionable && claimError && (
+        <StatusChip tone="danger">{claimError}</StatusChip>
+      )}
       {isActionable && isProofError && (
         <div className="flex flex-col gap-2">
           <StatusChip tone="danger">
@@ -461,7 +536,7 @@ const OnchainImportActions = ({
             onClick: startImport,
             // The registrar verifies a DNSSEC proof on-chain; without DNSSEC
             // the import transaction reverts.
-            disabled: !isReady || !isDnssecEnabled,
+            disabled: !isReady || !isDnssecEnabled || isResolverInvalid,
           }))
           .with({ kind: 'mismatch' }, () => ({
             label: 'Import without ownership',

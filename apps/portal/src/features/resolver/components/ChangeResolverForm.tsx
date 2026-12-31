@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { DnsResolverWarning } from '@/features/dns-import/components/DnsResolverWarning'
 import {
   prepareSetResolverTransaction,
   type ResolverWriteTarget,
@@ -29,6 +30,7 @@ import { generateResolverSalt } from '@/features/resolver/utils/permissionedReso
 import { TransactionModal } from '@/features/transaction-manager/components/TransactionModal'
 import { useFlowAttempt } from '@/features/transaction-manager/hooks/useFlowAttempt'
 import { useTransactionModal } from '@/features/transaction-manager/hooks/useTransactionModal'
+import { isClaimable } from '@/utils/ens/tldHelpers'
 
 const DEPLOY_RESOLVER_TX_ID = 'tx-deploy-permissioned-resolver'
 const CHANGE_RESOLVER_TX_ID = 'tx-change-resolver'
@@ -354,6 +356,8 @@ export const ChangeResolverForm = ({
           )}
         </div>
       )}
+
+      {!isV1 && isClaimable(name) && <DnsResolverWarning />}
 
       <Button
         onClick={handleSubmit}

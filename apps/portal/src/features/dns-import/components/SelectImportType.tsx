@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { dnsRegistrarV2 } from '@/config'
 import type { DnsImportType } from '../types'
 
 const OPTIONS: readonly {
@@ -14,15 +15,16 @@ const OPTIONS: readonly {
     value: 'onchain',
     title: 'Onchain import',
     description:
-      'Your name will have an onchain token. Records and subnames may be edited here. Import in one transaction for the cost of gas.',
-    notice:
-      'Onchain DNS imports are currently supported by ENS v1. In the future it will be possible to migrate to ENS v2 functionality.',
+      'Prove you own this domain and register it in ENS. You can then edit its records and create subnames here. You pay gas.',
+    notice: dnsRegistrarV2
+      ? undefined
+      : 'Onchain DNS imports are currently supported by ENS v1. In the future it will be possible to migrate to ENS v2 functionality.',
   },
   {
     value: 'offchain',
     title: 'Offchain import',
     description:
-      'Your name will not have an onchain token, and you will not be able to edit your profile from ENS. This name can receive transactions as an ETH address, which you may edit at your DNS provider.',
+      'Free, with no token. You point your name to an ETH address and edit it at your DNS provider, not in ENS.',
   },
 ]
 
