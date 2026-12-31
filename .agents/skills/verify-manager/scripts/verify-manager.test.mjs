@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -66,12 +67,23 @@ function fixture(context) {
     import child from 'node:child_process'
     import {syncBuiltinESMExports} from 'node:module'
     const rename=fs.renameSync
+    const remove=fs.rmSync
+    fs.rmSync=(path,options)=>{
+      if(process.env.RECLAIM && path.endsWith('/slots/3') && !fs.existsSync('state/claim')){
+        fs.writeFileSync('reclaimed','yes')
+        fs.writeFileSync(path+'/owner','replacement')
+      }
+      return remove(path,options)
+    }
     fs.renameSync=(src,dest)=>{
+      if(process.env.INTERRUPT==='metadata' && dest.endsWith('meta.json') && fs.readFileSync(src,'utf8').includes('99999997'))process.exit(77)
+      if(process.env.INTERRUPT && dest.endsWith('/owner') && fs.readFileSync(src,'utf8').startsWith('pid=99999997'))process.exit(77)
       if(process.env.FAIL_METADATA && dest.endsWith('meta.json') && fs.readFileSync(src,'utf8').includes('99999997'))throw Error('metadata unavailable')
       if(process.env.FAIL_HANDOFF && dest.endsWith('/owner') && fs.readFileSync(src,'utf8').startsWith('pid=99999997'))throw Error('handoff failed')
       return rename(src,dest)
     }
     process.kill=(pid,signal)=>{
+      if(signal===0 && pid===Number(process.env.LIVE_PID))return true
       if(pid===-99999997){fs.appendFileSync('signals','99999997 '+signal.slice(3)+'\\n');return true}
       throw Error('dead')
     }
@@ -200,6 +212,89 @@ for (const member of ['/another/folder/worker', '']) {
     assert.equal(existsSync(signals), false)
   })
 }
+
+it('preserves a pending non-fork session while the launcher is alive', (context) => {
+  const { root, slot, run, record } = fixture(context)
+  record()
+  const file = join(root, 'state/instances/m3-test/meta.json')
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(file, 'utf8')),
+      pgid: 'pending',
+    }),
+  )
+  mkdirSync(slot, { recursive: true })
+  writeFileSync(
+    join(slot, 'owner'),
+    `pid=99999998\ninstance=m3-test\nworktree=${root}\n`,
+  )
+  const result = run(['stop', 'm3-test'], { LIVE_PID: '99999998' })
+  assert.match(result.stderr, /Launch still in progress/)
+  assert.ok(existsSync(file))
+  assert.ok(existsSync(join(slot, 'owner')))
+})
+
+it('serializes final slot removal with a competing allocation', (context) => {
+  const { run, root, slot, vite } = fixture(context)
+  const result = run(['manager', 'start', '--slot', '3'], {
+    COMMAND: vite,
+    RECLAIM: 'yes',
+  })
+  assert.match(result.stderr, /vite exited/)
+  assert.equal(
+    existsSync(join(slot, 'owner')),
+    existsSync(join(root, 'reclaimed')),
+  )
+})
+
+for (const phase of ['metadata', 'ownership']) {
+  it(`recovers a fork interrupted before updating ${phase}`, (context) => {
+    const { run, root, slot, vite, signals } = fixture(context)
+    assert.equal(
+      run(['manager', 'start', '--fork', '--slot', '3'], { INTERRUPT: phase })
+        .status,
+      77,
+    )
+    const [id] = readdirSync(join(root, 'state/instances'))
+    const ownerFile = join(slot, 'owner')
+    const owner = readFileSync(ownerFile, 'utf8')
+    writeFileSync(ownerFile, owner.replace(/^pid=\d+/, 'pid=99999996'))
+    const conflict = run(['stop', id], { COMMAND: vite })
+    assert.match(conflict.stderr, /Invalid stack ownership/)
+    assert.equal(existsSync(signals), false)
+    writeFileSync(ownerFile, owner)
+    const result = run(['stop', id], { COMMAND: vite })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(signals, 'utf8'), '99999997 TERM\n')
+    assert.equal(existsSync(slot), false)
+  })
+}
+
+it('recovers a legacy interrupted handoff only after both recorded processes exit', (context) => {
+  const { run, root, slot, command } = fixture(context)
+  assert.equal(
+    run(['manager', 'start', '--fork', '--slot', '3'], { INTERRUPT: 'yes' })
+      .status,
+    77,
+  )
+  const [id] = readdirSync(join(root, 'state/instances'))
+  const file = join(root, 'state/instances', id, 'meta.json')
+  const { launcherPid, ...legacy } = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify(legacy))
+  assert.match(
+    run(['stop', id], { LIVE_PID: String(launcherPid) }).stderr,
+    /Invalid stack ownership/,
+  )
+  assert.match(
+    run(['stop', id], { LIVE_PID: String(legacy.pgid) }).stderr,
+    /Invalid stack ownership/,
+  )
+  command('ps', 'exit 0')
+  const result = run(['stop', id])
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(existsSync(slot), false)
+})
 
 it('releases the slot after stopping its own failed launch', (context) => {
   const { run, signals, vite, slot } = fixture(context)

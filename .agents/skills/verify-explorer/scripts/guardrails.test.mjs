@@ -166,6 +166,28 @@ it('leaves a responding chain alone and reclaims it once unreachable', (context)
   assert.equal(result.status, 0, result.stderr)
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'stopped')
 })
+for (const action of ['stop', 'cleanup']) {
+  it(`releases only the acquired ports of an interrupted reservation via ${action}`, (context) => {
+    const { verify, file, session, run, options } = stackFixture(context)
+    writeFileSync(
+      file,
+      JSON.stringify({ ...session, status: 'starting', readyAt: undefined }),
+    )
+    rmSync(join(run, 'chain.json'))
+    const claim = (port) =>
+      join(options.env.HOME, 'slots', String(port), 'claim')
+    rmSync(claim(26606))
+    writeFileSync(claim(26607), 'replacement')
+    const result =
+      action === 'stop'
+        ? verify('stop', session.id)
+        : verify('explorer', 'cleanup')
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(existsSync(claim(26605)), false)
+    assert.equal(readFileSync(claim(26607), 'utf8'), 'replacement')
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'stopped')
+  })
+}
 it('cleans interrupted chain-only startup before the manifest exists', (context) => {
   const { verify, file, session, run } = stackFixture(context)
   writeFileSync(

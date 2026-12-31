@@ -56,6 +56,7 @@ const ownerText = (pid: number, id: string) =>
   `pid=${pid}\ninstance=${id}\nworktree=${root}\n`
 type Instance = {
   readonly id: string
+  readonly launcherPid?: number
   readonly slot: number
   readonly worktree: string
   readonly port: number
@@ -161,16 +162,29 @@ async function stop(m: Instance, launching = false) {
   const { id, slot, port, stack } = m
   const dir = directory(id)
   const record = owner(slot)
-  const pid = m.pgid === 'pending' ? Number(read(join(dir, 'pid'))) : m.pgid
+  const savedPid = Number(read(join(dir, 'pid')))
+  const pid = m.pgid === 'pending' ? savedPid : m.pgid
   const holder = Number(/^pid=(\d+)$/m.exec(record)?.[1])
   const owns = record === ownerText(holder, id)
   const fork = existsSync(join(dir, 'chain.json'))
+  const beforeHandoff = m.launcherPid === holder || m.pgid === 'pending'
+  if (!launching && owns && beforeHandoff && alive(holder))
+    throw new Error('Launch still in progress')
   if (stack || fork) {
+    // The launcher can die after persisting the child but before transferring the slot.
+    const interrupted =
+      fork &&
+      holder > 1 &&
+      !alive(holder) &&
+      savedPid === pid &&
+      pid > 1 &&
+      (m.launcherPid === holder ||
+        (m.launcherPid === undefined && m.pgid === pid && !alive(pid)))
     if (
       !stack ||
       !owns ||
       port !== portOf(slot) ||
-      (!launching && (pid ? holder !== pid : alive(holder)))
+      (!launching && pid && holder !== pid && !interrupted)
     ) {
       if (launching)
         throw new Error('Stack ownership changed; refusing to signal')
@@ -193,9 +207,11 @@ async function stop(m: Instance, launching = false) {
   const log = join(dir, 'server.log')
   if (existsSync(log))
     copyFileSync(log, join(evidence, 'logs', `${id}.server.log`))
-  rmSync(dir, { recursive: true, force: true })
-  if (owns && owner(slot) === record)
-    rmSync(slotPath(slot), { recursive: true })
+  await locked(join(state, 'claim'), new AbortController().signal, async () => {
+    rmSync(dir, { recursive: true, force: true })
+    if (owns && owner(slot) === record)
+      rmSync(slotPath(slot), { recursive: true })
+  })
   console.log(`stopped ${id}; evidence: ${evidence}`)
 }
 async function launch(
@@ -224,6 +240,7 @@ async function launch(
     write(join(slotPath(slot), 'owner'), ownerText(process.pid, id))
     const instance: Instance = {
       id,
+      launcherPid: process.pid,
       slot,
       port,
       head,

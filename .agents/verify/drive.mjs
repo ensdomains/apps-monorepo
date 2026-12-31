@@ -90,11 +90,14 @@ const slug = (text) =>
 
 // Cut query strings and long token-like path segments (RPC API keys) from every URL written.
 const redact = (text) =>
-  String(text).replace(/(?:https?|wss?):\/\/[^\s"'<>)]+/g, (url) =>
-    url
-      .replace(/\?.*$/, '?<query>')
-      .replace(/\/(?:[\w-]{24,}|[\w-]{20,}(?![\w-]|\.\w))/g, '/<token>'),
+  String(text).replace(
+    /(?:https?|wss?):\/\/[^\s"'<>)]+|\/[^\s"'<>?)]*\?[^\s"'<>)]+/g,
+    (url) =>
+      url
+        .replace(/\?.*$/, '?<query>')
+        .replace(/\/(?:[\w-]{24,}|[\w-]{20,}(?![\w-]|\.\w))/g, '/<token>'),
   )
+const evidenceName = (text) => redact(text).replace(/\?.+$/s, '?<query>')
 const stamp = new Date()
   .toISOString()
   .replace(/[-:]/g, '')
@@ -111,7 +114,7 @@ const claimOutDir = () => {
     stamp,
     explorer ? slug(journeyName) : journeyName,
     viewportName,
-    !explorer && options.label ? slug(options.label) : null,
+    !explorer && options.label ? slug(evidenceName(options.label)) : null,
     options.slot ? `s${options.slot}` : null,
   ]
     .filter(Boolean)
@@ -166,14 +169,14 @@ const report = {
   consent: explorer ? null : consent,
   stack: null,
   wallet: null,
-  label: options.label ?? null,
+  label: options.label ? evidenceName(options.label) : null,
   timeoutSeconds,
   startedAt: new Date().toISOString(),
   steps: [],
   notes: [],
   pageErrors: 0,
   blockedRequests: 0,
-  path: options.path ?? null,
+  path: options.path ? evidenceName(options.path) : null,
   thirdPartyBlocked: explorer && !options['allow-third-party'],
   trace: trace ? 'trace.zip' : null,
   verdict: 'error',
@@ -500,7 +503,7 @@ const work = (async () => {
       const n = String(stepNumber).padStart(2, '0')
       const record = {
         n,
-        name,
+        name: evidenceName(name),
         status: 'running',
         soft: stepOptions.soft === true,
         ms: 0,
@@ -520,7 +523,7 @@ const work = (async () => {
         throw error
       } finally {
         record.ms = Date.now() - started
-        const base = `steps/${n}-${slug(name) || 'step'}${record.status === 'fail' ? '-failure' : ''}`
+        const base = `steps/${n}-${slug(record.name) || 'step'}${record.status === 'fail' ? '-failure' : ''}`
         record.screenshot = `${base}.png`
         record.aria = `${base}.aria.yml`
         await within(
@@ -562,7 +565,7 @@ const work = (async () => {
         log,
         note,
         viewport: viewportName,
-        path: report.path,
+        path: options.path ?? null,
         ...Object.fromEntries(calls),
       })
       if (journeyModule.meta?.failOnPageError && report.pageErrors)

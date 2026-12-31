@@ -391,18 +391,30 @@ function saveDoctorLog(dir: string, checks: readonly string[]) {
 async function stop(s: Session, fromLauncher = false) {
   if (s.status === 'stopped') return
   if (!fromLauncher && launching(s)) throw new Error('Launch still in progress')
-  if (s.claims.some((p) => read(claim(p)).trim() !== directory(s)))
+  const manifest = existsSync(join(directory(s), 'chain.json'))
+  const reservationOnly =
+    s.mode === 'stack' &&
+    s.status === 'starting' &&
+    !s.pid &&
+    !s.readyAt &&
+    !manifest &&
+    !('stack' in s)
+  if (
+    !reservationOnly &&
+    s.claims.some((p) => read(claim(p)).trim() !== directory(s))
+  )
     throw new Error('Run lost port ownership; refusing cleanup')
   if (
     s.mode === 'stack' &&
     (s.status === 'running' || 'stack' in s) &&
-    !existsSync(join(directory(s), 'chain.json'))
+    !manifest
   )
     throw new Error(
       'Missing chain.json for an existing fork; keeping port claims',
     )
   if (s.pid) await stopVite(server(s))
-  if (s.mode === 'stack') await fork(s, 'down', new AbortController().signal)
+  if (s.mode === 'stack' && !reservationOnly)
+    await fork(s, 'down', new AbortController().signal)
   mkdirSync(join(state, 'locks'), { recursive: true })
   await locked(
     join(state, 'locks', 'claim'),
