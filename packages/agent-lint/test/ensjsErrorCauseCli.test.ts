@@ -1,43 +1,11 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { packageDir } from '../src/paths.ts'
+import { git, runCli, write } from './command.ts'
 
 const RULE = 'agent/ensjs-error-cause'
-
-const git = (root: string, args: ReadonlyArray<string>): string =>
-  execFileSync(
-    'git',
-    [
-      '-C',
-      root,
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.com',
-      '-c',
-      'commit.gpgsign=false',
-      '-c',
-      'core.hooksPath=/dev/null',
-      ...args,
-    ],
-    { encoding: 'utf8' },
-  ).trim()
-
-const write = (root: string, files: Readonly<Record<string, string>>): void => {
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-}
 
 // Stand-ins for ENSjs and the TaggedError factory, as their own modules.
 const LIBRARIES = [
@@ -94,37 +62,6 @@ const baseRepo = (): { readonly root: string; readonly base: string } => {
   return { root, base: git(root, ['rev-parse', 'HEAD']) }
 }
 
-type Finding = {
-  readonly path: string
-  readonly rule: string
-  readonly line: number
-  readonly message: string
-}
-
-type Report = {
-  readonly findings: ReadonlyArray<Finding>
-  readonly errors: ReadonlyArray<string>
-}
-
-const reportOf = (root: string, base: string): Report => {
-  const run = spawnSync(
-    process.execPath,
-    [
-      '--experimental-strip-types',
-      '--disable-warning=ExperimentalWarning',
-      join(packageDir, 'src', 'cli.ts'),
-      '--repo',
-      root,
-      '--base',
-      base,
-      '--json',
-    ],
-    { encoding: 'utf8' },
-  )
-  const report: Report = JSON.parse(run.stdout)
-  return report
-}
-
 /** The wrapper written as the message asks: the field typed, the rejection passed on as that type. */
 const FIXED = [
   "import { TaggedError } from '@ens-apps/utils/neverthrow'",
@@ -149,7 +86,7 @@ describe(`${RULE} through the command`, () => {
       'src/added.test.ts': wrapper('Tested'),
     })
 
-    const found = reportOf(root, base).findings.filter(
+    const found = runCli(root, base).findings.filter(
       (finding) => finding.rule === RULE,
     )
 
@@ -165,7 +102,7 @@ describe(`${RULE} through the command`, () => {
     const { root, base } = baseRepo()
     write(root, { 'src/readName.ts': FIXED })
 
-    const report = reportOf(root, base)
+    const report = runCli(root, base)
 
     expect(report.errors).toEqual([])
     expect(
