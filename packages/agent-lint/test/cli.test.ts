@@ -5097,7 +5097,7 @@ describe('plugin/no-hand-written-page-links', () => {
       { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
       {
         'apps/manager/src/Links.tsx': component(
-          '<a href="/dashboard">Dashboard</a>',
+          '<a href="/greenhouse">Greenhouse</a>',
         ),
       },
     )
@@ -5117,11 +5117,11 @@ describe('plugin/no-hand-written-page-links', () => {
     const report = findingsAfter(
       {
         'apps/manager/src/Links.tsx': component(
-          '<a href="/dashboard">Dashboard</a>',
+          '<a href="/greenhouse">Greenhouse</a>',
         ),
       },
       {
-        'apps/manager/src/Links.tsx': `${component('<a href="/dashboard">Dashboard</a>')}export const NEXT = 2\n`,
+        'apps/manager/src/Links.tsx': `${component('<a href="/greenhouse">Greenhouse</a>')}export const NEXT = 2\n`,
       },
     )
 
@@ -5179,20 +5179,20 @@ describe('plugin/no-hand-written-page-links', () => {
           '    <a href="/export/names" download>Export</a>',
           `    <a href={\`/og/${placeholder('name')}\`}>Image</a>`,
           '    <a href={url}>Url</a>',
-          '    <Link to="/dashboard">Dashboard</Link>',
+          '    <Link to="/greenhouse">Greenhouse</Link>',
           '  </div>',
           ')',
           'export const openWallet = (): void => window.location.assign(url)',
           '',
         ].join('\n'),
         'apps/portal/src/Links.test.tsx': component(
-          '<a href="/dashboard">Dashboard</a>',
+          '<a href="/greenhouse">Greenhouse</a>',
         ),
         'apps/portal/src/Links.stories.tsx': component(
-          '<a href="/dashboard">Dashboard</a>',
+          '<a href="/greenhouse">Greenhouse</a>',
         ),
         'packages/ui/src/Links.tsx': component(
-          '<a href="/dashboard">Dashboard</a>',
+          '<a href="/greenhouse">Greenhouse</a>',
         ),
       },
     )
@@ -5206,10 +5206,10 @@ describe('plugin/no-hand-written-page-links', () => {
       { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
       {
         'apps/manager/src/NameRow.mock.ts':
-          "export const openDashboard = (): void => window.location.assign('/dashboard')\n",
+          "export const openGreenhouse = (): void => window.location.assign('/greenhouse')\n",
         'apps/manager/src/Row.fixture.ts': [
           'export const leave = (): void => {',
-          "  window.location.href = '/dashboard'",
+          "  window.location.href = '/greenhouse'",
           '}',
           '',
         ].join('\n'),
@@ -5272,13 +5272,13 @@ describe('plugin/no-hand-written-page-links', () => {
           '    return { failed: true }',
           '  }',
           '  render() {',
-          '    return this.state.failed ? <a href="/dashboard">Back</a> : this.props.children',
+          '    return this.state.failed ? <a href="/greenhouse">Back</a> : this.props.children',
           '  }',
           '}',
           '',
         ].join('\n'),
         'apps/manager/src/ErrorFallback.tsx': component(
-          '<a href="/dashboard">Back</a>',
+          '<a href="/greenhouse">Back</a>',
         ),
       },
     )
@@ -5376,15 +5376,7 @@ describe('the compiler stage holds changed code to strict mode', () => {
   const reportText = (root: string, base: string): string =>
     spawnSync(
       process.execPath,
-      [
-        '--experimental-strip-types',
-        '--disable-warning=ExperimentalWarning',
-        join(packageDir, 'src', 'cli.ts'),
-        '--repo',
-        root,
-        '--base',
-        base,
-      ],
+      [join(packageDir, 'src', 'cli.ts'), '--repo', root, '--base', base],
       { encoding: 'utf8' },
     ).stdout
 

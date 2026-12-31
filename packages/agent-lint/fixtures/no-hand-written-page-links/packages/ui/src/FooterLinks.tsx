@@ -1,1 +1,1 @@
-export const FooterLinks = () => <a href="/dashboard">Dashboard</a>
+export const FooterLinks = () => <a href="/greenhouse">Greenhouse</a>

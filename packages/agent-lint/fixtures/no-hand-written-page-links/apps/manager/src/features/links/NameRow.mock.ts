@@ -1,1 +1,1 @@
-export const openDashboard = (): void => window.location.assign('/dashboard')
+export const openGreenhouse = (): void => window.location.assign('/greenhouse')

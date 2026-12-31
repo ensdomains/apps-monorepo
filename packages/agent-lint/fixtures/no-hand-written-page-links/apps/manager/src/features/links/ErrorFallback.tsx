@@ -11,11 +11,11 @@ export class AppErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   goHome = (): void => {
-    window.location.assign('/dashboard')
+    window.location.assign('/greenhouse')
   }
 
   render() {
-    return this.state.failed ? <a href="/dashboard">Back to the dashboard</a> : this.props.children
+    return this.state.failed ? <a href="/greenhouse">Back to the greenhouse</a> : this.props.children
   }
 }
 
@@ -23,14 +23,14 @@ export const LoggingBoundary = class extends Component<BoundaryProps> {
   componentDidCatch(): void {}
 
   render() {
-    return <a href="/dashboard">Back to the dashboard</a>
+    return <a href="/greenhouse">Back to the greenhouse</a>
   }
 }
 
-export const ErrorFallback = () => <a href="/dashboard">Back to the dashboard</a> // expect: no-hand-written-page-links
+export const ErrorFallback = () => <a href="/greenhouse">Back to the greenhouse</a> // expect: no-hand-written-page-links
 
 export class Panel extends Component<BoundaryProps> {
   render() {
-    return <a href="/dashboard">Back to the dashboard</a> // expect: no-hand-written-page-links
+    return <a href="/greenhouse">Back to the greenhouse</a> // expect: no-hand-written-page-links
   }
 }

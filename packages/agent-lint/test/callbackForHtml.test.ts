@@ -1,56 +1,10 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { packageDir } from '../src/paths.ts'
+import { type Finding, git, runCli, write } from './command.ts'
 
 const RULE = 'agent/no-callback-for-html'
-
-const git = (root: string, args: ReadonlyArray<string>): string =>
-  execFileSync(
-    'git',
-    [
-      '-C',
-      root,
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.com',
-      '-c',
-      'commit.gpgsign=false',
-      '-c',
-      'core.hooksPath=/dev/null',
-      ...args,
-    ],
-    { encoding: 'utf8' },
-  ).trim()
-
-const write = (root: string, files: Readonly<Record<string, string>>): void => {
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-}
-
-type Finding = {
-  readonly path: string
-  readonly rule: string
-  readonly line: number
-  readonly severity: string
-  readonly message: string
-}
-
-type Report = {
-  readonly findings: ReadonlyArray<Finding>
-  readonly errors: ReadonlyArray<string>
-}
 
 const roots: Array<string> = []
 
@@ -85,21 +39,7 @@ const lintChange = (
   git(root, ['commit', '--quiet', '--message', 'base'])
   const commit = git(root, ['rev-parse', 'HEAD'])
   write(root, change)
-  const run = spawnSync(
-    process.execPath,
-    [
-      '--experimental-strip-types',
-      '--disable-warning=ExperimentalWarning',
-      join(packageDir, 'src', 'cli.ts'),
-      '--repo',
-      root,
-      '--base',
-      commit,
-      '--json',
-    ],
-    { encoding: 'utf8' },
-  )
-  const report: Report = JSON.parse(run.stdout)
+  const report = runCli(root, commit)
   expect(report.errors).toEqual([])
   return report.findings.filter((finding) => finding.rule === RULE)
 }

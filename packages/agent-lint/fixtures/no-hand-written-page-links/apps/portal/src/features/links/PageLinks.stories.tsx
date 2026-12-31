@@ -1,1 +1,1 @@
-export const InStory = () => <a href="/dashboard">Dashboard</a>
+export const InStory = () => <a href="/greenhouse">Greenhouse</a>

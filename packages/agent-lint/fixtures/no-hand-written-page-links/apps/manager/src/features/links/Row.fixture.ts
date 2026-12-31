@@ -1,3 +1,3 @@
 export const leave = (): void => {
-  window.location.href = '/dashboard'
+  window.location.href = '/greenhouse'
 }

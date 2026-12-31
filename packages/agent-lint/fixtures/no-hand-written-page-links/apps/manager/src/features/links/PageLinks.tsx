@@ -23,10 +23,10 @@ export const PageLinks = () => (
     <a href="/export/names" download="names.csv">Export as</a>
     <a href={`/og/${name}`}>Image</a>
     <a href={url}>Url</a>
-    <a href={`${url}/dashboard`}>Built</a>
+    <a href={`${url}/greenhouse`}>Built</a>
     <link rel="preload" href="/art/sunrise.svg" as="image" />
-    <link rel="canonical" href="/dashboard" />
-    <area href="/dashboard" />
-    <Link to="/dashboard">Dashboard</Link>
+    <link rel="canonical" href="/greenhouse" />
+    <area href="/greenhouse" />
+    <Link to="/greenhouse">Greenhouse</Link>
   </div>
 )
