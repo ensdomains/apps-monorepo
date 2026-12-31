@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { locked } from './session.ts'
+
+test('recovers a legacy lock interrupted while writing its PID', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'verify-lock-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const lock = join(dir, 'claim')
+  mkdirSync(lock)
+  writeFileSync(join(lock, 'pid.999999999'), '')
+  assert.equal(
+    await locked(lock, AbortSignal.timeout(2000), async () => 42),
+    42,
+  )
+})
+
+test('concurrent stale-lock recovery admits one owner at a time', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'verify-lock-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const lock = join(dir, 'claim')
+  mkdirSync(lock)
+  writeFileSync(join(lock, 'pid'), '999999999')
+  const code = `
+    import {locked} from './session.ts'
+    import {mkdirSync,rmdirSync} from 'node:fs'
+    import {setTimeout as delay} from 'node:timers/promises'
+    await locked(process.argv[1],AbortSignal.timeout(10000),async()=>{
+      const marker=process.argv[1]+'.active'
+      mkdirSync(marker)
+      await delay(65)
+      rmdirSync(marker)
+    })`
+  const results = await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      const child = spawn(
+        process.execPath,
+        ['--input-type=module', '-e', code, lock],
+        { cwd: import.meta.dirname },
+      )
+      let error = ''
+      child.stderr.on('data', (data) => {
+        error += data
+      })
+      const [exit] = await once(child, 'close')
+      return { exit, error }
+    }),
+  )
+  for (const result of results) assert.equal(result.exit, 0, result.error)
+})

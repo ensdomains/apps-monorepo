@@ -17,8 +17,10 @@
 
 `pnpm verify explorer start --fork` reserves three ports: Explorer, Anvil and the bigname API. For a fork without a browser or app, use `pnpm verify explorer start --fork --no-app`.
 
+Set `SEPOLIA_FORK_URL` to use your own upstream RPC. `BIGNAME_UPSTREAM_RPC_URL` can select a separate archive provider. `VERIFY_EXPLORER_STACK_TIMEOUT` sets how many seconds to wait for initial indexing (default 900). Later checks allow 10 seconds for bigname to catch up.
+
 - Both launchers use [the shared fork runtime](../../../e2e/infra/runtime/fork.ts) and `docker-compose.verify.yml` with a private project per session. The shared E2E stack stays untouched.
-- With `anvil` and `cast` on `PATH`, macOS runs Foundry natively and Linux mounts both binaries read-only in the bigname image. On macOS, Anvil listens on loopback, the upstream cache publishes an ephemeral loopback port, and bigname connects via `host.docker.internal`. Use Foundry 1.9.0. Other hosts or missing tools use the pinned Foundry image.
+- With `anvil` and `cast` on `PATH`, macOS runs Foundry natively. Linux uses read-only mounts only if both tools run inside the cached bigname image. Otherwise verification uses the pinned Foundry image. On macOS, Anvil listens on loopback, the upstream cache publishes an ephemeral loopback port, and bigname connects via `host.docker.internal`. Use Foundry 1.9.0.
 - Anvil mines 64 blocks. Accounts 0–3 receive 10,000 ETH each, and account 0 receives 10,000 USDC and DAI. See `evidence/stack/wallet-accounts.txt`.
 - Startup waits for bigname to reach the chain head, then points the app at the session's local RPC and indexer. Allow several minutes on a cold fork.
 
@@ -201,5 +203,5 @@ pnpm verify explorer cleanup
 
 - Stop the session you started.
 - Cleanup verifies Vite ownership before signaling the process group. For forks it checks the recorded engine and run labels before removing Docker resources. A failure keeps the port claims for a retry.
-- `pnpm verify explorer cleanup` handles abandoned sessions from this checkout. It leaves live launchers, running servers and stack-only sessions alone.
+- `pnpm verify explorer cleanup` handles abandoned sessions from this checkout. It leaves live launchers, running servers and chain-only sessions with a responding RPC or an active RPC listener alone.
 - The run folder retains evidence and logs. Slot caches remain available for reuse.

@@ -1,10 +1,58 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { bignameImage } from './docker.ts'
+
+test('passes both RPC overrides to Compose and falls back when mounted Foundry cannot run', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'foundry-shim-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  for (const name of ['cast', 'anvil'])
+    writeFileSync(join(dir, name), '#!/missing/interpreter\n', { mode: 0o700 })
+  writeFileSync(
+    join(dir, 'docker'),
+    `#!/bin/sh
+case "$1" in
+ context) echo unix:///fixture ;;
+ run) exit 127 ;;
+ compose)
+   case "$*" in *docker-compose.foundry.yml*) exit 12 ;; esac
+   [ "$SEPOLIA_FORK_URL" = https://private.invalid ] &&
+   [ "$BIGNAME_UPSTREAM_RPC_URL" = https://archive.invalid ] &&
+   [ "$ANVIL_FORK_URL" = http://upstream-cache:8548 ] ;;
+ *) exit 1 ;;
+esac`,
+    { mode: 0o700 },
+  )
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import {up,bignameImage} from './docker.ts'
+    up({id:'test',project:'verify-explorer-test',bignameImage,anvilPort:26601,apiPort:26602,forkBlock:123},'anvil')
+  `,
+    ],
+    {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      env: {
+        HOME: dir,
+        PATH: dir,
+        SEPOLIA_FORK_URL: 'https://private.invalid',
+        BIGNAME_UPSTREAM_RPC_URL: 'https://archive.invalid',
+      },
+    },
+  )
+  assert.equal(result.status, 0, result.stderr)
+  assert.doesNotMatch(
+    result.stdout + result.stderr,
+    /private.invalid|archive.invalid/,
+  )
+})
 
 // Compose renders the actual dependency graph without starting containers or pulling images.
 function render(

@@ -40,6 +40,8 @@ const launch = (test, scenario, ...options) => {
         PATH: `${home}:/usr/bin:/bin`,
         VERIFY_EXPLORER_HOME: home,
         VERIFY_EXPLORER_PORTS: '29100-29100',
+        VERIFY_EXPLORER_STACK_TIMEOUT:
+          scenario === 'timeout' ? 'invalid' : '1200',
         SCENARIO: scenario,
       },
     },
@@ -58,6 +60,10 @@ const launch = (test, scenario, ...options) => {
 
 it('does not inspect or pull shared images before claiming ports', (test) => {
   assert.match(launch(test, 'shared'), /no 3 free port/)
+})
+
+it('rejects invalid indexer timeouts before claiming ports', (test) => {
+  assert.match(launch(test, 'timeout'), /VERIFY_EXPLORER_STACK_TIMEOUT/)
 })
 
 it('explains the cold build before claiming ports', (test) => {

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import {
   appendFileSync,
   mkdirSync,
@@ -151,39 +151,62 @@ function redact(text: string, urls: readonly string[]) {
   )
 }
 
+// Closing docker exec's stdin cancels the command inside the container too.
+const CAST_WITH_WATCHDOG = `
+  exec 3<&0
+  cast "$@" </dev/null 3<&- &
+  pid=$!
+  (read -r line <&3 || kill "$pid" 2>/dev/null) &
+  watcher=$!
+  wait "$pid"
+  status=$?
+  kill "$watcher" 2>/dev/null
+  exit "$status"
+`
+
 async function cast(
   dir: string,
   run: Run,
   args: readonly string[],
   signal: AbortSignal,
 ) {
-  if (run.native)
+  if (run.isNative)
     await nativeAnvil('status', join(dir, 'chain.json'), run, '', signal)
-  const result = run.native
-    ? spawnSync('cast', args, {
-        env: {
-          ...process.env,
-          ETH_RPC_URL: `http://127.0.0.1:${run.anvilPort}`,
+  const command = run.isNative ? 'cast' : 'docker'
+  const argv = run.isNative
+    ? args
+    : [
+        'exec',
+        '-i',
+        '-e',
+        'ETH_RPC_URL=http://127.0.0.1:8545',
+        runningService(run, 'anvil'),
+        'sh',
+        '-c',
+        CAST_WITH_WATCHDOG,
+        'cast',
+        ...args,
+      ]
+  const env = run.isNative
+    ? { ...process.env, ETH_RPC_URL: `http://127.0.0.1:${run.anvilPort}` }
+    : localDocker()
+  return new Promise<{ readonly code: number; readonly output: string }>(
+    (resolve) => {
+      execFile(
+        command,
+        argv,
+        { env, signal, timeout: 120_000, maxBuffer: 32 * 1024 * 1024 },
+        (error, stdout, stderr) => {
+          const code = error?.code ?? (error ? 1 : 0)
+          const output = signal.aborted ? 'Cast interrupted' : stdout + stderr
+          resolve({
+            code: typeof code === 'number' ? code : 1,
+            output: output || (error ? 'Cast failed or timed out' : ''),
+          })
         },
-        maxBuffer: 32 * 1024 * 1024,
-      })
-    : spawnSync(
-        'docker',
-        [
-          'exec',
-          '-e',
-          'ETH_RPC_URL=http://127.0.0.1:8545',
-          runningService(run, 'anvil'),
-          'cast',
-          ...args,
-        ],
-        { env: localDocker(), maxBuffer: 32 * 1024 * 1024 },
       )
-  if (result.error) throw result.error
-  return {
-    code: result.status ?? 1,
-    output: `${result.stdout}${result.stderr}`,
-  }
+    },
+  )
 }
 
 async function api(url: string, signal: AbortSignal) {

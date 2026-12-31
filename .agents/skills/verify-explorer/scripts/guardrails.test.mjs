@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 
 function fixture(context, response = 'exit 90') {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'verify-explorer-')))
@@ -83,6 +85,175 @@ function fixture(context, response = 'exit 90') {
     )
   return { id, run, verify, bin, setup, options }
 }
+
+function stackFixture(context) {
+  const state = fixture(context)
+  const { run, bin, setup } = state
+  const file = join(run, 'run.json')
+  const session = {
+    ...JSON.parse(readFileSync(file, 'utf8')),
+    noApp: true,
+    pid: undefined,
+    readyAt: 'ready',
+  }
+  writeFileSync(file, JSON.stringify(session))
+  const manifest = join(run, 'chain.json')
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(manifest, 'utf8')),
+      forkBlock: 100,
+    }),
+  )
+  bin(
+    'docker',
+    `case "$1" in
+    context) echo unix:///fixture ;;
+    info) echo fixture ;;
+    container) for arg in "$@"; do case "$arg" in *compose.service=*) echo "\${arg##*=}" ;; esac; done ;;
+    port) case "$2" in anvil) echo 127.0.0.1:26606 ;; *) echo 127.0.0.1:26607 ;; esac ;;
+    inspect) for service in "$@"; do case "$service" in
+      upstream-cache|bigname-runner|anvil|bigname-api|bigname-postgres|bigname-rpc)
+        if [ -f "$HOME/$service" ]; then cat "$HOME/$service"; else echo 'true healthy'; fi ;;
+    esac; done ;;
+  esac`,
+  )
+  writeFileSync(
+    setup,
+    `
+    let indexed=163
+    globalThis.fetch=async (url,options)=>{
+      if(String(url).includes('/v1/status')) return Response.json({data:{status:'ready',chains:{11155111:{indexed_block:indexed++}}}})
+      const {id,method,params}=JSON.parse(options.body)
+      const result={eth_chainId:'0xaa36a7',eth_blockNumber:'0xa4',anvil_nodeInfo:{forkConfig:{forkBlockNumber:100}},eth_getBlockByNumber:{number:params?.[0]==='safe'?'0x84':'0x64'}}[method]
+      return Response.json({id,jsonrpc:'2.0',result})
+    }
+  `,
+  )
+  return { ...state, file, session }
+}
+
+it('allows bigname to catch up after a transaction', (context) => {
+  const { verify, id } = stackFixture(context)
+  const result = verify('status', id)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /indexed_block 164/)
+})
+for (const [service, state] of [
+  ['upstream-cache', 'false none'],
+  ['bigname-postgres', 'true unhealthy'],
+]) {
+  it(`rejects a failed ${service} even when the head is local`, (context) => {
+    const { verify, id, options } = stackFixture(context)
+    writeFileSync(join(options.env.HOME, service), `${state}\n`)
+    const result = verify('status', id)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, new RegExp(service))
+  })
+}
+it('leaves a responding chain alone and reclaims it once unreachable', (context) => {
+  const { verify, file, setup, bin } = stackFixture(context)
+  bin('lsof', 'exit 1')
+  const cleanup = () => verify('explorer', 'cleanup')
+  assert.equal(cleanup().status, 0)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'running')
+  writeFileSync(setup, `globalThis.fetch=async()=>{throw Error('offline')}`)
+  bin('lsof', 'echo 123')
+  assert.equal(cleanup().status, 0)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'running')
+  bin('lsof', 'exit 1')
+  const result = cleanup()
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'stopped')
+})
+it('cleans interrupted chain-only startup before the manifest exists', (context) => {
+  const { verify, file, session, run } = stackFixture(context)
+  writeFileSync(
+    file,
+    JSON.stringify({ ...session, status: 'starting', readyAt: undefined }),
+  )
+  rmSync(join(run, 'chain.json'))
+  assert.equal(verify('explorer', 'cleanup').status, 0)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'stopped')
+})
+it('retires a dead dev session without releasing its replacement claim', (context) => {
+  const { verify, session, run, options } = stackFixture(context)
+  const dir = join(run, '..', session.id.replace('stack', 'dev'))
+  mkdirSync(dir)
+  const file = join(dir, 'run.json')
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...session,
+      mode: 'dev',
+      id: session.id.replace('stack', 'dev'),
+      noApp: false,
+      claims: [26605],
+    }),
+  )
+  const result = verify('explorer', 'cleanup')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'stopped')
+  assert.equal(
+    readFileSync(join(options.env.HOME, 'slots/26605/claim'), 'utf8'),
+    run,
+  )
+})
+it('refuses a concurrent stop during the launch doctor', (context) => {
+  const { run, verify, session } = stackFixture(context)
+  const id = session.id.replace(/10000$/, String(process.pid))
+  const dir = join(run, '..', id)
+  mkdirSync(dir)
+  writeFileSync(
+    join(dir, 'run.json'),
+    JSON.stringify({
+      ...session,
+      id,
+      launcherPid: process.pid,
+      readyAt: undefined,
+    }),
+  )
+  const result = verify('stop', id)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Launch still in progress/)
+})
+it('retains both doctor reports in the same second', (context) => {
+  const { verify, id, setup, run } = fixture(context)
+  writeFileSync(
+    setup,
+    `Date.prototype.toISOString=()=> '2026-01-01T00:00:00.000Z'`,
+  )
+  for (let i = 0; i < 2; i++) verify('doctor', id, '--quick')
+  assert.equal(
+    readdirSync(join(run, 'evidence')).filter((f) => f.startsWith('doctor-'))
+      .length,
+    2,
+  )
+})
+it('cancels a hanging Cast command and saves failure evidence', async (context) => {
+  const { id, run, options } = fixture(
+    context,
+    'echo ready > "$HOME/ready"; exec sleep 15',
+  )
+  const child = spawn(
+    process.execPath,
+    ['../../../verify/cli.ts', 'cast', id, 'block-number'],
+    options,
+  )
+  context.after(() => child.kill('SIGKILL'))
+  const closed = once(child, 'close')
+  const ready = join(options.env.HOME, 'ready')
+  for (let i = 0; i < 150 && !existsSync(ready); i++) await delay(50)
+  assert.ok(existsSync(ready))
+  child.kill('SIGTERM')
+  const [code] = await Promise.race([
+    closed,
+    delay(2500, [null], { ref: false }),
+  ])
+  assert.equal(code, 1)
+  const dir = join(run, 'evidence/chain')
+  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /exit 1/)
+})
 
 it('keeps upstream arguments out of pnpm output and saved Cast evidence', (context) => {
   const { id, options } = fixture(context, 'echo ok')

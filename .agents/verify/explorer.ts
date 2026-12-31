@@ -5,11 +5,13 @@ import {
   realpathSync,
   rmdirSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
 import { manageFork, readReadyFork } from '../../e2e/infra/runtime/fork.ts'
+import { forkClients } from '../../e2e/infra/runtime/seed.ts'
 import { chainCommand, probe } from './inspect.ts'
 import {
   alive,
@@ -73,8 +75,8 @@ function save(s: Session & { stack?: unknown }) {
   write(join(directory(s), 'run.json'), JSON.stringify(session, null, 2))
 }
 const server = (s: Session) => ({ pid: s.pid ?? 0, port: s.port, config })
-const live = (s: Session) =>
-  (s.status === 'starting' && alive(s.launcherPid)) || (s.pid && alive(s.pid))
+const launching = (s: Session) => !s.readyAt && alive(s.launcherPid)
+const live = (s: Session) => launching(s) || (s.pid && alive(s.pid))
 function load(dir: string): Session {
   const file = join(dir, 'run.json')
   if (!existsSync(file)) usage(`no run.json in ${dir}`)
@@ -142,6 +144,7 @@ async function fork(
   s: Session,
   action: 'up' | 'down' | 'status',
   signal: AbortSignal,
+  indexerTimeoutSeconds?: number,
 ) {
   const dir = directory(s)
   const path = join(dir, 'chain.json')
@@ -150,6 +153,7 @@ async function fork(
   await manageFork(action, {
     path,
     identity: forkIdentity(s),
+    indexerTimeoutSeconds,
     signal,
     accountCount: wallets,
     onSeeded: ({ accounts, usdcBalance }) => {
@@ -315,7 +319,6 @@ const ownsPorts = (s: Session) =>
 async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
   const dir = directory(s)
   mkdirSync(join(dir, 'evidence'), { recursive: true })
-  const log = join(dir, 'evidence', `doctor-${timestamp()}.txt`)
   const checks: string[] = []
   const pass = (text: string) => {
     checks.push(`PASS ${text}`)
@@ -362,14 +365,32 @@ async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
     checks.push(`FAIL ${message(error)}`)
     throw error
   } finally {
-    write(log, `${checks.join('\n')}\n`)
-    console.log(`DOCTOR_LOG=${log}`)
+    saveDoctorLog(dir, checks)
   }
 }
-async function stop(s: Session, launching = false) {
+
+function saveDoctorLog(dir: string, checks: readonly string[]) {
+  const base = join(dir, 'evidence', `doctor-${timestamp()}`)
+  for (let n = 1; ; n++) {
+    const log = `${base}${n === 1 ? '' : `-${n}`}.txt`
+    try {
+      writeFileSync(log, `${checks.join('\n')}\n`, {
+        flag: 'wx',
+        mode: 0o600,
+      })
+      console.log(`DOCTOR_LOG=${log}`)
+      break
+    } catch (error) {
+      if (
+        !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
+      )
+        throw error
+    }
+  }
+}
+async function stop(s: Session, fromLauncher = false) {
   if (s.status === 'stopped') return
-  if (!launching && s.status === 'starting' && alive(s.launcherPid))
-    throw new Error('Launch still in progress')
+  if (!fromLauncher && launching(s)) throw new Error('Launch still in progress')
   if (s.claims.some((p) => read(claim(p)).trim() !== directory(s)))
     throw new Error('Run lost port ownership; refusing cleanup')
   if (
@@ -382,9 +403,16 @@ async function stop(s: Session, launching = false) {
     )
   if (s.pid) await stopVite(server(s))
   if (s.mode === 'stack') await fork(s, 'down', new AbortController().signal)
-  for (const p of s.claims)
-    if (read(claim(p)).trim() === directory(s)) rmSync(claim(p))
-  save({ ...s, status: 'stopped' })
+  mkdirSync(join(state, 'locks'), { recursive: true })
+  await locked(
+    join(state, 'locks', 'claim'),
+    new AbortController().signal,
+    async () => {
+      save({ ...s, status: 'stopped' })
+      for (const p of s.claims)
+        if (read(claim(p)).trim() === directory(s)) rmSync(claim(p))
+    },
+  )
   console.log(`Stopped ${s.id}. Evidence: ${directory(s)}/evidence`)
 }
 export async function inspectExplorer(
@@ -422,6 +450,7 @@ export async function inspectExplorer(
 export async function explorerStack(
   id: string,
   check: 'manifest' | 'health' = 'health',
+  signal?: AbortSignal,
 ) {
   const s = load(join(runs, id))
   if (s.mode !== 'stack' || !ownsPorts(s))
@@ -429,7 +458,14 @@ export async function explorerStack(
   const identity = forkIdentity(s)
   if (check === 'manifest')
     readReadyFork(join(directory(s), 'chain.json'), identity)
-  else await fork(s, 'status', AbortSignal.timeout(45000))
+  else {
+    const timeout = AbortSignal.timeout(45000)
+    await fork(
+      s,
+      'status',
+      signal ? AbortSignal.any([signal, timeout]) : timeout,
+    )
+  }
   const { anvilPort, apiPort, chainId, project } = identity
   return {
     rpcUrl: `http://127.0.0.1:${anvilPort}`,
@@ -458,7 +494,7 @@ export async function explorerSession(
   const s = load(join(runs, id))
   if (action === 'stop') return stop(s)
   if (action === 'status') {
-    await explorerStack(id)
+    await explorerStack(id, 'health', signal)
     return
   }
   if (action === 'doctor') return doctor(s, signal, quick)
@@ -482,8 +518,26 @@ export async function explorer(
       )
         continue
       const s = load(dir)
-      if (live(s) || s.noApp) continue
+      if (s.status === 'stopped' || live(s)) continue
       try {
+        if (
+          s.noApp &&
+          s.mode === 'stack' &&
+          s.status === 'running' &&
+          ownsPorts(s)
+        ) {
+          const probe = AbortSignal.any([signal, AbortSignal.timeout(3000)])
+          const { publicClient } = forkClients(s.claims[1], probe)
+          const chain = await publicClient.getChainId().catch(() => undefined)
+          signal.throwIfAborted()
+          // A slow RPC is not evidence that the chain has stopped.
+          if (chain !== undefined || listeners(s.claims[1]).length) continue
+        }
+        if (s.mode !== 'stack' && read(claim(s.port)).trim() !== dir) {
+          // A replacement may already own the port. Only retire the old metadata.
+          save({ ...s, status: 'stopped' })
+          continue
+        }
         await stop(s)
       } catch (error) {
         console.error(message(error))
@@ -509,7 +563,18 @@ export async function explorer(
   let arg: Session['mode'] = 'dev'
   if (values.fork) arg = 'stack'
   if (values.preview) arg = 'preview'
+  const indexerTimeoutSeconds = Number(
+    process.env.VERIFY_EXPLORER_STACK_TIMEOUT || 900,
+  )
   if (arg === 'stack') {
+    if (
+      !Number.isSafeInteger(indexerTimeoutSeconds) ||
+      indexerTimeoutSeconds <= 0 ||
+      indexerTimeoutSeconds * 1000 > 2147483647
+    )
+      usage(
+        'VERIFY_EXPLORER_STACK_TIMEOUT must be a positive number of seconds',
+      )
     try {
       prerequisites()
     } catch (error) {
@@ -519,7 +584,7 @@ export async function explorer(
   let s = await reserve(arg, Boolean(values['no-app']), signal)
   console.log(`RUN_DIR=${directory(s)}`)
   try {
-    if (s.mode === 'stack') await fork(s, 'up', signal)
+    if (s.mode === 'stack') await fork(s, 'up', signal, indexerTimeoutSeconds)
     if (!s.noApp) {
       s = { ...s, pid: await startApp(s, signal) }
       save(s)
@@ -528,6 +593,9 @@ export async function explorer(
     s = { ...s, status: 'running' }
     save(s)
     await doctor(s, signal, false)
+    signal.throwIfAborted()
+    if (!ownsPorts(load(directory(s))))
+      throw new Error('Session stopped during launch')
     const readyAt = new Date().toISOString()
     save({
       ...s,

@@ -41,8 +41,8 @@ export function docker(args: readonly string[], failure: string) {
   return invoke(args, failure, localDocker())
 }
 
-const revision = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
-export const bignameImage = `bigname:verify-explorer-${revision.slice(0, 12)}`
+const BIGNAME_REVISION = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
+export const bignameImage = `bigname:verify-explorer-${BIGNAME_REVISION.slice(0, 12)}`
 
 export function matchesBignameImage(labels: Record<string, string> | null) {
   if (!labels) return false
@@ -50,7 +50,8 @@ export function matchesBignameImage(labels: Record<string, string> | null) {
     key.startsWith('verify-explorer.bigname-'),
   )
   return (
-    inputs.length === 1 && labels['verify-explorer.bigname-commit'] === revision
+    inputs.length === 1 &&
+    labels['verify-explorer.bigname-commit'] === BIGNAME_REVISION
   )
 }
 
@@ -90,13 +91,15 @@ export function up(run: Run, ...targets: string[]) {
     `Compose could not start ${targets.join(', ')}. Check the local images and Compose 2.24.4+.`,
     {
       ...localDocker(),
+      SEPOLIA_FORK_URL: process.env.SEPOLIA_FORK_URL,
+      BIGNAME_UPSTREAM_RPC_URL: process.env.BIGNAME_UPSTREAM_RPC_URL,
       ANVIL_FORK_URL: 'http://upstream-cache:8548',
       SEPOLIA_FORK_BLOCK: String(run.forkBlock),
       BIGNAME_IMAGE: run.bignameImage,
       VERIFY_EPOCH_SLOTS: '32',
       VERIFY_RUN: run.id,
       VERIFY_LABEL: label(run),
-      VERIFY_NATIVE: run.native ? '1' : '0',
+      VERIFY_NATIVE: run.isNative ? '1' : '0',
       VERIFY_ANVIL_PORT: String(run.anvilPort),
       VERIFY_API_PORT: String(run.apiPort),
     },
@@ -141,4 +144,32 @@ export function runningService(run: Run, service: string) {
   if (ids.length !== 1)
     throw new Error(`Expected one private ${service} container.`)
   return ids[0]
+}
+
+export function forkServices(run: Run) {
+  const names = [
+    'upstream-cache',
+    'bigname-postgres',
+    'bigname-rpc',
+    'bigname-runner',
+    'bigname-api',
+  ]
+  if (!run.isNative) names.push('anvil')
+  const ids = names.map((name) => runningService(run, name))
+  const states = docker(
+    [
+      'inspect',
+      '-f',
+      '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}',
+      ...ids,
+    ],
+    'Cannot inspect private fork services.',
+  ).split('\n')
+  for (const [index, name] of names.entries()) {
+    const state = states[index]
+    if (state === 'true starting' && run.status === 'starting') return
+    if (state !== 'true healthy' && state !== 'true none')
+      throw new Error(`Private ${name} is stopped or unhealthy.`)
+  }
+  return Object.fromEntries(names.map((name, i) => [name, ids[i]]))
 }

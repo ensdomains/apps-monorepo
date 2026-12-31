@@ -14,6 +14,7 @@ import { checkDeployment, consumers } from './deployment.ts'
 import {
   bignameImage,
   docker,
+  forkServices,
   inventory,
   requireBignameImage,
   runningService,
@@ -54,7 +55,7 @@ type Identity = {
   readonly chainId: 11155111
 }
 export type Run = Identity & {
-  readonly native?: boolean
+  readonly isNative?: boolean
   readonly forkBlock: number
   readonly engineId: string
   readonly bignameImage: string
@@ -77,7 +78,7 @@ async function cleanup(path: string, run: Run) {
   if (!run.engineId || engine() !== run.engineId)
     throw new Error('Docker engine changed. Cleanup refused.')
   const resources = inventory(run)
-  if (run.native) {
+  if (run.isNative) {
     await nativeAnvil('stop', path, run)
     rmSync(join(dirname(path), 'native-foundry'), {
       recursive: true,
@@ -100,19 +101,32 @@ async function waitFor(
   signal: AbortSignal,
   description: string,
   seconds: number,
-  ready: () => Promise<boolean> | boolean,
+  ready: (signal: AbortSignal) => Promise<boolean> | boolean,
 ) {
   const deadline = Date.now() + seconds * 1000
-  while (Date.now() < deadline) {
+  const timeout = AbortSignal.timeout(seconds * 1000)
+  const bounded = AbortSignal.any([signal, timeout])
+  try {
+    while (Date.now() < deadline) {
+      bounded.throwIfAborted()
+      if (await ready(bounded)) {
+        bounded.throwIfAborted()
+        if (Date.now() < deadline) return
+        break
+      }
+      await delay(2500, undefined, { signal: bounded })
+    }
+  } catch (error) {
     signal.throwIfAborted()
-    if (await ready()) return
-    await delay(2500, undefined, { signal })
+    if (!timeout.aborted) throw error
   }
   throw new Error(`Timed out waiting for ${description}.`)
 }
 
-export function checkApiPort(run: Run) {
-  const api = runningService(run, 'bigname-api')
+export function checkApiPort(
+  run: Run,
+  api = runningService(run, 'bigname-api'),
+) {
   if (
     docker(['port', api, '3000'], 'Cannot inspect bigname.') !==
     `127.0.0.1:${run.apiPort}`
@@ -121,23 +135,16 @@ export function checkApiPort(run: Run) {
 }
 
 async function health(run: Run, signal: AbortSignal, diagnostics = false) {
-  const anvil = run.native ? undefined : runningService(run, 'anvil')
+  const services = forkServices(run)
+  if (!services) return false
+  const { anvil, 'bigname-runner': runner } = services
   if (
     anvil &&
     docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
       `127.0.0.1:${run.anvilPort}`
   )
     throw new Error('Private fork ports changed.')
-  checkApiPort(run)
-  const runner = runningService(run, 'bigname-runner')
-  if (
-    docker(
-      ['inspect', '-f', '{{.State.Running}}', runner],
-      'Cannot inspect bigname.',
-    ) !== 'true'
-  ) {
-    throw new Error('The bigname runner stopped.')
-  }
+  checkApiPort(run, services['bigname-api'])
   const { publicClient } = forkClients(run.anvilPort, signal)
   if ((await publicClient.getChainId()) !== run.chainId)
     throw new Error('Unexpected chain ID.')
@@ -184,7 +191,11 @@ async function health(run: Run, signal: AbortSignal, diagnostics = false) {
     console.log(
       `bigname: indexed_block ${indexed}, status ${view?.data?.status ?? 'unreachable'}`,
     )
-  return head >= BigInt(run.forkBlock) + 64n && indexed === head
+  return (
+    head >= BigInt(run.forkBlock) + 64n &&
+    indexed === head &&
+    view?.data?.status === 'ready'
+  )
 }
 
 type ForkOptions = {
@@ -193,6 +204,7 @@ type ForkOptions = {
   readonly accountCount: 2 | 4 | readonly string[]
   readonly onSeeded?: (wallet: Awaited<ReturnType<typeof seedFork>>) => void
   readonly signal: AbortSignal
+  readonly indexerTimeoutSeconds?: number
 }
 
 async function start({
@@ -201,6 +213,7 @@ async function start({
   accountCount,
   signal,
   onSeeded,
+  indexerTimeoutSeconds = 900,
 }: ForkOptions) {
   if (existsSync(path)) throw new Error('This chain instance already exists.')
   const engineId = engine()
@@ -223,7 +236,7 @@ async function start({
   checkDeployment(forkBlock, Object.fromEntries(deployments))
   const run: Run = {
     ...identity,
-    native: spawnSync('/bin/bash', [native, 'available']).status === 0,
+    isNative: spawnSync('/bin/bash', [native, 'available']).status === 0,
     forkBlock,
     bignameImage,
     engineId,
@@ -234,7 +247,7 @@ async function start({
   writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
   try {
     signal.throwIfAborted()
-    if (run.native) {
+    if (run.isNative) {
       up(run, 'upstream-cache')
       const cache = runningService(run, 'upstream-cache')
       const binding = docker(
@@ -265,8 +278,11 @@ async function start({
     onSeeded?.(wallet)
     console.log('Wallet funded. Waiting for bigname to index the fork…')
     up(run, 'bigname-runner', 'bigname-api')
-    await waitFor(signal, 'bigname to reach the head', 900, () =>
-      health(run, signal),
+    await waitFor(
+      signal,
+      'bigname to reach the head',
+      indexerTimeoutSeconds,
+      (bounded) => health(run, bounded),
     )
     save(path, run, 'ready')
   } catch (error) {
@@ -276,7 +292,11 @@ async function start({
 }
 
 function readFork(path: string, identity: Identity) {
-  const run: Run = JSON.parse(readFileSync(path, 'utf8'))
+  // Sessions started before the flag rename still need native ownership checks and cleanup.
+  const { native: legacyNative, ...manifest } = JSON.parse(
+    readFileSync(path, 'utf8'),
+  )
+  const run: Run = { ...manifest, isNative: manifest.isNative ?? legacyNative }
   if (
     !Object.entries(identity).every(
       ([key, value]) => Reflect.get(run, key) === value,
@@ -309,7 +329,8 @@ export async function manageFork(
   const run = readReadyFork(path, identity)
   if (engine() !== run.engineId) throw new Error('The chain is not ready.')
   inventory(run)
-  if (run.native) await nativeAnvil('status', path, run, '', signal)
-  if (!(await health(run, signal, true)))
-    throw new Error('The chain is not ready.')
+  if (run.isNative) await nativeAnvil('status', path, run, '', signal)
+  await waitFor(signal, 'bigname to reach the head', 10, (bounded) =>
+    health(run, bounded, true),
+  )
 }

@@ -4,12 +4,13 @@ import { once } from 'node:events'
 import {
   closeSync,
   existsSync,
-  mkdirSync,
+  mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -63,49 +64,71 @@ export function alive(pid: number) {
   }
 }
 
-// Only the process that acquired the lock can release it. Port claims live longer.
+function lockError(error: unknown, ...codes: string[]) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    codes.includes(String(error.code))
+  )
+}
+
+// Remove only the observed token. rmdir cannot remove a new owner's nonempty directory.
+function release(path: string, token: string) {
+  rmSync(join(path, token), { force: true })
+  try {
+    rmdirSync(path)
+  } catch (error) {
+    if (!lockError(error, 'ENOENT', 'ENOTEMPTY', 'EEXIST')) throw error
+  }
+}
+
+function reclaim(path: string) {
+  try {
+    const [token] = readdirSync(path)
+    if (!token) return
+    // Older launchers wrote the PID into a fixed file.
+    const pid = Number(
+      token === 'pid'
+        ? readFileSync(join(path, token), 'utf8')
+        : token.replace(/^pid\./, '').split('-')[0],
+    )
+    if (pid && !alive(pid)) release(path, token)
+  } catch (error) {
+    if (!lockError(error, 'ENOENT')) throw error
+  }
+}
+
+// Publish an already populated directory: rename cannot replace a nonempty lock.
 export async function locked<T>(
   path: string,
   signal: AbortSignal,
   run: () => Promise<T>,
 ): Promise<T> {
-  const owner = join(path, 'pid')
+  const pending = mkdtempSync(`${path}.pending-`)
+  const token = `${process.pid}-${pending.slice(-6)}`
   const deadline = Date.now() + 240000
-  for (;;) {
-    signal.throwIfAborted()
-    try {
-      mkdirSync(path)
-      break
-    } catch (error) {
-      if (
-        !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
-      )
-        throw error
-      const pid = Number(read(owner))
-      if (
-        (pid && !alive(pid)) ||
-        (!pid &&
-          existsSync(path) &&
-          Date.now() - statSync(path).mtimeMs > 60000)
-      ) {
-        const stale = `${path}.stale`
-        try {
-          renameSync(path, stale)
-        } catch {
-          continue
-        }
-        rmSync(stale, { recursive: true })
-        continue
+  try {
+    writeFileSync(join(pending, token), '')
+    for (;;) {
+      signal.throwIfAborted()
+      try {
+        renameSync(pending, path)
+        break
+      } catch (error) {
+        if (!lockError(error, 'ENOTEMPTY', 'EEXIST')) throw error
       }
+      reclaim(path)
       if (Date.now() > deadline) throw new Error(`Timed out acquiring ${path}`)
       await delay(100, undefined, { signal })
     }
+  } catch (error) {
+    rmSync(pending, { recursive: true, force: true })
+    throw error
   }
-  write(owner, String(process.pid))
   try {
     return await run()
   } finally {
-    if (read(owner) === String(process.pid)) rmSync(path, { recursive: true })
+    release(path, token)
   }
 }
 
