@@ -8,15 +8,35 @@ import { isTestLike } from './testLike.ts'
 import type { ChangedFile, Diagnostic } from './types.ts'
 
 /**
+ * The options `strict: true` switches on, each of which a tsconfig can still
+ * set to `false` on its own.
+ */
+const STRICT_FAMILY: ReadonlyArray<string> = [
+  'noImplicitAny',
+  'strictNullChecks',
+  'strictFunctionTypes',
+  'strictBindCallApply',
+  'strictPropertyInitialization',
+  'noImplicitThis',
+  'useUnknownInCatchVariables',
+  'alwaysStrict',
+  'strictBuiltinIteratorReturn',
+]
+
+/**
  * Compiler settings agents are held to in every package, whatever the
  * package's own tsconfig says. The TypeScript README lists them as the
  * repo's strictness baseline. A package whose tsconfig already sets them is
  * not compiled here: the strict run would print what its own settings print.
- * Unused code and switch fall-through are left to Biome, which already
- * reports them.
+ * Strict mode is passed as `--strict` and as each option it switches on,
+ * because a tsconfig's own `strictNullChecks: false` wins over a bare
+ * `--strict`. Unused code and switch fall-through are left to Biome, which
+ * already reports them.
  */
 export const STRICT_FLAGS: ReadonlyArray<string> = [
   '--noUncheckedIndexedAccess',
+  '--strict',
+  ...STRICT_FAMILY.map((option) => `--${option}`),
 ]
 
 const ERROR_LINE = /^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/u
@@ -83,9 +103,19 @@ export const configuredOptions = (configPath: string): ts.CompilerOptions => {
   ).options
 }
 
+/**
+ * Whether the options turn the flag's option on: set to `true`, or, for an
+ * option `strict` switches on, left unset under `strict: true`.
+ */
+const turnsOn = (options: ts.CompilerOptions, option: string): boolean =>
+  options[option] === true ||
+  (STRICT_FAMILY.includes(option) &&
+    options.strict === true &&
+    options[option] !== false)
+
 /** Whether the options already hold every strict flag, so the flags add no error. */
 export const setsStrictFlags = (options: ts.CompilerOptions): boolean =>
-  STRICT_FLAGS.every((flag) => options[flag.replace(/^--/u, '')] === true)
+  STRICT_FLAGS.every((flag) => turnsOn(options, flag.replace(/^--/u, '')))
 
 /**
  * Whether the plain run is needed. The plain run only takes errors away from

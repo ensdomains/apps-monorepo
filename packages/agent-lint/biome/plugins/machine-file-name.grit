@@ -1,0 +1,134 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: STYLEGUIDE.md "File Naming Conventions": state machines live in
+// `*.machine.ts`. Syntax-only: an exported const (`export const x = ...`, any
+// declarator of the statement) or a default export whose value is an XState
+// machine: a call of `createMachine` imported from xstate (or a subpath of
+// it, under any alias, or through a namespace import), or `.createMachine(...)`
+// on a `setup(...)` call imported the same way, directly or through a const
+// that holds it. A `createMachine` of another library or of the file itself
+// is not XState's and passes. The plugin's includes leave out `*.machine.ts`
+// files and the test kinds. A machine kept private to its file, a re-export,
+// a local export clause and a machine built inside a function pass.
+//
+// The plugin matches the file once, not each export: it gathers the names the file has for
+// xstate's exports, then the consts that hold a `setup(...)` call, and then looks each export
+// up in those names. A list of names is one text with a space around each name.
+
+pattern xstate_source() {
+  JsModuleSource() as $source where { $source <: r"^['\x22]xstate(?:/[^'\x22]*)?['\x22]$" }
+}
+
+// `createMachine` or `setup` imported from xstate: adds the name the file has for it.
+pattern gather_specifier($create_names, $setup_names) {
+  or {
+    JsShorthandNamedImportSpecifier(local_name=$local) where { $imported = $local },
+    JsNamedImportSpecifier(name=$imported, local_name=$local)
+  } where {
+    if ($imported <: r"^createMachine$") {
+      $create_names += $local,
+      $create_names += " "
+    },
+    if ($imported <: r"^setup$") {
+      $setup_names += $local,
+      $setup_names += " "
+    }
+  }
+}
+
+// An import from xstate: named, or a namespace import (`import * as xstate from 'xstate'`).
+pattern gather_import($create_names, $setup_names, $namespace_names) {
+  or {
+    JsImportNamedClause(named_specifiers=$specifiers, source=xstate_source()) where {
+      maybe $specifiers <: contains gather_specifier($create_names, $setup_names)
+    },
+    JsImportNamespaceClause(namespace_specifier=JsNamespaceImportSpecifier(local_name=$local), source=xstate_source()) where {
+      $namespace_names += $local,
+      $namespace_names += " "
+    }
+  }
+}
+
+// An identifier that is one of the gathered names.
+pattern named_in($names) {
+  JsIdentifierExpression() as $name where {
+    $looked_up = " ",
+    $looked_up += $name,
+    $looked_up += " ",
+    $names <: includes $looked_up
+  }
+}
+
+// `setup(...)` or `xstate.setup(...)`, from xstate.
+pattern xstate_setup_call($setup_names, $namespace_names) {
+  JsCallExpression(callee=or {
+    named_in($setup_names),
+    JsStaticMemberExpression(object=named_in($namespace_names), member=r"^setup$")
+  })
+}
+
+// A const that holds a `setup(...)` call. A destructuring pattern is not a name, and its text
+// can hold spaces, so it is left out.
+pattern gather_shared_setup($setup_names, $namespace_names, $shared_names) {
+  JsVariableDeclarator(id=$binding, initializer=JsInitializerClause(expression=xstate_setup_call($setup_names, $namespace_names))) where {
+    $binding <: r"^\S+$",
+    $shared_names += $binding,
+    $shared_names += " "
+  }
+}
+
+pattern xstate_machine_call($create_names, $setup_names, $namespace_names, $shared_names) {
+  JsCallExpression(callee=or {
+    named_in($create_names),
+    JsStaticMemberExpression(object=or {
+      named_in($namespace_names),
+      xstate_setup_call($setup_names, $namespace_names),
+      named_in($shared_names)
+    }, member=r"^createMachine$")
+  })
+}
+
+pattern exported_machine($create_names, $setup_names, $namespace_names, $shared_names) {
+  or {
+    JsExport(export_clause=JsVariableDeclarationClause(declaration=JsVariableDeclaration(declarators=$declarators))) where {
+      $declarators <: [..., JsVariableDeclarator(initializer=JsInitializerClause(expression=xstate_machine_call($create_names, $setup_names, $namespace_names, $shared_names))) as $bad, ...]
+    },
+    JsExport(export_clause=JsExportDefaultExpressionClause(expression=xstate_machine_call($create_names, $setup_names, $namespace_names, $shared_names))) as $bad
+  } where {
+    register_diagnostic(span=$bad, message="[machine-file-name] Move this machine into a file named <name>.machine.ts.", severity="error")
+  }
+}
+
+file(body=JsModule() as $module) where {
+  // Only a file whose text has both an xstate source and the name createMachine is read further.
+  $module <: r"(?s).*['\x22]xstate['\x22/].*",
+  $module <: r"(?s).*createMachine.*",
+  $create_names = " ",
+  $setup_names = " ",
+  $namespace_names = " ",
+  $shared_names = " ",
+  // A file with no import from xstate has no machine, and stops here. When the text has one
+  // xstate source and a top-level import holds it, no other import is left to look for.
+  or {
+    and {
+      $module <: not r"(?s).*['\x22]xstate['\x22/].*['\x22]xstate['\x22/].*",
+      $module <: JsModule(items=$items),
+      $items <: some JsImport(import_clause=gather_import($create_names, $setup_names, $namespace_names))
+    },
+    $module <: contains and {
+      or { JsImportNamedClause(), JsImportNamespaceClause() },
+      gather_import($create_names, $setup_names, $namespace_names)
+    }
+  },
+  // Where every createMachine in the text follows a `)` and a dot on its line, none is called
+  // on a const.
+  if ($module <: r"(?s).*(?:[^.]|[^) \t][ \t]*\.)createMachine.*") {
+    maybe $module <: contains gather_shared_setup($setup_names, $namespace_names, $shared_names)
+  },
+  // `not not` keeps the finding and drops the names the export's match has bound.
+  maybe $module <: contains and {
+    JsExport(),
+    not not exported_machine($create_names, $setup_names, $namespace_names, $shared_names)
+  }
+}
