@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { COMPILER_HINTS } from '../src/compilerHints.ts'
 import { packageDir } from '../src/paths.ts'
 
 const git = (root: string, args: ReadonlyArray<string>): string =>
@@ -627,6 +628,128 @@ describe('a typed query key, measured against the base', () => {
       ['src/useRefresh.ts', 3, 'plugin/no-literal-query-keys'],
       ['src/useRefresh.ts', 4, 'plugin/no-literal-query-keys'],
     ])
+  })
+})
+
+describe("a key factory's params type", () => {
+  const RULE = 'agent/query-key-params-object'
+  /** A repository with the key factory in its own package and the path apps import it by. */
+  const FACTORY_REPO: Readonly<Record<string, string>> = {
+    'tsconfig.json': JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        paths: { '@ens-apps/utils/*': ['./packages/utils/src/*'] },
+      },
+      include: ['src', 'packages'],
+    }),
+    'packages/utils/src/tanstack-query/queryKey.ts': [
+      'export function createQueryKey<TKey extends string, TVariables = void>(key: TKey) {',
+      '  return (variables?: TVariables) => (variables === undefined ? [key] : [key, variables])',
+      '}',
+      '',
+    ].join('\n'),
+    'src/base.ts': 'export const BASE = 1\n',
+  }
+  const IMPORT =
+    "import { createQueryKey } from '@ens-apps/utils/tanstack-query/queryKey'"
+  /** A template literal type, such as viem's Address: `prefix` and then any string. */
+  const templateLiteralType = (prefix: string): string =>
+    `\`${prefix}\${string}\``
+  /** A module that makes one key factory with `typeArguments`, after `declarations`. */
+  const keyModule = (
+    typeArguments: string,
+    declarations: ReadonlyArray<string> = [],
+  ): string =>
+    [
+      IMPORT,
+      ...declarations,
+      `export const recordsKey = createQueryKey<${typeArguments}>('records')`,
+      '',
+    ].join('\n')
+  const paramsFindings = (
+    found: ReadonlyArray<{
+      readonly path: string
+      readonly rule: string
+      readonly line: number
+    }>,
+  ) =>
+    found
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+      .toSorted()
+
+  it('reports a single value, a tuple, an address and a union with a string, once each', () => {
+    const { root, base } = commitRepo(FACTORY_REPO)
+    write(root, {
+      'src/single.ts': keyModule("'records', string"),
+      'src/tuple.ts': keyModule("'records', [string, number]"),
+      'src/address.ts': keyModule("'records', Address", [
+        `type Address = ${templateLiteralType('0x')}`,
+      ]),
+      'src/union.ts': keyModule("'records', { readonly a: string } | string"),
+      'packages/utils/src/tanstack-query/neverthrow/keys.ts': [
+        "import { createQueryKey } from '../queryKey'",
+        "export const recordsKey = createQueryKey<'records', string>('records')",
+        '',
+      ].join('\n'),
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(paramsFindings(report.findings)).toEqual([
+      'packages/utils/src/tanstack-query/neverthrow/keys.ts:2',
+      'src/address.ts:3',
+      'src/single.ts:2',
+      'src/tuple.ts:2',
+      'src/union.ts:2',
+    ])
+    expect(
+      report.findings.find((finding) => finding.rule === RULE)?.message,
+    ).toContain('Give this key factory one params object with named fields')
+  })
+
+  it('passes object params, a local createQueryKey and a test file', () => {
+    const { root, base } = commitRepo(FACTORY_REPO)
+    write(root, {
+      'src/optional.ts': keyModule(
+        "'records', { readonly name: string } | undefined",
+      ),
+      'src/record.ts': keyModule("'records', Record<string, unknown>"),
+      'src/interface.ts': keyModule("'records', RecordsParams", [
+        'interface RecordsParams { readonly name: string }',
+      ]),
+      'src/local.ts': [
+        'const createQueryKey = <TKey extends string, TVariables>(key: TKey) => [key] as const',
+        "export const recordsKey = createQueryKey<'records', string>('records')",
+        '',
+      ].join('\n'),
+      // Test kinds are exempt, as from agent/no-number-on-bigint.
+      'src/records.test.ts': keyModule("'records', string"),
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(paramsFindings(report.findings)).toEqual([])
+  })
+
+  it('reports no factory on a line the change leaves untouched', () => {
+    const { root, base } = commitRepo({
+      ...FACTORY_REPO,
+      'src/single.ts': keyModule("'records', string"),
+    })
+    write(root, {
+      'src/single.ts': `${keyModule("'records', string")}export const NAMES = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(paramsFindings(report.findings)).toEqual([])
   })
 })
 
@@ -2005,7 +2128,7 @@ describe('a use of a deprecated API', () => {
     expect(
       change({
         'src/added.ts':
-          "import { useAccount } from 'wallet-kit'\nexport const useAdded = () => useAccount()\n",
+          "import { useAccount } from 'wallet-kit'\nexport const useAdded = (): string => useAccount()\n",
       }),
     ).toEqual([
       [
@@ -2075,7 +2198,7 @@ describe('a use of a deprecated API', () => {
           '  const { connect } = useConnect()',
           '  return connect',
           '}',
-          'export const useCall = () => useConnect().connect()',
+          'export const useCall = (): void => useConnect().connect()',
           '',
         ].join('\n'),
       }),
@@ -2917,6 +3040,108 @@ describe('a fromThrowable wrapper called at once', () => {
   })
 })
 
+describe('a class list glued by hand in className', () => {
+  const RULE = 'plugin/cn-for-class-lists'
+  const header = [
+    'declare const className: string',
+    'declare const count: number',
+    'declare const isOpen: boolean',
+    'declare const cn: (...parts: ReadonlyArray<string>) => string',
+  ]
+  /** The text `${name}`, for a template inside the generated source. */
+  const substitution = (name: string): string => ['$', '{', name, '}'].join('')
+  const glued = `<div className={\`flex ${substitution('className')}\`} />`
+  const component = (body: string) =>
+    [...header, `export const Box = () => ${body}`, ''].join('\n')
+  const gluedIn = (files: Readonly<Record<string, string>>) => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, files)
+    const report = runCli(root, base)
+    expect(report.errors).toEqual([])
+    return report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+  }
+
+  it('reports a template with a caller className, a + and a join, each once', () => {
+    expect(
+      gluedIn({
+        'apps/portal/src/Template.tsx': component(glued),
+        'apps/portal/src/Plus.tsx': component(
+          "<div className={'flex ' + className} />",
+        ),
+        'apps/portal/src/Join.tsx': component(
+          "<div className={['flex', className].join(' ')} />",
+        ),
+      }),
+    ).toEqual([
+      'apps/portal/src/Join.tsx:5',
+      'apps/portal/src/Plus.tsx:5',
+      'apps/portal/src/Template.tsx:5',
+    ])
+  })
+
+  it('does not report one on a line the change leaves alone', () => {
+    const before = component(glued)
+    const { root, base } = commitRepo({ 'apps/portal/src/Box.tsx': before })
+    write(root, {
+      'apps/portal/src/Box.tsx': `${before}export const ADDED = 1\n`,
+    })
+    expect(
+      runCli(root, base).findings.filter((finding) => finding.rule === RULE),
+    ).toEqual([])
+  })
+
+  it('passes one glued class, a ternary of strings, templates inside cn, a story and the debug app', () => {
+    expect(
+      gluedIn({
+        'apps/portal/src/Columns.tsx': component(
+          `<div className={\`grid-cols-${substitution('count')}\`} />`,
+        ),
+        'apps/portal/src/Toggle.tsx': component(
+          "<div className={isOpen ? 'flex gap-1' : 'hidden'} />",
+        ),
+        'apps/portal/src/Merged.tsx': component(
+          `<div className={cn('flex', \`gap-${substitution('count')}\`)} />`,
+        ),
+        'apps/portal/src/Box.stories.tsx': component(glued),
+        'apps/manager/rhinestone-browser-debug/src/App.tsx': component(glued),
+      }),
+    ).toEqual([])
+  })
+
+  it('names cn as the answer where useTemplate also reports a + in className', () => {
+    const { root, base } = commitRepo({
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    write(root, {
+      'apps/portal/src/Plus.tsx': component(
+        "<div className={'flex ' + className} />",
+      ),
+    })
+    const report = runCli(root, base)
+    const onTheLine = report.findings.filter(
+      (finding) => finding.path === 'apps/portal/src/Plus.tsx',
+    )
+    expect(onTheLine.map((finding) => finding.rule)).toEqual(
+      expect.arrayContaining([RULE, 'lint/style/useTemplate']),
+    )
+    expect(onTheLine.find((finding) => finding.rule === RULE)?.message).toMatch(
+      /^Pass each part .* to cn\(\.\.\.\) .* for a list joined with \+, this also settles useTemplate\.$/u,
+    )
+  })
+
+  it.each([
+    'apps/portal/src/__mocks__/Box.tsx',
+    'apps/portal/src/__tests__/Box.tsx',
+    'apps/manager/.storybook/preview.tsx',
+  ])('passes the glued form in the test support file %s', (path) => {
+    expect(gluedIn({ [path]: component(glued) })).toEqual([])
+  })
+})
+
 describe('when the tool itself cannot run', () => {
   const runRaw = (args: ReadonlyArray<string>) =>
     spawnSync(process.execPath, [join(packageDir, 'src', 'cli.ts'), ...args], {
@@ -3137,6 +3362,34 @@ describe('an ENSjs action that sends the write itself', () => {
   })
 })
 
+describe('a raw wallet request that sends a transaction', () => {
+  const RULE = 'plugin/no-raw-wallet-sends'
+  const sendsIn = (report: Report): ReadonlyArray<string> =>
+    report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+  const SEND = [
+    'declare const walletClient: { request(body: unknown): Promise<string> }',
+    "export const send = () => walletClient.request({ method: 'eth_sendTransaction', params: [] })",
+  ]
+
+  it('reports an added sending request once, and passes one on an untouched line and one in a test', () => {
+    const { root, base } = commitRepo({
+      'apps/portal/src/old.ts': [...SEND, ''].join('\n'),
+    })
+    write(root, {
+      'apps/portal/src/old.ts': [...SEND, 'export const touched = 1', ''].join(
+        '\n',
+      ),
+      'apps/portal/src/send.ts': [...SEND, ''].join('\n'),
+      'apps/portal/src/send.test.ts': [...SEND, ''].join('\n'),
+    })
+    const report = runCli(root, base)
+    expect(report.errors).toEqual([])
+    expect(sendsIn(report)).toEqual(['apps/portal/src/send.ts:2'])
+  })
+})
+
 describe('batch support read anywhere but the transaction manager', () => {
   const RULE = 'lint/style/noRestrictedImports'
   const MESSAGE =
@@ -3293,6 +3546,221 @@ describe('batch support read anywhere but the transaction manager', () => {
         (f) => f.rule === RULE || f.message.includes('batch support'),
       ),
     ).toEqual([])
+  })
+})
+
+describe('cn is the one class helper', () => {
+  const RULE = 'lint/style/noRestrictedImports'
+  const MESSAGE =
+    "Join and merge classes with cn from the app's src/lib/utils.ts; it is the one class helper."
+  const COMPONENT = 'apps/portal/src/components/Card.tsx'
+  const CN_FILE = 'apps/portal/src/lib/utils.ts'
+  const text = (lines: ReadonlyArray<string>): string => `${lines.join('\n')}\n`
+
+  /** Commits `before`, writes `after` over it: the import ban's findings. */
+  const change = (
+    before: Readonly<Record<string, string>>,
+    after: Readonly<Record<string, string>>,
+  ) => {
+    const { root, base } = commitRepo({ 'README.md': 'base\n', ...before })
+    write(root, after)
+    return runCli(root, base)
+      .findings.filter((finding) => finding.rule === RULE)
+      .map((finding) => [
+        finding.path,
+        finding.line,
+        finding.severity,
+        finding.message,
+      ])
+  }
+
+  it('reports an added import of clsx in a component once', () => {
+    expect(
+      change(
+        {},
+        {
+          [COMPONENT]: text([
+            "import { clsx } from 'clsx'",
+            'export const classes = clsx',
+          ]),
+        },
+      ),
+    ).toEqual([[COMPONENT, 1, 'error', MESSAGE]])
+  })
+
+  it.each([
+    "import clsx from 'clsx'",
+    "import * as classList from 'clsx'",
+    "import { twMerge } from 'tailwind-merge'",
+    "import { cx } from 'class-variance-authority'",
+    "import cn2 from 'classnames'",
+    "export { clsx } from 'clsx'",
+    "import { twMerge, type ConfigExtension } from 'tailwind-merge'",
+    "import type * as Clsx from 'clsx'",
+    "import { clsx } from 'clsx/lite'",
+    "import clsx from 'clsx/lite'",
+    "import { twMerge } from 'tailwind-merge/es5'",
+    "import { createClassGroupUtils } from 'tailwind-merge/unstable-do-not-import'",
+    "import bind from 'classnames/bind'",
+    "import { cx } from 'class-variance-authority/types'",
+  ])('reports an added `%s` once', (line) => {
+    expect(change({}, { [COMPONENT]: text([line]) })).toEqual([
+      [COMPONENT, 1, 'error', MESSAGE],
+    ])
+  })
+
+  it('reports nothing on an existing import the change leaves alone', () => {
+    const before = text([
+      "import { clsx } from 'clsx'",
+      'export const classes = clsx',
+    ])
+    expect(
+      change(
+        { [COMPONENT]: before },
+        { [COMPONENT]: `${before}export const ADDED = 1\n` },
+      ),
+    ).toEqual([])
+  })
+
+  it('reports nothing for the class types, cva and VariantProps, or cn itself', () => {
+    expect(
+      change(
+        {},
+        {
+          [COMPONENT]: text([
+            "import type { ClassValue } from 'clsx'",
+            "import { type ClassValue as Classes } from 'clsx'",
+            "import type { ClassNameValue } from 'tailwind-merge'",
+            "import type { ClassDictionary } from 'clsx'",
+            "import { type ClassArray } from 'clsx'",
+            "import type { ConfigExtension } from 'tailwind-merge'",
+            "import type { ClassValue as LiteClasses } from 'clsx/lite'",
+            "import type { Config } from 'tailwind-merge/es5'",
+            "import type { AnyConfig } from 'tailwind-merge/unstable-do-not-import'",
+            "import type { ClassProp } from 'class-variance-authority/types'",
+            "import { cva, type VariantProps } from 'class-variance-authority'",
+            "import { cn } from '@/lib/utils'",
+            'export const variants = cva(cn())',
+            'export type Props = VariantProps<typeof variants> & {',
+            '  readonly a: ClassValue',
+            '  readonly b: Classes',
+            '  readonly c: ClassNameValue',
+            '  readonly d: ClassDictionary',
+            '  readonly e: ClassArray',
+            '  readonly f: ConfigExtension',
+            '  readonly g: LiteClasses',
+            '  readonly h: Config',
+            '  readonly i: AnyConfig',
+            '  readonly j: ClassProp',
+            '}',
+          ]),
+        },
+      ),
+    ).toEqual([])
+  })
+
+  it('reports nothing for a class library added to a file that defines cn', () => {
+    expect(
+      change(
+        {},
+        {
+          [CN_FILE]: text([
+            "import { type ClassValue, clsx } from 'clsx'",
+            "import { twMerge } from 'tailwind-merge'",
+            'export const cn = (...inputs: ReadonlyArray<ClassValue>) => twMerge(clsx(inputs))',
+          ]),
+        },
+      ),
+    ).toEqual([])
+  })
+
+  it.each([
+    ['packages/transaction-manager/src/lib/utils.ts', 'error'],
+    ['apps/portal/.storybook/src/lib/utils.ts', 'warning'],
+    ['e2e/src/lib/utils.ts', 'warning'],
+    ['packages/test-utils/src/lib/utils.ts', 'warning'],
+  ])(
+    'reports no class library in a file that defines cn at %s, and still the bans of test files',
+    (path, severity) => {
+      expect(
+        change(
+          {},
+          {
+            [path]: text([
+              "import { type ClassValue, clsx } from 'clsx'",
+              "import { twMerge } from 'tailwind-merge'",
+              "import styled from 'styled-components'",
+              "import { queryOptions } from '@tanstack/react-query'",
+              'export const cn = (...inputs: ReadonlyArray<ClassValue>) => twMerge(clsx(inputs))',
+              'export const all = [styled, queryOptions]',
+            ]),
+          },
+        ),
+      ).toEqual([
+        [path, 3, severity, 'Style with Tailwind utilities.'],
+        [
+          path,
+          4,
+          severity,
+          'Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher.',
+        ],
+      ])
+    },
+  )
+
+  it("still reports the rule's other bans in a file that defines cn", () => {
+    expect(
+      change(
+        {},
+        {
+          [CN_FILE]: text([
+            "import { useWriteContract } from 'wagmi'",
+            "import styled from 'styled-components'",
+            "import { useCapabilities } from 'wagmi'",
+            "import styles from './utils.module.css'",
+            "import { queryOptions } from '@tanstack/react-query'",
+            'export const all = [useWriteContract, styled, useCapabilities, styles, queryOptions]',
+          ]),
+        },
+      ),
+    ).toEqual([
+      [
+        CN_FILE,
+        1,
+        'error',
+        'Send every write through the transaction manager (startTransaction), not a wagmi write hook.',
+      ],
+      [CN_FILE, 2, 'error', 'Style with Tailwind utilities.'],
+      [
+        CN_FILE,
+        3,
+        'error',
+        'Read batch support from `@ens-apps/transaction-manager`: `useAtomicBatchSupport` in a component or hook, `getAtomicBatchSupport` in plain code.',
+      ],
+      [CN_FILE, 4, 'error', 'Style with Tailwind utilities, not CSS Modules.'],
+      [
+        CN_FILE,
+        5,
+        'error',
+        'Build query options with resultQueryOptions from @ens-apps/utils around a ResultFn fetcher.',
+      ],
+    ])
+  })
+
+  it('reports an added import of clsx in a test file, as a warning', () => {
+    expect(
+      change(
+        {},
+        {
+          'apps/portal/src/components/Card.test.tsx': text([
+            "import { clsx } from 'clsx'",
+            'export const classes = clsx',
+          ]),
+        },
+      ),
+    ).toEqual([
+      ['apps/portal/src/components/Card.test.tsx', 1, 'warning', MESSAGE],
+    ])
   })
 })
 
@@ -4598,5 +5066,832 @@ describe('an effect on a same-function mutation that only moves focus or scrolls
         ].join('\n'),
       }),
     ).toEqual(['src/Dialog.tsx:9', 'src/Dialog.tsx:12'])
+  })
+})
+
+describe('plugin/no-hand-written-page-links', () => {
+  const RULE = 'plugin/no-hand-written-page-links'
+
+  const findingsAfter = (
+    before: Readonly<Record<string, string>>,
+    after: Readonly<Record<string, string>>,
+  ): Report => {
+    const { root, base } = commitRepo(before)
+    write(root, after)
+    return runCli(root, base)
+  }
+
+  const ruleFindings = (report: Report): ReadonlyArray<string> =>
+    report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+
+  /** The text of a `${…}` placeholder around an expression, for code inside a string. */
+  const placeholder = (expression: string): string => `${'$'}{${expression}}`
+
+  const component = (anchor: string): string =>
+    ['export const Links = () => (', `  ${anchor}`, ')', ''].join('\n')
+
+  it('reports an anchor to a page of the app that the change adds, once and by this rule only', () => {
+    const report = findingsAfter(
+      { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/Links.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(
+      report.findings
+        .filter((finding) => finding.path === 'apps/manager/src/Links.tsx')
+        .map((finding) => `${finding.rule} ${finding.line}`),
+    ).toEqual([`${RULE} 2`])
+    expect(
+      report.findings.find((finding) => finding.rule === RULE)?.message,
+    ).toContain('the typed `Link` with `reloadDocument`')
+  })
+
+  it('does not report the same anchor on a line the change does not touch', () => {
+    const report = findingsAfter(
+      {
+        'apps/manager/src/Links.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+      },
+      {
+        'apps/manager/src/Links.tsx': `${component('<a href="/dashboard">Dashboard</a>')}export const NEXT = 2\n`,
+      },
+    )
+
+    expect(ruleFindings(report)).toEqual([])
+  })
+
+  it('reports a page path with a fragment, a built query or written into window.location', () => {
+    const report = findingsAfter(
+      { 'apps/portal/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/Reading.tsx': component(
+          '<a href="/library#reading-list">Reading list</a>',
+        ),
+        'apps/portal/src/Catalogue.tsx': [
+          'declare const name: string',
+          'export const Catalogue = () => (',
+          `  <a href={\`/catalogue?title=${placeholder('encodeURIComponent(name)')}\`}>Catalogue</a>`,
+          ')',
+          '',
+        ].join('\n'),
+        'apps/manager/src/leave.ts': [
+          'export const leave = (): void => {',
+          "  window.location.href = '/garden-plans'",
+          '}',
+          '',
+        ].join('\n'),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect([...ruleFindings(report)].sort()).toEqual([
+      'apps/manager/src/Reading.tsx:2',
+      'apps/manager/src/leave.ts:2',
+      'apps/portal/src/Catalogue.tsx:3',
+    ])
+  })
+
+  it('passes a file, an asset preload, a deep link, another origin, an anchor on the page, a download and the router', () => {
+    const report = findingsAfter(
+      { 'apps/portal/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/portal/src/Links.tsx': [
+          'declare const name: string',
+          'declare const url: string',
+          'declare const Link: (props: { readonly to: string; readonly children: string }) => null',
+          'export const Links = () => (',
+          '  <div>',
+          '    <link rel="preload" href="/art/sunrise.svg" as="image" />',
+          '    <a href="/">Home</a>',
+          '    <a href="https://ens.domains">Site</a>',
+          '    <a href="//cdn.example/x">Cdn</a>',
+          '    <a href="/favicon.ico">Icon</a>',
+          '    <a href="/terms.pdf">Terms</a>',
+          '    <a href="#names">Names</a>',
+          '    <a href="/export/names" download>Export</a>',
+          `    <a href={\`/og/${placeholder('name')}\`}>Image</a>`,
+          '    <a href={url}>Url</a>',
+          '    <Link to="/dashboard">Dashboard</Link>',
+          '  </div>',
+          ')',
+          'export const openWallet = (): void => window.location.assign(url)',
+          '',
+        ].join('\n'),
+        'apps/portal/src/Links.test.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+        'apps/portal/src/Links.stories.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+        'packages/ui/src/Links.tsx': component(
+          '<a href="/dashboard">Dashboard</a>',
+        ),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
+
+  it('passes a page path in a mock file and a fixture file', () => {
+    const report = findingsAfter(
+      { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/NameRow.mock.ts':
+          "export const openDashboard = (): void => window.location.assign('/dashboard')\n",
+        'apps/manager/src/Row.fixture.ts': [
+          'export const leave = (): void => {',
+          "  window.location.href = '/dashboard'",
+          '}',
+          '',
+        ].join('\n'),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
+
+  it('passes each path that is not a page by its first segment, and reports a page that only begins like one', () => {
+    const prefixes = [
+      'api',
+      '.well-known',
+      'cdn-cgi',
+      'og',
+      'rpc',
+      'bundler',
+      'paymaster',
+      'orchestrator',
+      'assets',
+      'icons',
+      'client',
+    ]
+    const report = findingsAfter(
+      { 'apps/portal/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/portal/src/NotPages.tsx': [
+          'export const NotPages = () => (',
+          '  <div>',
+          ...prefixes.map(
+            (prefix) => `    <a href="/${prefix}/target">${prefix}</a>`,
+          ),
+          '    <a href="/apiary">Apiary</a>',
+          '  </div>',
+          ')',
+          "export const signOut = (): void => window.location.assign('/api/auth/logout')",
+          '',
+        ].join('\n'),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([
+      `apps/portal/src/NotPages.tsx:${prefixes.length + 3}`,
+    ])
+  })
+
+  it('passes an anchor in a class error boundary and reports the same anchor in a function component', () => {
+    const report = findingsAfter(
+      { 'apps/manager/src/base.ts': 'export const BASE = 1\n' },
+      {
+        'apps/manager/src/ErrorBoundary.tsx': [
+          "import { Component, type ReactNode } from 'react'",
+          'type BoundaryProps = { readonly children: ReactNode }',
+          'type BoundaryState = { readonly failed: boolean }',
+          'export class AppErrorBoundary extends Component<BoundaryProps, BoundaryState> {',
+          '  state: BoundaryState = { failed: false }',
+          '  static getDerivedStateFromError(): BoundaryState {',
+          '    return { failed: true }',
+          '  }',
+          '  render() {',
+          '    return this.state.failed ? <a href="/dashboard">Back</a> : this.props.children',
+          '  }',
+          '}',
+          '',
+        ].join('\n'),
+        'apps/manager/src/ErrorFallback.tsx': component(
+          '<a href="/dashboard">Back</a>',
+        ),
+      },
+    )
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([
+      'apps/manager/src/ErrorFallback.tsx:2',
+    ])
+  })
+})
+
+describe('the compiler stage holds changed code to strict mode', () => {
+  /** A repo with one package of `compilerOptions`, its TypeScript linked in. */
+  const compiledRepo = (
+    compilerOptions: Readonly<Record<string, boolean>>,
+    files: Readonly<Record<string, string>> = {},
+  ): { readonly root: string; readonly base: string } => {
+    const repo = commitRepo({
+      ...files,
+      '.gitignore': 'node_modules\n',
+      'package.json': '{}',
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          target: 'ES2022',
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          noUncheckedIndexedAccess: true,
+          ...compilerOptions,
+        },
+        include: ['src'],
+      }),
+      'src/base.ts': 'export const BASE = 1\n',
+    })
+    mkdirSync(join(repo.root, 'node_modules'))
+    symlinkSync(
+      realpathSync(join(packageDir, 'node_modules', 'typescript')),
+      join(repo.root, 'node_modules', 'typescript'),
+    )
+    return repo
+  }
+
+  const compilerFindings = (report: Report): ReadonlyArray<string> =>
+    report.findings
+      .filter((finding) => /^TS\d+$/u.test(finding.rule))
+      .map((finding) => `${finding.path}:${finding.line} ${finding.rule}`)
+
+  const UNTYPED_PARAMETER = 'export function keep(value) {}\n'
+
+  it('reports an implicit any a change adds where the tsconfig turns strict mode off', () => {
+    const { root, base } = compiledRepo({ strict: false })
+    write(root, {
+      'src/keep.ts': UNTYPED_PARAMETER,
+      'src/twice.ts': 'export const twice = (count: number) => count * 2\n',
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual(['src/keep.ts:1 TS7006'])
+    expect(status).toBe(1)
+  })
+
+  it('leaves the same code alone on a line the change does not touch', () => {
+    const { root, base } = compiledRepo(
+      { strict: false },
+      { 'src/keep.ts': UNTYPED_PARAMETER },
+    )
+    write(root, {
+      'src/keep.ts': `${UNTYPED_PARAMETER}export const ADDED = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual([])
+  })
+
+  it('reports a missing null check where the tsconfig keeps strict mode but turns null checks off', () => {
+    const { root, base } = compiledRepo({
+      strict: true,
+      strictNullChecks: false,
+    })
+    write(root, {
+      'src/size.ts':
+        'export const size = (text: string | null): number => text.length\n',
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual(['src/size.ts:1 TS18047'])
+  })
+
+  /** The plain-text report the command prints for `root`, measured from `base`. */
+  const reportText = (root: string, base: string): string =>
+    spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--disable-warning=ExperimentalWarning',
+        join(packageDir, 'src', 'cli.ts'),
+        '--repo',
+        root,
+        '--base',
+        base,
+      ],
+      { encoding: 'utf8' },
+    ).stdout
+
+  it.each([
+    {
+      kind: 'an implicit any',
+      code: 'TS7006',
+      source: UNTYPED_PARAMETER,
+    },
+    {
+      kind: 'an index that gives an implicit any',
+      code: 'TS7053',
+      source:
+        "const labels = { one: 'first' }\nexport const labelOf = (key: string): string => labels[key]\n",
+    },
+    {
+      kind: 'a module without types',
+      code: 'TS7016',
+      source:
+        "import untyped from 'untyped-lib'\nexport const value: number = untyped\n",
+    },
+    {
+      kind: 'a possibly null value',
+      code: 'TS18047',
+      source:
+        'export const size = (text: string | null): number => text.length\n',
+    },
+    {
+      kind: 'a caught value of type unknown',
+      code: 'TS18046',
+      source: [
+        'export const reasonOf = (run: () => void): string => {',
+        '  try {',
+        '    run()',
+        "    return ''",
+        '  } catch (error) {',
+        '    return error.message',
+        '  }',
+        '}',
+        '',
+      ].join('\n'),
+    },
+    {
+      kind: 'a property with no initializer',
+      code: 'TS2564',
+      source: 'export class Box {\n  size: number\n}\n',
+    },
+    {
+      kind: 'an untyped this',
+      code: 'TS2683',
+      source:
+        'export function label(prefix: string): string {\n  return prefix + this.name\n}\n',
+    },
+  ])(
+    "says what to write instead for $kind, and gives no other kind's hint",
+    ({ code, source }) => {
+      const { root, base } = compiledRepo({ strict: false })
+      write(root, {
+        'src/added.ts': source,
+        'node_modules/untyped-lib/package.json':
+          '{ "name": "untyped-lib", "main": "index.js" }',
+        'node_modules/untyped-lib/index.js': 'module.exports = 1\n',
+      })
+
+      const text = reportText(root, base)
+
+      const own = COMPILER_HINTS.filter((entry) => entry.codes.includes(code))
+      expect(own).toHaveLength(1)
+      expect(text).toContain(` ${code} `)
+      for (const entry of COMPILER_HINTS) {
+        expect(text.includes(entry.hint)).toBe(entry.codes.includes(code))
+      }
+    },
+  )
+
+  it('does not compile a package whose tsconfig is strict', () => {
+    const { root, base } = compiledRepo({ strict: true })
+    write(root, { 'src/keep.ts': UNTYPED_PARAMETER })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(compilerFindings(report)).toEqual([])
+  })
+})
+
+describe('an exported function that returns a plain value', () => {
+  const RULE = 'agent/exported-plain-return-type'
+  const TSCONFIG = JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: 'ES2022',
+      lib: ['ES2023', 'DOM'],
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+    },
+    include: ['src'],
+  })
+  const PASSING = [
+    'export const isWide = (width: number): boolean => width > 1',
+    "export const isText = (value: unknown): value is string => typeof value === 'string'",
+    'export const isTall: (height: number) => boolean = (height) => height > 1',
+    'export const toPair = (count: number) => ({ count })',
+    'export const later = (count: number) => Promise.resolve(count > 1)',
+    'export const Button = () => null',
+  ]
+
+  it('reports one added with no return type, a function declaration too, and passes the stated, the other kinds and test files', () => {
+    const { root, base } = commitRepo({
+      '.gitignore': 'node_modules\n',
+      'tsconfig.json': TSCONFIG,
+      'src/old.ts': 'export const isOld = (count: number) => count > 1\n',
+    })
+    write(root, {
+      'src/old.ts':
+        'export const isOld = (count: number) => count > 1\nexport const limit = 2\n',
+      'src/open.ts': 'export const isOpen = (count: number) => count > 1\n',
+      'src/label.ts':
+        'export function label(count: number) {\n  return String(count)\n}\n',
+      'src/passing.ts': `${PASSING.join('\n')}\n`,
+      'src/open.test.ts':
+        'export const isShut = (count: number) => count > 1\n',
+    })
+
+    const report = runCli(root, base)
+    const found = report.findings
+      .filter((finding) => finding.rule === RULE)
+      .map((finding) => `${finding.path}:${finding.line}`)
+
+    expect(report.errors).toEqual([])
+    expect(found.toSorted()).toEqual(['src/label.ts:1', 'src/open.ts:1'])
+    expect(
+      report.findings.find((finding) => finding.rule === RULE)?.message,
+    ).toContain("State this exported function's return type")
+  })
+})
+
+describe('a Drizzle table imported outside the database folder', () => {
+  const RULE = 'agent/tables-through-registry'
+  const WORKER = 'workers/api-worker'
+  const BASE = {
+    [`${WORKER}/package.json`]: JSON.stringify({
+      name: 'worker',
+      imports: { '#*': './src/*' },
+    }),
+    [`${WORKER}/tsconfig.json`]: JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        allowImportingTsExtensions: true,
+        noEmit: true,
+      },
+      include: ['src'],
+    }),
+    [`${WORKER}/node_modules/drizzle-orm/package.json`]: JSON.stringify({
+      name: 'drizzle-orm',
+      exports: {
+        '.': { types: './index.d.ts' },
+        './pg-core': { types: './pg-core/index.d.ts' },
+      },
+    }),
+    [`${WORKER}/node_modules/drizzle-orm/index.d.ts`]: [
+      'export declare class Relations<T = unknown> { private readonly table: T }',
+      'export declare const relations: <T>(table: T, config: () => object) => Relations<T>',
+      '',
+    ].join('\n'),
+    [`${WORKER}/node_modules/drizzle-orm/pg-core/index.d.ts`]: [
+      'export type TableConfig = { readonly name: string; readonly columns: object }',
+      'export declare class PgTable<T extends TableConfig = TableConfig> {',
+      '  private readonly config: T',
+      "  readonly _: { readonly name: T['name'] }",
+      '}',
+      'export type AnyPgTable = PgTable',
+      "export type PgTableWithColumns<T extends TableConfig> = PgTable<T> & T['columns']",
+      'export declare const pgTable: <N extends string, C extends object>(name: N, columns: C) => PgTableWithColumns<{ name: N; columns: C }>',
+      'export declare class PgEnum<V extends ReadonlyArray<string>> { readonly enumValues: V }',
+      'export declare const pgEnum: <const V extends ReadonlyArray<string>>(name: string, values: V) => PgEnum<V>',
+      "export declare const text: (name: string) => { readonly kind: 'text' }",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/schema/auth.ts`]: [
+      "import { relations } from 'drizzle-orm'",
+      "import { pgTable, text } from 'drizzle-orm/pg-core'",
+      "export const shelves = pgTable('shelves', { address: text('address') })",
+      'export const shelvesRelations = relations(shelves, () => ({}))',
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/schema/notifications.ts`]: [
+      "import { pgEnum, pgTable, text } from 'drizzle-orm/pg-core'",
+      "export const deliveryStatus = pgEnum('delivery_status', ['sent', 'failed'])",
+      "export type DeliveryStatus = 'sent' | 'failed'",
+      "export const deliveries = pgTable('deliveries', { status: text('status') })",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/schema/index.ts`]: [
+      "export * from './auth.ts'",
+      "export * from './notifications.ts'",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/core/database/index.ts`]: [
+      "import type { AnyPgTable } from 'drizzle-orm/pg-core'",
+      "import * as schema from './schema/index.ts'",
+      'export const TABLE: {',
+      '  [K in keyof typeof schema as (typeof schema)[K] extends AnyPgTable ? K : never]: (typeof schema)[K]',
+      '} = schema',
+      "export * as schema from './schema/index.ts'",
+      '',
+    ].join('\n'),
+    [`${WORKER}/src/services/existing.ts`]: [
+      "import { shelves } from '#core/database/schema/auth.js'",
+      'export const existing = shelves',
+      '',
+    ].join('\n'),
+  }
+
+  /** Commits BASE, writes `after` over it: this rule's findings, as path and line. */
+  const change = (after: Readonly<Record<string, string>>) => {
+    const { root, base } = commitRepo(BASE)
+    write(root, after)
+    return runCli(root, base)
+      .findings.filter((f) => f.rule === RULE)
+      .map((f) => [f.path, f.line])
+  }
+
+  it('reports a table imported from its schema file, once', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/favorites.ts`]: [
+          "import { deliveries } from '#core/database/schema/notifications.js'",
+          'export const column = deliveries',
+          '',
+        ].join('\n'),
+      }),
+    ).toEqual([[`${WORKER}/src/services/favorites.ts`, 1]])
+  })
+
+  it('reports no import already there on lines the change leaves alone', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/existing.ts`]: `${BASE[`${WORKER}/src/services/existing.ts`]}export const ADDED = 1\n`,
+      }),
+    ).toEqual([])
+  })
+
+  it('reports a relative path, a renamed import and a namespace import of one schema file', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/relative.ts`]: [
+          "import { shelves as people } from '../core/database/schema/auth.ts'",
+          'export const column = people',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/namespace.ts`]: [
+          "import * as notifications from '#core/database/schema/notifications.js'",
+          'export const column = notifications',
+          '',
+        ].join('\n'),
+      }),
+    ).toEqual([
+      [`${WORKER}/src/services/namespace.ts`, 1],
+      [`${WORKER}/src/services/relative.ts`, 1],
+    ])
+  })
+
+  it('passes TABLE, schema, types, an enum, a relations() value, the schema index and the database folder', () => {
+    expect(
+      change({
+        [`${WORKER}/src/services/registry.ts`]: [
+          "import { schema, TABLE } from '#core/database/index.js'",
+          'const { shelves } = schema',
+          'export const columns = [TABLE.shelves, schema.deliveries, shelves]',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/types.ts`]: [
+          "import type { DeliveryStatus } from '#core/database/schema/notifications.js'",
+          "import { type shelves, shelvesRelations } from '#core/database/schema/auth.js'",
+          "import { deliveryStatus } from '#core/database/schema/notifications.js'",
+          "export const status: DeliveryStatus = 'sent'",
+          'export type Shelves = typeof shelves',
+          'export const values = [shelvesRelations, deliveryStatus]',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/barrel.ts`]: [
+          "import * as schema from '#core/database/schema/index.js'",
+          "import { shelves } from '#core/database/schema/index.js'",
+          'export const columns = [schema.shelves, shelves]',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/core/database/schema/favorites.ts`]: [
+          "import { pgTable, text } from 'drizzle-orm/pg-core'",
+          "import { shelves } from './auth.ts'",
+          "export const favorites = pgTable('favorites', { user_id: text('user_id') })",
+          'export const owner = shelves',
+          '',
+        ].join('\n'),
+        [`${WORKER}/src/services/accounts.test.ts`]: [
+          "import { shelves } from '#core/database/schema/auth.js'",
+          'export const column = shelves',
+          '',
+        ].join('\n'),
+      }),
+    ).toEqual([])
+  })
+})
+
+describe('a Vitest suite in a file not named *.test.ts', () => {
+  const RULE = 'agent/test-file-name'
+  const SUITE = [
+    "describe('flow', () => {",
+    "  it('adds', () => {",
+    '    expect(1 + 1).toBe(2)',
+    '  })',
+    '})',
+    '',
+  ].join('\n')
+  const FROM_VITEST = "import { describe, expect, it } from 'vitest'\n"
+  const BASE = { 'src/base.ts': 'export const BASE = 1\n' }
+
+  const ruleFindings = (report: Report) =>
+    report.findings
+      .filter((f) => f.rule === RULE)
+      .map((f) => [f.path, f.line, f.severity])
+
+  it('reports an added spec file that imports its suite from Vitest, once', () => {
+    const { root, base } = commitRepo({
+      ...BASE,
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+        },
+        include: ['src'],
+      }),
+    })
+    write(root, { 'src/flow.spec.ts': `${FROM_VITEST}${SUITE}${SUITE}` })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([['src/flow.spec.ts', 2, 'error']])
+    expect(report.findings.find((f) => f.rule === RULE)?.message).toBe(
+      'Name this file flow.test.ts: a file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names.',
+    )
+  })
+
+  it('fails the run for a Vitest suite added in a spec file, a test kind', () => {
+    const { root, base } = commitRepo(BASE)
+    write(root, { 'src/x.spec.ts': `${FROM_VITEST}${SUITE}` })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(ruleFindings(report)).toEqual([['src/x.spec.ts', 2, 'error']])
+    expect(status).toBe(1)
+  })
+
+  it('passes the run for a Playwright spec of the same name', () => {
+    const { root, base } = commitRepo(BASE)
+    write(root, {
+      'src/x.spec.ts': [
+        "import { expect, test } from '@playwright/test'",
+        "test('opens', async ({ page }) => {",
+        "  await page.goto('/')",
+        "  await expect(page).toHaveTitle('ENS')",
+        '})',
+        '',
+      ].join('\n'),
+    })
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+    expect(status).toBe(0)
+  })
+
+  it('reports a suite on globals, as globals: true gives them', () => {
+    const { root, base } = commitRepo(BASE)
+    write(root, { 'src/flow.spec.ts': SUITE })
+
+    expect(ruleFindings(runCli(root, base))).toEqual([
+      ['src/flow.spec.ts', 1, 'error'],
+    ])
+  })
+
+  it.each([
+    ['a test file', { 'src/flow.test.ts': `${FROM_VITEST}${SUITE}` }],
+    [
+      "a Playwright spec on Playwright's test",
+      {
+        'e2e/tests/flow.spec.ts': [
+          "import { expect, test } from '@playwright/test'",
+          "test.describe('flow', () => {",
+          "  test('opens', async ({ page }) => {",
+          "    await expect(page).toHaveTitle('ENS')",
+          '  })',
+          '})',
+          "test('loads', async ({ page }) => {",
+          "  await page.goto('/')",
+          '})',
+          '',
+        ].join('\n'),
+      },
+    ],
+    [
+      'a suite helper that calls describe inside a function',
+      {
+        'src/test-utils/sharedSuite.ts': `${FROM_VITEST}export const runSharedSuite = () => {\n${SUITE}}\n`,
+      },
+    ],
+    [
+      'a setup file with a module-level beforeEach',
+      {
+        'src/test-utils/setup.ts':
+          "import { beforeEach, vi } from 'vitest'\nbeforeEach(() => {\n  vi.restoreAllMocks()\n})\n",
+      },
+    ],
+    [
+      'a type test',
+      {
+        'src/types.test-d.ts':
+          "import { expectTypeOf, test } from 'vitest'\ntest('types', () => {\n  expectTypeOf(1).toBeNumber()\n})\n",
+      },
+    ],
+    [
+      'a type test named *.spec-d.ts',
+      {
+        'src/types.spec-d.ts':
+          "import { describe, expectTypeOf, test } from 'vitest'\ndescribe('types', () => {\n  test('numbers', () => {\n    expectTypeOf(1).toBeNumber()\n  })\n})\n",
+      },
+    ],
+    [
+      'a benchmark named *.bench.ts',
+      {
+        'src/parse.bench.ts':
+          "import { bench, describe } from 'vitest'\ndescribe('parse', () => {\n  bench('parses', () => {\n    JSON.parse('{}')\n  })\n})\n",
+      },
+    ],
+    [
+      'a benchmark named *.benchmark.ts',
+      {
+        'src/parse.benchmark.ts':
+          "import { bench, describe } from 'vitest'\ndescribe('parse', () => {\n  bench('parses', () => {\n    JSON.parse('{}')\n  })\n})\n",
+      },
+    ],
+    [
+      'a script on node:test',
+      {
+        'scripts/check.ts':
+          "import { describe, it } from 'node:test'\ndescribe('check', () => {\n  it('runs', () => {})\n})\n",
+      },
+    ],
+  ] as const)('passes %s', (_, files) => {
+    const { root, base } = commitRepo(BASE)
+    write(root, files)
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
+  })
+
+  it.each([
+    ['mybench.ts', 'mybench.test.ts'],
+    ['contest.ts', 'contest.test.ts'],
+  ] as const)(
+    'reports %s, a name that only looks like an exempt one',
+    (name, testName) => {
+      const { root, base } = commitRepo(BASE)
+      write(root, { [`src/${name}`]: `${FROM_VITEST}${SUITE}` })
+
+      const report = runCli(root, base)
+
+      expect(ruleFindings(report)).toEqual([[`src/${name}`, 2, 'error']])
+      expect(report.findings.find((f) => f.rule === RULE)?.message).toBe(
+        `Name this file ${testName}: a file holding a Vitest suite is named *.test.ts or *.test.tsx; type tests and benchmarks keep their own names.`,
+      )
+    },
+  )
+
+  it('reports a test file renamed to a name without .test., as an error', () => {
+    const { root, base } = commitRepo({
+      ...BASE,
+      'src/flow.test.ts': `${FROM_VITEST}${SUITE}`,
+    })
+    renameSync(join(root, 'src/flow.test.ts'), join(root, 'src/flow.ts'))
+
+    const { report, status } = runCliWithStatus(root, base)
+
+    expect(ruleFindings(report)).toEqual([['src/flow.ts', 2, 'error']])
+    expect(status).toBe(1)
+  })
+
+  it('passes a stray suite already in a file the change only edits', () => {
+    const { root, base } = commitRepo({
+      ...BASE,
+      'src/flow.ts': `${FROM_VITEST}${SUITE}`,
+    })
+    write(root, {
+      'src/flow.ts': `${FROM_VITEST}${SUITE}export const ADDED = 2\n`,
+    })
+
+    const report = runCli(root, base)
+
+    expect(report.errors).toEqual([])
+    expect(ruleFindings(report)).toEqual([])
   })
 })

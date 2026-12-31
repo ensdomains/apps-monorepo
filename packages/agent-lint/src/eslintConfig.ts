@@ -189,8 +189,14 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       '@tanstack/query/prefer-query-options': 'error',
       // neverthrow.md and core.md: never discard a failure Result.
       'agent/must-use-result': 'error',
+      // TypeScript README "Type-safety: strict and no holes": an exported
+      // function that returns a plain value states its return type.
+      'agent/exported-plain-return-type': 'error',
       // web3.md: on-chain quantities stay bigint.
       'agent/no-number-on-bigint': 'error',
+      // tanstack-query.md: a key factory's params are one object type, never a
+      // single value, an array or a tuple.
+      'agent/query-key-params-object': 'error',
       // styling.md: size icons with size-* classes.
       'agent/icon-size-classes': 'error',
       // core.md and the TypeScript README: no let reassigned across several steps.
@@ -199,6 +205,9 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
       'agent/result-query-fn-wrapper': 'error',
       // neverthrow.md: every member of a Result error channel is a tagged error, also when inferred.
       'agent/tagged-error-channel': 'error',
+      // web3.md: a TaggedError that wraps an ENSjs call types its cause with
+      // the function's ENSjs ErrorType.
+      'agent/ensjs-error-cause': 'error',
       // drizzle.md: a column type that shared-schema exports is imported, not re-spelled.
       'agent/shared-schema-types': 'error',
       // TypeScript README and core.md: names say what a value means, not its
@@ -220,11 +229,28 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     },
   },
   {
+    // drizzle.md: outside its database folder, the API worker reaches a table
+    // as TABLE.name or schema.name from the connection module, never by
+    // importing it from one schema file.
+    files: ['**/workers/api-worker/src/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...TEST_LIKE_GLOBS, '**/workers/api-worker/src/core/database/**'],
+    rules: { 'agent/tables-through-registry': 'error' },
+  },
+  {
     // tanstack-query.md: each query's error is handled on its own, also where
     // a component copied it into a name of its own.
     files: ['**/*.tsx'],
     ignores: [...TEST_LIKE_GLOBS],
     rules: { 'agent/independent-query-errors': 'error' },
+  },
+  {
+    // react.md "Measure before optimising": no useCallback for a function
+    // that plain DOM elements only get as an event handler, since they are
+    // neither a memoised child nor a hook's dependency list. shadcn's own
+    // components in components/ui are left as generated.
+    files: ['**/*.tsx'],
+    ignores: [...TEST_LIKE_GLOBS, '**/components/ui/**'],
+    rules: { 'agent/no-callback-for-html': 'error' },
   },
   {
     // react.md "Use route-level error boundaries": route error screens offer
@@ -335,6 +361,13 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     },
   },
   {
+    // STYLEGUIDE "File Naming Conventions": a file holding a Vitest suite is
+    // named *.test.ts or *.test.tsx. The rule judges test files' names, so it
+    // runs on every file, tests included.
+    files: ['**/*.ts', '**/*.tsx'],
+    rules: { 'agent/test-file-name': 'error' },
+  },
+  {
     files: TEST_FILES,
     // Testing Library's own queries only: a helper or a Durable Object's
     // getByName is not a query with a findBy form.
@@ -379,10 +412,14 @@ const TYPED_RULES: ReadonlyArray<string> = [
   'agent/no-effect-on-mutation-result',
   'agent/no-read-in-render',
   'agent/must-use-result',
+  'agent/exported-plain-return-type',
   'agent/no-number-on-bigint',
+  'agent/query-key-params-object',
   'agent/result-query-fn-wrapper',
   'agent/tagged-error-channel',
+  'agent/ensjs-error-cause',
   'agent/shared-schema-types',
+  'agent/tables-through-registry',
   'agent/client-query-options',
   'agent/safe-client-accessor-inferred',
   '@typescript-eslint/no-deprecated',

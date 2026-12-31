@@ -98,23 +98,90 @@ describe('setsStrictFlags', () => {
     return setsStrictFlags(configuredOptions(join(root, 'tsconfig.json')))
   }
 
-  it('is true when the tsconfig sets the flag, comments and all', () => {
+  it('is true when the tsconfig sets the flags, comments and all', () => {
     expect(
       flagsOf({
         'tsconfig.json':
-          '{ // strict\n "compilerOptions": { "noUncheckedIndexedAccess": true } }',
+          '{ // strict\n "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true } }',
       }),
     ).toBe(true)
   })
 
-  it('is true when a config it extends sets the flag', () => {
+  it('is true when a config it extends sets the flags', () => {
     expect(
       flagsOf({
         'base.json':
-          '{ "compilerOptions": { "noUncheckedIndexedAccess": true } }',
+          '{ "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true } }',
         'tsconfig.json': '{ "extends": "./base.json" }',
       }),
     ).toBe(true)
+  })
+
+  it('is false when strict mode is off, unset, or one option it turns on is off', () => {
+    const withOptions = (options: string): Record<string, string> => ({
+      'tsconfig.json': `{ "compilerOptions": { "noUncheckedIndexedAccess": true, ${options} } }`,
+    })
+    expect(flagsOf(withOptions('"strict": false'))).toBe(false)
+    expect(flagsOf(withOptions('"noImplicitAny": true'))).toBe(false)
+    expect(
+      flagsOf(withOptions('"strict": true, "strictNullChecks": false')),
+    ).toBe(false)
+    expect(
+      flagsOf({
+        'base.json':
+          '{ "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true } }',
+        'tsconfig.json':
+          '{ "extends": "./base.json", "compilerOptions": { "noImplicitAny": false } }',
+      }),
+    ).toBe(false)
+  })
+
+  it('is true when strict mode is on and an option it turns on is also set to true', () => {
+    expect(
+      flagsOf({
+        'tsconfig.json':
+          '{ "compilerOptions": { "strict": true, "strictNullChecks": true, "noUncheckedIndexedAccess": true } }',
+      }),
+    ).toBe(true)
+  })
+
+  it('is true exactly when strict mode is on, the index flag is on and no option strict mode turns on is off', () => {
+    const family = [
+      'noImplicitAny',
+      'strictNullChecks',
+      'strictFunctionTypes',
+      'strictBindCallApply',
+      'strictPropertyInitialization',
+      'noImplicitThis',
+      'useUnknownInCatchVariables',
+      'alwaysStrict',
+      'strictBuiltinIteratorReturn',
+    ]
+    const setting = fc.constantFrom(true, false, undefined)
+    fc.assert(
+      fc.property(
+        setting,
+        setting,
+        fc.array(setting, {
+          minLength: family.length,
+          maxLength: family.length,
+        }),
+        (strict, indexed, members) => {
+          const options = Object.fromEntries(
+            [
+              ['strict', strict],
+              ['noUncheckedIndexedAccess', indexed],
+              ...family.map((name, at) => [name, members[at]]),
+            ].filter(([, value]) => value !== undefined),
+          )
+          expect(setsStrictFlags(options)).toBe(
+            strict === true &&
+              indexed === true &&
+              members.every((value) => value !== false),
+          )
+        },
+      ),
+    )
   })
 
   it('is false when the flag is off, when it is missing and when the config is unreadable', () => {
@@ -241,11 +308,14 @@ describe('runStrictTsc', () => {
     readonly strictOutput: string
     readonly plainOutput: string
     readonly withCompiler?: boolean
+    readonly options?: Readonly<Record<string, boolean>>
   }): { readonly root: string; readonly log: string } => {
     const root = folderWith({
       'apps/pkg/package.json': '{}',
       'apps/pkg/tsconfig.json': JSON.stringify({
-        compilerOptions: opts.flag ? { noUncheckedIndexedAccess: true } : {},
+        compilerOptions: opts.flag
+          ? { strict: true, noUncheckedIndexedAccess: true, ...opts.options }
+          : {},
       }),
     })
     const log = join(root, 'compiler-runs.log')
@@ -278,6 +348,20 @@ describe('runStrictTsc', () => {
     const run = await runStrictTsc({ root, changed: [modified(PATH, 3, 3)] })
     expect(run).toEqual({ diagnostics: [], errors: [] })
     expect(runsIn(log)).toEqual([])
+  })
+
+  it('compiles a strict package whose tsconfig turns one strict option off', async () => {
+    const { root, log } = repoWith({
+      flag: true,
+      options: { strictNullChecks: false },
+      strictOutput: STRICT_ERROR,
+      plainOutput: '',
+    })
+    const run = await runStrictTsc({ root, changed: [modified(PATH, 3, 3)] })
+    expect(runsIn(log)).toEqual(['strict', 'plain'])
+    expect(run.diagnostics.map((d) => `${d.path}:${d.line} ${d.rule}`)).toEqual(
+      ['apps/pkg/src/a.ts:3 TS2532'],
+    )
   })
 
   it('runs the strict compile alone when it reports nothing on a changed line', async () => {

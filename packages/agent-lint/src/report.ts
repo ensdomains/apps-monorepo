@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { compilerHints } from './compilerHints.ts'
 import type { SelfFix } from './fixes.ts'
 import type { Finding, RatedFinding, Tool, UntypedFile } from './types.ts'
 
@@ -167,6 +168,7 @@ export const formatReport = (input: {
           'If a rule is wrong for this case, raise it with the owner, naming the file, the line and why; there is no ignore comment.',
           'For a compiler finding (a TS code), handle the possibly undefined value,',
           "  for example `const [first = fallback] = list`, `list.at(0)` or `match?.[1] ?? ''`.",
+          ...compilerHints(input.findings),
         ]
   return [
     head,

@@ -1,0 +1,81 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Rule: STYLEGUIDE.md "File Naming Conventions": state machines live in
+// `*.machine.ts`. Syntax-only: an exported const (`export const x = ...`, any
+// declarator of the statement) or a default export whose value is an XState
+// machine: a call of `createMachine` imported from xstate (or a subpath of
+// it, under any alias, or through a namespace import), or `.createMachine(...)`
+// on a `setup(...)` call imported the same way, directly or through a const
+// that holds it. A `createMachine` of another library or of the file itself
+// is not XState's and passes. The plugin's includes leave out `*.machine.ts`
+// files and the test kinds. A machine kept private to its file, a re-export,
+// a local export clause and a machine built inside a function pass.
+
+pattern xstate_source() {
+  JsModuleSource() as $source where { $source <: r"^['\x22]xstate(?:/[^'\x22]*)?['\x22]$" }
+}
+
+// A name the module imports from xstate as its export `$wanted`.
+pattern imported_from_xstate($module, $wanted) {
+  JsIdentifierExpression() as $name where {
+    $module <: contains JsImportNamedClause(named_specifiers=$specifiers, source=xstate_source()) where {
+      $specifiers <: contains or {
+        JsShorthandNamedImportSpecifier(local_name=$local) where { $local <: $wanted, $name <: $local },
+        JsNamedImportSpecifier(name=$imported, local_name=$local) where { $imported <: $wanted, $name <: $local }
+      }
+    }
+  }
+}
+
+// A namespace import of xstate: `import * as xstate from 'xstate'`.
+pattern xstate_namespace($module) {
+  JsIdentifierExpression() as $name where {
+    $module <: contains JsImportNamespaceClause(namespace_specifier=JsNamespaceImportSpecifier(local_name=$local), source=xstate_source()) where {
+      $name <: $local
+    }
+  }
+}
+
+// `setup(...)` or `xstate.setup(...)`, from xstate.
+pattern xstate_setup_call($module) {
+  JsCallExpression(callee=$callee) where {
+    $callee <: or {
+      imported_from_xstate($module, "setup"),
+      JsStaticMemberExpression(object=xstate_namespace($module), member=$member) where { $member <: r"^setup$" }
+    }
+  }
+}
+
+pattern xstate_machine_call($module) {
+  JsCallExpression(callee=$callee) where {
+    $callee <: or {
+      imported_from_xstate($module, "createMachine"),
+      JsStaticMemberExpression(object=$object, member=$member) where {
+        $member <: r"^createMachine$",
+        $object <: or {
+          xstate_namespace($module),
+          xstate_setup_call($module),
+          JsIdentifierExpression() as $shared where {
+            $module <: contains JsVariableDeclarator(id=$binding, initializer=JsInitializerClause(expression=xstate_setup_call($module))) where {
+              $shared <: $binding
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+or {
+  JsExport(export_clause=JsVariableDeclarationClause(declaration=JsVariableDeclaration(declarators=$declarators))) as $export where {
+    $export <: within JsModule() as $module,
+    $declarators <: [..., JsVariableDeclarator(initializer=JsInitializerClause(expression=xstate_machine_call($module))) as $bad, ...]
+  },
+  JsExport(export_clause=JsExportDefaultExpressionClause(expression=$value)) as $bad where {
+    $bad <: within JsModule() as $module,
+    $value <: xstate_machine_call($module)
+  }
+} where {
+  register_diagnostic(span=$bad, message="[machine-file-name] Move this machine into a file named <name>.machine.ts.", severity="error")
+}

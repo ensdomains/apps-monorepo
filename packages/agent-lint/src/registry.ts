@@ -71,12 +71,14 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: [
       'typescript/libraries/styling.md › Utility-first markup',
       'typescript/libraries/web3.md › Every write goes through the transaction manager',
+      'typescript/libraries/styling.md › One class-merge helper, used consistently',
     ],
     wikiRule: [
       'no-raw-query-options',
       'no-css-modules-or-css-in-js',
       'writes-through-transaction-manager',
       'batch-support-from-transaction-manager',
+      'one-class-helper',
     ],
   }),
   rule('lint/complexity/noForEach', {
@@ -213,6 +215,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'tagged-errors',
   }),
+  rule('agent/ensjs-error-cause', {
+    wiki: [
+      'typescript/libraries/web3.md › Import ENSjs parameter and error types; keep one error channel',
+    ],
+    wikiRule: 'ensjs-error-cause',
+  }),
   rule('plugin/no-json-parse-in-try', {
     wiki: [
       'typescript/libraries/neverthrow.md › Lift throwing code in with fromSync, fromThrowable, fromPromise',
@@ -292,6 +300,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'no-chained-writes',
   }),
+  rule('plugin/machine-file-name', {
+    wiki: [
+      'typescript/libraries/xstate-automated-rules.md › Checked on changed lines',
+    ],
+    wikiRule: 'machine-file-name',
+  }),
   rule('plugin/no-copied-mutation-state', {
     wiki: [
       'typescript/libraries/xstate.md › Single transactions do not need a machine',
@@ -367,6 +381,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wikiRule: 'writes-through-transaction-manager',
   }),
   rule('plugin/no-ensjs-wallet-sends', {
+    wiki: [
+      'typescript/libraries/web3.md › Every write goes through the transaction manager',
+    ],
+    wikiRule: 'writes-through-transaction-manager',
+  }),
+  rule('plugin/no-raw-wallet-sends', {
     wiki: [
       'typescript/libraries/web3.md › Every write goes through the transaction manager',
     ],
@@ -468,6 +488,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     wiki: ['typescript/libraries/styling.md › Utility-first markup'],
     wikiRule: 'no-literal-style-prop',
   }),
+  rule('plugin/cn-for-class-lists', {
+    wiki: [
+      'typescript/libraries/styling.md › One class-merge helper, used consistently',
+    ],
+    wikiRule: 'cn-for-class-lists',
+  }),
   rule('plugin/no-effect-on-mutation-state', {
     wiki: [
       "typescript/libraries/tanstack-query.md › Handle a mutation's result in the mutation, not a `useEffect`",
@@ -486,6 +512,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
       'typescript/libraries/react.md › Build accessible, semantic, keyboard-operable UI (Default)',
     ],
     wikiRule: 'icon-button-name',
+  }),
+  rule('plugin/no-hand-written-page-links', {
+    wiki: [
+      'typescript/libraries/react.md › Type-safe routing with TanStack Router (Default)',
+    ],
+    wikiRule: 'no-hand-written-page-links',
   }),
   // ESLint: rules that need type information, scope analysis or comments.
   rule('agent/no-unchecked-cast', {
@@ -526,6 +558,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
       'typescript/libraries/react.md › Split components by complexity, not by line count (Guideline)',
     ],
     wikiRule: 'one-exported-component',
+  }),
+  rule('agent/no-callback-for-html', {
+    wiki: [
+      'typescript/libraries/react.md › Measure before optimising (Guideline)',
+    ],
+    wikiRule: 'no-callback-for-html',
   }),
   rule('agent/no-effect-helper-io', {
     wiki: [
@@ -578,6 +616,10 @@ export const RULES: ReadonlyArray<RuleEntry> = [
       "typescript/libraries/testing.md › Test from the user's perspective",
     ],
     wikiRule: 'find-by-for-async-elements',
+  }),
+  rule('agent/test-file-name', {
+    wiki: ['typescript/automated-rules.md › Checked on changed lines: Testing'],
+    wikiRule: 'test-file-name',
   }),
   rule('@typescript-eslint/naming-convention', {
     wiki: ['typescript/README.md › Naming conventions'],
@@ -658,6 +700,10 @@ export const RULES: ReadonlyArray<RuleEntry> = [
     ],
     wikiRule: 'must-use-result',
   }),
+  rule('agent/exported-plain-return-type', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'exported-plain-return-type',
+  }),
   rule('agent/tagged-error-channel', {
     wiki: [
       'typescript/libraries/neverthrow.md › Specific error classes built from TaggedError',
@@ -667,6 +713,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   rule('agent/no-number-on-bigint', {
     wiki: ['typescript/automated-rules.md › Checked on changed lines: Web3'],
     wikiRule: 'no-number-on-bigint',
+  }),
+  rule('agent/query-key-params-object', {
+    wiki: [
+      'typescript/libraries/tanstack-query.md › Build query keys with the object-param key factory',
+    ],
+    wikiRule: 'query-key-params-object',
   }),
   rule('agent/icon-size-classes', {
     wiki: [
@@ -685,6 +737,12 @@ export const RULES: ReadonlyArray<RuleEntry> = [
       'typescript/libraries/valibot.md › Carry a schema-derived union onto Drizzle columns with .$type',
     ],
     wikiRule: 'shared-schema-column-types',
+  }),
+  rule('agent/tables-through-registry', {
+    wiki: [
+      'typescript/libraries/drizzle.md › Reference tables through the typed `TABLE` registry or the `schema` namespace',
+    ],
+    wikiRule: 'tables-through-registry',
   }),
   // Text checks: comments, which no linter reads.
   rule('text/no-a11y-suppression', {
@@ -713,5 +771,45 @@ export const RULES: ReadonlyArray<RuleEntry> = [
   rule('tsc/noUncheckedIndexedAccess', {
     wiki: ['typescript/README.md › Type-safety: strict and no holes'],
     wikiRule: 'no-unchecked-index-access',
+  }),
+  rule('tsc/strict', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/noImplicitAny', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictNullChecks', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictFunctionTypes', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictBindCallApply', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictPropertyInitialization', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/noImplicitThis', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/useUnknownInCatchVariables', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/alwaysStrict', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
+  }),
+  rule('tsc/strictBuiltinIteratorReturn', {
+    wiki: ['typescript/README.md › Type-safety: strict and no holes'],
+    wikiRule: 'strict-compiler-mode',
   }),
 ]
