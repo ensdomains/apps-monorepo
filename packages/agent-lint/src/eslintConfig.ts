@@ -361,9 +361,9 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     },
   },
   {
-    // STYLEGUIDE "File Naming Conventions": a file holding a Vitest suite is
-    // named *.test.ts or *.test.tsx. The rule judges test files' names, so it
-    // runs on every file, tests included.
+    // typescript/automated-rules.md "test-file-name": a file holding a Vitest
+    // suite is named *.test.ts or *.test.tsx. The rule judges test files'
+    // names, so it runs on every file, tests included.
     files: ['**/*.ts', '**/*.tsx'],
     rules: { 'agent/test-file-name': 'error' },
   },

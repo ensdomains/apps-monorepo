@@ -138,11 +138,11 @@ const isSuiteStatement = (
 }
 
 /**
- * STYLEGUIDE.md "File Naming Conventions" (test files are `*.test.ts(x)`): a
- * `.ts` or `.tsx` file whose name has no `.test.` holds no module-level call
- * of a Vitest `describe`, `it` or `test`, bare or through a modifier. A call
- * inside a function (a shared suite helper), `beforeEach` or `vi` in a setup
- * file, Playwright's or `node:test`'s `test`, type tests (`*.test-d.ts`,
+ * typescript/automated-rules.md "test-file-name": a `.ts` or `.tsx` file
+ * whose name has no `.test.` holds no module-level call of a Vitest
+ * `describe`, `it` or `test`, bare or through a modifier. A call inside a
+ * function (a shared suite helper), `beforeEach` or `vi` in a setup file,
+ * Playwright's or `node:test`'s `test`, type tests (`*.test-d.ts`,
  * `*.spec-d.ts`) and benchmarks (`*.bench.ts`, `*.benchmark.ts`) pass. One
  * finding per file, on the first call.
  */
