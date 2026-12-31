@@ -90,7 +90,11 @@ export function fundedAccounts<T>(accounts: readonly T[], count: 2 | 4) {
 const mintAbi = parseAbi(['function mint(address to, uint256 amount)'])
 
 export async function seedFork(
-  run: { anvilPort: number; forkBlock: number; chainId: 11155111 },
+  run: {
+    readonly anvilPort: number
+    readonly forkBlock: number
+    readonly chainId: 11155111
+  },
   wallet: 2 | 4 | readonly string[],
   signal: AbortSignal,
 ) {

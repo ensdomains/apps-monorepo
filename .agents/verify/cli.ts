@@ -26,7 +26,7 @@ async function drive(
 ) {
   const string = { type: 'string' } as const
   const flag = { type: 'boolean' } as const
-  const explorer = target.app === 'explorer'
+  const isExplorer = target.app === 'explorer'
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -43,7 +43,7 @@ async function drive(
   })
   if (positionals.length !== 1) usage(help)
   if (
-    explorer
+    isExplorer
       ? values.consent
       : values['allow-third-party'] || values.trace || values.path
   )
@@ -53,14 +53,14 @@ async function drive(
   const snapshot = join(skills, 'verify-explorer/scripts/snapshot.mjs')
   if (
     !script.endsWith('.mjs') ||
-    (script.startsWith(`${skills}/`) && !(explorer && script === snapshot))
+    (script.startsWith(`${skills}/`) && !(isExplorer && script === snapshot))
   )
     usage('Use an .mjs scenario outside the skills directory')
   if (values.wallet && !target.chain)
     usage('--wallet requires a private fork (--fork)')
   if (values.path && !values.path.startsWith('/'))
     usage('--path must start with /')
-  const view = values.viewport ?? (explorer ? 'both' : 'desktop')
+  const view = values.viewport ?? (isExplorer ? 'both' : 'desktop')
   for (const viewport of view === 'both' ? ['desktop', 'mobile'] : [view]) {
     try {
       await scenario(target, script, signal, { ...values, viewport })

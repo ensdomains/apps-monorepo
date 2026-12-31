@@ -61,7 +61,7 @@ type Instance = {
   readonly worktree: string
   readonly port: number
   readonly pgid: number | 'pending'
-  readonly stack: boolean
+  readonly stack: boolean // Persisted meta.json key shared with existing sessions.
   readonly url: string
   readonly network?: string
   readonly head: string
@@ -78,7 +78,7 @@ function instances() {
         .map(load)
     : []
 }
-function claim(slot: number, stack: boolean) {
+function claim(slot: number, hasFork: boolean) {
   const record = owner(slot)
   const old = /^instance=([\w.-]+)$/m.exec(record)?.[1]
   if (alive(Number(/^pid=(\d+)$/m.exec(record)?.[1]))) return false
@@ -90,7 +90,7 @@ function claim(slot: number, stack: boolean) {
   )
     return false
   return Array.from(
-    { length: stack ? 3 : 1 },
+    { length: hasFork ? 3 : 1 },
     (_, i) => portOf(slot) + i,
   ).every((port) => !listeners(port).length)
 }
@@ -158,22 +158,22 @@ function target(m: Instance): Target {
   }
 }
 
-async function stop(m: Instance, launching = false) {
-  const { id, slot, port, stack } = m
+async function stop(m: Instance, isLaunching = false) {
+  const { id, slot, port, stack: hasFork } = m
   const dir = directory(id)
   const record = owner(slot)
   const savedPid = Number(read(join(dir, 'pid')))
   const pid = m.pgid === 'pending' ? savedPid : m.pgid
   const holder = Number(/^pid=(\d+)$/m.exec(record)?.[1])
-  const owns = record === ownerText(holder, id)
-  const fork = existsSync(join(dir, 'chain.json'))
-  const beforeHandoff = m.launcherPid === holder || m.pgid === 'pending'
-  if (!launching && owns && beforeHandoff && alive(holder))
+  const isOwner = record === ownerText(holder, id)
+  const hasManifest = existsSync(join(dir, 'chain.json'))
+  const isBeforeHandoff = m.launcherPid === holder || m.pgid === 'pending'
+  if (!isLaunching && isOwner && isBeforeHandoff && alive(holder))
     throw new Error('Launch still in progress')
-  if (stack || fork) {
+  if (hasFork || hasManifest) {
     // The launcher can die after persisting the child but before transferring the slot.
-    const interrupted =
-      fork &&
+    const isInterrupted =
+      hasManifest &&
       holder > 1 &&
       !alive(holder) &&
       savedPid === pid &&
@@ -181,24 +181,24 @@ async function stop(m: Instance, launching = false) {
       (m.launcherPid === holder ||
         (m.launcherPid === undefined && m.pgid === pid && !alive(pid)))
     if (
-      !stack ||
-      !owns ||
+      !hasFork ||
+      !isOwner ||
       port !== portOf(slot) ||
-      (!launching && pid && holder !== pid && !interrupted)
+      (!isLaunching && pid && holder !== pid && !isInterrupted)
     ) {
-      if (launching)
+      if (isLaunching)
         throw new Error('Stack ownership changed; refusing to signal')
       usage('Invalid stack ownership')
     }
-    if (!launching && !fork && m.pgid !== 'pending')
+    if (!isLaunching && !hasManifest && m.pgid !== 'pending')
       throw new Error('Missing chain manifest')
   }
   if (pid) await stopVite({ pid, port, config })
-  if (owns && !launching && listeners(port).length)
+  if (isOwner && !isLaunching && listeners(port).length)
     throw new Error(`Port ${port} is still in use`)
-  if (fork) {
+  if (hasManifest) {
     // If handoff failed, keep a retryable record for the fork without a Vite group.
-    if (launching && holder === process.pid) {
+    if (isLaunching && holder === process.pid) {
       write(meta(id), JSON.stringify({ ...m, pgid: 'pending' }))
       rmSync(join(dir, 'pid'), { force: true })
     }
@@ -209,14 +209,14 @@ async function stop(m: Instance, launching = false) {
     copyFileSync(log, join(evidence, 'logs', `${id}.server.log`))
   await locked(join(state, 'claim'), new AbortController().signal, async () => {
     rmSync(dir, { recursive: true, force: true })
-    if (owns && owner(slot) === record)
+    if (isOwner && owner(slot) === record)
       rmSync(slotPath(slot), { recursive: true })
   })
   console.log(`stopped ${id}; evidence: ${evidence}`)
 }
 async function launch(
   requested: string | undefined,
-  stack: boolean,
+  hasFork: boolean,
   signal: AbortSignal,
 ) {
   if (requested !== undefined && !/^\d$/.test(requested))
@@ -231,7 +231,7 @@ async function launch(
     const slots = requested
       ? [Number(requested)]
       : Array.from({ length: 10 }, (_, i) => i)
-    const slot = slots.find((k) => claim(k, stack))
+    const slot = slots.find((k) => claim(k, hasFork))
     if (slot === undefined) throw new Error('No free Manager slot')
     const port = portOf(slot)
     const id = `m${slot}-${timestamp()}-${randomBytes(2).toString('hex')}`
@@ -244,7 +244,7 @@ async function launch(
       slot,
       port,
       head,
-      stack,
+      stack: hasFork,
       worktree: root,
       started: new Date().toISOString(),
       url: `http://127.0.0.1:${port}`,
@@ -271,12 +271,12 @@ async function launch(
     ])
       mkdirSync(join(cache, folder), { recursive: true })
     mkdirSync(tmp, { recursive: true })
-    if (stack) {
+    if (hasFork) {
       console.log(`Starting private fork for ${id}`)
       await managerFork('up', dir, signal, port)
     }
     const env = {
-      ...appEnvironment(stack ? port : undefined),
+      ...appEnvironment(hasFork ? port : undefined),
       HOME: `${cache}/home`,
       TZ: 'UTC',
       BROWSER: 'none',
@@ -295,7 +295,7 @@ async function launch(
       TSR_TMP_DIR: tmp,
       VERIFY_MANAGER_APP_DIR: app,
       VERIFY_MANAGER_CACHE: cache,
-      ...(stack ? { VERIFY_MANAGER_STACK_PORT: String(port) } : {}),
+      ...(hasFork ? { VERIFY_MANAGER_STACK_PORT: String(port) } : {}),
     }
     const pid = startVite(app, env, join(dir, 'server.log'), config, port, [
       'dev',

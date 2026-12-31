@@ -86,7 +86,7 @@ function fixture(context, response = 'exit 90') {
   return { id, run, verify, bin, setup, options }
 }
 
-function stackFixture(context) {
+function stackFixture(context, status = 'ready') {
   const state = fixture(context)
   const { run, bin, setup } = state
   const file = join(run, 'run.json')
@@ -123,7 +123,7 @@ function stackFixture(context) {
     `
     let indexed=163
     globalThis.fetch=async (url,options)=>{
-      if(String(url).includes('/v1/status')) return Response.json({data:{status:'ready',chains:{11155111:{indexed_block:indexed++}}}})
+      if(String(url).includes('/v1/status')) return Response.json({data:{status:${JSON.stringify(status)},chains:{11155111:{indexed_block:indexed++}}}})
       const {id,method,params}=JSON.parse(options.body)
       const result={eth_chainId:'0xaa36a7',eth_blockNumber:'0xa4',anvil_nodeInfo:{forkConfig:{forkBlockNumber:100}},eth_getBlockByNumber:{number:params?.[0]==='safe'?'0x84':'0x64'}}[method]
       return Response.json({id,jsonrpc:'2.0',result})
@@ -133,6 +133,13 @@ function stackFixture(context) {
   return { ...state, file, session }
 }
 
+it('accepts an idle degraded fork only once bigname reaches the exact head', (context) => {
+  const { verify, id } = stackFixture(context, 'degraded')
+  const result = verify('doctor', id, '--quick')
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /indexed_block 163, status degraded/)
+  assert.match(result.stdout, /indexed_block 164, status degraded/)
+})
 it('allows bigname to catch up after a transaction', (context) => {
   const { verify, id } = stackFixture(context)
   const result = verify('status', id)
@@ -253,9 +260,10 @@ it('retains both doctor reports in the same second', (context) => {
   )
 })
 it('cancels a hanging Cast command and saves failure evidence', async (context) => {
+  const hash = `0x${'ab'.repeat(32)}`
   const { id, run, options } = fixture(
     context,
-    'echo ready > "$HOME/ready"; exec sleep 15',
+    `echo ${hash}; echo 'waiting secretFixtureToken' >&2; echo ready > "$HOME/ready"; exec sleep 15`,
   )
   const child = spawn(
     process.execPath,
@@ -274,7 +282,11 @@ it('cancels a hanging Cast command and saves failure evidence', async (context) 
   ])
   assert.equal(code, 1)
   const dir = join(run, 'evidence/chain')
-  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /exit 1/)
+  const evidence = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')
+  assert.match(evidence, /exit 1/)
+  assert.ok(evidence.includes(hash))
+  assert.match(evidence, /waiting <upstream address>\nCast interrupted/)
+  assert.doesNotMatch(evidence, /secretFixtureToken/)
 })
 
 it('keeps upstream arguments out of pnpm output and saved Cast evidence', (context) => {

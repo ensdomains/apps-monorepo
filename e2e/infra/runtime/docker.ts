@@ -8,7 +8,7 @@ let socket: string | undefined
 function invoke(
   args: readonly string[],
   failure: string,
-  env: NodeJS.ProcessEnv,
+  env: Readonly<NodeJS.ProcessEnv>,
   command = 'docker',
 ) {
   const result = spawnSync(command, args, {
@@ -44,7 +44,9 @@ export function docker(args: readonly string[], failure: string) {
 const BIGNAME_REVISION = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
 export const bignameImage = `bigname:verify-explorer-${BIGNAME_REVISION.slice(0, 12)}`
 
-export function matchesBignameImage(labels: Record<string, string> | null) {
+export function matchesBignameImage(
+  labels: Readonly<Record<string, string>> | null,
+) {
   if (!labels) return false
   const inputs = Object.keys(labels).filter((key) =>
     key.startsWith('verify-explorer.bigname-'),
@@ -72,7 +74,7 @@ function label(run: Run) {
     : 'verify-chain.run'
 }
 
-export function up(run: Run, ...targets: string[]) {
+export function up(run: Run, ...targets: readonly string[]) {
   const infra = `${import.meta.dirname}/..`
   invoke(
     [
@@ -107,7 +109,7 @@ export function up(run: Run, ...targets: string[]) {
   )
 }
 
-function list(run: Run, kind: string, ...labels: string[]) {
+function list(run: Run, kind: string, ...labels: readonly string[]) {
   const filters = [`com.docker.compose.project=${run.project}`, ...labels]
   return docker(
     [

@@ -45,7 +45,7 @@ export function command(bin: string, args: readonly string[], allowed = [0]) {
     throw new Error(`${bin} ${args[0]} failed`)
   return result.stdout.trim()
 }
-export function git(...args: string[]) {
+export function git(...args: readonly string[]) {
   try {
     return command('git', ['--no-optional-locks', '-C', root, ...args])
   } catch {
@@ -64,7 +64,7 @@ export function alive(pid: number) {
   }
 }
 
-function lockError(error: unknown, ...codes: string[]) {
+function lockError(error: unknown, ...codes: readonly string[]) {
   return (
     error instanceof Error &&
     'code' in error &&
@@ -136,7 +136,11 @@ export async function run(
   bin: string,
   args: readonly string[],
   signal: AbortSignal,
-  options: { cwd?: string; env?: NodeJS.ProcessEnv; log?: string } = {},
+  options: {
+    readonly cwd?: string
+    readonly env?: Readonly<NodeJS.ProcessEnv>
+    readonly log?: string
+  } = {},
 ) {
   signal.throwIfAborted()
   const fd = options.log ? openSync(options.log, 'w') : undefined
@@ -167,7 +171,7 @@ export type Server = {
 }
 export function startVite(
   app: string,
-  env: NodeJS.ProcessEnv,
+  env: Readonly<NodeJS.ProcessEnv>,
   log: string,
   config: string,
   port: number,
@@ -268,13 +272,13 @@ export function checkServer(server: Server) {
     ['-nP', '-a', '-g', String(pid), '-iTCP', '-sTCP:LISTEN', '-Fpcn'],
     [0, 1],
   )
-  let app = false,
+  let hasAppListener = false,
     name = ''
   for (const line of sockets.split('\n')) {
     if (line.startsWith('c')) name = line.slice(1)
     if (!line.startsWith('n')) continue
     const addr = line.slice(1)
-    if (addr === `127.0.0.1:${port}`) app = true
+    if (addr === `127.0.0.1:${port}`) hasAppListener = true
     else if (
       !/^127\.0\.0\.1:\d+$/.test(addr) ||
       Number(addr.split(':')[1]) < low ||
@@ -284,7 +288,7 @@ export function checkServer(server: Server) {
     console.log(`PASS listener ${addr}`)
   }
   if (
-    !app ||
+    !hasAppListener ||
     !group.includes(pid) ||
     !isVite(server) ||
     listeners(port).some((p) => !group.includes(p))
@@ -342,7 +346,7 @@ export async function scenario(
   target: Target,
   script: string,
   signal: AbortSignal,
-  flags: Record<string, string | boolean | undefined> = {},
+  flags: Readonly<Record<string, string | boolean | undefined>> = {},
   log?: string,
 ) {
   const { app, id, url, evidence, head, slot, mode, chain } = target

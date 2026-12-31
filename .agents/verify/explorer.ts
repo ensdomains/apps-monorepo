@@ -61,7 +61,7 @@ type Session = {
   readonly status: 'starting' | 'running' | 'stopped'
   readonly launcherPid: number
   readonly pid?: number
-  readonly noApp: boolean
+  readonly noApp: boolean // Persisted run.json key shared with existing sessions.
   readonly head: string
   readonly fingerprint: string
   readonly startedAt: string
@@ -70,7 +70,7 @@ type Session = {
   readonly failure?: string
 }
 const directory = (s: Session) => join(runs, s.id)
-function save(s: Session & { stack?: unknown }) {
+function save(s: Session & { readonly stack?: unknown }) {
   const { stack: _legacy, ...session } = s
   write(join(directory(s), 'run.json'), JSON.stringify(session, null, 2))
 }
@@ -177,7 +177,7 @@ function portRange() {
 }
 async function reserve(
   mode: Session['mode'],
-  noApp: boolean,
+  isChainOnly: boolean,
   signal: AbortSignal,
 ) {
   const { lo, hi, range } = portRange()
@@ -210,8 +210,8 @@ async function reserve(
       startedAt: new Date().toISOString(),
       head: git('rev-parse', 'HEAD'),
       fingerprint: fingerprint(),
-      url: noApp ? '' : `http://localhost:${port}`,
-      noApp,
+      url: isChainOnly ? '' : `http://localhost:${port}`,
+      noApp: isChainOnly,
     }
     mkdirSync(join(directory(s), 'evidence'), { recursive: true })
     save(s)
@@ -224,7 +224,7 @@ async function reserve(
 }
 async function preview(
   s: Session,
-  env: NodeJS.ProcessEnv,
+  env: Readonly<NodeJS.ProcessEnv>,
   signal: AbortSignal,
 ) {
   const cache = slot(s.port)
@@ -316,7 +316,7 @@ const ownsPorts = (s: Session) =>
   s.status === 'running' &&
   s.claims.every((p) => read(claim(p)).trim() === directory(s))
 
-async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
+async function doctor(s: Session, signal: AbortSignal, isQuick: boolean) {
   const dir = directory(s)
   mkdirSync(join(dir, 'evidence'), { recursive: true })
   const checks: string[] = []
@@ -353,7 +353,7 @@ async function doctor(s: Session, signal: AbortSignal, quick: boolean) {
         await image.body?.cancel()
         pass('Worker Open Graph image and metadata')
       }
-      if (!quick) {
+      if (!isQuick) {
         await scenario(target(s), join(scripts, 'doctorSmoke.mjs'), signal, {
           label: 'doctor',
         })
@@ -388,32 +388,33 @@ function saveDoctorLog(dir: string, checks: readonly string[]) {
     }
   }
 }
-async function stop(s: Session, fromLauncher = false) {
+async function stop(s: Session, isFromLauncher = false) {
   if (s.status === 'stopped') return
-  if (!fromLauncher && launching(s)) throw new Error('Launch still in progress')
-  const manifest = existsSync(join(directory(s), 'chain.json'))
-  const reservationOnly =
+  if (!isFromLauncher && launching(s))
+    throw new Error('Launch still in progress')
+  const hasManifest = existsSync(join(directory(s), 'chain.json'))
+  const isReservationOnly =
     s.mode === 'stack' &&
     s.status === 'starting' &&
     !s.pid &&
     !s.readyAt &&
-    !manifest &&
+    !hasManifest &&
     !('stack' in s)
   if (
-    !reservationOnly &&
+    !isReservationOnly &&
     s.claims.some((p) => read(claim(p)).trim() !== directory(s))
   )
     throw new Error('Run lost port ownership; refusing cleanup')
   if (
     s.mode === 'stack' &&
     (s.status === 'running' || 'stack' in s) &&
-    !manifest
+    !hasManifest
   )
     throw new Error(
       'Missing chain.json for an existing fork; keeping port claims',
     )
   if (s.pid) await stopVite(server(s))
-  if (s.mode === 'stack' && !reservationOnly)
+  if (s.mode === 'stack' && !isReservationOnly)
     await fork(s, 'down', new AbortController().signal)
   mkdirSync(join(state, 'locks'), { recursive: true })
   await locked(
@@ -501,7 +502,7 @@ export async function explorerSession(
   id: string,
   action: string,
   signal: AbortSignal,
-  quick = false,
+  isQuick = false,
 ) {
   const s = load(join(runs, id))
   if (action === 'stop') return stop(s)
@@ -509,7 +510,7 @@ export async function explorerSession(
     await explorerStack(id, 'health', signal)
     return
   }
-  if (action === 'doctor') return doctor(s, signal, quick)
+  if (action === 'doctor') return doctor(s, signal, isQuick)
   if (s.noApp)
     usage('This session has no app server. Relaunch without --no-app.')
   await doctor(s, signal, true)

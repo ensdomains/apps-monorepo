@@ -15,7 +15,7 @@ export type Deployment = {
 }
 export function checkDeployment(
   forkBlock: number,
-  projects: Record<string, Deployment>,
+  projects: Readonly<Record<string, Deployment>>,
 ) {
   if (forkBlock < 12_287_625) {
     throw new Error(

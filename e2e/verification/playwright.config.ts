@@ -18,7 +18,7 @@ if (
 ) {
   throw new Error('Use pnpm verify check <session>')
 }
-const manager = app === 'manager'
+const isManager = app === 'manager'
 export default defineConfig({
   testDir: '.',
   testMatch: 'search.spec.ts',
@@ -27,13 +27,13 @@ export default defineConfig({
   reporter: 'list',
   outputDir: resolve('.verify', app, session, 'checks', check),
   use: {
-    baseURL: `http://${manager ? '127.0.0.1' : 'localhost'}:${port}`,
+    baseURL: `http://${isManager ? '127.0.0.1' : 'localhost'}:${port}`,
     screenshot: 'only-on-failure',
     timezoneId: 'UTC',
     locale: 'en-US',
     serviceWorkers: 'block',
     launchOptions: {
-      executablePath: manager
+      executablePath: isManager
         ? undefined
         : process.env.VERIFY_EXPLORER_CHROMIUM,
     },
@@ -42,7 +42,7 @@ export default defineConfig({
     {
       name: 'desktop',
       use: {
-        viewport: manager
+        viewport: isManager
           ? { width: 1440, height: 900 }
           : { width: 1280, height: 800 },
       },

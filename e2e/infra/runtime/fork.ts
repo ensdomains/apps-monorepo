@@ -134,7 +134,11 @@ export function checkApiPort(
     throw new Error('Private fork ports changed.')
 }
 
-async function health(run: Run, signal: AbortSignal, diagnostics = false) {
+async function health(
+  run: Run,
+  signal: AbortSignal,
+  shouldLogDiagnostics = false,
+) {
   const services = forkServices(run)
   if (!services) return false
   const { anvil, 'bigname-runner': runner } = services
@@ -149,11 +153,11 @@ async function health(run: Run, signal: AbortSignal, diagnostics = false) {
   if ((await publicClient.getChainId()) !== run.chainId)
     throw new Error('Unexpected chain ID.')
   const head = await publicClient.getBlockNumber({ cacheTime: 0 })
-  if (diagnostics) {
+  if (shouldLogDiagnostics) {
     const info = await publicClient.request<{
       Method: 'anvil_nodeInfo'
       Parameters: never
-      ReturnType: { forkConfig: { forkBlockNumber: number } }
+      ReturnType: { readonly forkConfig: { readonly forkBlockNumber: number } }
     }>({ method: 'anvil_nodeInfo' })
     if (info.forkConfig.forkBlockNumber !== run.forkBlock)
       throw new Error('Unexpected Anvil fork block.')
@@ -181,20 +185,24 @@ async function health(run: Run, signal: AbortSignal, diagnostics = false) {
   })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null)) as {
-    data?: {
-      status?: string
-      chains?: Record<number, { indexed_block: string }>
+    readonly data?: {
+      readonly status?: string
+      readonly chains?: Readonly<
+        Record<number, { readonly indexed_block: string }>
+      >
     }
   } | null
   const indexed = BigInt(view?.data?.chains?.[run.chainId]?.indexed_block ?? 0)
-  if (diagnostics)
+  const status = view?.data?.status
+  if (shouldLogDiagnostics)
     console.log(
-      `bigname: indexed_block ${indexed}, status ${view?.data?.status ?? 'unreachable'}`,
+      `bigname: indexed_block ${indexed}, status ${status ?? 'unreachable'}`,
     )
   return (
     head >= BigInt(run.forkBlock) + 64n &&
     indexed === head &&
-    view?.data?.status === 'ready'
+    // On-demand mining can leave a fully indexed head old enough to be degraded.
+    (status === 'ready' || status === 'degraded')
   )
 }
 

@@ -13,14 +13,14 @@ test('landing search accepts a name', async ({ page, baseURL }) => {
     (socket) => socket.close(),
   )
   await page.goto('/')
-  const manager = process.env.VERIFY_APP === 'manager'
-  const input = manager
+  const isManager = process.env.VERIFY_APP === 'manager'
+  const input = isManager
     ? page.getByPlaceholder('.eth')
     : page.getByRole('combobox', {
         name: 'Search for a name, wallet, or contract',
       })
   await expect(input).toBeEditable()
-  if (manager) {
+  if (isManager) {
     await expect
       .poll(() =>
         input.evaluate((node) =>

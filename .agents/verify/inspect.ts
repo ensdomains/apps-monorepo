@@ -198,7 +198,14 @@ async function cast(
         { env, signal, timeout: 120_000, maxBuffer: 32 * 1024 * 1024 },
         (error, stdout, stderr) => {
           const code = error?.code ?? (error ? 1 : 0)
-          const output = signal.aborted ? 'Cast interrupted' : stdout + stderr
+          const output = stdout + stderr
+          if (signal.aborted) {
+            resolve({
+              code: 1,
+              output: `${output}${output && !output.endsWith('\n') ? '\n' : ''}Cast interrupted`,
+            })
+            return
+          }
           resolve({
             code: typeof code === 'number' ? code : 1,
             output: output || (error ? 'Cast failed or timed out' : ''),
