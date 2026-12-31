@@ -55,7 +55,7 @@ export const COMPILER_HINTS: ReadonlyArray<CompilerHint> = [
   },
   {
     codes: ['TS2683', 'TS7041'],
-    hint: 'For an untyped `this` (TS2683, TS7041), declare it as the first parameter, `function format(this: Price) {...}`, or pass the value as an ordinary parameter.',
+    hint: 'For an untyped `this` (TS2683, TS7041), use a `function` that declares it as the first parameter, `function format(this: Price) {...}`, since an arrow function cannot, or pass the value as an ordinary parameter.',
   },
 ]
 
