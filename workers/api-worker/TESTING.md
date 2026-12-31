@@ -927,7 +927,7 @@ Real DB tests must fail closed when database configuration is unexpected.
 
 When working on tests, also consult:
 
-* root `STYLEGUIDE.md`
+* `standards/engineering/typescript/libraries/testing.md` in the ENS Labs wiki (see root `CLAUDE.md`)
 * root `CLAUDE.md`
 * the relevant feature/service implementation
 * existing nearby tests using the same boundary

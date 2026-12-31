@@ -2,7 +2,7 @@ engine biome(1.0)
 language js(typescript, jsx)
 
 // Rule: tanstack-query.md "Handle each query's loading and error states independently",
-// STYLEGUIDE.md "Handle Query States Independently", Greptile independent-query-states.
+// Greptile independent-query-states.
 // Only errors are checked: an all-or-nothing loading gate is the wiki's named exception,
 // and mutations are not query states. Each side reads `isError` or `error`, plainly or
 // through `?.`. Different properties of one query, `query.isError || query.error` or

@@ -94,7 +94,7 @@ describe(`${RULE} through the command`, () => {
       'src/added.ts:8',
     ])
     expect(found.map((finding) => finding.message)).toEqual([
-      "Type this TaggedError's cause with GetNameErrorType from @ensdomains/ensjs/public (a union if the flow can fail in several ways), not unknown, and pass the caught error on as that type in the mapper (cause as GetNameErrorType), the form the styleguide gives.",
+      "Type this TaggedError's cause with GetNameErrorType from @ensdomains/ensjs/public (a union if the flow can fail in several ways), not unknown, and pass the caught error on as that type in the mapper (cause as GetNameErrorType).",
     ])
   })
 

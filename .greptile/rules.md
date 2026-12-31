@@ -3,17 +3,19 @@
 The structured rules with id / scope / severity live in `config.json`
 alongside this file. This file holds the prose context that doesn't fit
 the structured format: severity behaviour, skip lists, and pointers to
-exemplar files. The full `STYLEGUIDE.md` (repo root) is the deep-dive
-reference — use it only when a rule in `config.json` doesn't fit.
+exemplar files. The engineering styleguide in the ENS Labs wiki is the
+deep-dive reference, and `STYLEGUIDE.md` (repo root) holds what is
+specific to this repository — use them only when a rule in
+`config.json` doesn't fit.
 
 ## How to act per severity
 
-- **`high`** — always flag. These map to STYLEGUIDE.md "🔴 Must" rules.
+- **`high`** — always flag. These map to the engineering styleguide's
+  "Must" rules (`standards/engineering/core.md` in the ENS Labs wiki).
 - **`medium`** — flag unless the author left a justifying inline
-  comment (see STYLEGUIDE.md "Breaking the Rules"). These map to "🟡
-  Default".
+  comment (see the same page). These map to "Default".
 - **`low`** — flag only if violated repeatedly across the PR or if it
-  significantly hurts readability. These map to "🟢 Guideline".
+  significantly hurts readability. These map to "Guideline".
 
 Before flagging any violation, check whether the surrounding lines
 include a `// biome-ignore`, `// greptile:`, or short explanatory
@@ -80,8 +82,8 @@ finding. Put regression findings above style findings in the summary.
 - Include a brief code suggestion showing the correct pattern.
 - Never post praise or positive observations as inline comments —
   those belong in the PR summary only.
-- Be concise and actionable. Prose explanations belong in
-  `STYLEGUIDE.md`, not in review comments.
+- Be concise and actionable. Prose explanations belong in the
+  styleguide, not in review comments.
 
 ## Monorepo awareness
 

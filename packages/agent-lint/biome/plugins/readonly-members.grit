@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: TypeScript README "Immutability constructs" (readonly, Default), react.md "Name and
-// co-locate props types", STYLEGUIDE.md "Use Readonly for Immutability", Greptile
+// Rule: TypeScript README "Immutability constructs" (readonly, Default),
+// typescript/automated-rules.md "readonly-members", Greptile
 // readonly-immutable-types. Fields of interfaces and of object types anywhere (a type
 // alias, an inline parameter or return type, a type argument) are readonly. A field of an
 // inline object type that is typed as an array also takes a readonly array; a field of an

@@ -20,7 +20,7 @@ const isDecided = (
       (attribute.name.name === 'asChild' && !isFalseLiteral(attribute.value))))
 
 /**
- * STYLEGUIDE "Accessibility" and Greptile's button-type-attr (Default): a
+ * react-automated-rules.md "button-type" and Greptile's button-type-attr (Default): a
  * button says whether it submits. Biome's useButtonType checks a literal
  * `<button>`; this checks the apps' shadcn `Button`, which renders a native
  * button with no default type, so inside a form it submits. Left alone: a

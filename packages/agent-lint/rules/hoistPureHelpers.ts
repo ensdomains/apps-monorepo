@@ -296,8 +296,8 @@ const neverMutated = (
     )
 
 /**
- * react.md "Hoist static values and pure functions out of the body" (Default),
- * STYLEGUIDE.md "Extract Static Values and Pure Functions": a helper declared
+ * react-automated-rules.md "hoist-pure-helpers" (Default):
+ * a helper declared
  * inside a component or hook that uses nothing from it (no props, state, hooks
  * or other locals) belongs at module scope. Unlike unicorn's
  * consistent-function-scoping, a helper that closes over the component's

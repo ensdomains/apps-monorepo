@@ -319,7 +319,7 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     rules: { 'agent/no-arbitrary-tailwind': 'error' },
   },
   {
-    // STYLEGUIDE "Accessibility", Greptile button-type-attr: the shadcn Button
+    // react-automated-rules.md "button-type", Greptile button-type-attr: the shadcn Button
     // renders a native button with no default type. shadcn's own components
     // in components/ui are left as generated.
     files: ['**/*.tsx'],
@@ -327,7 +327,7 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     rules: { 'agent/button-type': 'error' },
   },
   {
-    // STYLEGUIDE "Number of Props" and react.md: a component takes at most
+    // react.md: a component takes at most
     // ten props. shadcn's own components in components/ui are left as
     // generated.
     files: ['**/*.tsx'],
@@ -361,9 +361,9 @@ export const eslintConfig = (root: string): ReadonlyArray<Linter.Config> => [
     },
   },
   {
-    // STYLEGUIDE "File Naming Conventions": a file holding a Vitest suite is
-    // named *.test.ts or *.test.tsx. The rule judges test files' names, so it
-    // runs on every file, tests included.
+    // typescript/automated-rules.md "test-file-name": a file holding a Vitest
+    // suite is named *.test.ts or *.test.tsx. The rule judges test files'
+    // names, so it runs on every file, tests included.
     files: ['**/*.ts', '**/*.tsx'],
     rules: { 'agent/test-file-name': 'error' },
   },

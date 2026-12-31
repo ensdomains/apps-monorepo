@@ -252,11 +252,10 @@ const isNumberLiteral = (node: TSESTree.Node): boolean =>
  * so do a gas overhead and a signature `v`, which viem's ABI types want as a
  * `number`; a role bitmap, status code or age does not.
  * An amount scaled by `10 ** decimals` into the unit a person reads converts
- * too (STYLEGUIDE.md "BigInt Handling": a value derived only for display may
- * be a number). The
+ * too (a value derived only for display may be a number). The
  * rule cannot see what happens to the number afterwards: it reads names and
- * the shape of the expression. web3.md "Use BigInt for every blockchain
- * numeric value": literals carry the `n` suffix, so `BigInt(5)` is `5n`.
+ * the shape of the expression. typescript/automated-rules.md
+ * "no-number-on-bigint": literals carry the `n` suffix, so `BigInt(5)` is `5n`.
  */
 export const noNumberOnBigint = createRule({
   name: 'no-number-on-bigint',

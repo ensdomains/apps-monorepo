@@ -1,8 +1,8 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: neverthrow.md "Never mix Result with try-catch" (Must), STYLEGUIDE.md "Critical
-// Anti-Patterns", Greptile fromSync-not-trycatch: a catch that returns
+// Rule: neverthrow-automated-rules.md "no-try-catch-into-result" (Must),
+// Greptile fromSync-not-trycatch: a catch that returns
 // err(...) should be fromSync, fromThrowable or fromPromise.
 
 or {

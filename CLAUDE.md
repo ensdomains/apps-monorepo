@@ -44,7 +44,7 @@ In new or changed code: no `any` (use `unknown`), no `!`, no mutating data you d
 - Never rebase, reset, or rebuild the branch onto a different base to satisfy a hook. If a hook flags files you did not touch, say so and continue.
 
 ## More context, load when relevant
-- Style rules: `STYLEGUIDE.md` (long; open only the section you need). Logic and hooks: Core Principles, Business Logic Extraction. Growing module: Managing Growing Complexity. Components: React Patterns, Component Composition. Errors: Error Handling with neverthrow. Queries: Data Fetching with TanStack Query. Transactions: State Management, Web3 & Blockchain Patterns. Styling: Styling with Tailwind CSS, Accessibility. Tests: Testing Strategy.
+- Style rules: `STYLEGUIDE.md` holds what is specific to this repository. The general rules are in the wiki; `STYLEGUIDE.md` names the page for each kind of work.
 - Writing or editing tests: skill `writing-tests`.
 - Opening a PR or working from a Linear ticket: skill `pr-workflow` (app scope, tests, PR body sections).
 - `packages/transaction-manager/`: read its `AGENTS.md` first. Codex and pi do not load that nested file when the session started here.

@@ -1,7 +1,7 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
-// Rule: STYLEGUIDE.md "File Naming Conventions": state machines live in
+// Rule: xstate-automated-rules.md "machine-file-name": state machines live in
 // `*.machine.ts`. Syntax-only: an exported const (`export const x = ...`, any
 // declarator of the statement) or a default export whose value is an XState
 // machine: a call of `createMachine` imported from xstate (or a subpath of
