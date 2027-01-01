@@ -184,7 +184,10 @@ async function health(
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   })
     .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null)) as {
+    .catch(() => {
+      // The API can still be starting; waitFor retries an unreachable status until its deadline.
+      return null
+    })) as {
     readonly data?: {
       readonly status?: string
       readonly chains?: Readonly<

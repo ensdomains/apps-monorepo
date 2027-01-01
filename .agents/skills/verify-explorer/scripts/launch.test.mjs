@@ -9,7 +9,12 @@ const docker = `#!/bin/bash
 case "$*" in
   "context inspect "*) echo unix:///fixture ;;
   "info --format "*) echo engine ;;
-  "compose version --short") [[ $SCENARIO == invalid ]] && echo 2.23.0 || echo 2.24.4 ;;
+  "compose version --short")
+    case "$SCENARIO" in
+      invalid) echo 2.23.0 ;;
+      incomplete) echo 2.24 ;;
+      *) echo 2.24.4 ;;
+    esac ;;
   "image inspect --format "*)
     [[ $SCENARIO != cold && $SCENARIO != builder ]] || exit 1
     [[ $SCENARIO != unpinned ]] || exit 0
@@ -90,6 +95,7 @@ it('permits a missing bigname build on explicit request without suggesting any p
 
 for (const [scenario, reason] of [
   ['invalid', /older than 2.24.4/],
+  ['incomplete', /older than 2.24.4/],
   ['unpinned', /Unexpected bigname build labels/],
   ['malformed', /Unexpected bigname build labels/],
 ]) {

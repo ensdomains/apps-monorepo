@@ -143,9 +143,10 @@ export function runningService(run: Run, service: string) {
     `${label(run)}=${run.id}`,
     `com.docker.compose.service=${service}`,
   )
-  if (ids.length !== 1)
+  const [id] = ids
+  if (!id || ids.length !== 1)
     throw new Error(`Expected one private ${service} container.`)
-  return ids[0]
+  return id
 }
 
 export function forkServices(run: Run) {

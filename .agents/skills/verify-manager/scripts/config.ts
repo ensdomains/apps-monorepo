@@ -12,8 +12,9 @@ const normalise = (text: string) =>
 /** The normalised argument text of the single cloudflare(...) call in a config source, or null. */
 export const extractCloudflareOptions = (source: string) => {
   const calls = [...source.matchAll(/\bcloudflare\(/g)]
-  if (calls.length !== 1) return null
-  const open = calls[0].index + calls[0][0].length - 1
+  const [call] = calls
+  if (!call || calls.length !== 1) return null
+  const open = call.index + call[0].length - 1
   let depth = 0
   for (let i = open; i < source.length; i++) {
     if (source[i] === '(') depth += 1

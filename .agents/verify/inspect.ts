@@ -60,7 +60,7 @@ export async function probe(
   signal: AbortSignal,
 ) {
   const [path, ...flags] = args
-  if (!path.startsWith('/')) usage('probe needs a path starting with /')
+  if (!path?.startsWith('/')) usage('probe needs a path starting with /')
   const { values } = parseArgs({
     args: flags,
     options: {
@@ -97,7 +97,8 @@ export async function probe(
   })
   const { headers, status } = response
   const type = headers.get('content-type') ?? ''
-  const ext = extensions[type.split(';')[0]] ?? 'bin'
+  const [mimeType = ''] = type.split(';')
+  const ext = extensions[mimeType] ?? 'bin'
   write(join(dir, 'status.txt'), `${status}\n`)
   write(
     join(dir, 'response-headers.txt'),
@@ -249,7 +250,7 @@ export async function chainCommand(
 ) {
   if (
     action === 'api' &&
-    (args.length !== 1 || !/^\/[A-Za-z0-9._~/?&=%:+-]*$/.test(args[0]))
+    (args.length !== 1 || !/^\/[A-Za-z0-9._~/?&=%:+-]*$/.test(args[0] ?? ''))
   )
     usage('api needs a path such as /v1/names/example.eth')
   if (engine() !== run.engineId) usage('Docker engine changed.')
@@ -278,7 +279,7 @@ export async function chainCommand(
     process.env.BIGNAME_UPSTREAM_RPC_URL ?? '',
     ...Array.from(
       compose.matchAll(/SEPOLIA_FORK_URL:-([^}]+)/g),
-      (match) => match[1],
+      (match) => match[1] ?? '',
     ),
   ])
   write(file, saved)

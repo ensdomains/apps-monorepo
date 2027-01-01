@@ -41,14 +41,15 @@ async function drive(
       consent: string,
     },
   })
-  if (positionals.length !== 1) usage(help)
+  const [journey] = positionals
+  if (!journey || positionals.length !== 1) usage(help)
   if (
     isExplorer
       ? values.consent
       : values['allow-third-party'] || values.trace || values.path
   )
     usage('Unsupported option for this app')
-  const script = realpathSync(positionals[0])
+  const script = realpathSync(journey)
   const skills = join(root, '.agents/skills')
   const snapshot = join(skills, 'verify-explorer/scripts/snapshot.mjs')
   if (
@@ -75,11 +76,11 @@ async function drive(
 
 await main(async ([command, id, ...args], signal) => {
   if (!command || command === '--help') return console.log(help)
+  if (!id) usage(help)
   if (command === 'manager')
     return (await import('./manager.ts')).manager(id, args, signal)
   if (command === 'explorer')
     return (await import('./explorer.ts')).explorer(id, args, signal)
-  if (!id) usage(help)
   const isManager = /^m\d-[\w.-]+$/.test(id)
   if (!isManager && !/^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id))
     usage(help)

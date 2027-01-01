@@ -5,7 +5,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { locked } from './session.ts'
+import { alive, locked } from './session.ts'
+
+test('keeps a claim when the process exists but signaling it is forbidden', (t) => {
+  t.mock.method(process, 'kill', () => {
+    throw Object.assign(new Error('permission denied'), { code: 'EPERM' })
+  })
+  assert.equal(alive(12345), true)
+})
 
 test('recovers a legacy lock interrupted while writing its PID', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'verify-lock-'))

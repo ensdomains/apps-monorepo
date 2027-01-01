@@ -59,8 +59,9 @@ export function alive(pid: number) {
   try {
     process.kill(pid, 0)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    // EPERM means the process exists but belongs to another user.
+    return error instanceof Error && 'code' in error && error.code === 'EPERM'
   }
 }
 
@@ -213,7 +214,7 @@ function members(pid: number) {
     .split('\n')
     .flatMap((line) => {
       const [member, group] = line.trim().split(/\s+/).map(Number)
-      return group === pid ? [member] : []
+      return group === pid && member !== undefined ? [member] : []
     })
 }
 function processCommand(pid: number) {
@@ -316,6 +317,7 @@ export async function ready(
     signal.throwIfAborted()
     if (!alive(server.pid))
       throw new Error('vite exited before the app answered')
+    // Vite can refuse connections while starting; retry until the readiness deadline.
     const html = await home(server.port, signal).catch(() => '')
     if (html.includes(marker)) {
       const group = members(server.pid)

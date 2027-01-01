@@ -103,7 +103,7 @@ export async function managerFork(
   const id = basename(dir)
   const match = /^m([0-9])-\d{8}T\d{6}Z-[0-9a-f]{4}$/.exec(id)
   if (
-    !match ||
+    !match?.[1] ||
     resolve(dir) !== resolve(directory(id)) ||
     realpathSync(dir) !== join(realpathSync(state), 'instances', id)
   )
@@ -403,8 +403,9 @@ export async function manager(
   if (action === 'list' && !args.length) return console.table(instances())
   if (action === 'doctor' && !args.length) {
     const local = instances().filter((m) => m.worktree === root)
-    if (local.length !== 1) usage('Specify a session ID')
-    return doctor(local[0], signal)
+    const [instance] = local
+    if (!instance || local.length !== 1) usage('Specify a session ID')
+    return doctor(instance, signal)
   }
   if (action !== 'start') usage('Expected manager start or manager list')
   const { values } = parseArgs({

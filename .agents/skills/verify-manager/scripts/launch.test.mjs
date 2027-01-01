@@ -83,6 +83,14 @@ function fixture(
   }
 }
 
+for (const app of ['manager', 'explorer'])
+  it(`shows usage when ${app} has no action`, (context) => {
+    const { run } = fixture(context)
+    const result = run(app)
+    assert.equal(result.status, 2, result.stderr)
+    assert.ok(result.stderr.includes(`pnpm verify ${app} start`), result.stderr)
+  })
+
 for (const folder of ['worktree', 'Büro'])
   it(`launches, passes doctor and stops in a folder named ${folder}`, (context) => {
     const { run, slot } = fixture(context, { folder })
@@ -101,6 +109,9 @@ it('drives both viewports sequentially and refuses a wallet on a live session', 
   assert.equal(launch.status, 0, launch.stderr)
   const id = launch.stdout.match(/^instance: +(\S+)/m)[1]
   try {
+    const empty = run('drive', id, '')
+    assert.equal(empty.status, 2, empty.stderr)
+    assert.match(empty.stderr, /pnpm verify drive <session> <script\.mjs>/)
     const script = join(root, 'scenario.mjs')
     writeFileSync(script, '')
     writeFileSync(

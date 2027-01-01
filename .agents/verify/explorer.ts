@@ -120,7 +120,7 @@ function fingerprint() {
   )
 }
 function prerequisites() {
-  const [major, minor, patch] = docker(
+  const [major = 0, minor = 0, patch = 0] = docker(
     ['compose', 'version', '--short'],
     'Docker Compose is required',
   )
@@ -131,14 +131,18 @@ function prerequisites() {
     usage('Docker Compose is older than 2.24.4')
   requireBignameImage()
 }
-const forkIdentity = (s: Session) =>
-  ({
+function forkIdentity(s: Session) {
+  const [, anvilPort, apiPort] = s.claims
+  if (anvilPort === undefined || apiPort === undefined)
+    usage('Invalid run ports')
+  return {
     id: s.id,
     project: `verify-explorer-${s.id.toLowerCase()}`,
-    anvilPort: s.claims[1],
-    apiPort: s.claims[2],
+    anvilPort,
+    apiPort,
     chainId: 11155111,
-  }) as const
+  } as const
+}
 
 async function fork(
   s: Session,
@@ -171,7 +175,14 @@ async function fork(
 function portRange() {
   const range = process.env.VERIFY_EXPLORER_PORTS || '26600-26649'
   const [lo, hi] = range.split('-').map(Number)
-  if (!/^\d+-\d+$/.test(range) || lo < 1024 || hi > 65535 || lo > hi)
+  if (
+    lo === undefined ||
+    hi === undefined ||
+    !/^\d+-\d+$/.test(range) ||
+    lo < 1024 ||
+    hi > 65535 ||
+    lo > hi
+  )
     usage('Invalid VERIFY_EXPLORER_PORTS')
   return { lo, hi, range }
 }
@@ -196,8 +207,9 @@ async function reserve(
       }
       if (!listeners(p).length) claims.push(p)
     }
-    if (claims.length < need) usage(`no ${need} free port(s) left in ${range}`)
-    const port = claims[0]
+    const [port] = claims
+    if (port === undefined || claims.length < need)
+      usage(`no ${need} free port(s) left in ${range}`)
     const id = `${timestamp()}-${mode}-${port}-${process.pid}`
     const s: Session = {
       id,
@@ -540,11 +552,12 @@ export async function explorer(
           ownsPorts(s)
         ) {
           const probe = AbortSignal.any([signal, AbortSignal.timeout(3000)])
-          const { publicClient } = forkClients(s.claims[1], probe)
+          const { anvilPort } = forkIdentity(s)
+          const { publicClient } = forkClients(anvilPort, probe)
+          // A failed probe still needs a listener check before we can reclaim the fork.
           const chain = await publicClient.getChainId().catch(() => undefined)
           signal.throwIfAborted()
-          // A slow RPC is not evidence that the chain has stopped.
-          if (chain !== undefined || listeners(s.claims[1]).length) continue
+          if (chain !== undefined || listeners(anvilPort).length) continue
         }
         if (s.mode !== 'stack' && read(claim(s.port)).trim() !== dir) {
           // A replacement may already own the port. Only retire the old metadata.
