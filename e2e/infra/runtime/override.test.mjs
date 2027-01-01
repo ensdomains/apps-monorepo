@@ -168,6 +168,7 @@ test('native forks route both indexer services to the host without starting cont
 test('ordinary E2E retains its deep rewind window and shared network', () => {
   const config = render('shared', '', 0, false)
   const { command } = config.services.anvil
+  assert.equal(config.services.anvil.healthcheck.start_period, '20s')
   assert.equal(command[command.indexOf('--slots-in-an-epoch') + 1], '1024')
   assert.equal(config.networks.e2e.name, 'ens-e2e')
   assert.equal(
@@ -184,6 +185,8 @@ for (const [label, port] of [
     const project = `fork-${port}`
     const config = render(project, label, port)
     const { command } = config.services.anvil
+    // Compose aborts --wait as soon as Docker reports unhealthy.
+    assert.equal(config.services.anvil.healthcheck.start_period, '3m0s')
     assert.equal(command[command.indexOf('--slots-in-an-epoch') + 1], '32')
     assert.equal(
       config.services['bigname-runner'].environment.BIGNAME_START,

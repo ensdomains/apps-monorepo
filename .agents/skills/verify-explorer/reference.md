@@ -202,7 +202,7 @@ pnpm verify explorer cleanup
 ```
 
 - Stop the session you started.
-- Cleanup verifies Vite ownership before signaling the process group. For forks it checks the recorded engine, project resource names and run labels before `docker compose down --volumes`, then confirms the project is empty. A failure keeps the port claims for a retry.
+- Cleanup verifies Vite ownership before signaling the process group. For forks it checks the recorded engine, project resource names and run labels. `docker compose -p <project> down --volumes` discovers the original resources from Docker labels even after a branch switch. Cleanup confirms the project is empty before releasing the port claims.
 - Only a run still marked `reserving` can release partial claims without `chain.json`. Once fork startup begins, a missing manifest blocks automatic cleanup.
 - `pnpm verify explorer cleanup` handles abandoned sessions from this checkout. It leaves live launchers, running servers and chain-only sessions with a responding RPC or an active RPC listener alone.
 - The run folder retains evidence and logs. Slot caches remain available for reuse.

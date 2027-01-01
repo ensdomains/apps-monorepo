@@ -198,6 +198,10 @@ case "$1 $2" in
   'compose --env-file')
     case "$*" in
       *" down "*)
+        if [ -f "$HOME/switched" ]; then
+          case "$*" in *" -f "*) exit 0 ;; esac
+          [ "$PWD" = / ] || exit 1
+        fi
         [ ! -f "$HOME/fail-down" ] || exit 1
         [ -f "$HOME/remain" ] || echo done > "$HOME/done" ;;
       *) [ -f "$HOME/start" ] ;;
@@ -498,6 +502,20 @@ for (const [kind, resource] of [
     assert.doesNotMatch(state.calls(), / (up|down) /)
   })
 }
+
+test('tears down a project after its services disappear from the checkout', (t) => {
+  const state = fixture()
+  t.after(state.dispose)
+  writeFileSync(state.manifest, JSON.stringify(run))
+  for (const flag of ['clean', 'switched'])
+    writeFileSync(join(state.root, flag), '')
+  const result = state.invoke('down')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(
+    JSON.parse(readFileSync(state.manifest, 'utf8')).status,
+    'stopped',
+  )
+})
 
 for (const flag of ['fail-down', 'remain']) {
   test(`keeps teardown retryable after ${flag}`, (t) => {

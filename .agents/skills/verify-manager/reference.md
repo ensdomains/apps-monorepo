@@ -139,6 +139,6 @@ pnpm verify manager list
 
 - `stop` requires the session ID and an instance of this worktree. A group with a live leader proceeds only when the leader is this worktree's wrapper-configured `vite` on the instance's port. A group whose leader is gone proceeds only when every member's command line contains this worktree's absolute path. It sends SIGTERM to the process group, waits up to 15 s, sends SIGKILL to the group only if members remain, confirms the group is empty and the port is free, copies `server.log` into `.verify/manager/logs/`, removes the instance's state files with `rm` and `rmdir`, and releases the slot when the slot's owner file names this instance. When the owner file names another instance, stop skips the port check and the release and says so.
 - `list` prints every instance under the state root (including id, slot, port, process group, start time and worktree). Stop only instances whose worktree is this one.
-- For a private fork, `stop` removes the instance's chain and indexer before it releases the slot. Use the same worktree and state root for cleanup.
+- For a private fork, `stop` verifies ownership and uses Docker project labels to find the original resources even after a branch switch. It confirms the project is empty before releasing the slot. Use the same worktree and state root for cleanup.
 - Stop after every failed iteration. Never kill by process name; never signal a process group the skill did not start.
 - Cleanup never deletes anything in `.verify/` and never deletes the caches.

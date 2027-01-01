@@ -15,6 +15,10 @@ services:
     image: node:22-alpine
   anvil:
     <<: *private
+    # Compose --wait fails on unhealthy even before its 180s deadline.
+    # Allow cold upstream reads throughout that window; success still ends it early.
+    healthcheck:
+      start_period: 180s
     ports: !override
       - "127.0.0.1:${VERIFY_ANVIL_PORT:?missing RPC port}:8545"
 
