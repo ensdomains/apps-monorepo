@@ -34,7 +34,11 @@ export function write(path: string, text: string) {
 }
 export const read = (path: string) =>
   existsSync(path) ? readFileSync(path, 'utf8') : ''
-export function command(bin: string, args: readonly string[], allowed = [0]) {
+export function command(
+  bin: string,
+  args: readonly string[],
+  allowed: readonly number[] = [0],
+) {
   const result = spawnSync(bin, args, {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,

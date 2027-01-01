@@ -39,7 +39,7 @@ const scripts = join(root, '.agents/skills/verify-explorer/scripts')
 const app = join(root, 'apps/portal')
 const config = join(scripts, 'vite.verify.config.mjs')
 const title = '<title>ENS Explorer App</title>'
-const wallets = [
+const WALLETS = [
   '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
   '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
   '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC',
@@ -159,7 +159,7 @@ async function fork(
     identity: forkIdentity(s),
     indexerTimeoutSeconds,
     signal,
-    accountCount: wallets,
+    accountCount: WALLETS,
     onSeeded: ({ accounts, usdcBalance }) => {
       write(
         join(evidence, 'wallet-accounts.txt'),
@@ -332,21 +332,17 @@ async function doctor(s: Session, signal: AbortSignal, isQuick: boolean) {
   const dir = directory(s)
   mkdirSync(join(dir, 'evidence'), { recursive: true })
   const checks: string[] = []
-  const pass = (text: string) => {
-    checks.push(`PASS ${text}`)
-    console.log(`PASS ${text}`)
-  }
   try {
     if (!ownsPorts(s)) throw new Error('Session is stopped or lost its ports')
     if (s.mode === 'stack') {
       await fork(s, 'status', signal)
-      pass('private Sepolia fork and bigname at chain head')
+      checks.push(pass('private Sepolia fork and bigname at chain head'))
     }
     if (!s.noApp) {
       checkServer(server(s))
       const html = await home(s.port, signal)
       if (!html.includes(title)) throw new Error('Missing Explorer title')
-      pass('Explorer home page')
+      checks.push(pass('Explorer home page'))
       if (s.mode === 'preview') {
         if (
           s.head !== git('rev-parse', 'HEAD') ||
@@ -363,13 +359,13 @@ async function doctor(s: Session, signal: AbortSignal, isQuick: boolean) {
         )
           throw new Error('Worker preview failed Open Graph checks')
         await image.body?.cancel()
-        pass('Worker Open Graph image and metadata')
+        checks.push(pass('Worker Open Graph image and metadata'))
       }
       if (!isQuick) {
         await scenario(target(s), join(scripts, 'doctorSmoke.mjs'), signal, {
           label: 'doctor',
         })
-        pass('browser smoke')
+        checks.push(pass('browser smoke'))
       }
     }
     console.log('DOCTOR OK')
@@ -379,6 +375,12 @@ async function doctor(s: Session, signal: AbortSignal, isQuick: boolean) {
   } finally {
     saveDoctorLog(dir, checks)
   }
+}
+
+function pass(text: string) {
+  const line = `PASS ${text}`
+  console.log(line)
+  return line
 }
 
 function saveDoctorLog(dir: string, checks: readonly string[]) {

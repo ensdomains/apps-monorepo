@@ -44,12 +44,12 @@ async function checked<T>(
         ? error.walk((cause) => cause instanceof RpcRequestError)
         : undefined
     const code = rpc instanceof RpcRequestError ? rpc.code : undefined
-    const known =
+    const isKnown =
       typeof code === 'number' &&
       Number.isInteger(code) &&
       code >= -32768 &&
       code <= -32000
-    throw new Error(`${failure} (RPC code ${known ? code : 'unknown'}).`)
+    throw new Error(`${failure} (RPC code ${isKnown ? code : 'unknown'}).`)
   })
   if (result === undefined) throw new Error(`${failure} (missing result).`)
   // Anvil acknowledges setters with null. A pending receipt can also be null.

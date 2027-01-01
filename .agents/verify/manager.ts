@@ -348,25 +348,27 @@ async function launch(
   }
 }
 async function doctor(m: Instance, signal: AbortSignal) {
+  const checks = [
+    () => checkServer(server(m)),
+    async () => {
+      if (!(await home(m.port, signal)).includes(marker))
+        throw new Error('Missing SSR marker')
+    },
+    () => {
+      console.log(
+        `HEAD ${git('rev-parse', 'HEAD')}, ${git('status', '--porcelain').split('\n').filter(Boolean).length} changed files`,
+      )
+    },
+  ]
+  if (m.stack) checks.push(() => managerFork('status', directory(m.id), signal))
   const failures: string[] = []
-  const check = async (fn: () => unknown) => {
+  for (const check of checks) {
     try {
-      await fn()
+      await check()
     } catch (error) {
       failures.push(message(error))
     }
   }
-  await check(() => checkServer(server(m)))
-  await check(async () => {
-    if (!(await home(m.port, signal)).includes(marker))
-      throw new Error('Missing SSR marker')
-  })
-  await check(() => {
-    console.log(
-      `HEAD ${git('rev-parse', 'HEAD')}, ${git('status', '--porcelain').split('\n').filter(Boolean).length} changed files`,
-    )
-  })
-  if (m.stack) await check(() => managerFork('status', directory(m.id), signal))
   const legacy = [
     '.env',
     '.env.local',
