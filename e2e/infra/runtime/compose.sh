@@ -5,13 +5,9 @@ override=$2
 project=$3
 shift 3
 
-# Without a Compose file, down discovers the original project from Docker labels.
-# Avoid loading a different model after a checkout change, including via parent directories.
+# With -p alone, Compose discovers the original project from labels and skips
+# default files, even when the checkout or a parent directory has another model.
 if [[ $1 == down ]]; then
-  cd /
-  for file in {compose,docker-compose}.{yaml,yml}; do
-    [[ ! -e $file ]] || exit 1
-  done
   exec docker compose --env-file /dev/null -p "$project" "$@"
 fi
 

@@ -200,7 +200,7 @@ case "$1 $2" in
       *" down "*)
         if [ -f "$HOME/switched" ]; then
           case "$*" in *" -f "*) exit 0 ;; esac
-          [ "$PWD" = / ] || exit 1
+          [ -f "$PWD/compose.yaml" ] || exit 1
         fi
         [ ! -f "$HOME/fail-down" ] || exit 1
         [ -f "$HOME/remain" ] || echo done > "$HOME/done" ;;
@@ -246,6 +246,7 @@ esac
         ...args,
       ],
       {
+        cwd: root,
         env: {
           VERIFY_MANAGER_STATE_ROOT: root,
           PATH: root,
@@ -503,9 +504,10 @@ for (const [kind, resource] of [
   })
 }
 
-test('tears down a project after its services disappear from the checkout', (t) => {
+test('tears down by project name after an unrelated Compose file replaces the original', (t) => {
   const state = fixture()
   t.after(state.dispose)
+  writeFileSync(join(state.root, 'compose.yaml'), 'services: [invalid')
   writeFileSync(state.manifest, JSON.stringify(run))
   for (const flag of ['clean', 'switched'])
     writeFileSync(join(state.root, flag), '')
