@@ -71,16 +71,14 @@ export function requireDocker() {
 const BIGNAME_REVISION = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
 export const bignameImage = `bigname:verify-explorer-${BIGNAME_REVISION.slice(0, 12)}`
 
-export function matchesBignameImage(
-  labels: Readonly<Record<string, string>> | null,
-) {
-  if (!labels) return false
+export function matchesBignameImage(labels: unknown) {
+  if (!labels || typeof labels !== 'object') return false
   const inputs = Object.keys(labels).filter((key) =>
     key.startsWith('verify-explorer.bigname-'),
   )
   return (
     inputs.length === 1 &&
-    labels['verify-explorer.bigname-commit'] === BIGNAME_REVISION
+    Reflect.get(labels, 'verify-explorer.bigname-commit') === BIGNAME_REVISION
   )
 }
 
@@ -89,10 +87,8 @@ export function requireBignameImage() {
     ['image', 'inspect', '--format', '{{json .Config.Labels}}', bignameImage],
     `Missing ${bignameImage}. The first build needs BuildKit, downloads Rust and Ubuntu base images and compiles bigname. Allow several minutes. Run only at the engine owner's explicit request:\ndocker compose -f e2e/infra/docker-compose.bigname.yml build`,
   )
-  if (!matchesBignameImage(JSON.parse(labels || 'null')))
-    throw new Error(
-      `Unexpected bigname build labels on ${bignameImage}. Check the local tag.`,
-    )
+  const failure = `Unexpected bigname build labels on ${bignameImage}. Check the local tag.`
+  if (!matchesBignameImage(parse(labels, failure))) throw new Error(failure)
 }
 
 function label(run: Run) {

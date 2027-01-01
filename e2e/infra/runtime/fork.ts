@@ -94,19 +94,14 @@ async function cleanup(path: string, run: Run) {
   save(path, run, 'stopped')
 }
 
-async function waitFor(
-  signal: AbortSignal,
-  description: string,
-  seconds: number,
-  ready: (signal: AbortSignal) => Promise<boolean> | boolean,
-) {
+async function waitForHead(run: Run, signal: AbortSignal, seconds: number) {
   const deadline = Date.now() + seconds * 1000
   const timeout = AbortSignal.timeout(seconds * 1000)
   const bounded = AbortSignal.any([signal, timeout])
   try {
     while (Date.now() < deadline) {
       bounded.throwIfAborted()
-      if (await ready(bounded)) {
+      if (await health(run, bounded)) {
         bounded.throwIfAborted()
         if (Date.now() < deadline) return
         break
@@ -117,7 +112,7 @@ async function waitFor(
     signal.throwIfAborted()
     if (!timeout.aborted) throw error
   }
-  throw new Error(`Timed out waiting for ${description}.`)
+  throw new Error('Timed out waiting for bigname to reach the head.')
 }
 
 function checkServices(run: Run) {
@@ -132,44 +127,44 @@ function checkServices(run: Run) {
   return runner
 }
 
-async function health(run: Run, signal: AbortSignal, runner?: string) {
+async function health(run: Run, signal: AbortSignal) {
+  const runner = checkServices(run)
   const { publicClient } = forkClients(run.anvilPort, signal)
   if ((await publicClient.getChainId()) !== run.chainId)
     throw new Error('Unexpected chain ID.')
   const head = await publicClient.getBlockNumber({ cacheTime: 0 })
-  if (runner) {
-    const info = await publicClient.request<{
-      Method: 'anvil_nodeInfo'
-      Parameters: never
-      ReturnType: { readonly forkConfig: { readonly forkBlockNumber: number } }
-    }>({ method: 'anvil_nodeInfo' })
-    if (info.forkConfig.forkBlockNumber !== run.forkBlock)
-      throw new Error('Unexpected Anvil fork block.')
-    const [safe, finalized] = await Promise.all([
-      publicClient.getBlock({ blockTag: 'safe' }),
-      publicClient.getBlock({ blockTag: 'finalized' }),
-    ])
+  const info = await publicClient.request<{
+    Method: 'anvil_nodeInfo'
+    Parameters: never
+    ReturnType: { readonly forkConfig: { readonly forkBlockNumber: number } }
+  }>({ method: 'anvil_nodeInfo' })
+  if (info.forkConfig.forkBlockNumber !== run.forkBlock)
+    throw new Error('Unexpected Anvil fork block.')
+  const [safe, finalized] = await Promise.all([
+    publicClient.getBlock({ blockTag: 'safe' }),
+    publicClient.getBlock({ blockTag: 'finalized' }),
+  ])
+  if (run.status === 'ready')
     console.log(
       `Anvil: head ${head}, safe ${safe.number}, finalized ${finalized.number}`,
     )
-    if (head - finalized.number !== 64n)
-      throw new Error('Unexpected Anvil finality depth.')
-    const logs = docker(
-      ['logs', '--tail', '500', runner],
-      'Cannot inspect bigname runner logs.',
+  if (head - finalized.number !== 64n)
+    throw new Error('Unexpected Anvil finality depth.')
+  const logs = docker(
+    ['logs', '--tail', '500', runner],
+    'Cannot inspect bigname runner logs.',
+  )
+  if (logs.includes('chain supervisor stopped after a terminal error'))
+    throw new Error(
+      `The bigname runner stopped. Check for a deep rewind before restarting ${runner}.`,
     )
-    if (logs.includes('chain supervisor stopped after a terminal error'))
-      throw new Error(
-        `The bigname runner stopped. Check for a deep rewind before restarting ${runner}.`,
-      )
-  }
   const view = (await fetch(`http://127.0.0.1:${run.apiPort}/v1/status`, {
     redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => {
-      // The API can still be starting; waitFor retries an unreachable status until its deadline.
+      // The API can still be starting; retry until the indexing deadline.
       return null
     })) as {
     readonly data?: {
@@ -181,7 +176,7 @@ async function health(run: Run, signal: AbortSignal, runner?: string) {
   } | null
   const indexed = BigInt(view?.data?.chains?.[run.chainId]?.indexed_block ?? 0)
   const status = view?.data?.status
-  if (runner)
+  if (run.status === 'ready')
     console.log(
       `bigname: indexed_block ${indexed}, status ${status ?? 'unreachable'}`,
     )
@@ -263,15 +258,7 @@ async function start({
     console.log('Wallet funded. Waiting for bigname to index the fork…')
     inspectProject(run, 'lifecycle')
     await up(run, signal, 'bigname-runner', 'bigname-api')
-    await waitFor(
-      signal,
-      'bigname to reach the head',
-      indexerTimeoutSeconds,
-      (bounded) => {
-        checkServices(run)
-        return health(run, bounded)
-      },
-    )
+    await waitForHead(run, signal, indexerTimeoutSeconds)
     save(path, run, 'ready')
   } catch (error) {
     await cleanup(path, run)
@@ -317,7 +304,5 @@ export async function manageFork(
   const run = readReadyFork(path, identity)
   if (engine() !== run.engineId) throw new Error('The chain is not ready.')
   if (run.isNative) await nativeAnvil('status', path, run, '', signal)
-  await waitFor(signal, 'bigname to reach the head', 10, (bounded) =>
-    health(run, bounded, checkServices(run)),
-  )
+  await waitForHead(run, signal, 10)
 }

@@ -29,6 +29,7 @@ case "$*" in
   "image inspect --format "*)
     [[ $SCENARIO != cold && $SCENARIO != builder ]] || exit 1
     [[ $SCENARIO != unpinned ]] || exit 0
+    [[ $SCENARIO != broken-json ]] || { echo 'secretFixtureToken'; exit 0; }
     [[ $SCENARIO != malformed ]] || { echo '{"verify-explorer.bigname-commit":"wrong"}'; exit 0; }
     echo '{"verify-explorer.bigname-commit":"1f7eeebc7942637361aa781738bb8f2b5f5bbddd"}' ;;
   *) touch "$VERIFY_EXPLORER_HOME/unexpected"; exit 1 ;;
@@ -120,6 +121,12 @@ for (const [scenario, reason] of [
     assert.doesNotMatch(message, /docker pull|docker-compose.bigname.yml build/)
   })
 }
+
+it('redacts malformed image inspection output before reserving ports', (test) => {
+  const message = launch(test, 'broken-json')
+  assert.doesNotMatch(message, /secretFixtureToken/)
+  assert.match(message, /Unexpected bigname build labels/)
+})
 
 it('proceeds to the one-port limit with all images cached', (test) => {
   const message = launch(test, 'cached', '--no-app')

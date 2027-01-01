@@ -115,6 +115,7 @@ function stackFixture(context, status = 'ready', indexed = 163) {
     case "$1" in
     context) echo unix:///fixture ;;
     info) echo fixture ;;
+    logs) if [ -f "$HOME/terminal" ]; then echo 'chain supervisor stopped after a terminal error'; fi ;;
     container) case "$2" in
       ls)
         case "$*" in *HealthStatus*) ;; *) exit 0 ;; esac
@@ -152,6 +153,30 @@ it('accepts an idle degraded fork only once bigname reaches the exact head', (co
   assert.match(result.stdout, /indexed_block 163, status degraded/)
   assert.match(result.stdout, /indexed_block 164, status degraded/)
 })
+for (const [from, to, reason] of [
+  ['forkBlockNumber:100', 'forkBlockNumber:101', /Unexpected Anvil fork block/],
+  ["'0x64'", "'0x65'", /Unexpected Anvil finality depth/],
+  ["'0xaa36a7'", "'0x1'", /Unexpected chain ID/],
+]) {
+  it(`rejects a mismatched fork before waiting for indexing: ${reason}`, (context) => {
+    const { verify, id, setup } = stackFixture(context)
+    writeFileSync(setup, readFileSync(setup, 'utf8').replace(from, to))
+    const result = verify('status', id)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, reason)
+    assert.doesNotMatch(result.stdout, /indexed_block/)
+  })
+}
+
+it('fails before waiting for indexing when the runner reports a terminal error', (context) => {
+  const { verify, id, options } = stackFixture(context)
+  writeFileSync(join(options.env.HOME, 'terminal'), '')
+  const result = verify('status', id)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /bigname runner stopped/)
+  assert.doesNotMatch(result.stdout, /indexed_block/)
+})
+
 it('allows bigname to catch up after a transaction', (context) => {
   const { verify, id } = stackFixture(context)
   const result = verify('status', id)
