@@ -180,21 +180,56 @@ export function down(run: Run) {
   )
 }
 
-function list(run: Run, kind: string, ...labels: readonly string[]) {
-  const filters = [`com.docker.compose.project=${run.project}`, ...labels]
-  return docker(
+function parse(text: string, failure: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(failure)
+  }
+}
+
+// Keep cleanup independent of HealthStatus so a CLI downgrade cannot strand a fork.
+function list(run: Run, kind: string, withHealth = false) {
+  const fields = [
+    kind === 'container' ? '.ID' : '.Name',
+    `(.Label "${label(run)}")`,
+  ]
+  if (withHealth)
+    fields.push(
+      '(.Label "com.docker.compose.service")',
+      '.State',
+      '.HealthStatus',
+    )
+  const format = `[${fields.map((field) => `{{json ${field}}}`).join(',')}]`
+  const output = docker(
     [
       kind,
       'ls',
-      ...(kind === 'container'
-        ? ['-a', '--no-trunc', '-q']
-        : ['--format', '{{.Name}}']),
-      ...filters.flatMap((label) => ['--filter', `label=${label}`]),
+      ...(kind === 'container' ? ['-a', '--no-trunc'] : []),
+      '--filter',
+      `label=com.docker.compose.project=${run.project}`,
+      '--format',
+      format,
     ],
     `Could not list the project's ${kind} objects.`,
   )
-    .split(/\s+/)
-    .filter(Boolean)
+  if (!output) return []
+  return output.split('\n').map((line) => {
+    const failure = `Invalid Docker ${kind} listing.`
+    const row = parse(line, failure)
+    if (
+      !Array.isArray(row) ||
+      row.length !== fields.length ||
+      !row.every((value) => typeof value === 'string')
+    )
+      throw new Error(failure)
+    const [id, owner, name = '', state = '', health = '']: readonly string[] =
+      row
+    if (!id) throw new Error(failure)
+    if (owner !== run.id)
+      throw new Error(`Foreign ${kind} in the project. Cleanup refused.`)
+    return { id, name, state, health }
+  })
 }
 
 // Compose scopes private networks and volumes as <project>_<key>, even when labels are missing.
@@ -210,19 +245,30 @@ function checkNames(run: Run, kind: string, owned: readonly string[]) {
     )
 }
 
-export function inventory(run: Run, shouldCheckNames = false) {
-  return ['container', 'network', 'volume'].map((kind) => {
-    const ids = list(run, kind)
-    const own = list(run, kind, `${label(run)}=${run.id}`)
-    if (ids.some((id) => !own.includes(id)))
-      throw new Error(`Foreign ${kind} in the project. Cleanup refused.`)
-    if (shouldCheckNames && kind !== 'container') checkNames(run, kind, own)
-    return { kind, ids }
-  })
+export function inspectProject(run: Run, purpose: 'status' | 'lifecycle') {
+  const containers = list(run, 'container', purpose === 'status')
+  const networks = list(run, 'network')
+  const volumes = list(run, 'volume')
+  if (purpose === 'lifecycle') {
+    checkNames(
+      run,
+      'network',
+      networks.map(({ id }) => id),
+    )
+    checkNames(
+      run,
+      'volume',
+      volumes.map(({ id }) => id),
+    )
+  }
+  return {
+    containers,
+    hasResources: containers.length + networks.length + volumes.length > 0,
+  }
 }
 
 export function requireEmptyProject(run: Run) {
-  if (inventory(run, true).some((group) => group.ids.length))
+  if (inspectProject(run, 'lifecycle').hasResources)
     throw new Error('The Compose project already exists.')
   const containers = docker(
     ['container', 'ls', '-aq', '--filter', `name=^/${run.project}-`],
@@ -231,46 +277,79 @@ export function requireEmptyProject(run: Run) {
   if (containers) throw new Error('Private container name is occupied.')
 }
 
-export function runningService(run: Run, service: string) {
-  const ids = list(
-    run,
-    'container',
-    `${label(run)}=${run.id}`,
-    `com.docker.compose.service=${service}`,
-  )
-  const [id] = ids
-  if (!id || ids.length !== 1)
+type Container = {
+  readonly id: string
+  readonly name: string
+  readonly state: string
+  readonly health: string
+}
+
+function serviceId(containers: readonly Container[], service: string) {
+  const matches = containers.filter(({ name }) => name === service)
+  const [item] = matches
+  if (!item || matches.length !== 1)
     throw new Error(`Expected one private ${service} container.`)
-  return id
-}
-
-export function forkServices(run: Run) {
-  const names = [
-    'upstream-cache',
-    'bigname-postgres',
-    'bigname-rpc',
-    'bigname-runner',
-    'bigname-api',
-  ]
-  if (!run.isNative) names.push('anvil')
-  return Object.fromEntries(
-    names.map((name) => [name, runningService(run, name)]),
+  if (
+    item.state !== 'running' ||
+    !['healthy', 'none', ''].includes(item.health)
   )
+    throw new Error(`Private ${service} is stopped or unhealthy.`)
+  return item.id
 }
 
-export function checkRunning(services: Readonly<Record<string, string>>) {
-  const states = docker(
-    [
-      'inspect',
-      '-f',
-      '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}',
-      ...Object.values(services),
-    ],
-    'Cannot inspect private fork services.',
-  ).split('\n')
-  for (const [index, name] of Object.keys(services).entries()) {
-    const state = states[index]
-    if (state !== 'true healthy' && state !== 'true none')
-      throw new Error(`Private ${name} is stopped or unhealthy.`)
+export function runningService(run: Run, service: string) {
+  return serviceId(list(run, 'container', true), service)
+}
+
+export function validateServices(
+  containers: readonly Container[],
+  isNative: boolean,
+) {
+  for (const service of ['upstream-cache', 'bigname-postgres', 'bigname-rpc'])
+    serviceId(containers, service)
+  return {
+    anvil: isNative ? undefined : serviceId(containers, 'anvil'),
+    api: serviceId(containers, 'bigname-api'),
+    runner: serviceId(containers, 'bigname-runner'),
   }
+}
+
+type Binding = {
+  readonly id: string
+  readonly port: number
+  readonly host: number
+}
+
+export function validateBindings(output: string, expected: readonly Binding[]) {
+  const failure = 'Private fork ports changed.'
+  const rows = output.split('\n')
+  if (rows.length !== expected.length) throw new Error(failure)
+  for (const { id, port, host } of expected) {
+    const row = rows.find((line) => line.startsWith(`${id} `))
+    if (!row) throw new Error(failure)
+    const ports = parse(row.slice(id.length + 1), failure)
+    if (!ports || typeof ports !== 'object') throw new Error(failure)
+    const listeners: unknown = Reflect.get(ports, `${port}/tcp`)
+    if (
+      !Array.isArray(listeners) ||
+      listeners.length !== 1 ||
+      listeners[0]?.HostIp !== '127.0.0.1' ||
+      listeners[0]?.HostPort !== String(host)
+    )
+      throw new Error(failure)
+  }
+}
+
+export function checkBindings(expected: readonly Binding[]) {
+  const output = docker(
+    [
+      'container',
+      'inspect',
+      '--format',
+      '{{.ID}} {{json .NetworkSettings.Ports}}',
+      ...expected.map(({ id }) => id),
+    ],
+    'Cannot inspect private fork ports.',
+  )
+  validateBindings(output, expected)
 }

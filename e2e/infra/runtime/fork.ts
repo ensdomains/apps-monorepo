@@ -13,15 +13,15 @@ import { promisify } from 'node:util'
 import { checkDeployment, consumers } from './deployment.ts'
 import {
   bignameImage,
-  checkRunning,
+  checkBindings,
   docker,
   down,
-  forkServices,
-  inventory,
+  inspectProject,
   requireBignameImage,
   requireEmptyProject,
   runningService,
   up,
+  validateServices,
 } from './docker.ts'
 import { forkClients, seedFork } from './seed.ts'
 
@@ -80,7 +80,7 @@ function save(path: string, run: Run, status: 'ready' | 'stopped') {
 async function cleanup(path: string, run: Run) {
   if (!run.engineId || engine() !== run.engineId)
     throw new Error('Docker engine changed. Cleanup refused.')
-  const resources = inventory(run, true)
+  const { hasResources } = inspectProject(run, 'lifecycle')
   if (run.isNative) {
     await nativeAnvil('stop', path, run)
     rmSync(join(dirname(path), 'native-foundry'), {
@@ -88,8 +88,8 @@ async function cleanup(path: string, run: Run) {
       force: true,
     })
   }
-  if (resources.some((group) => group.ids.length)) await down(run)
-  if (inventory(run, true).some((group) => group.ids.length))
+  if (hasResources) await down(run)
+  if (inspectProject(run, 'lifecycle').hasResources)
     throw new Error('Private resources remain. Retry down.')
   save(path, run, 'stopped')
 }
@@ -120,28 +120,16 @@ async function waitFor(
   throw new Error(`Timed out waiting for ${description}.`)
 }
 
-export function checkApiPort(
-  run: Run,
-  api = runningService(run, 'bigname-api'),
-) {
-  if (
-    docker(['port', api, '3000'], 'Cannot inspect bigname.') !==
-    `127.0.0.1:${run.apiPort}`
-  )
-    throw new Error('Private fork ports changed.')
-}
-
 function checkServices(run: Run) {
-  const services = forkServices(run)
-  const { anvil } = services
-  if (
-    anvil &&
-    docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
-      `127.0.0.1:${run.anvilPort}`
+  const { containers } = inspectProject(run, 'status')
+  const { anvil, api, runner } = validateServices(
+    containers,
+    Boolean(run.isNative),
   )
-    throw new Error('Private fork ports changed.')
-  checkApiPort(run, services['bigname-api'])
-  return services
+  const bindings = [{ id: api, port: 3000, host: run.apiPort }]
+  if (anvil) bindings.push({ id: anvil, port: 8545, host: run.anvilPort })
+  checkBindings(bindings)
+  return runner
 }
 
 async function health(run: Run, signal: AbortSignal, runner?: string) {
@@ -268,24 +256,19 @@ async function start({
     } else {
       await up(run, signal, 'anvil')
       const anvil = runningService(run, 'anvil')
-      if (
-        docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
-        `127.0.0.1:${run.anvilPort}`
-      )
-        throw new Error('Wrong Anvil binding.')
+      checkBindings([{ id: anvil, port: 8545, host: run.anvilPort }])
     }
     const wallet = await seedFork(run, accountCount, signal)
     onSeeded?.(wallet)
     console.log('Wallet funded. Waiting for bigname to index the fork…')
-    inventory(run, true)
+    inspectProject(run, 'lifecycle')
     await up(run, signal, 'bigname-runner', 'bigname-api')
-    const services = checkServices(run)
     await waitFor(
       signal,
       'bigname to reach the head',
       indexerTimeoutSeconds,
       (bounded) => {
-        checkRunning(services)
+        checkServices(run)
         return health(run, bounded)
       },
     )
@@ -333,11 +316,8 @@ export async function manageFork(
   }
   const run = readReadyFork(path, identity)
   if (engine() !== run.engineId) throw new Error('The chain is not ready.')
-  inventory(run)
   if (run.isNative) await nativeAnvil('status', path, run, '', signal)
-  await waitFor(signal, 'bigname to reach the head', 10, (bounded) => {
-    const services = checkServices(run)
-    checkRunning(services)
-    return health(run, bounded, services['bigname-runner'])
-  })
+  await waitFor(signal, 'bigname to reach the head', 10, (bounded) =>
+    health(run, bounded, checkServices(run)),
+  )
 }

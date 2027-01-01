@@ -28,8 +28,12 @@ function fixture(context, response = 'exit 90') {
     'docker',
     `case "$1" in
     context) echo unix:///fixture ;;
-    info|container) echo fixture ;;
-    port) echo 127.0.0.1:26607 ;;
+    info) echo fixture ;;
+    container) case "$2" in
+      ls) echo '["anvil","${id}","anvil","running","healthy"]'
+          echo '["api","${id}","bigname-api","running","healthy"]' ;;
+      inspect) echo 'api {"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":"26607"}]}' ;;
+    esac ;;
     exec) ${response} ;;
     *) exit 90 ;;
   esac`,
@@ -86,7 +90,7 @@ function fixture(context, response = 'exit 90') {
   return { id, run, verify, bin, setup, options }
 }
 
-function stackFixture(context, status = 'ready') {
+function stackFixture(context, status = 'ready', indexed = 163) {
   const state = fixture(context)
   const { run, bin, setup } = state
   const file = join(run, 'run.json')
@@ -107,21 +111,29 @@ function stackFixture(context, status = 'ready') {
   )
   bin(
     'docker',
-    `case "$1" in
+    `echo "$1 $2" >> "$HOME/calls"
+    case "$1" in
     context) echo unix:///fixture ;;
     info) echo fixture ;;
-    container) for arg in "$@"; do case "$arg" in *compose.service=*) echo "\${arg##*=}" ;; esac; done ;;
-    port) case "$2" in anvil) echo 127.0.0.1:26606 ;; *) echo 127.0.0.1:26607 ;; esac ;;
-    inspect) for service in "$@"; do case "$service" in
-      upstream-cache|bigname-runner|anvil|bigname-api|bigname-postgres|bigname-rpc)
-        if [ -f "$HOME/$service" ]; then cat "$HOME/$service"; else echo 'true healthy'; fi ;;
-    esac; done ;;
+    container) case "$2" in
+      ls)
+        case "$*" in *HealthStatus*) ;; *) exit 0 ;; esac
+        for service in upstream-cache bigname-runner anvil bigname-api bigname-postgres bigname-rpc; do
+          if [ -f "$HOME/$service" ]; then cat "$HOME/$service"; else
+            printf '["%s","${session.id}","%s","running","healthy"]\\n' "$service" "$service"
+          fi
+        done
+        echo '["init","${session.id}","bigname-init","exited",""]' ;;
+      inspect)
+        echo 'bigname-api {"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":"26607"}]}'
+        echo 'anvil {"8545/tcp":[{"HostIp":"127.0.0.1","HostPort":"26606"}]}' ;;
+    esac ;;
   esac`,
   )
   writeFileSync(
     setup,
     `
-    let indexed=163
+    let indexed=${indexed}
     globalThis.fetch=async (url,options)=>{
       if(String(url).includes('/v1/status')) return Response.json({data:{status:${JSON.stringify(status)},chains:{11155111:{indexed_block:indexed++}}}})
       const {id,method,params}=JSON.parse(options.body)
@@ -146,18 +158,35 @@ it('allows bigname to catch up after a transaction', (context) => {
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /indexed_block 164/)
 })
-for (const [service, state] of [
-  ['upstream-cache', 'false none'],
-  ['bigname-postgres', 'true unhealthy'],
+for (const [service, status, health] of [
+  ['upstream-cache', 'exited', ''],
+  ['bigname-postgres', 'running', 'unhealthy'],
+  ['bigname-runner', 'restarting', ''],
+  ['bigname-api', 'running', 'starting'],
 ]) {
   it(`rejects a failed ${service} even when the head is local`, (context) => {
     const { verify, id, options } = stackFixture(context)
-    writeFileSync(join(options.env.HOME, service), `${state}\n`)
+    writeFileSync(
+      join(options.env.HOME, service),
+      `${JSON.stringify([service, id, service, status, health])}\n`,
+    )
     const result = verify('status', id)
     assert.equal(result.status, 1)
     assert.match(result.stderr, new RegExp(service))
   })
 }
+it('checks all services and bindings in six Docker calls after context selection', (context) => {
+  const { verify, id, options } = stackFixture(context, 'ready', 164)
+  const result = verify('status', id)
+  assert.equal(result.status, 0, result.stderr)
+  const calls = readFileSync(join(options.env.HOME, 'calls'), 'utf8')
+    .trim()
+    .split('\n')
+  assert.ok(
+    calls.filter((call) => !call.startsWith('context ')).length <= 6,
+    calls.join('\n'),
+  )
+})
 it('leaves a responding chain alone and reclaims it once unreachable', (context) => {
   const { verify, file, setup, bin } = stackFixture(context)
   bin('lsof', 'exit 1')
@@ -333,8 +362,15 @@ it('refuses inspection after losing a port claim', (context) => {
 for (const [action, override, reason] of [
   ['cast', 'info) echo changed', /engine changed/],
   ['cast', 'container) true', /Expected one private anvil/],
-  ['cast', 'container) echo one two', /Expected one private anvil/],
-  ['api', 'port) echo 127.0.0.1:26608', /ports changed/],
+  ['cast', 'container) echo one two', /Invalid Docker/],
+  [
+    'api',
+    `container) case "$2" in
+    ls) echo '["api","20260101T000000Z-stack-26605-10000","bigname-api","running","healthy"]' ;;
+    inspect) echo 'api {"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":"26608"}]}' ;;
+    esac`,
+    /ports changed/,
+  ],
 ]) {
   it(`refuses ${action} with ${override}`, (context) => {
     const { id, bin, verify } = fixture(context)

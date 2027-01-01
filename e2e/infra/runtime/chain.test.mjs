@@ -214,11 +214,12 @@ case "$1 $2" in
     esac
     [ "$1" = network ] && exit 0
     [ -f "$HOME/clean" ] && exit 0
-    case "$*" in *verify-chain.run*) exit 0 ;; *) echo other ;; esac ;;
+    echo '["other","another-run"]' ;;
   'container ls')
     case "$*" in
       *name=*) [ ! -f "$HOME/container" ] || echo "${run.project}-anvil-1" ;;
-      *) [ -f "$HOME/done" ] || echo owned ;;
+      *HealthStatus*) [ -f "$HOME/start" ] ;;
+      *) [ -f "$HOME/done" ] || echo '["owned","${id}"]' ;;
     esac ;;
   *) exit 2 ;;
 esac

@@ -9,13 +9,12 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { localDocker, runningService } from '../../e2e/infra/runtime/docker.ts'
 import {
-  checkApiPort,
-  engine,
-  nativeAnvil,
-  type Run,
-} from '../../e2e/infra/runtime/fork.ts'
+  checkBindings,
+  localDocker,
+  runningService,
+} from '../../e2e/infra/runtime/docker.ts'
+import { engine, nativeAnvil, type Run } from '../../e2e/infra/runtime/fork.ts'
 import { message, read, root, timestamp, usage, write } from './session.ts'
 
 const extensions: Record<string, string> = {
@@ -260,7 +259,14 @@ export async function chainCommand(
   const url = `http://127.0.0.1:${run.apiPort}${args[0]}`
   let text = action === 'api' ? `GET ${url}\n` : `$ cast ${args.join(' ')}\n`
   try {
-    if (action === 'api') checkApiPort(run)
+    if (action === 'api')
+      checkBindings([
+        {
+          id: runningService(run, 'bigname-api'),
+          port: 3000,
+          host: run.apiPort,
+        },
+      ])
     const { code, output } =
       action === 'api'
         ? await api(url, signal)
