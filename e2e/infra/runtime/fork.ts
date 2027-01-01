@@ -13,10 +13,13 @@ import { promisify } from 'node:util'
 import { checkDeployment, consumers } from './deployment.ts'
 import {
   bignameImage,
+  checkRunning,
   docker,
+  down,
   forkServices,
   inventory,
   requireBignameImage,
+  requireEmptyProject,
   runningService,
   up,
 } from './docker.ts'
@@ -77,7 +80,7 @@ function save(path: string, run: Run, status: 'ready' | 'stopped') {
 async function cleanup(path: string, run: Run) {
   if (!run.engineId || engine() !== run.engineId)
     throw new Error('Docker engine changed. Cleanup refused.')
-  const resources = inventory(run)
+  const resources = inventory(run, true)
   if (run.isNative) {
     await nativeAnvil('stop', path, run)
     rmSync(join(dirname(path), 'native-foundry'), {
@@ -85,14 +88,8 @@ async function cleanup(path: string, run: Run) {
       force: true,
     })
   }
-  for (const { kind, ids } of resources) {
-    if (ids.length)
-      docker(
-        [kind, 'rm', ...(kind === 'container' ? ['-f', '-v'] : []), ...ids],
-        `Could not remove private ${kind} objects. Retry down.`,
-      )
-  }
-  if (inventory(run).some((group) => group.ids.length))
+  if (resources.some((group) => group.ids.length)) await down(run)
+  if (inventory(run, true).some((group) => group.ids.length))
     throw new Error('Private resources remain. Retry down.')
   save(path, run, 'stopped')
 }
@@ -134,14 +131,9 @@ export function checkApiPort(
     throw new Error('Private fork ports changed.')
 }
 
-async function health(
-  run: Run,
-  signal: AbortSignal,
-  shouldLogDiagnostics = false,
-) {
+function checkServices(run: Run) {
   const services = forkServices(run)
-  if (!services) return false
-  const { anvil, 'bigname-runner': runner } = services
+  const { anvil } = services
   if (
     anvil &&
     docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
@@ -149,11 +141,15 @@ async function health(
   )
     throw new Error('Private fork ports changed.')
   checkApiPort(run, services['bigname-api'])
+  return services
+}
+
+async function health(run: Run, signal: AbortSignal, runner?: string) {
   const { publicClient } = forkClients(run.anvilPort, signal)
   if ((await publicClient.getChainId()) !== run.chainId)
     throw new Error('Unexpected chain ID.')
   const head = await publicClient.getBlockNumber({ cacheTime: 0 })
-  if (shouldLogDiagnostics) {
+  if (runner) {
     const info = await publicClient.request<{
       Method: 'anvil_nodeInfo'
       Parameters: never
@@ -197,7 +193,7 @@ async function health(
   } | null
   const indexed = BigInt(view?.data?.chains?.[run.chainId]?.indexed_block ?? 0)
   const status = view?.data?.status
-  if (shouldLogDiagnostics)
+  if (runner)
     console.log(
       `bigname: indexed_block ${indexed}, status ${status ?? 'unreachable'}`,
     )
@@ -213,6 +209,7 @@ type ForkOptions = {
   readonly path: string
   readonly identity: Identity
   readonly accountCount: 2 | 4 | readonly string[]
+  readonly onPrepared?: () => void
   readonly onSeeded?: (wallet: Awaited<ReturnType<typeof seedFork>>) => void
   readonly signal: AbortSignal
   readonly indexerTimeoutSeconds?: number
@@ -223,6 +220,7 @@ async function start({
   identity,
   accountCount,
   signal,
+  onPrepared,
   onSeeded,
   indexerTimeoutSeconds = 900,
 }: ForkOptions) {
@@ -253,13 +251,14 @@ async function start({
     engineId,
     status: 'starting',
   }
-  if (inventory(run).some((group) => group.ids.length))
-    throw new Error('The Compose project already exists.')
+  requireEmptyProject(run)
   writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
   try {
+    // Persist the handoff before Compose can create the first resource.
+    onPrepared?.()
     signal.throwIfAborted()
     if (run.isNative) {
-      up(run, 'upstream-cache')
+      await up(run, signal, 'upstream-cache')
       const cache = runningService(run, 'upstream-cache')
       const binding = docker(
         ['port', cache, '8548'],
@@ -267,18 +266,8 @@ async function start({
       )
       await nativeAnvil('start', path, run, binding, signal)
     } else {
-      up(run, 'anvil')
+      await up(run, signal, 'anvil')
       const anvil = runningService(run, 'anvil')
-      await waitFor(
-        signal,
-        'Anvil',
-        180,
-        () =>
-          docker(
-            ['inspect', '-f', '{{.State.Health.Status}}', anvil],
-            'Cannot inspect Anvil.',
-          ) === 'healthy',
-      )
       if (
         docker(['port', anvil, '8545'], 'Cannot inspect Anvil.') !==
         `127.0.0.1:${run.anvilPort}`
@@ -288,12 +277,17 @@ async function start({
     const wallet = await seedFork(run, accountCount, signal)
     onSeeded?.(wallet)
     console.log('Wallet funded. Waiting for bigname to index the fork…')
-    up(run, 'bigname-runner', 'bigname-api')
+    inventory(run, true)
+    await up(run, signal, 'bigname-runner', 'bigname-api')
+    const services = checkServices(run)
     await waitFor(
       signal,
       'bigname to reach the head',
       indexerTimeoutSeconds,
-      (bounded) => health(run, bounded),
+      (bounded) => {
+        checkRunning(services)
+        return health(run, bounded)
+      },
     )
     save(path, run, 'ready')
   } catch (error) {
@@ -341,7 +335,9 @@ export async function manageFork(
   if (engine() !== run.engineId) throw new Error('The chain is not ready.')
   inventory(run)
   if (run.isNative) await nativeAnvil('status', path, run, '', signal)
-  await waitFor(signal, 'bigname to reach the head', 10, (bounded) =>
-    health(run, bounded, true),
-  )
+  await waitFor(signal, 'bigname to reach the head', 10, (bounded) => {
+    const services = checkServices(run)
+    checkRunning(services)
+    return health(run, bounded, services['bigname-runner'])
+  })
 }

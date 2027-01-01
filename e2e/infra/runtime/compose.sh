@@ -15,7 +15,7 @@ mounted_foundry_works() {
 # Linux binaries can run on the private Compose network with the existing RPC alias.
 if [[ ${VERIFY_NATIVE:-0} == 1 ]]; then
   files+=(-f "$infra/docker-compose.native.yml")
-elif [[ $OSTYPE == linux* && -f $infra/docker-compose.foundry.yml ]] &&
+elif [[ $1 != down && $OSTYPE == linux* && -f $infra/docker-compose.foundry.yml ]] &&
   VERIFY_ANVIL=$(type -P anvil) && VERIFY_CAST=$(type -P cast) &&
   { [[ $1 == config ]] || mounted_foundry_works; }; then
   export VERIFY_ANVIL VERIFY_CAST

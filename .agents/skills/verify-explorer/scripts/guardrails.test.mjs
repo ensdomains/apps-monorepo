@@ -174,11 +174,30 @@ it('leaves a responding chain alone and reclaims it once unreachable', (context)
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'stopped')
 })
 for (const action of ['stop', 'cleanup']) {
-  it(`releases only the acquired ports of an interrupted reservation via ${action}`, (context) => {
+  it(`retains claims via ${action} when a starting fork loses its manifest`, (context) => {
     const { verify, file, session, run, options } = stackFixture(context)
     writeFileSync(
       file,
       JSON.stringify({ ...session, status: 'starting', readyAt: undefined }),
+    )
+    rmSync(join(run, 'chain.json'))
+    const claim = (port) =>
+      join(options.env.HOME, 'slots', String(port), 'claim')
+    if (action === 'cleanup') writeFileSync(claim(26607), 'replacement')
+    const result =
+      action === 'stop'
+        ? verify('stop', session.id)
+        : verify('explorer', 'cleanup')
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, /Missing chain.json|lost port ownership/)
+    assert.equal(readFileSync(claim(26605), 'utf8'), run)
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).status, 'starting')
+  })
+  it(`releases only the acquired ports of an interrupted reservation via ${action}`, (context) => {
+    const { verify, file, session, run, options } = stackFixture(context)
+    writeFileSync(
+      file,
+      JSON.stringify({ ...session, status: 'reserving', readyAt: undefined }),
     )
     rmSync(join(run, 'chain.json'))
     const claim = (port) =>
@@ -199,7 +218,7 @@ it('cleans interrupted chain-only startup before the manifest exists', (context)
   const { verify, file, session, run } = stackFixture(context)
   writeFileSync(
     file,
-    JSON.stringify({ ...session, status: 'starting', readyAt: undefined }),
+    JSON.stringify({ ...session, status: 'reserving', readyAt: undefined }),
   )
   rmSync(join(run, 'chain.json'))
   assert.equal(verify('explorer', 'cleanup').status, 0)

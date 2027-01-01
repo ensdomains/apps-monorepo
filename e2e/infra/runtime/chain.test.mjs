@@ -195,18 +195,31 @@ function fixture({ isolated = false, env = {} } = {}) {
 echo "$*" >> "$HOME/commands"
 if [ "$1" != context ] && { [ "$DOCKER_HOST" != unix:///example.sock ] || [ -n "$DOCKER_CONTEXT" ]; }; then exit 77; fi
 case "$1 $2" in
-  'compose --env-file') [ -f "$HOME/start" ] ;;
+  'compose --env-file')
+    case "$*" in
+      *" down "*)
+        [ ! -f "$HOME/fail-down" ] || exit 1
+        [ -f "$HOME/remain" ] || echo done > "$HOME/done" ;;
+      *) [ -f "$HOME/start" ] ;;
+    esac ;;
   'context inspect') if [ "$DOCKER_CONTEXT" = remote ]; then echo tcp://invalid; else echo unix:///example.sock; fi ;;
   'info --format') echo test-engine ;;
   'info ') exit 0 ;;
   'image inspect')
     [ -f "$HOME/image" ] || exit 1
     while read -r line; do echo "$line"; done < "$HOME/image" ;;
-  'volume ls') [ -f "$HOME/clean" ] && exit 0
+  'volume ls'|'network ls')
+    case "$*" in
+      *name=*) if [ -f "$HOME/$1" ]; then read -r name < "$HOME/$1"; echo "$name"; fi; exit 0 ;;
+    esac
+    [ "$1" = network ] && exit 0
+    [ -f "$HOME/clean" ] && exit 0
     case "$*" in *verify-chain.run*) exit 0 ;; *) echo other ;; esac ;;
-  'container ls') [ -f "$HOME/done" ] || echo owned ;;
-  'container rm') echo done > "$HOME/done" ;;
-  'network ls') exit 0 ;;
+  'container ls')
+    case "$*" in
+      *name=*) [ ! -f "$HOME/container" ] || echo "${run.project}-anvil-1" ;;
+      *) [ -f "$HOME/done" ] || echo owned ;;
+    esac ;;
   *) exit 2 ;;
 esac
 `,
@@ -318,7 +331,7 @@ test('up rejects an incompatible checkout before starting Compose', () => {
     assert.match(launch().stderr, /Expected one private anvil container/)
     assert.match(
       state.calls(),
-      /^compose .* up -d --no-build --pull never .*anvil$/m,
+      /^compose .* up -d --no-build --pull never .*--wait --wait-timeout 180 anvil$/m,
     )
     assert.doesNotMatch(state.calls(), /^(pull|build) /m)
   } finally {
@@ -460,6 +473,48 @@ test('a missing image reports the manual build without launching or creating a m
   }
 })
 
+for (const [kind, resource] of [
+  ['container', 'anvil'],
+  ['volume', 'bigname-data'],
+  ['network', 'e2e'],
+]) {
+  test(`refuses an occupied ${kind} name outside Compose ownership`, (t) => {
+    const state = fixture()
+    t.after(state.dispose)
+    writeFileSync(join(state.root, kind), `${run.project}_${resource}\n`)
+    for (const flag of ['clean', 'done', 'start'])
+      writeFileSync(join(state.root, flag), '')
+    writeFileSync(
+      join(state.root, 'image'),
+      `${JSON.stringify({ 'verify-explorer.bigname-commit': revision })}\n`,
+    )
+    assert.match(state.invoke('up', '26551', '26552').stderr, /occupied/)
+    assert.equal(existsSync(state.manifest), false)
+    if (kind !== 'container') {
+      writeFileSync(state.manifest, JSON.stringify(run))
+      assert.match(state.invoke('down').stderr, /occupied/)
+    }
+    assert.doesNotMatch(state.calls(), / (up|down) /)
+  })
+}
+
+for (const flag of ['fail-down', 'remain']) {
+  test(`keeps teardown retryable after ${flag}`, (t) => {
+    const state = fixture()
+    t.after(state.dispose)
+    writeFileSync(state.manifest, JSON.stringify(run))
+    writeFileSync(join(state.root, 'clean'), '')
+    writeFileSync(join(state.root, flag), '')
+    assert.equal(state.invoke('down').status, 1)
+    assert.equal(
+      JSON.parse(readFileSync(state.manifest, 'utf8')).status,
+      'ready',
+    )
+    rmSync(join(state.root, flag))
+    assert.equal(state.invoke('down').status, 0)
+  })
+}
+
 test('cleanup rejects a forged project, a changed engine and a foreign volume before removing containers', () => {
   const state = fixture()
   try {
@@ -472,7 +527,7 @@ test('cleanup rejects a forged project, a changed engine and a foreign volume be
       assert.match(state.invoke('down').stderr, expected)
       assert.equal(state.invoke('status').status, 1)
     }
-    assert.doesNotMatch(state.calls(), / rm /)
+    assert.doesNotMatch(state.calls(), / (rm|down) /)
     assert.equal(
       JSON.parse(readFileSync(state.manifest, 'utf8')).status,
       'ready',
@@ -527,13 +582,14 @@ test('down removes only owned objects, confirms empty state and tolerates a retr
         .filter((line) => line.startsWith('context inspect')).length,
       1,
     )
-    assert.deepEqual(
-      state
-        .calls()
-        .split('\n')
-        .filter((line) => line.includes(' rm ')),
-      ['container rm -f -v owned'],
-    )
+    const teardown = state
+      .calls()
+      .split('\n')
+      .filter((line) => line.includes(' down '))
+    assert.equal(teardown.length, 1)
+    assert.ok(teardown[0].includes(`-p ${run.project} `))
+    assert.match(teardown[0], / down --volumes$/)
+    assert.doesNotMatch(state.calls(), / rm /)
     assert.equal(
       JSON.parse(readFileSync(state.manifest, 'utf8')).status,
       'stopped',

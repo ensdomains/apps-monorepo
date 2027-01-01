@@ -58,7 +58,7 @@ type Session = {
   readonly port: number
   readonly claims: readonly number[]
   readonly url: string
-  readonly status: 'starting' | 'running' | 'stopped'
+  readonly status: 'reserving' | 'starting' | 'running' | 'stopped'
   readonly launcherPid: number
   readonly pid?: number
   readonly noApp: boolean // Persisted run.json key shared with existing sessions.
@@ -160,6 +160,7 @@ async function fork(
     indexerTimeoutSeconds,
     signal,
     accountCount: WALLETS,
+    onPrepared: () => save({ ...s, status: 'starting' }),
     onSeeded: ({ accounts, usdcBalance }) => {
       write(
         join(evidence, 'wallet-accounts.txt'),
@@ -218,7 +219,7 @@ async function reserve(
       claims,
       checkout: root,
       launcherPid: process.pid,
-      status: 'starting',
+      status: mode === 'stack' ? 'reserving' : 'starting',
       startedAt: new Date().toISOString(),
       head: git('rev-parse', 'HEAD'),
       fingerprint: fingerprint(),
@@ -409,7 +410,7 @@ async function stop(s: Session, isFromLauncher = false) {
   const hasManifest = existsSync(join(directory(s), 'chain.json'))
   const isReservationOnly =
     s.mode === 'stack' &&
-    s.status === 'starting' &&
+    s.status === 'reserving' &&
     !s.pid &&
     !s.readyAt &&
     !hasManifest &&
@@ -419,11 +420,7 @@ async function stop(s: Session, isFromLauncher = false) {
     s.claims.some((p) => read(claim(p)).trim() !== directory(s))
   )
     throw new Error('Run lost port ownership; refusing cleanup')
-  if (
-    s.mode === 'stack' &&
-    (s.status === 'running' || 'stack' in s) &&
-    !hasManifest
-  )
+  if (s.mode === 'stack' && !isReservationOnly && !hasManifest)
     throw new Error(
       'Missing chain.json for an existing fork; keeping port claims',
     )
@@ -612,7 +609,10 @@ export async function explorer(
   let s = await reserve(arg, Boolean(values['no-app']), signal)
   console.log(`RUN_DIR=${directory(s)}`)
   try {
-    if (s.mode === 'stack') await fork(s, 'up', signal, indexerTimeoutSeconds)
+    if (s.mode === 'stack') {
+      await fork(s, 'up', signal, indexerTimeoutSeconds)
+      s = { ...s, status: 'starting' }
+    }
     if (!s.noApp) {
       s = { ...s, pid: await startApp(s, signal) }
       save(s)
@@ -638,7 +638,8 @@ export async function explorer(
     console.log(`Session: ${s.id}`)
   } catch (error) {
     try {
-      await stop({ ...s, failure: message(error) }, true)
+      const current = s.status === 'reserving' ? load(directory(s)) : s
+      await stop({ ...current, failure: message(error) }, true)
     } catch (cleanup) {
       console.error(`Retry pnpm verify stop ${s.id}: ${message(cleanup)}`)
     }

@@ -33,11 +33,18 @@ function fixture(context) {
   writeFileSync(
     join(runtime, 'fork.ts'),
     `
-    import {writeFileSync} from 'node:fs'
-    export function manageFork(action,{path}){
+    import {rmSync,writeFileSync} from 'node:fs'
+    export function manageFork(action,{path,onPrepared}){
       if(action==='down'&&process.env.FAIL_CHAIN_DOWN)throw Error('cleanup failed')
       if(process.env.EXPECT_STATE&&!path.startsWith(process.env.EXPECT_STATE+'/'))throw Error('unexpected state')
       writeFileSync(path,'{}')
+      if(action==='up'){
+        onPrepared?.()
+        if(process.env.INTERRUPT==='fork'){
+          rmSync(path)
+          process.exit(77)
+        }
+      }
     }
   `,
   )
@@ -246,6 +253,17 @@ it('serializes final slot removal with a competing allocation', (context) => {
     existsSync(join(slot, 'owner')),
     existsSync(join(root, 'reclaimed')),
   )
+})
+
+it('keeps the slot after an interrupted fork loses its manifest', (context) => {
+  const { run, root, slot } = fixture(context)
+  const start = run(['manager', 'start', '--fork', '--slot', '3'], {
+    INTERRUPT: 'fork',
+  })
+  assert.equal(start.status, 77)
+  const [id] = readdirSync(join(root, 'state/instances'))
+  assert.match(run(['stop', id]).stderr, /Missing chain manifest/)
+  assert.equal(existsSync(join(slot, 'owner')), true)
 })
 
 for (const phase of ['metadata', 'ownership']) {

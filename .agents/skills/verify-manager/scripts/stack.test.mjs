@@ -98,8 +98,17 @@ for (const changes of [
   })
 }
 
-it('releases an owned pending launch without a child or a manifest', (context) => {
+it('retains a pending fork slot when its manifest disappears', (context) => {
   const { result, slot, instance } = stopFixture(context)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Missing chain manifest/)
+  assert.deepEqual({ slot, instance }, { slot: true, instance: true })
+})
+
+it('releases an owned reservation without a child or a manifest', (context) => {
+  const { result, slot, instance } = stopFixture(context, {
+    meta: { pgid: 'reserving' },
+  })
   assert.equal(result.status, 0)
   assert.deepEqual({ slot, instance }, { slot: false, instance: false })
 })

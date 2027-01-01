@@ -19,6 +19,12 @@ case "$1" in
  run) exit 127 ;;
  compose)
    case "$*" in *docker-compose.foundry.yml*) exit 12 ;; esac
+   case "$*" in
+     *" --wait --wait-timeout 180 anvil") ;;
+     *" --wait --wait-timeout 180 upstream-cache"|*" --wait --wait-timeout 180 bigname-runner bigname-api")
+       case "$*" in *docker-compose.native.yml*) ;; *) exit 13 ;; esac ;;
+     *) exit 14 ;;
+   esac
    [ "$SEPOLIA_FORK_URL" = https://private.invalid ] &&
    [ "$BIGNAME_UPSTREAM_RPC_URL" = https://archive.invalid ] &&
    [ "$ANVIL_FORK_URL" = http://upstream-cache:8548 ] ;;
@@ -33,7 +39,11 @@ esac`,
       '-e',
       `
     import {up,bignameImage} from './docker.ts'
-    up({id:'test',project:'verify-explorer-test',bignameImage,anvilPort:26601,apiPort:26602,forkBlock:123},'anvil')
+    const run={id:'test',project:'verify-explorer-test',bignameImage,anvilPort:26601,apiPort:26602,forkBlock:123}
+    const signal=new AbortController().signal
+    await up(run,signal,'anvil')
+    await up({...run,isNative:true},signal,'upstream-cache')
+    await up({...run,isNative:true},signal,'bigname-runner','bigname-api')
   `,
     ],
     {

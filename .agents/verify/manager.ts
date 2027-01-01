@@ -60,7 +60,7 @@ type Instance = {
   readonly slot: number
   readonly worktree: string
   readonly port: number
-  readonly pgid: number | 'pending'
+  readonly pgid: number | 'reserving' | 'pending'
   readonly stack: boolean // Persisted meta.json key shared with existing sessions.
   readonly url: string
   readonly network?: string
@@ -99,6 +99,7 @@ export async function managerFork(
   dir: string,
   signal: AbortSignal,
   port?: number,
+  onPrepared?: () => void,
 ) {
   const id = basename(dir)
   const match = /^m([0-9])-\d{8}T\d{6}Z-[0-9a-f]{4}$/.exec(id)
@@ -137,6 +138,7 @@ export async function managerFork(
         chainId: 11155111,
       },
       accountCount: 2,
+      onPrepared,
       signal,
     })
   } catch (error) {
@@ -163,11 +165,11 @@ async function stop(m: Instance, isLaunching = false) {
   const dir = directory(id)
   const record = owner(slot)
   const savedPid = Number(read(join(dir, 'pid')))
-  const pid = m.pgid === 'pending' ? savedPid : m.pgid
+  const pid = typeof m.pgid === 'number' ? m.pgid : savedPid
   const holder = Number(/^pid=(\d+)$/m.exec(record)?.[1])
   const isOwner = record === ownerText(holder, id)
   const hasManifest = existsSync(join(dir, 'chain.json'))
-  const isBeforeHandoff = m.launcherPid === holder || m.pgid === 'pending'
+  const isBeforeHandoff = m.launcherPid === holder || typeof m.pgid !== 'number'
   if (!isLaunching && isOwner && isBeforeHandoff && alive(holder))
     throw new Error('Launch still in progress')
   if (hasFork || hasManifest) {
@@ -190,7 +192,7 @@ async function stop(m: Instance, isLaunching = false) {
         throw new Error('Stack ownership changed; refusing to signal')
       usage('Invalid stack ownership')
     }
-    if (!isLaunching && !hasManifest && m.pgid !== 'pending')
+    if (!hasManifest && (m.pgid !== 'reserving' || pid))
       throw new Error('Missing chain manifest')
   }
   if (pid) await stopVite({ pid, port, config })
@@ -248,7 +250,7 @@ async function launch(
       worktree: root,
       started: new Date().toISOString(),
       url: `http://127.0.0.1:${port}`,
-      pgid: 'pending',
+      pgid: hasFork ? 'reserving' : 'pending',
       network: 'sepolia',
     }
     return instance
@@ -273,7 +275,10 @@ async function launch(
     mkdirSync(tmp, { recursive: true })
     if (hasFork) {
       console.log(`Starting private fork for ${id}`)
-      await managerFork('up', dir, signal, port)
+      await managerFork('up', dir, signal, port, () => {
+        m = { ...m, pgid: 'pending' }
+        write(meta(id), JSON.stringify(m))
+      })
     }
     const env = {
       ...appEnvironment(hasFork ? port : undefined),

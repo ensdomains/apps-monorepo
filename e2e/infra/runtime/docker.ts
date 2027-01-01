@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import type { Run } from './fork.ts'
 
 const environment = { PATH: process.env.PATH, HOME: process.env.HOME }
@@ -9,9 +10,8 @@ function invoke(
   args: readonly string[],
   failure: string,
   env: Readonly<NodeJS.ProcessEnv>,
-  command = 'docker',
 ) {
-  const result = spawnSync(command, args, {
+  const result = spawnSync('docker', args, {
     encoding: 'utf8',
     env,
     timeout: 120_000,
@@ -74,38 +74,82 @@ function label(run: Run) {
     : 'verify-chain.run'
 }
 
-export function up(run: Run, ...targets: readonly string[]) {
+async function compose(
+  run: Run,
+  args: readonly string[],
+  failure: string,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted()
   const infra = `${import.meta.dirname}/..`
-  invoke(
+  const child = spawn(
+    '/bin/bash',
     [
       `${import.meta.dirname}/compose.sh`,
       infra,
       `${infra}/docker-compose.verify.yml`,
       run.project,
+      ...args,
+    ],
+    {
+      stdio: 'ignore',
+      timeout: 210_000,
+      env: {
+        ...localDocker(),
+        SEPOLIA_FORK_URL: process.env.SEPOLIA_FORK_URL,
+        BIGNAME_UPSTREAM_RPC_URL: process.env.BIGNAME_UPSTREAM_RPC_URL,
+        ANVIL_FORK_URL: 'http://upstream-cache:8548',
+        SEPOLIA_FORK_BLOCK: String(run.forkBlock),
+        BIGNAME_IMAGE: run.bignameImage,
+        VERIFY_EPOCH_SLOTS: '32',
+        VERIFY_RUN: run.id,
+        VERIFY_LABEL: label(run),
+        VERIFY_NATIVE: run.isNative ? '1' : '0',
+        VERIFY_ANVIL_PORT: String(run.anvilPort),
+        VERIFY_API_PORT: String(run.apiPort),
+      },
+    },
+  )
+  const abort = () => child.kill('SIGTERM')
+  signal?.addEventListener('abort', abort, { once: true })
+  try {
+    const [code] = await once(child, 'close')
+    signal?.throwIfAborted()
+    if (code !== 0) throw new Error(failure)
+  } finally {
+    signal?.removeEventListener('abort', abort)
+  }
+}
+
+export function up(
+  run: Run,
+  signal: AbortSignal,
+  ...targets: readonly string[]
+) {
+  return compose(
+    run,
+    [
       'up',
       '-d',
       '--no-build',
       '--pull',
       'never',
       '--no-recreate',
+      '--wait',
+      '--wait-timeout',
+      '180',
       ...targets,
     ],
     `Compose could not start ${targets.join(', ')}. Check the local images and Compose 2.24.4+.`,
-    {
-      ...localDocker(),
-      SEPOLIA_FORK_URL: process.env.SEPOLIA_FORK_URL,
-      BIGNAME_UPSTREAM_RPC_URL: process.env.BIGNAME_UPSTREAM_RPC_URL,
-      ANVIL_FORK_URL: 'http://upstream-cache:8548',
-      SEPOLIA_FORK_BLOCK: String(run.forkBlock),
-      BIGNAME_IMAGE: run.bignameImage,
-      VERIFY_EPOCH_SLOTS: '32',
-      VERIFY_RUN: run.id,
-      VERIFY_LABEL: label(run),
-      VERIFY_NATIVE: run.isNative ? '1' : '0',
-      VERIFY_ANVIL_PORT: String(run.anvilPort),
-      VERIFY_API_PORT: String(run.apiPort),
-    },
-    '/bin/bash',
+    signal,
+  )
+}
+
+export function down(run: Run) {
+  return compose(
+    run,
+    ['down', '--volumes'],
+    'Compose teardown failed. Retry down.',
   )
 }
 
@@ -115,8 +159,9 @@ function list(run: Run, kind: string, ...labels: readonly string[]) {
     [
       kind,
       'ls',
-      ...(kind === 'container' ? ['-a', '--no-trunc'] : []),
-      '-q',
+      ...(kind === 'container'
+        ? ['-a', '--no-trunc', '-q']
+        : ['--format', '{{.Name}}']),
       ...filters.flatMap((label) => ['--filter', `label=${label}`]),
     ],
     `Could not list the project's ${kind} objects.`,
@@ -125,15 +170,38 @@ function list(run: Run, kind: string, ...labels: readonly string[]) {
     .filter(Boolean)
 }
 
-// Check every kind before deleting the first object.
-export function inventory(run: Run) {
+// Compose scopes private networks and volumes as <project>_<key>, even when labels are missing.
+function checkNames(run: Run, kind: string, owned: readonly string[]) {
+  const prefix = `${run.project}_`
+  const names = docker(
+    [kind, 'ls', '--filter', `name=${prefix}`, '--format', '{{.Name}}'],
+    `Cannot check private ${kind} names.`,
+  ).split(/\s+/)
+  if (names.some((name) => name.startsWith(prefix) && !owned.includes(name)))
+    throw new Error(
+      `Private ${kind} name is occupied. Refusing Compose operation.`,
+    )
+}
+
+export function inventory(run: Run, shouldCheckNames = false) {
   return ['container', 'network', 'volume'].map((kind) => {
     const ids = list(run, kind)
     const own = list(run, kind, `${label(run)}=${run.id}`)
     if (ids.some((id) => !own.includes(id)))
       throw new Error(`Foreign ${kind} in the project. Cleanup refused.`)
+    if (shouldCheckNames && kind !== 'container') checkNames(run, kind, own)
     return { kind, ids }
   })
+}
+
+export function requireEmptyProject(run: Run) {
+  if (inventory(run, true).some((group) => group.ids.length))
+    throw new Error('The Compose project already exists.')
+  const containers = docker(
+    ['container', 'ls', '-aq', '--filter', `name=^/${run.project}-`],
+    'Cannot check private container names.',
+  )
+  if (containers) throw new Error('Private container name is occupied.')
 }
 
 export function runningService(run: Run, service: string) {
@@ -158,21 +226,24 @@ export function forkServices(run: Run) {
     'bigname-api',
   ]
   if (!run.isNative) names.push('anvil')
-  const ids = names.map((name) => runningService(run, name))
+  return Object.fromEntries(
+    names.map((name) => [name, runningService(run, name)]),
+  )
+}
+
+export function checkRunning(services: Readonly<Record<string, string>>) {
   const states = docker(
     [
       'inspect',
       '-f',
       '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}',
-      ...ids,
+      ...Object.values(services),
     ],
     'Cannot inspect private fork services.',
   ).split('\n')
-  for (const [index, name] of names.entries()) {
+  for (const [index, name] of Object.keys(services).entries()) {
     const state = states[index]
-    if (state === 'true starting' && run.status === 'starting') return
     if (state !== 'true healthy' && state !== 'true none')
       throw new Error(`Private ${name} is stopped or unhealthy.`)
   }
-  return Object.fromEntries(names.map((name, i) => [name, ids[i]]))
 }
