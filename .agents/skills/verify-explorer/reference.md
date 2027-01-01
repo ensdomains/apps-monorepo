@@ -4,7 +4,7 @@
 
 - Every port this skill picks is inside `VERIFY_EXPLORER_PORTS` (default `26600-26649`): one port per dev or preview run, three per stack run (the app, Anvil, the bigname API). The other listeners of a preview take OS-picked loopback ports. Start servers only with `pnpm verify explorer start`.
 - Runs are isolated: each has its own port, its own slot (Vite cache, HOME, XDG folders, build output, Worker root) and no persisted Worker state. A stack run also has its own Compose project, network and volumes. Several runs of any mode can run at once from one checkout.
-- Use the local Docker engine for stack mode. Never prune or remove other projects, images or volumes.
+- Starting a stack requires Docker CLI 29.5.0+, Docker Compose 5.8.1+ and a local Docker engine. Never prune or remove other projects, images or volumes.
 - Write only inside the checkout and the system temp folder. Run state goes to `VERIFY_EXPLORER_HOME` (default `/tmp/verify-explorer`). Never install packages or browsers or download tools.
 - If images are missing, stop. Ask the Docker engine owner to pull missing shared images. Explain the [bigname build](#the-bigname-image) downloads, time and disk use before running the builder, and run it only at the owner's explicit request. Retry launch after setup.
 - Stop only your own sessions with `pnpm verify stop <session>`. Keep evidence and reusable caches. Never print the upstream URL or copy raw Docker output into evidence.

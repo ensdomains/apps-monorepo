@@ -9,11 +9,22 @@ const docker = `#!/bin/bash
 case "$*" in
   "context inspect "*) echo unix:///fixture ;;
   "info --format "*) echo engine ;;
+  "version --format "*)
+    case "$SCENARIO" in
+      old-cli) echo 29.4.9 ;;
+      offline) exit 1 ;;
+      malformed-cli) echo 29.bad.1 ;;
+      shared) echo 29.6.0 ;;
+      *) echo 29.5.0 ;;
+    esac ;;
   "compose version --short")
     case "$SCENARIO" in
-      invalid) echo 2.23.0 ;;
-      incomplete) echo 2.24 ;;
-      *) echo 2.24.4 ;;
+      invalid) echo 5.8.0 ;;
+      incomplete) echo 5.8 ;;
+      prerelease) echo 5.8.1-rc.1 ;;
+      cached) echo v5.8.1-desktop.1 ;;
+      shared) echo 5.9.0 ;;
+      *) echo 5.8.1 ;;
     esac ;;
   "image inspect --format "*)
     [[ $SCENARIO != cold && $SCENARIO != builder ]] || exit 1
@@ -94,8 +105,12 @@ it('permits a missing bigname build on explicit request without suggesting any p
 })
 
 for (const [scenario, reason] of [
-  ['invalid', /older than 2.24.4/],
-  ['incomplete', /older than 2.24.4/],
+  ['invalid', /Compose 5\.8\.1/],
+  ['incomplete', /Compose 5\.8\.1/],
+  ['prerelease', /Compose 5\.8\.1/],
+  ['old-cli', /Docker CLI 29\.5\.0/],
+  ['malformed-cli', /Docker CLI 29\.5\.0/],
+  ['offline', /Docker is unavailable/],
   ['unpinned', /Unexpected bigname build labels/],
   ['malformed', /Unexpected bigname build labels/],
 ]) {

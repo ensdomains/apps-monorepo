@@ -228,6 +228,10 @@ async function launch(
   if (drift) throw new Error(drift)
   if (!existsSync(join(app, 'node_modules/vite/bin/vite.js')))
     throw new Error('Install Manager dependencies first')
+  if (hasFork) {
+    const { requireDocker } = await import('../../e2e/infra/runtime/docker.ts')
+    requireDocker()
+  }
   mkdirSync(join(state, 'slots'), { recursive: true })
   let m = await locked(join(state, 'claim'), signal, async () => {
     const slots = requested

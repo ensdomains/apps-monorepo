@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { docker, requireBignameImage } from '../../e2e/infra/runtime/docker.ts'
+import { requireDocker } from '../../e2e/infra/runtime/docker.ts'
 import { manageFork, readReadyFork } from '../../e2e/infra/runtime/fork.ts'
 import { forkClients } from '../../e2e/infra/runtime/seed.ts'
 import { chainCommand, probe } from './inspect.ts'
@@ -118,18 +118,6 @@ function fingerprint() {
     git('diff', 'HEAD', ...paths) +
       files.map((file) => file + hash(read(join(root, file)))).join(),
   )
-}
-function prerequisites() {
-  const [major = 0, minor = 0, patch = 0] = docker(
-    ['compose', 'version', '--short'],
-    'Docker Compose is required',
-  )
-    .replace(/^v/, '')
-    .split('.')
-    .map(Number)
-  if (major < 2 || (major === 2 && (minor < 24 || (minor === 24 && patch < 4))))
-    usage('Docker Compose is older than 2.24.4')
-  requireBignameImage()
 }
 function forkIdentity(s: Session) {
   const [, anvilPort, apiPort] = s.claims
@@ -601,7 +589,7 @@ export async function explorer(
         'VERIFY_EXPLORER_STACK_TIMEOUT must be a positive number of seconds',
       )
     try {
-      prerequisites()
+      requireDocker()
     } catch (error) {
       usage(message(error))
     }

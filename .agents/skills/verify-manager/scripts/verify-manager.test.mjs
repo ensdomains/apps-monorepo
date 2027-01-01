@@ -31,6 +31,12 @@ function fixture(context) {
   const runtime = join(root, 'e2e/infra/runtime')
   mkdirSync(runtime, { recursive: true })
   writeFileSync(
+    join(runtime, 'docker.ts'),
+    `export function requireDocker() {
+      if (process.env.NO_DOCKER) throw Error('Docker is unavailable')
+    }`,
+  )
+  writeFileSync(
     join(runtime, 'fork.ts'),
     `
     import {rmSync,writeFileSync} from 'node:fs'
@@ -141,6 +147,14 @@ function fixture(context) {
   const vite = `vite --config ${scripts}/vite.verify.config.mjs --port 26565`
   return { command, record, root, run, slot, signals, vite }
 }
+
+it('checks Docker before reserving a fork slot', (context) => {
+  const { run, root, slot } = fixture(context)
+  const result = run(['manager', 'start', '--fork'], { NO_DOCKER: '1' })
+  assert.match(result.stderr, /Docker is unavailable/)
+  assert.equal(existsSync(slot), false)
+  assert.equal(existsSync(join(root, 'state/instances')), false)
+})
 
 for (const [temporary, override, expected] of [
   [undefined, undefined, '.local/state/verify-manager'],

@@ -41,6 +41,33 @@ export function docker(args: readonly string[], failure: string) {
   return invoke(args, failure, localDocker())
 }
 
+function meetsMinimum(version: string, minimum: string) {
+  const release = /^v?(\d+\.\d+\.\d+)(?:-desktop\.\d+)?(?:\+[\w.-]+)?$/.exec(
+    version,
+  )?.[1]
+  if (!release) return false
+  const parts = release.split('.').map(Number)
+  const required = minimum.split('.').map(Number)
+  const first = required.findIndex((value, i) => parts[i] !== value)
+  return first === -1 || Number(parts[first]) > Number(required[first])
+}
+
+export function requireDocker() {
+  const cli = docker(
+    ['version', '--format', '{{.Client.Version}}'],
+    'Docker is unavailable.',
+  )
+  if (!meetsMinimum(cli, '29.5.0'))
+    throw new Error('Docker CLI 29.5.0+ is required.')
+  const compose = docker(
+    ['compose', 'version', '--short'],
+    'Docker Compose is required.',
+  )
+  if (!meetsMinimum(compose, '5.8.1'))
+    throw new Error('Docker Compose 5.8.1+ is required.')
+  requireBignameImage()
+}
+
 const BIGNAME_REVISION = '1f7eeebc7942637361aa781738bb8f2b5f5bbddd'
 export const bignameImage = `bigname:verify-explorer-${BIGNAME_REVISION.slice(0, 12)}`
 
@@ -140,7 +167,7 @@ export function up(
       '180',
       ...targets,
     ],
-    `Compose could not start ${targets.join(', ')}. Check the local images and Compose 2.24.4+.`,
+    `Compose could not start ${targets.join(', ')}. Check the local images and service health.`,
     signal,
   )
 }

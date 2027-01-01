@@ -4,6 +4,8 @@ Use Node 24, lsof, ps, git and the installed Playwright Chromium. The launcher i
 
 ### Private fork
 
+Starting a fork requires Docker CLI 29.5.0+, Docker Compose 5.8.1+ and a local Docker engine. Live Sepolia runs do not need Docker.
+
 Use `--fork` for a plain test wallet (EOA). The instance gets its own Anvil fork and bigname indexer. Anvil reads upstream Sepolia state. Manager uses the local RPC and indexer. The browser can reach only those services and the local app. It loads no web fonts, so icons show as words such as "dashboard" in screenshots and recordings; this is not a defect of the app. The stack omits backend sign-in, smart accounts, cross-chain payments, the bundler, the paymaster, and the orchestrator.
 
 With `anvil` and `cast` on `PATH`, macOS runs Foundry natively. Linux uses read-only mounts only if both tools run inside the cached bigname image. Otherwise verification uses the pinned Foundry image. On macOS, Anvil listens on loopback, the upstream cache publishes an ephemeral loopback port, and bigname connects via `host.docker.internal`. Use Foundry 1.9.0 to match E2E.
