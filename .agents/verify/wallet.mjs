@@ -1,34 +1,52 @@
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { explorerStack } from '../../../verify/explorer.ts'
+
+// Import the provider only for a wallet drive. Playwright fixtures own E2E setup.
+export async function injectForkWallet(page, rpcUrl, count, report) {
+  const { forkWallet } = await import('../../e2e/verification/wallet.ts')
+  const {
+    inject,
+    Web3RequestKind,
+    chain,
+    privateKeys,
+    addresses: accounts,
+  } = forkWallet(rpcUrl, count)
+  const wallet = await inject({
+    page,
+    privateKeys,
+    chains: [chain],
+    permitted: [],
+  })
+  report.wallet = { accounts, chainId: chain.id, approvals: 0 }
+  return {
+    wallet,
+    accounts,
+    Web3RequestKind,
+    async selectAccount(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= accounts.length)
+        throw new Error(`Choose test account 0 through ${accounts.length - 1}`)
+      await wallet.changeAccounts([
+        privateKeys[index],
+        ...privateKeys.filter((_, i) => i !== index),
+      ])
+    },
+  }
+}
 
 export async function explorerHelpers({ page, expect, options, dir, report }) {
   if (!options.chain && options.wallet)
     throw Error('--wallet requires a private fork')
   // The CLI checked fork health before launching the browser. Recheck it before each transaction.
-  const stack = options.chain
-    ? await explorerStack(options.instance, 'manifest')
-    : null
-  const walletKit = options.wallet
-    ? (await import('../../../../e2e/verification/wallet.ts')).forkWallet(
-        stack.rpcUrl,
-        4,
-      )
+  const explorer = options.chain ? await import('./explorer.ts') : null
+  const stack = explorer
+    ? await explorer.explorerStack(options.instance, 'manifest')
     : null
   report.stack = stack
-  report.wallet = walletKit
-    ? { accounts: walletKit.addresses, chainId: stack.chainId, approvals: 0 }
+  report.wallet = null
+  const walletKit = options.wallet
+    ? await injectForkWallet(page, stack.rpcUrl, 4, report)
     : null
-  const appendJsonl = (file, entry) =>
-    appendFileSync(file, `${JSON.stringify(entry)}\n`)
-  // The wallet goes in before the first navigation; the script connects it through the app.
-  const wallet = walletKit
-    ? await walletKit.inject({
-        page,
-        privateKeys: walletKit.privateKeys,
-        chains: [walletKit.chain],
-      })
-    : null
+  const wallet = walletKit?.wallet ?? null
   const walletFile = join(dir, 'wallet.jsonl')
   if (wallet) writeFileSync(walletFile, '')
   const kinds = walletKit?.Web3RequestKind ?? null
@@ -41,7 +59,7 @@ export async function explorerHelpers({ page, expect, options, dir, report }) {
       await expect
         .poll(() => wallet.getPendingRequestCount(kind), { timeout: timeoutMs })
         .toBe(1)
-      const current = await explorerStack(options.instance)
+      const current = await explorer.explorerStack(options.instance)
       if (current.rpcUrl !== stack.rpcUrl) throw Error('Fork changed')
     }
     let timer
@@ -52,11 +70,8 @@ export async function explorerHelpers({ page, expect, options, dir, report }) {
       }),
     ])
     clearTimeout(timer)
-    appendJsonl(walletFile, {
-      time: new Date().toISOString(),
-      kind,
-      outcome,
-    })
+    const entry = { time: new Date().toISOString(), kind, outcome }
+    appendFileSync(walletFile, `${JSON.stringify(entry)}\n`)
     if (outcome !== 'approved')
       throw new Error(
         `no ${kind} request reached the wallet and was sent within ${timeoutMs / 1000} s`,
@@ -71,29 +86,25 @@ export async function explorerHelpers({ page, expect, options, dir, report }) {
       throw new Error(
         'switchAccount() needs a loaded page: call it after the first page.goto(), before connectWallet()',
       )
-    const keys = walletKit.privateKeys
-    await wallet.changeAccounts([
-      keys[index],
-      ...keys.filter((_, i) => i !== index),
-    ])
+    await walletKit.selectAccount(index)
   }
-  // connectWallet(): the app's connect button, the wallet named "Headless Web3 Provider", then
-  // the two requests the wallet is asked to confirm (as helpers/portal-auth.ts does).
   const connectWallet = async () => {
     if (!wallet)
       throw new Error('connectWallet() needs --wallet on a stack run')
-    const connect = page.getByRole('button', { name: /^Connect( wallet)?$/ })
-    await connect.click()
-    await page.getByText('Headless Web3 Provider').click()
-    await approve(kinds.RequestPermissions, 15_000)
-    await approve(kinds.RequestAccounts, 15_000)
-    await expect(connect).not.toBeVisible({ timeout: 15_000 })
+    const { connectWithHeadlessWallet } = await import(
+      '../../e2e/helpers/portal-auth.ts'
+    )
+    // Keep connection approvals in the same evidence log as transaction approvals.
+    await connectWithHeadlessWallet(page, {
+      getPendingRequestCount: (kind) => wallet.getPendingRequestCount(kind),
+      authorize: (kind) => approve(kind, 15_000),
+    })
   }
 
   return {
     stack,
     wallet,
-    accounts: walletKit?.addresses ?? [],
+    accounts: walletKit?.accounts ?? [],
     approve,
     connectWallet,
     switchAccount,

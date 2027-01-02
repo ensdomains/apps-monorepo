@@ -60,16 +60,10 @@ function walletPage(page, app) {
 
 export async function injectWallet({ page, expect, options, endpoints, log, report }) {
   const auth = await import('../../../../e2e/helpers/manager-auth.ts')
-  const { forkWallet } = await import('../../../../e2e/verification/wallet.ts')
-  const { inject, Web3RequestKind, chain, privateKeys, addresses: accounts } = forkWallet(endpoints.rpc, 2)
-  const wallet = await inject({
-    page: walletPage(page, endpoints.app),
-    privateKeys,
-    chains: [chain],
-    permitted: [],
-  })
+  const { injectForkWallet } = await import('../../../verify/wallet.mjs')
+  const { wallet, Web3RequestKind, accounts, selectAccount } =
+    await injectForkWallet(walletPage(page, endpoints.app), endpoints.rpc, 2, report)
   const kind = Web3RequestKind.SendTransaction
-  report.wallet = { accounts, chainId: chain.id, approvals: 0 }
   const pendingTransaction = () => wallet.getPendingRequestCount(kind) > 0
   return {
     accounts,
@@ -84,9 +78,8 @@ export async function injectWallet({ page, expect, options, endpoints, log, repo
       log('Connected Manager test wallet')
     },
     async switchAccount(index) {
-      if (index !== 0 && index !== 1) throw new Error('Choose test account 0 or 1')
       if (page.url() === 'about:blank' || wallet.isConnected()) throw new Error('Switch after navigation and before connecting')
-      await wallet.changeAccounts([privateKeys[index], privateKeys[1 - index]])
+      await selectAccount(index)
       log(`Selected test account ${index}`)
     },
     async approve() {

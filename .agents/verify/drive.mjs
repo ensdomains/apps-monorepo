@@ -486,9 +486,7 @@ const work = (async () => {
     if (explorer) {
       page.setDefaultTimeout(30000)
       page.setDefaultNavigationTimeout(60000)
-      const { explorerHelpers } = await import(
-        '../skills/verify-explorer/scripts/wallet.mjs'
-      )
+      const { explorerHelpers } = await import('./wallet.mjs')
       helpers = await explorerHelpers(setup)
     } else if (options.wallet) helpers = await injectWallet(setup)
 

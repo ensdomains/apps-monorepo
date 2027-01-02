@@ -42,7 +42,7 @@ it('explains how to drive a stack launched without the app server', (context) =>
   assert.match(result.stderr, /without --no-app/)
 })
 
-it('opens a viewport without repeating Docker health checks and rejects a changed fork', (context) => {
+function forkFixture(context) {
   const { home, id, runDirectory, run } = fixture(context, false)
   for (const port of [26605, 26606, 26607]) {
     const slot = join(home, 'slots', String(port))
@@ -60,12 +60,17 @@ it('opens a viewport without repeating Docker health checks and rejects a change
     engineId: 'fixture',
   }
   writeFileSync(manifest, JSON.stringify(fork))
+  return { home, id, runDirectory, run, manifest, fork }
+}
+
+it('opens a viewport without repeating Docker health checks and rejects a changed fork', (context) => {
+  const { home, id, runDirectory, run, manifest, fork } = forkFixture(context)
   const setup = () =>
     run(
       '--input-type=module',
       '-e',
       `
-    import { explorerHelpers } from './wallet.mjs'
+    import { explorerHelpers } from '../../../verify/wallet.mjs'
     const options = { instance: process.argv[1], chain: process.argv[2] }
     const { stack } = await explorerHelpers({options, dir: options.chain, report: {}})
     console.log(stack.rpcUrl)
@@ -87,3 +92,91 @@ it('opens a viewport without repeating Docker health checks and rejects a change
   writeFileSync(join(home, 'slots/26606/claim'), 'another session')
   assert.match(setup().stderr, /owned, running stack/)
 })
+
+it('records connection approvals and refuses transactions from another origin', (context) => {
+  const { id, runDirectory, run } = forkFixture(context)
+  const result = run(
+    '--input-type=module',
+    '-e',
+    `
+    import assert from 'node:assert/strict'
+    import { readFileSync } from 'node:fs'
+    import { join } from 'node:path'
+    import { explorerHelpers } from '../../../verify/wallet.mjs'
+    const [instance, dir] = process.argv.slice(1)
+    const options = { instance, chain: dir, wallet: true, 'base-url': 'http://localhost:26605' }
+    const page = {
+      async exposeFunction() {}, async addInitScript() {}, async evaluate() {},
+      url: () => 'https://other.invalid',
+    }
+    const report = {}
+    const { wallet, approve, Web3RequestKind } = await explorerHelpers({options, dir, report, page})
+    const kind = Web3RequestKind.RequestAccounts
+    const request = wallet.request({ method: kind })
+    await approve(kind)
+    await request
+    await assert.rejects(approve(), /Unexpected wallet origin/)
+    assert.equal(report.wallet.approvals, 1)
+    const entry = JSON.parse(readFileSync(join(dir, 'wallet.jsonl'), 'utf8'))
+    assert.equal(entry.kind, kind)
+    assert.equal(entry.outcome, 'approved')
+    `,
+    id,
+    runDirectory,
+  )
+  assert.equal(result.status, 0, result.stderr)
+})
+
+it('keeps the provider and E2E setup out of walletless viewport setup', async () => {
+  const { registerHooks } = await import('node:module')
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (
+        /headless-web3-provider|\/e2e\/(verification|helpers|fixtures|projects)\//.test(
+          specifier,
+        )
+      )
+        throw Error(`Unexpected E2E import: ${specifier}`)
+      return next(specifier, context)
+    },
+  })
+  try {
+    const { explorerHelpers } = await import('../../../verify/wallet.mjs')
+    const helpers = await explorerHelpers({ options: {}, report: {}, dir: '.' })
+    assert.equal(helpers.wallet, null)
+    assert.deepEqual(helpers.accounts, [])
+    await assert.rejects(helpers.connectWallet(), /needs --wallet/)
+    await assert.rejects(
+      explorerHelpers({ options: { wallet: true } }),
+      /requires a private fork/,
+    )
+  } finally {
+    hooks.deregister()
+  }
+})
+
+for (const count of [2, 4]) {
+  it(`selects a fork account before connecting with ${count} test accounts`, async () => {
+    const { injectForkWallet } = await import('../../../verify/wallet.mjs')
+    const page = {
+      async exposeFunction() {},
+      async addInitScript() {},
+      async evaluate() {},
+    }
+    const report = {}
+    const { wallet, accounts, selectAccount, Web3RequestKind } =
+      await injectForkWallet(page, 'http://127.0.0.1:1', count, report)
+    assert.equal(accounts.length, count)
+    assert.deepEqual(report.wallet, {
+      accounts,
+      chainId: 11155111,
+      approvals: 0,
+    })
+    await assert.rejects(selectAccount(count), /Choose test account/)
+    await selectAccount(count - 1)
+    const kind = Web3RequestKind.RequestAccounts
+    const request = wallet.request({ method: kind })
+    await wallet.authorize(kind)
+    assert.deepEqual(await request, [accounts.at(-1), ...accounts.slice(0, -1)])
+  })
+}
