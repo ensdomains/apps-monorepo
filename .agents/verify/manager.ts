@@ -41,7 +41,7 @@ const scripts = join(root, '.agents/skills/verify-manager/scripts')
 const app = join(root, 'apps/manager')
 const config = join(scripts, 'vite.verify.config.mjs')
 const evidence = join(root, '.verify/manager')
-const marker = 'placeholder=".eth"'
+const SSR_MARKER = 'placeholder=".eth"'
 const { HOME, TMPDIR, VERIFY_MANAGER_STATE_ROOT } = process.env
 const state =
   VERIFY_MANAGER_STATE_ROOT ||
@@ -331,7 +331,7 @@ async function launch(
     if (owner(slot) !== ownerText(process.pid, id))
       throw new Error('Slot ownership changed')
     write(join(slotPath(slot), 'owner'), ownerText(pid, id))
-    await ready(server(m), signal, marker, 240)
+    await ready(server(m), signal, SSR_MARKER, 240)
     const out = join(evidence, 'logs', `${id}-warmup`)
     try {
       await scenario(
@@ -360,7 +360,7 @@ async function doctor(m: Instance, signal: AbortSignal) {
   const checks = [
     () => checkServer(server(m)),
     async () => {
-      if (!(await home(m.port, signal)).includes(marker))
+      if (!(await home(m.port, signal)).includes(SSR_MARKER))
         throw new Error('Missing SSR marker')
     },
     () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { main, root, run, scenario, type Target, usage } from './session.ts'
 
-const help = `pnpm verify manager start [--fork] [--slot 0-9]
+const HELP = `pnpm verify manager start [--fork] [--slot 0-9]
 pnpm verify explorer start [--fork [--no-app] | --preview]
 pnpm verify check <session> [search]
 pnpm verify drive <session> <script.mjs> [--viewport desktop|mobile|both] [--wallet] [--label text] [--timeout seconds]
@@ -42,7 +42,7 @@ async function drive(
     },
   })
   const [journey] = positionals
-  if (!journey || positionals.length !== 1) usage(help)
+  if (!journey || positionals.length !== 1) usage(HELP)
   if (
     isExplorer
       ? values.consent
@@ -75,17 +75,17 @@ async function drive(
 }
 
 await main(async ([command, id, ...args], signal) => {
-  if (!command || command === '--help') return console.log(help)
-  if (!id) usage(help)
+  if (!command || command === '--help') return console.log(HELP)
+  if (!id) usage(HELP)
   if (command === 'manager')
     return (await import('./manager.ts')).manager(id, args, signal)
   if (command === 'explorer')
     return (await import('./explorer.ts')).explorer(id, args, signal)
   const isManager = /^m\d-[\w.-]+$/.test(id)
   if (!isManager && !/^\d{8}T\d{6}Z-(dev|preview|stack)-\d+-\d+$/.test(id))
-    usage(help)
+    usage(HELP)
   if (command === 'probe' || command === 'cast' || command === 'api') {
-    if (isManager || !args.length) usage(help)
+    if (isManager || !args.length) usage(HELP)
     return (await import('./explorer.ts')).inspectExplorer(
       id,
       command,
@@ -94,7 +94,7 @@ await main(async ([command, id, ...args], signal) => {
     )
   }
   if (!['check', 'doctor', 'stop', 'drive', 'status'].includes(command))
-    usage(help)
+    usage(HELP)
   if (
     command !== 'drive' &&
     args.length &&
@@ -104,7 +104,7 @@ await main(async ([command, id, ...args], signal) => {
         (command === 'doctor' && args[0] === '--quick'))
     )
   )
-    usage(help)
+    usage(HELP)
   const app = isManager ? 'manager' : 'explorer'
   const session =
     app === 'manager'

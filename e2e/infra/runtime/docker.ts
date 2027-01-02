@@ -185,12 +185,12 @@ function parse(text: string, failure: string): unknown {
 }
 
 // Keep cleanup independent of HealthStatus so a CLI downgrade cannot strand a fork.
-function list(run: Run, kind: string, withHealth = false) {
+function list(run: Run, kind: string, shouldIncludeHealth = false) {
   const fields = [
     kind === 'container' ? '.ID' : '.Name',
     `(.Label "${label(run)}")`,
   ]
-  if (withHealth)
+  if (shouldIncludeHealth)
     fields.push(
       '(.Label "com.docker.compose.service")',
       '.State',

@@ -1,9 +1,9 @@
-export const consumers = [
+export const ENSJS_CONSUMERS = [
   'apps/manager',
   'packages/config',
   'packages/smart-account',
   'e2e',
-]
+] as const
 
 // Match the pinned bigname manifests for the December 2026 Sepolia deployment.
 type Contract = { readonly address: string }
@@ -22,7 +22,7 @@ export function checkDeployment(
       'Sepolia fork block precedes the December resolver switch. Use a checkout with the December deployment and its matching e2e/infra/fork-block.',
     )
   }
-  for (const project of consumers) {
+  for (const project of ENSJS_CONSUMERS) {
     const contracts = projects[project]
     if (
       contracts?.ensRegistry?.address?.toLowerCase() !==

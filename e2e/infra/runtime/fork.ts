@@ -10,7 +10,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
-import { checkDeployment, consumers } from './deployment.ts'
+import { checkDeployment, ENSJS_CONSUMERS } from './deployment.ts'
 import {
   bignameImage,
   checkBindings,
@@ -217,7 +217,7 @@ async function start({
   if (!Number.isSafeInteger(forkBlock) || forkBlock <= 0)
     throw new Error('Invalid fork block.')
   const deployments = await Promise.all(
-    consumers.map(async (project) => {
+    ENSJS_CONSUMERS.map(async (project) => {
       const require = createRequire(join(worktree, project, 'package.json'))
       const { ensL1Contracts, supportedL1Chains } = await import(
         require.resolve('@ensdomains/ensjs/chain')
@@ -268,10 +268,13 @@ async function start({
 
 function readFork(path: string, identity: Identity) {
   // Sessions started before the flag rename still need native ownership checks and cleanup.
-  const { native: legacyNative, ...manifest } = JSON.parse(
+  const { native: isLegacyNative, ...manifest } = JSON.parse(
     readFileSync(path, 'utf8'),
   )
-  const run: Run = { ...manifest, isNative: manifest.isNative ?? legacyNative }
+  const run: Run = {
+    ...manifest,
+    isNative: manifest.isNative ?? isLegacyNative,
+  }
   if (
     !Object.entries(identity).every(
       ([key, value]) => Reflect.get(run, key) === value,
