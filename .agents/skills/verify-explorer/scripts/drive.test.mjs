@@ -127,6 +127,47 @@ it('records connection approvals and refuses transactions from another origin', 
   assert.equal(result.status, 0, result.stderr)
 })
 
+it('logs the missing connection request once without counting it as approved', (context) => {
+  const { id, runDirectory, run } = forkFixture(context)
+  const result = run(
+    '--input-type=module',
+    '-e',
+    `
+    import assert from 'node:assert/strict'
+    import { mkdirSync, readFileSync } from 'node:fs'
+    import { join } from 'node:path'
+    import { explorerHelpers } from '../../../verify/wallet.mjs'
+    const [instance, chain] = process.argv.slice(1)
+    const options = { instance, chain, wallet: true }
+    const button = { async waitFor() {}, async click() {} }
+    const page = {
+      async exposeFunction() {}, async addInitScript() {}, async evaluate() {},
+      getByRole: () => button, getByText: () => button,
+    }
+    await Promise.all(['wallet_requestPermissions', 'eth_requestAccounts'].map(async missing => {
+      const dir = join(chain, missing)
+      mkdirSync(dir)
+      const report = {}
+      const { wallet, connectWallet } = await explorerHelpers({options, dir, report, page})
+      const permission = missing === 'eth_requestAccounts'
+        ? wallet.request({method: 'wallet_requestPermissions', params: [{eth_accounts: {}}]})
+        : undefined
+      await assert.rejects(connectWallet(), /Timeout|timed out/i)
+      await permission
+      const rows = readFileSync(join(dir, 'wallet.jsonl'), 'utf8').trim().split('\\n').map(JSON.parse)
+      assert.deepEqual(rows.map(({kind, outcome}) => [kind, outcome]), [
+        ...(permission ? [['wallet_requestPermissions', 'approved']] : []),
+        [missing, 'timeout'],
+      ])
+      assert.equal(report.wallet.approvals, permission ? 1 : 0)
+    }))
+    `,
+    id,
+    runDirectory,
+  )
+  assert.equal(result.status, 0, result.stderr)
+})
+
 it('keeps the provider and E2E setup out of walletless viewport setup', async () => {
   const { registerHooks } = await import('node:module')
   const hooks = registerHooks({

@@ -49,6 +49,10 @@ export async function explorerHelpers({ page, expect, options, dir, report }) {
   const wallet = walletKit?.wallet ?? null
   const walletFile = join(dir, 'wallet.jsonl')
   if (wallet) writeFileSync(walletFile, '')
+  const record = (kind, outcome) => {
+    const entry = { time: new Date().toISOString(), kind, outcome }
+    appendFileSync(walletFile, `${JSON.stringify(entry)}\n`)
+  }
   const kinds = walletKit?.Web3RequestKind ?? null
   // approve(kind, timeoutMs): authorize the next wallet request of that kind, as a user confirming it.
   const approve = async (kind = kinds?.SendTransaction, timeoutMs = 60_000) => {
@@ -70,8 +74,7 @@ export async function explorerHelpers({ page, expect, options, dir, report }) {
       }),
     ])
     clearTimeout(timer)
-    const entry = { time: new Date().toISOString(), kind, outcome }
-    appendFileSync(walletFile, `${JSON.stringify(entry)}\n`)
+    record(kind, outcome)
     if (outcome !== 'approved')
       throw new Error(
         `no ${kind} request reached the wallet and was sent within ${timeoutMs / 1000} s`,
@@ -94,11 +97,22 @@ export async function explorerHelpers({ page, expect, options, dir, report }) {
     const { connectWithHeadlessWallet } = await import(
       '../../e2e/helpers/portal-auth.ts'
     )
-    // Keep connection approvals in the same evidence log as transaction approvals.
-    await connectWithHeadlessWallet(page, {
-      getPendingRequestCount: (kind) => wallet.getPendingRequestCount(kind),
-      authorize: (kind) => approve(kind, 15_000),
-    })
+    // The Portal helper polls before authorizing. Only a missing request times
+    // out here; once it arrives, approve() records its own outcome.
+    let waitingFor
+    try {
+      await connectWithHeadlessWallet(page, {
+        getPendingRequestCount(kind) {
+          const count = wallet.getPendingRequestCount(kind)
+          waitingFor = count === 0 ? kind : undefined
+          return count
+        },
+        authorize: (kind) => approve(kind, 15_000),
+      })
+    } catch (error) {
+      if (waitingFor) record(waitingFor, 'timeout')
+      throw error
+    }
   }
 
   return {
