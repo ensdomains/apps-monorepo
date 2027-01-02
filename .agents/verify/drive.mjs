@@ -20,6 +20,7 @@ import {
   injectWallet,
   restrictBrowser,
 } from '../skills/verify-manager/scripts/stack.mjs'
+import { isThirdParty } from './network.ts'
 
 const harnessError = (message) => {
   process.stderr.write(`drive: ${message}\n`)
@@ -30,21 +31,6 @@ process.umask(0o077)
 const options = { journey: process.argv[2], ...JSON.parse(process.argv[3]) }
 const explorer = options.app === 'explorer'
 const trace = !explorer || options.trace
-// Analytics and support hosts. Blocked unless --allow-third-party. edge.ens.domains is the
-// PostHog host in apps/portal/.env; pulse.walletconnect.org/e takes WalletConnect usage events.
-const THIRD_PARTY_HOSTS = [
-  'edge.ens.domains',
-  'posthog.com',
-  'pulse.walletconnect.org',
-  'intercom.io',
-  'intercomcdn.com',
-  'intercomassets.com',
-  'intercom-attachments.com',
-]
-const isThirdParty = (url) => {
-  const host = url.hostname
-  return THIRD_PARTY_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
-}
 
 for (const key of ['journey', 'base-url', 'evidence', 'worktree']) {
   if (!options[key])

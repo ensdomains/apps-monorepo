@@ -23,8 +23,9 @@ const reservation = createServer().listen(0, '127.0.0.1')
 await once(reservation, 'listening')
 const { port } = reservation.address()
 reservation.close()
-const serve = `import('node:http').then(({ createServer }) =>
-  createServer((_request, response) => response.end('<input placeholder=".eth">')).listen(${port}, '127.0.0.1'))
+const serve = `const fs = require('node:fs')
+import('node:http').then(({ createServer }) =>
+  createServer((_request, response) => response.end(fs.existsSync('down') ? 'Unavailable' : '<input placeholder=".eth">')).listen(${port}, '127.0.0.1'))
 setTimeout(() => process.exit(), 30_000)`
 
 // The real launcher, process groups, lsof and ps, with a small server in place of Vite and of the warm-up.
@@ -133,6 +134,28 @@ it('drives both viewports sequentially and refuses a wallet on a live session', 
     )
   } finally {
     assert.equal(run('stop', id).status, 0)
+  }
+})
+
+it('rejects invalid check arguments before probing an unhealthy app', (context) => {
+  const { root, run } = fixture(context)
+  const launch = run('manager', 'start', '--slot', '0')
+  assert.equal(launch.status, 0, launch.stderr)
+  const id = launch.stdout.match(/^instance: +(\S+)/m)[1]
+  try {
+    writeFileSync(join(root, 'apps/manager/down'), '')
+    assert.equal(run('doctor', id).status, 1)
+    for (const args of [
+      ['--viewport', 'tv'],
+      ['--list', 'profile'],
+      ['name-overview'],
+    ]) {
+      const result = run('check', id, ...args)
+      assert.equal(result.status, 2, result.stderr)
+      assert.doesNotMatch(result.stdout, /PASS listener/)
+    }
+  } finally {
+    run('stop', id)
   }
 })
 

@@ -41,6 +41,7 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
+      testIgnore: 'link-previews.spec.ts',
       use: {
         viewport: isManager
           ? { width: 1440, height: 900 }
@@ -49,11 +50,13 @@ export default defineConfig({
     },
     {
       name: 'mobile',
+      testIgnore: 'link-previews.spec.ts',
       use: {
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,
       },
     },
+    { name: 'worker', testMatch: '**/explorer/link-previews.spec.ts' },
   ],
 })

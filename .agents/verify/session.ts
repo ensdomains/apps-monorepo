@@ -347,9 +347,38 @@ export type Target = {
   readonly chain?: string
 }
 
-export function availableChecks({ app, chain }: Pick<Target, 'app' | 'chain'>) {
+export function availableChecks({
+  app,
+  chain,
+  mode,
+}: Pick<Target, 'app' | 'chain' | 'mode'>) {
   if (chain) return ['search']
-  return ['search', app === 'manager' ? 'profile' : 'name-overview']
+  if (app === 'manager')
+    return ['search', 'profile', 'search-results', 'registration', 'renewal']
+  return [
+    'search',
+    'name-overview',
+    'search-results',
+    'address',
+    'records',
+    'subnames',
+    ...(mode === 'preview' ? ['link-previews'] : []),
+  ]
+}
+
+export function checkProjects(viewport: string, names: ReadonlySet<string>) {
+  if (viewport === 'both') return []
+  return names.has('link-previews') ? [viewport, 'worker'] : [viewport]
+}
+
+export function validateChecks(target: Target, names: ReadonlySet<string>) {
+  const available = availableChecks(target)
+  for (const name of names) {
+    if (!available.includes(name))
+      usage(
+        `Unavailable check for this session: ${name}. Choose ${available.join(', ')}.`,
+      )
+  }
 }
 
 // Keep each scenario in a fresh process: scripts may install timers, throw or exit.

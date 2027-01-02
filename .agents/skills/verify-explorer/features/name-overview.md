@@ -2,7 +2,7 @@
 
 Run `pnpm verify check <session> name-overview` on a live Sepolia dev or preview session. Add `--viewport mobile` or `--viewport desktop` to run one size.
 
-The [Playwright checks](../../../../e2e/verification/explorer/name-overview.spec.ts) cover ENSv1 metadata, counter links and recent history on `gregskril.eth`, the ENSv2 subregistry and roles on `jooooe.eth`, a missing subname and an available name with a registration link.
+The [Playwright checks](../../../../e2e/verification/explorer/name-overview.spec.ts) cover ENSv1 metadata, counter links and recent history on `gregskril.eth`, the ENSv2 subregistry and roles on `jooooe.eth`, a missing subname and an available name with a registration link. A separate case forces an RPC error during the owner lookup and checks that it shows a loading error.
 
 ## Live data and exploration
 

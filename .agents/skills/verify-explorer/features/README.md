@@ -51,16 +51,9 @@ Read this index and the feature guide for the Explorer change. Use `pnpm verify 
 - Report an unreachable path (wallet-gated, missing data) with the attempted step and the unmet precondition.
 - Page features in dev prove the app; the same script in preview also proves the production build under its CSP.
 
-## Feature entry contract
+## Maintaining this map
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behaviour. It then uses exactly four H2 sections in this order.
-
-1. `Sub-features` lists short IDs with one line for each behaviour.
-2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with <harness>` starts with `Preconditions:` and uses labelled bullets that pair each user action with the exact handle and the observable result. It names no script file.
-4. `Gotchas` lists traps that can waste or invalidate a verification run, with the date a live behaviour was seen.
-
-Keep implementation details out of the map. Name only user paths, stable handles, required state, the skill's commands and observable proof.
+Put repeatable read-only checks in [Playwright](../../../../e2e/verification/explorer/). Link to the spec from its guide, document the command and live data assumptions, and keep wallet and exploratory steps here. For built-in checks, report the command, viewport, outcome and any failure artifacts.
 
 ## Features
 

@@ -4,6 +4,27 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from 'node:test'
+import { isThirdParty } from '../../../verify/network.ts'
+
+it('blocks Explorer support and analytics requests without blocking Sepolia traffic', () => {
+  for (const host of [
+    'widget.intercom.io',
+    'js.intercomcdn.com',
+    'edge.ens.domains',
+    'pulse.walletconnect.org',
+    'posthog.com',
+  ]) {
+    assert.equal(isThirdParty(new URL(`https://${host}/`)), true)
+  }
+  for (const host of [
+    'localhost',
+    'rpc.sepolia.org',
+    'notposthog.com',
+    'intercom.io.example.org',
+  ]) {
+    assert.equal(isThirdParty(new URL(`https://${host}/`)), false)
+  }
+})
 
 function fixture(context, noApp) {
   const home = mkdtempSync(join(tmpdir(), 'explorer-drive-'))

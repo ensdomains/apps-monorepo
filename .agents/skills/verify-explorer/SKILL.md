@@ -23,17 +23,18 @@ Save `Session` and `RUN_DIR`. Choose one mode:
 
 ```sh
 pnpm verify check <session> --list
-pnpm verify check <session> search name-overview
-pnpm verify check <session> name-overview --viewport desktop
+pnpm verify check <session> search-results name-overview
+pnpm verify check <session> address records subnames --viewport mobile
+pnpm verify check <preview-session> link-previews
 ```
 
-Omit the check name for `search`, which checks the landing input with external requests blocked. [Name overview](features/name-overview.md) reads live Sepolia in dev or preview. Both viewports run by default. Forks with an app support `search` only. Failure screenshots go to the printed results directory.
+Omit the name for `search`, the landing input check with external requests blocked. Forks with an app support only this check. The other page checks read live Sepolia in dev or preview. They run at both widths unless you choose `--viewport desktop` or `--viewport mobile`. [Link previews](features/link-previews.md) run once against the preview Worker. Find failure screenshots in the printed results directory.
 
 ## Feature checks
 
 Read the [feature map](features/README.md) and the relevant guide. Follow the user path and assert the resulting state. Leave analytics consent declined or pending.
 
-- [Browser scenarios](reference.md#drive-pages): write a script outside the skill, then run it at both viewports.
+- [Browser scenarios](reference.md#drive-pages): for checks beyond the built-ins, the agent writes and runs a scenario in `$RUN_DIR/evidence/scripts/` based on the change and the feature guide.
 - [Worker probes](reference.md#probe-worker-routes): check status, headers and body in preview mode.
 - [Wallet flows](reference.md#stack-mode): use `--wallet` only on a private fork. Approve expected requests and verify writes in the UI, Anvil and bigname.
 

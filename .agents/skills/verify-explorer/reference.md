@@ -149,7 +149,7 @@ What it receives:
 - `path`: the `--path` value, or `null`.
 - On a stack run: `stack` (`{ rpcUrl, bignameUrl, chainId, project }`; `null` otherwise). With `--wallet`: `wallet` (the provider backend), `accounts` (the four addresses, account 0 first), `Web3RequestKind`, `connectWallet()` (the app's `Connect` button, `Headless Web3 Provider`, then the permission and account requests approved), `switchAccount(index)` (makes account `index` the wallet's first; call it after the first page load, before `connectWallet()`) and `approve(kind, timeoutMs)` (approves the next wallet request of that kind and waits until the wallet has sent it; default a transaction within 60 s; throws when none is sent in time). Without `--wallet` these are `null`, `[]`, and functions that throw.
 
-`features/registration.md` and `features/edit-records.md` (stack runs, `--wallet`) are recipes like the other feature files: for each run you write your own script from the recipe, outside the skill folder.
+For [registration](features/registration.md) and [editing records](features/edit-records.md), the agent follows the guide, writes a scenario for the change in `$RUN_DIR/evidence/scripts/`, and runs it with `pnpm verify drive <session> <script.mjs> --wallet` on the private fork. The agent checks each approval and verifies the result. The user only needs to describe what to verify.
 
 What each helper does:
 

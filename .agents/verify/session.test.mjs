@@ -5,14 +5,40 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { alive, availableChecks, locked } from './session.ts'
+import { alive, availableChecks, checkProjects, locked } from './session.ts'
+
+test('a viewport filter keeps Worker checks alongside the selected browser project', () => {
+  const preview = new Set(['link-previews'])
+  assert.deepEqual(checkProjects('both', preview), [])
+  assert.deepEqual(checkProjects('desktop', preview), ['desktop', 'worker'])
+  assert.deepEqual(
+    checkProjects('mobile', new Set(['search', 'link-previews'])),
+    ['mobile', 'worker'],
+  )
+  assert.deepEqual(checkProjects('mobile', new Set(['search'])), ['mobile'])
+})
 
 test('offers live checks only for the matching app outside private forks', () => {
   assert.deepEqual(availableChecks({ app: 'explorer' }), [
     'search',
     'name-overview',
+    'search-results',
+    'address',
+    'records',
+    'subnames',
   ])
-  assert.deepEqual(availableChecks({ app: 'manager' }), ['search', 'profile'])
+  assert.deepEqual(availableChecks({ app: 'manager' }), [
+    'search',
+    'profile',
+    'search-results',
+    'registration',
+    'renewal',
+  ])
+  assert.ok(
+    availableChecks({ app: 'explorer', mode: 'preview' }).includes(
+      'link-previews',
+    ),
+  )
   for (const app of ['manager', 'explorer']) {
     assert.deepEqual(availableChecks({ app, chain: '/fork' }), ['search'])
   }

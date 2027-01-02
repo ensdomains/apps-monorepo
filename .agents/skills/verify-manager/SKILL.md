@@ -19,15 +19,15 @@ Save the `instance` ID. For wallet flows, start with `--fork` instead. This star
 
 ```sh
 pnpm verify check <id> --list
-pnpm verify check <id> search profile
-pnpm verify check <id> profile --viewport mobile
+pnpm verify check <id> search-results profile
+pnpm verify check <id> registration renewal --viewport mobile
 ```
 
-Omit the check name for `search`, which checks the landing input with external requests blocked. [Profile](features/profile.md) includes visitor checks on live Sepolia. Both viewports run by default. Forks support `search` only. Failure screenshots go to the printed results directory.
+Omit the name for `search`, the landing input check with external requests blocked. Forks support only this built-in check. Other checks use live Sepolia as a visitor and stop before connecting a wallet. Both widths run by default. Choose `--viewport desktop` or `--viewport mobile` for one. Failure screenshots go to the printed results directory.
 
 ## Drive
 
-For other changes, read the [feature map](features/README.md) and the [browser script API](reference.md#drive). Save a scenario in `.verify/manager/scripts/` or a temporary directory.
+For wallet flows and other changes, the agent uses the [feature map](features/README.md) and [browser script API](reference.md#drive) to write and run a scenario in `.verify/manager/scripts/` or a temporary directory.
 
 ```sh
 pnpm verify drive <session> <scenario.mjs> --viewport both

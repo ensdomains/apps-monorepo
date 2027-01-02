@@ -33,6 +33,7 @@ import {
   type Target,
   timestamp,
   usage,
+  validateChecks,
   write,
 } from './session.ts'
 
@@ -430,6 +431,7 @@ export async function managerSession(
   id: string,
   action: string,
   signal: AbortSignal,
+  checks?: ReadonlySet<string>,
 ) {
   if (!state) usage('Set HOME, TMPDIR or VERIFY_MANAGER_STATE_ROOT')
   if (!/^m\d-[\w.-]+$/.test(id) || !existsSync(meta(id)))
@@ -449,9 +451,10 @@ export async function managerSession(
     return stop(m)
   }
   if (action === 'status') usage('Use doctor for Manager')
-  if (action !== 'drive') await doctor(m, signal)
-  if (action === 'doctor') return
+  if (action === 'doctor') return doctor(m, signal)
   const current = target(m)
+  if (checks) validateChecks(current, checks)
+  if (action !== 'drive') await doctor(m, signal)
   if (!owner(m.slot).split('\n').includes(`instance=${id}`))
     usage('Manager lost its slot')
   if (!isVite(server(m))) usage('Manager is not running on the slot')

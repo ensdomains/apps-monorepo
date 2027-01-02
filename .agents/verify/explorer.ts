@@ -32,6 +32,7 @@ import {
   type Target,
   timestamp,
   usage,
+  validateChecks,
   write,
 } from './session.ts'
 
@@ -503,6 +504,7 @@ export async function explorerSession(
   action: string,
   signal: AbortSignal,
   isQuick = false,
+  checks?: ReadonlySet<string>,
 ) {
   const s = load(join(runs, id))
   if (action === 'stop') return stop(s)
@@ -513,8 +515,10 @@ export async function explorerSession(
   if (action === 'doctor') return doctor(s, signal, isQuick)
   if (s.noApp)
     usage('This session has no app server. Relaunch without --no-app.')
+  const current = target(s)
+  if (checks) validateChecks(current, checks)
   await doctor(s, signal, true)
-  return target(s)
+  return current
 }
 export async function explorer(
   action: string,

@@ -54,13 +54,52 @@ test('ENSv2 overview links to its subregistry and roles', async ({ page }) => {
     main.getByRole('heading', { level: 1, name: 'jooooe.eth' }),
   ).toBeVisible()
   await expect(main.getByText('ENSv2', { exact: true })).toBeVisible()
-  await expect(main.getByText('Subregistry', { exact: true })).toBeVisible()
+  const subregistry = main.getByText('Subregistry', { exact: true })
+  await expect(subregistry).toBeVisible()
   await expect(
-    main.getByRole('link', { name: 'Hub Registry' }),
+    subregistry.locator('../..').getByRole('link', { name: 'Hub Registry' }),
   ).toHaveAttribute('href', /^\/registry\/0x[\da-f]{40}$/i)
   await expect(
     main.getByRole('link', { name: /Role holders \d+/ }),
   ).toHaveAttribute('href', '/jooooe.eth/roles')
+})
+
+function rpcError(call: unknown) {
+  if (!call || typeof call !== 'object' || !('id' in call))
+    throw Error('Expected an RPC request')
+  return {
+    jsonrpc: '2.0',
+    id: call.id,
+    error: { code: -32602, message: 'Invalid parameters' },
+  }
+}
+
+test('a failed owner lookup does not report a missing subname', async ({
+  page,
+}) => {
+  let blocked = false
+  await page.route('**/*', (route) => {
+    const request = route.request()
+    if (
+      request.method() === 'POST' &&
+      request.postData()?.includes('"eth_call"')
+    ) {
+      blocked = true
+      const calls: unknown = request.postDataJSON()
+      return route.fulfill({
+        json: Array.isArray(calls) ? calls.map(rpcError) : rpcError(calls),
+      })
+    }
+    return route.fallback()
+  })
+  await page.goto('/zz-verify-missing.gregskril.eth')
+  await expect(
+    page.getByRole('heading', { name: 'Error loading page' }),
+  ).toBeVisible()
+  expect(blocked).toBe(true)
+  await expect(
+    page.getByRole('heading', { name: 'Name not found' }),
+  ).toBeHidden()
 })
 
 test('a missing subname shows the requested name', async ({ page }) => {

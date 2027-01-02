@@ -29,21 +29,14 @@ Read this index and the feature guide for the Manager change. Use `pnpm verify c
 - Report a skipped entry point as skipped, never as verified through a different path.
 - Run folders stay in place; cleanup deletes nothing in `.verify/`.
 
-## Feature entry contract
+## Maintaining this map
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order.
-
-1. `Sub-features` lists short IDs with one line for each behavior.
-2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with Playwright` starts with `Preconditions:` and uses labeled bullets that pair each user action with the Playwright call that reaches it (for use in your own script) and its observable result.
-4. `Gotchas` lists traps that can waste or invalidate a verification run.
-
-Keep implementation details out of the map. Name only user paths, stable handles, required state, commands, and observable proof.
+Put repeatable visitor checks in [Playwright](../../../../e2e/verification/manager/). Link to the spec from its guide, document the command and live data assumptions, and keep wallet and exploratory steps here. For built-in checks, report the command, viewport, outcome and any failure artifacts.
 
 ## Features
 
 - [Landing and name search](./landing-search.md) covers the landing search, its results and the header search at both widths.
 - [A name's profile page](./profile.md) covers name profiles, address profiles, the `/p/` redirect and the rendering fixtures.
-- [Registration](./registration.md) covers pricing, redirects, refusals, and registration on the fork.
+- [Registration](./registration.md) covers duration selection, redirects, refusals, and registration on the fork.
 - [Renewal](./renewal.md) covers renewal pages, refusals, and payment on the fork.
 - [My names (dashboard) and primary name](./dashboard.md) covers visitor redirects and owner checks.

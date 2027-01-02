@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   availableChecks,
+  checkProjects,
   main,
   root,
   run,
@@ -83,7 +84,7 @@ async function drive(
   }
 }
 
-function checkArgs(args: readonly string[]) {
+function parseCheckArgs(args: readonly string[]) {
   try {
     return parseArgs({
       args,
@@ -95,27 +96,22 @@ function checkArgs(args: readonly string[]) {
   }
 }
 
-async function check(
-  target: Target,
-  args: readonly string[],
-  signal: AbortSignal,
-) {
-  const { app, id, url } = target
-  const available = availableChecks(target)
-  const { values, positionals } = checkArgs(args)
-  if (values.list) {
-    if (args.length !== 1) usage(HELP)
-    return console.log(available.join('\n'))
-  }
+function checkArgs(args: readonly string[]) {
+  const { values, positionals } = parseCheckArgs(args)
+  if (values.list && args.length !== 1) usage(HELP)
   const viewport = values.viewport ?? 'both'
   if (!['desktop', 'mobile', 'both'].includes(viewport)) usage(HELP)
   const names = new Set(positionals.length ? positionals : ['search'])
-  for (const name of names) {
-    if (!available.includes(name))
-      usage(
-        `Unavailable check for this session: ${name}. Choose ${available.join(', ')}.`,
-      )
-  }
+  return { names, viewport, list: values.list }
+}
+
+async function check(
+  target: Target,
+  { names, viewport, list }: ReturnType<typeof checkArgs>,
+  signal: AbortSignal,
+) {
+  const { app, id, url } = target
+  if (list) return console.log(availableChecks(target).join('\n'))
   const checkId = randomUUID()
   console.log(
     `Check results: ${join(root, '.verify', app, id, 'checks', checkId)}`,
@@ -127,7 +123,9 @@ async function check(
       'test',
       '--config=e2e/verification/playwright.config.ts',
       ...[...names].map((name) => `/${name}\\.spec\\.ts$`),
-      ...(viewport === 'both' ? [] : [`--project=${viewport}`]),
+      ...checkProjects(viewport, names).map(
+        (project) => `--project=${project}`,
+      ),
     ],
     signal,
     {
@@ -172,13 +170,22 @@ await main(async ([command, id, ...args], signal) => {
     !(args.length === 1 && command === 'doctor' && args[0] === '--quick')
   )
     usage(HELP)
-  const app = isManager ? 'manager' : 'explorer'
-  const session =
-    app === 'manager'
-      ? (await import('./manager.ts')).managerSession
-      : (await import('./explorer.ts')).explorerSession
-  const target = await session(id, command, signal, args[0] === '--quick')
+  const selection = command === 'check' ? checkArgs(args) : undefined
+  const target = isManager
+    ? await (await import('./manager.ts')).managerSession(
+        id,
+        command,
+        signal,
+        selection?.names,
+      )
+    : await (await import('./explorer.ts')).explorerSession(
+        id,
+        command,
+        signal,
+        args[0] === '--quick',
+        selection?.names,
+      )
   if (!target) return
   if (command === 'drive') return drive(target, args, signal)
-  return check(target, args, signal)
+  if (selection) return check(target, selection, signal)
 })

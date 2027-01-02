@@ -90,6 +90,20 @@ function fixture(context, response = 'exit 90') {
   return { id, run, verify, bin, setup, options }
 }
 
+it('rejects invalid check selections before probing the fork', (context) => {
+  const { verify, id, options, bin } = fixture(context)
+  bin('docker', 'touch "$HOME/probed"; exit 90')
+  for (const args of [
+    ['--list', 'search'],
+    ['--viewport', 'tv'],
+    ['records'],
+  ]) {
+    const result = verify('check', id, ...args)
+    assert.equal(result.status, 2, result.stderr)
+    assert.equal(existsSync(join(options.env.HOME, 'probed')), false)
+  }
+})
+
 function stackFixture(context, status = 'ready', indexed = 163) {
   const state = fixture(context)
   const { run, bin, setup } = state
