@@ -22,7 +22,8 @@ const isManager = app === 'manager'
 export default defineConfig({
   testDir: '.',
   testMatch: ['search.spec.ts', `**/${app}/*.spec.ts`],
-  workers: 1,
+  // Run the two viewports together without parallelizing files within a viewport.
+  workers: 2,
   retries: 0,
   reporter: 'list',
   outputDir: resolve('.verify', app, session, 'checks', check),
@@ -41,6 +42,7 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
+      workers: 1,
       testIgnore: 'link-previews.spec.ts',
       use: {
         viewport: isManager
@@ -50,6 +52,7 @@ export default defineConfig({
     },
     {
       name: 'mobile',
+      workers: 1,
       testIgnore: 'link-previews.spec.ts',
       use: {
         viewport: { width: 390, height: 844 },

@@ -28,7 +28,7 @@ pnpm verify check <session> address records subnames --viewport mobile
 pnpm verify check <preview-session> link-previews
 ```
 
-Omit the name for `search`, the landing input check with external requests blocked. Forks with an app support only this check. The other page checks read live Sepolia in dev or preview. They run at both widths unless you choose `--viewport desktop` or `--viewport mobile`. [Link previews](features/link-previews.md) run once against the preview Worker. Find failure screenshots in the printed results directory.
+Omit the name for `search`, the landing input check with external requests blocked. Forks with an app support only this check. The other page checks read live Sepolia in dev or preview. Desktop and mobile run in parallel unless you choose `--viewport desktop` or `--viewport mobile`. [Link previews](features/link-previews.md) run once against the preview Worker. Find failure screenshots in the printed results directory.
 
 ## Feature checks
 

@@ -23,7 +23,7 @@ pnpm verify check <id> search-results profile
 pnpm verify check <id> registration renewal --viewport mobile
 ```
 
-Omit the name for `search`, the landing input check with external requests blocked. Forks support only this built-in check. Other checks use live Sepolia as a visitor and stop before connecting a wallet. Both widths run by default. Choose `--viewport desktop` or `--viewport mobile` for one. Failure screenshots go to the printed results directory.
+Omit the name for `search`, the landing input check with external requests blocked. Forks support only this built-in check. Search alone runs desktop and mobile in parallel. Selections with live Sepolia checks run the two widths sequentially and stop before connecting a wallet. Choose `--viewport desktop` or `--viewport mobile` for one. Failure screenshots go to the printed results directory.
 
 ## Drive
 

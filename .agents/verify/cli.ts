@@ -112,6 +112,9 @@ async function check(
 ) {
   const { app, id, url } = target
   if (list) return console.log(availableChecks(target).join('\n'))
+  // Concurrent live Manager navigations can stall registration and renewal.
+  const isLiveManager =
+    app === 'manager' && (names.size > 1 || !names.has('search'))
   const checkId = randomUUID()
   console.log(
     `Check results: ${join(root, '.verify', app, id, 'checks', checkId)}`,
@@ -122,6 +125,7 @@ async function check(
       'e2e/node_modules/@playwright/test/cli.js',
       'test',
       '--config=e2e/verification/playwright.config.ts',
+      ...(isLiveManager ? ['--workers=1'] : []),
       ...[...names].map((name) => `/${name}\\.spec\\.ts$`),
       ...checkProjects(viewport, names).map(
         (project) => `--project=${project}`,
