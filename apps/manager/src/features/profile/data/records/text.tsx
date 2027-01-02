@@ -1,16 +1,14 @@
-import {
-  SiDiscord,
-  SiFarcaster,
-  SiGithub,
-  SiInstagram,
-  SiMastodon,
-  SiReddit,
-  SiTelegram,
-  SiTiktok,
-  SiTwitch,
-  SiX,
-  SiYoutube,
-} from '@icons-pack/react-simple-icons'
+import SiDiscord from '@icons-pack/react-simple-icons/icons/SiDiscord'
+import SiFarcaster from '@icons-pack/react-simple-icons/icons/SiFarcaster'
+import SiGithub from '@icons-pack/react-simple-icons/icons/SiGithub'
+import SiInstagram from '@icons-pack/react-simple-icons/icons/SiInstagram'
+import SiMastodon from '@icons-pack/react-simple-icons/icons/SiMastodon'
+import SiReddit from '@icons-pack/react-simple-icons/icons/SiReddit'
+import SiTelegram from '@icons-pack/react-simple-icons/icons/SiTelegram'
+import SiTiktok from '@icons-pack/react-simple-icons/icons/SiTiktok'
+import SiTwitch from '@icons-pack/react-simple-icons/icons/SiTwitch'
+import SiX from '@icons-pack/react-simple-icons/icons/SiX'
+import SiYoutube from '@icons-pack/react-simple-icons/icons/SiYoutube'
 import {
   ClockIcon,
   HouseIcon,

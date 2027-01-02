@@ -4,16 +4,16 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/base-ui/popover'
-import { ChoosePrimaryNameDialog } from '@/features/dashboard/components/ChoosePrimaryNameDialog'
 import { cn } from '@/lib/utils'
 import { UnreadDot } from '../notifications/UnreadBadge'
 import { floatingWrapperClassName } from '../shared/FloatingWrapper'
 import { AccountContent } from './AccountContent'
+import { AccountNameChooser } from './AccountNameChooser'
 import { AccountTriggerContent } from './AccountTriggerContent'
 
 export const DesktopAccountSection = () => {
   const [open, setOpen] = useState(false)
-  const [isChooserOpen, setIsChooserOpen] = useState(false)
+  const [isChooserOpen, setIsChooserOpen] = useState<boolean>()
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   const handleClose = () => {
@@ -48,7 +48,7 @@ export const DesktopAccountSection = () => {
           />
         </PopoverContent>
       </Popover>
-      <ChoosePrimaryNameDialog
+      <AccountNameChooser
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           triggerRef.current?.focus()

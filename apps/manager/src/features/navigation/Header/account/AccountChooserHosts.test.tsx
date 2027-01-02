@@ -43,22 +43,26 @@ vi.mock('../notifications/NotificationsMenuItem', () => ({
 }))
 vi.mock('./WalletSection', () => ({ WalletSection: () => null }))
 vi.mock('./LanguageSection', () => ({ LanguageSection: () => null }))
+const trackChooser = vi.hoisted(() => vi.fn())
 vi.mock('@/features/dashboard/components/ChoosePrimaryNameDialog', () => ({
   ChoosePrimaryNameDialog: ({
     open,
     onOpenChange,
     onCloseAutoFocus,
-  }: ComponentProps<typeof ChoosePrimaryNameDialog>) => (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent
-        aria-describedby={undefined}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <DialogTitle>Choose Primary Name</DialogTitle>
-        <DialogClose>Cancel chooser</DialogClose>
-      </DialogContent>
-    </Dialog>
-  ),
+  }: ComponentProps<typeof ChoosePrimaryNameDialog>) => {
+    trackChooser()
+    return (
+      <Dialog onOpenChange={onOpenChange} open={open}>
+        <DialogContent
+          aria-describedby={undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <DialogTitle>Choose Primary Name</DialogTitle>
+          <DialogClose>Cancel chooser</DialogClose>
+        </DialogContent>
+      </Dialog>
+    )
+  },
 }))
 
 const renderHost = async (surface: ReactNode) => {
@@ -79,6 +83,14 @@ describe.each([
   { host: 'desktop popover', Host: DesktopAccountSection },
   { host: 'mobile drawer', Host: MobileAccountDrawer },
 ] as const)('$host chooser handoff', ({ Host }) => {
+  it('leaves the chooser unmounted until requested', async () => {
+    trackChooser.mockClear()
+    await renderHost(<Host />)
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }))
+    await screen.findByRole('button', { name: 'Primary Name Profile' })
+    expect(trackChooser).not.toHaveBeenCalled()
+  })
+
   it.each(['Escape', 'Cancel'] as const)(
     'survives menu dismissal, then restores its account trigger on %s',
     async (closeMethod) => {

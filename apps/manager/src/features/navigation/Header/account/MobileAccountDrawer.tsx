@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import * as Drawer from '@/components/ui/drawer'
-import { ChoosePrimaryNameDialog } from '@/features/dashboard/components/ChoosePrimaryNameDialog'
 import { AccountContent } from './AccountContent'
+import { AccountNameChooser } from './AccountNameChooser'
 import { AccountTriggerButton } from './AccountTriggerButton'
 
 export const MobileAccountDrawer = () => {
   const [open, setOpen] = useState(false)
-  const [isChooserOpen, setIsChooserOpen] = useState(false)
+  const [isChooserOpen, setIsChooserOpen] = useState<boolean>()
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   const handleClose = () => {
@@ -35,7 +35,7 @@ export const MobileAccountDrawer = () => {
           />
         </Drawer.DrawerContent>
       </Drawer.Drawer>
-      <ChoosePrimaryNameDialog
+      <AccountNameChooser
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           triggerRef.current?.focus()
