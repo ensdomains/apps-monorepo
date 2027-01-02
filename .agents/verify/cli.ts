@@ -102,16 +102,16 @@ function checkArgs(args: readonly string[]) {
   const viewport = values.viewport ?? 'both'
   if (!['desktop', 'mobile', 'both'].includes(viewport)) usage(HELP)
   const names = new Set(positionals.length ? positionals : ['search'])
-  return { names, viewport, list: values.list }
+  return { names, viewport, shouldList: values.list }
 }
 
 async function check(
   target: Target,
-  { names, viewport, list }: ReturnType<typeof checkArgs>,
+  { names, viewport, shouldList }: ReturnType<typeof checkArgs>,
   signal: AbortSignal,
 ) {
   const { app, id, url } = target
-  if (list) return console.log(availableChecks(target).join('\n'))
+  if (shouldList) return console.log(availableChecks(target).join('\n'))
   // Concurrent live Manager navigations can stall registration and renewal.
   const isLiveManager =
     app === 'manager' && (names.size > 1 || !names.has('search'))

@@ -42,14 +42,18 @@ async function runChecks(t, server, app, ...args) {
 }
 
 test('registration and renewal check the rendered page while an image is pending', async (t) => {
+  let imageRequests = 0
   const server = createServer((request, response) => {
     if (request.url === '/pending.png') {
-      setTimeout(() => response.end(), 2000)
+      imageRequests++
+      // Leave the image streaming until the browser closes this page.
+      response.setHeader('content-type', 'image/png')
+      response.flushHeaders()
       return
     }
     response.setHeader('content-type', 'text/html')
     response.end(
-      `<body onload="document.body.replaceChildren()"><img src="/pending.png">${
+      `<img src="/pending.png">${
         request.url === '/register/foo.com'
           ? '<p>foo.com uses an unsupported TLD</p><a href="/">Supported TLD documentation</a>'
           : `<h1>This name can't be renewed here</h1><p>Only .eth names are supported</p><a href="/foo.com">Back to profile</a>`
@@ -65,6 +69,7 @@ test('registration and renewal check the rendered page while an image is pending
     'foo.com cannot be registered|explains renewal refusal',
   )
   assert.match(stdout, /2 passed/)
+  assert.equal(imageRequests, 2)
 })
 
 test('desktop and mobile can reach the same read-only check concurrently', async (t) => {

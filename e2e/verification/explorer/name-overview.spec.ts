@@ -77,14 +77,14 @@ function rpcError(call: unknown) {
 test('a failed owner lookup does not report a missing subname', async ({
   page,
 }) => {
-  let blocked = false
+  let hasBlockedCall = false
   await page.route('**/*', (route) => {
     const request = route.request()
     if (
       request.method() === 'POST' &&
       request.postData()?.includes('"eth_call"')
     ) {
-      blocked = true
+      hasBlockedCall = true
       const calls: unknown = request.postDataJSON()
       return route.fulfill({
         json: Array.isArray(calls) ? calls.map(rpcError) : rpcError(calls),
@@ -96,7 +96,7 @@ test('a failed owner lookup does not report a missing subname', async ({
   await expect(
     page.getByRole('heading', { name: 'Error loading page' }),
   ).toBeVisible()
-  expect(blocked).toBe(true)
+  expect(hasBlockedCall).toBe(true)
   await expect(
     page.getByRole('heading', { name: 'Name not found' }),
   ).toBeHidden()
