@@ -6,11 +6,11 @@ import { fallback, http } from 'viem'
  * instead of latency ranking, which would let a fast public node steal
  * traffic from our key.
  */
-export const failover = (urls: readonly string[]) =>
+export const failover = (urls: readonly string[], { batch = true } = {}) =>
   fallback(
     urls.map((url) =>
       http(url, {
-        batch: { batchSize: 20, wait: 16 },
+        batch: batch && { batchSize: 20, wait: 16 },
       }),
     ),
     // One more pass over the endpoints; viem gives each endpoint no retries of its own.

@@ -8,7 +8,7 @@ import {
   parseName,
 } from '@/features/register-v2/utils/name-parser'
 import { SUPPORTED_TOKENS } from '@/lib/tokens'
-import { publicClient } from '@/lib/wagmi'
+import { getReadClient, publicClient } from '@/lib/wagmi'
 import { durationYearsToSeconds } from '../registration/pricing'
 
 const MIN_REGISTRABLE_LABEL_LENGTH = 3
@@ -47,7 +47,8 @@ export const checkRealNameAvailability = ResultFn(async function* (
     )
   }
 
-  yield* fromPromise(getChainId(publicClient), (e) => {
+  const client = getReadClient()
+  yield* fromPromise(getChainId(client), (e) => {
     return new NameChainContractError({
       cause: `Network unreachable: ${e}`,
     })
@@ -58,7 +59,7 @@ export const checkRealNameAvailability = ResultFn(async function* (
   const normalizedName = parsed.value.name
 
   const availability = yield* fromPromise(
-    getAvailable(publicClient, { name: normalizedName }),
+    getAvailable(client, { name: normalizedName }),
     (e) =>
       new NameChainContractError({
         cause: `Contract call failed: ${e}`,
