@@ -19,13 +19,15 @@ Save `Session` and `RUN_DIR`. Choose one mode:
 - `--preview`: production Worker, Open Graph images, metadata and CSP. Restart after code changes.
 - `--fork`: wallet flows using a private Sepolia fork and bigname. Ask before downloading or building missing images.
 
-## Search input
+## Built-in Playwright checks
 
 ```sh
-pnpm verify check <session> search
+pnpm verify check <session> --list
+pnpm verify check <session> search name-overview
+pnpm verify check <session> name-overview --viewport desktop
 ```
 
-This checks that the landing search accepts `example.eth` on desktop and mobile. External requests are blocked. Check results and navigation separately.
+Omit the check name for `search`, which checks the landing input with external requests blocked. [Name overview](features/name-overview.md) reads live Sepolia in dev or preview. Both viewports run by default. Forks with an app support `search` only. Failure screenshots go to the printed results directory.
 
 ## Feature checks
 

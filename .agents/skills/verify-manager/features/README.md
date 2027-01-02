@@ -1,6 +1,6 @@
 # Manager verification map
 
-This directory is the map of the Manager web app (`apps/manager`) for verifying its user-facing behavior: routes, stable handles, expected behavior, known defects and what proof looks like. Read this index, then the feature file your change touches, and write your own drive script from it. No feature file points at a ready-made script; there is none.
+Read this index and the feature guide for the Manager change. Use `pnpm verify check <session> --list` for built-in Playwright checks. Write a custom drive script for behavior they do not cover.
 
 ## Baseline preconditions
 

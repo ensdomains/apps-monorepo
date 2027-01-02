@@ -1,6 +1,6 @@
 # Explorer verification map
 
-This directory is the maintained source for verifying the user-facing behaviour of the ENS Explorer (`apps/portal`). Read this index before driving the app, then read the matching feature file. The feature files are the map of the app: routes, stable handles, expected behaviour, known defects and what proof looks like. They hold no scripts: you write the script for the change you check, every time (`SKILL.md`, Drive).
+Read this index and the feature guide for the Explorer change. Use `pnpm verify check <session> --list` for built-in Playwright checks. Write a custom drive script for behaviour they do not cover.
 
 ## Baseline preconditions
 

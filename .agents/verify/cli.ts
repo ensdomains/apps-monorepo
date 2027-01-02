@@ -2,11 +2,20 @@ import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { main, root, run, scenario, type Target, usage } from './session.ts'
+import {
+  availableChecks,
+  main,
+  root,
+  run,
+  scenario,
+  type Target,
+  usage,
+} from './session.ts'
 
 const HELP = `pnpm verify manager start [--fork] [--slot 0-9]
 pnpm verify explorer start [--fork [--no-app] | --preview]
-pnpm verify check <session> [search]
+pnpm verify check <session> [check ...] [--viewport desktop|mobile|both]
+pnpm verify check <session> --list
 pnpm verify drive <session> <script.mjs> [--viewport desktop|mobile|both] [--wallet] [--label text] [--timeout seconds]
 pnpm verify doctor <session> [--quick]
 pnpm verify probe <explorer-session> /path [--accept html|any] [--label text] [--expect-status N] [--expect-type type]
@@ -74,6 +83,67 @@ async function drive(
   }
 }
 
+function checkArgs(args: readonly string[]) {
+  try {
+    return parseArgs({
+      args,
+      allowPositionals: true,
+      options: { list: { type: 'boolean' }, viewport: { type: 'string' } },
+    })
+  } catch {
+    usage(HELP)
+  }
+}
+
+async function check(
+  target: Target,
+  args: readonly string[],
+  signal: AbortSignal,
+) {
+  const { app, id, url } = target
+  const available = availableChecks(target)
+  const { values, positionals } = checkArgs(args)
+  if (values.list) {
+    if (args.length !== 1) usage(HELP)
+    return console.log(available.join('\n'))
+  }
+  const viewport = values.viewport ?? 'both'
+  if (!['desktop', 'mobile', 'both'].includes(viewport)) usage(HELP)
+  const names = new Set(positionals.length ? positionals : ['search'])
+  for (const name of names) {
+    if (!available.includes(name))
+      usage(
+        `Unavailable check for this session: ${name}. Choose ${available.join(', ')}.`,
+      )
+  }
+  const checkId = randomUUID()
+  console.log(
+    `Check results: ${join(root, '.verify', app, id, 'checks', checkId)}`,
+  )
+  await run(
+    process.execPath,
+    [
+      'e2e/node_modules/@playwright/test/cli.js',
+      'test',
+      '--config=e2e/verification/playwright.config.ts',
+      ...[...names].map((name) => `/${name}\\.spec\\.ts$`),
+      ...(viewport === 'both' ? [] : [`--project=${viewport}`]),
+    ],
+    signal,
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        NO_COLOR: undefined,
+        VERIFY_APP: app,
+        VERIFY_PORT: new URL(url).port,
+        VERIFY_SESSION: id,
+        VERIFY_CHECK_ID: checkId,
+      },
+    },
+  )
+}
+
 await main(async ([command, id, ...args], signal) => {
   if (!command || command === '--help') return console.log(HELP)
   if (!id) usage(HELP)
@@ -97,12 +167,9 @@ await main(async ([command, id, ...args], signal) => {
     usage(HELP)
   if (
     command !== 'drive' &&
+    command !== 'check' &&
     args.length &&
-    !(
-      args.length === 1 &&
-      ((command === 'check' && args[0] === 'search') ||
-        (command === 'doctor' && args[0] === '--quick'))
-    )
+    !(args.length === 1 && command === 'doctor' && args[0] === '--quick')
   )
     usage(HELP)
   const app = isManager ? 'manager' : 'explorer'
@@ -113,24 +180,5 @@ await main(async ([command, id, ...args], signal) => {
   const target = await session(id, command, signal, args[0] === '--quick')
   if (!target) return
   if (command === 'drive') return drive(target, args, signal)
-  await run(
-    process.execPath,
-    [
-      'e2e/node_modules/@playwright/test/cli.js',
-      'test',
-      '--config=e2e/verification/playwright.config.ts',
-    ],
-    signal,
-    {
-      cwd: root,
-      env: {
-        ...process.env,
-        NO_COLOR: undefined,
-        VERIFY_APP: app,
-        VERIFY_PORT: new URL(target.url).port,
-        VERIFY_SESSION: id,
-        VERIFY_CHECK_ID: randomUUID(),
-      },
-    },
-  )
+  return check(target, args, signal)
 })

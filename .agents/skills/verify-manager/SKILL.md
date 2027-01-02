@@ -15,13 +15,15 @@ pnpm verify manager start
 
 Save the `instance` ID. For wallet flows, start with `--fork` instead. This starts an isolated Sepolia fork and bigname. If an image is missing, ask before downloading or building it.
 
-## Search input
+## Built-in Playwright checks
 
 ```sh
-pnpm verify check <id> search
+pnpm verify check <id> --list
+pnpm verify check <id> search profile
+pnpm verify check <id> profile --viewport mobile
 ```
 
-This checks that the landing input hydrates and accepts `example.eth` on desktop and mobile. External requests are blocked. Check results and navigation separately.
+Omit the check name for `search`, which checks the landing input with external requests blocked. [Profile](features/profile.md) includes visitor checks on live Sepolia. Both viewports run by default. Forks support `search` only. Failure screenshots go to the printed results directory.
 
 ## Drive
 

@@ -1,17 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, localTest as test } from './fixtures.ts'
 
-test('landing search accepts a name', async ({ page, baseURL }) => {
-  // This check needs only the app. No wallet, external API, analytics or support requests.
-  await page.context().route('**/*', (route) => {
-    const url = new URL(route.request().url())
-    return url.origin === baseURL
-      ? route.continue()
-      : route.abort('blockedbyclient')
-  })
-  await page.context().routeWebSocket(
-    (url) => url.origin !== baseURL?.replace('http:', 'ws:'),
-    (socket) => socket.close(),
-  )
+test('landing search accepts a name', async ({ page }) => {
   await page.goto('/')
   const isManager = process.env.VERIFY_APP === 'manager'
   const input = isManager

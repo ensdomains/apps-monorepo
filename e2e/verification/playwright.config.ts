@@ -21,7 +21,7 @@ if (
 const isManager = app === 'manager'
 export default defineConfig({
   testDir: '.',
-  testMatch: 'search.spec.ts',
+  testMatch: ['search.spec.ts', `**/${app}/*.spec.ts`],
   workers: 1,
   retries: 0,
   reporter: 'list',

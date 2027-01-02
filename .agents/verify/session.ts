@@ -347,6 +347,11 @@ export type Target = {
   readonly chain?: string
 }
 
+export function availableChecks({ app, chain }: Pick<Target, 'app' | 'chain'>) {
+  if (chain) return ['search']
+  return ['search', app === 'manager' ? 'profile' : 'name-overview']
+}
+
 // Keep each scenario in a fresh process: scripts may install timers, throw or exit.
 export async function scenario(
   target: Target,

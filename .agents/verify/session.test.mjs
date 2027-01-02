@@ -5,7 +5,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { alive, locked } from './session.ts'
+import { alive, availableChecks, locked } from './session.ts'
+
+test('offers live checks only for the matching app outside private forks', () => {
+  assert.deepEqual(availableChecks({ app: 'explorer' }), [
+    'search',
+    'name-overview',
+  ])
+  assert.deepEqual(availableChecks({ app: 'manager' }), ['search', 'profile'])
+  for (const app of ['manager', 'explorer']) {
+    assert.deepEqual(availableChecks({ app, chain: '/fork' }), ['search'])
+  }
+})
 
 test('keeps a claim when the process exists but signaling it is forbidden', (t) => {
   t.mock.method(process, 'kill', () => {

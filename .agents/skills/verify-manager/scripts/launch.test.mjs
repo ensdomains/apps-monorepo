@@ -136,6 +136,46 @@ it('drives both viewports sequentially and refuses a wallet on a live session', 
   }
 })
 
+it('lists and selects lightweight checks for this session only', (context) => {
+  const { root, run } = fixture(context)
+  const launch = run('manager', 'start', '--slot', '0')
+  assert.equal(launch.status, 0, launch.stderr)
+  const id = launch.stdout.match(/^instance: +(\S+)/m)[1]
+  const check = (...args) => run('check', id, ...args)
+  try {
+    const list = check('--list')
+    assert.equal(list.status, 0, list.stderr)
+    assert.match(list.stdout, /profile/)
+    assert.doesNotMatch(list.stdout, /name-overview/)
+    for (const args of [
+      ['name-overview'],
+      ['../profile'],
+      ['--viewport', 'tv'],
+      ['--list', 'profile'],
+      ['--wallet'],
+    ]) {
+      assert.equal(check(...args).status, 2)
+    }
+    const bin = join(root, 'e2e/node_modules/@playwright/test')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(
+      join(bin, 'cli.js'),
+      'console.log(JSON.stringify(process.argv.slice(2)))',
+    )
+    const defaults = check()
+    assert.equal(defaults.status, 0, defaults.stderr)
+    assert.match(defaults.stdout, /search/)
+    assert.doesNotMatch(defaults.stdout, /profile|--project/)
+    const selected = check('search', 'profile', '--viewport', 'mobile')
+    assert.equal(selected.status, 0, selected.stderr)
+    assert.match(selected.stdout, /verification\/playwright.config.ts/)
+    assert.match(selected.stdout, /search.*profile/)
+    assert.match(selected.stdout, /--project=mobile/)
+  } finally {
+    run('stop', id)
+  }
+})
+
 it('fails when the warm-up fails, and releases the slot', (context) => {
   const { run, slot } = fixture(context, { warmup: 1 })
   const launch = run('manager', 'start', '--slot', '0')
