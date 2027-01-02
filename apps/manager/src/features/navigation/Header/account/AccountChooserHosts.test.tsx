@@ -13,7 +13,8 @@ import {
   within,
 } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   Dialog,
   DialogClose,
@@ -43,23 +44,36 @@ vi.mock('../notifications/NotificationsMenuItem', () => ({
 }))
 vi.mock('./WalletSection', () => ({ WalletSection: () => null }))
 vi.mock('./LanguageSection', () => ({ LanguageSection: () => null }))
-vi.mock('@/features/dashboard/components/ChoosePrimaryNameDialog', () => ({
+const trackChooser = vi.hoisted(() => vi.fn())
+const chooserModule = {
   ChoosePrimaryNameDialog: ({
     open,
     onOpenChange,
     onCloseAutoFocus,
-  }: ComponentProps<typeof ChoosePrimaryNameDialog>) => (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent
-        aria-describedby={undefined}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <DialogTitle>Choose Primary Name</DialogTitle>
-        <DialogClose>Cancel chooser</DialogClose>
-      </DialogContent>
-    </Dialog>
-  ),
-}))
+  }: ComponentProps<typeof ChoosePrimaryNameDialog>) => {
+    trackChooser()
+    return (
+      <Dialog onOpenChange={onOpenChange} open={open}>
+        <DialogContent
+          aria-describedby={undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <DialogTitle>Choose Primary Name</DialogTitle>
+          <DialogClose>Cancel chooser</DialogClose>
+        </DialogContent>
+      </Dialog>
+    )
+  },
+}
+
+const loadChooser = vi.fn(async () => chooserModule)
+beforeEach(() => {
+  loadChooser.mockReset()
+  vi.doMock(
+    '@/features/dashboard/components/ChoosePrimaryNameDialog',
+    loadChooser,
+  )
+})
 
 const renderHost = async (surface: ReactNode) => {
   const router = createRouter({
@@ -71,6 +85,7 @@ const renderHost = async (surface: ReactNode) => {
 }
 
 afterEach(() => {
+  vi.doUnmock('@/features/dashboard/components/ChoosePrimaryNameDialog')
   cleanup()
   vi.restoreAllMocks()
 })
@@ -79,6 +94,77 @@ describe.each([
   { host: 'desktop popover', Host: DesktopAccountSection },
   { host: 'mobile drawer', Host: MobileAccountDrawer },
 ] as const)('$host chooser handoff', ({ Host }) => {
+  it.each(['resolves', 'rejects'])(
+    'keeps focus in the reopened menu when the chooser import %s',
+    async (outcome) => {
+      const report = vi.spyOn(toast, 'error').mockReturnValue('error')
+      let finish: () => void = () => {
+        throw new Error('Chooser download did not start')
+      }
+      loadChooser.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () =>
+              outcome === 'resolves'
+                ? resolve(chooserModule)
+                : reject(new Error('Chunk unavailable'))
+          }),
+      )
+      await renderHost(<Host />)
+      const trigger = screen.getByRole('button', { name: 'Account' })
+      fireEvent.click(trigger)
+      const action = await screen.findByRole('button', {
+        name: 'Primary Name Profile',
+      })
+      const overlay = action.closest('[role="dialog"]')
+      fireEvent.click(action)
+      if (overlay)
+        fireEvent.animationEnd(overlay, {
+          animationName: getComputedStyle(overlay).animationName,
+        })
+      await waitFor(() => expect(action).not.toBeInTheDocument())
+      await waitFor(() => expect(loadChooser).toHaveBeenCalled())
+      fireEvent.click(trigger)
+      const reopened = await screen.findByRole('button', {
+        name: 'Primary Name Profile',
+      })
+      reopened.focus()
+      await act(async () => {
+        finish()
+        await vi.dynamicImportSettled()
+      })
+      expect(reopened).toBeVisible()
+      expect(reopened).toHaveFocus()
+      expect(report).not.toHaveBeenCalled()
+      expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      expect(
+        screen.queryByRole('dialog', { name: 'Choose Primary Name' }),
+      ).toBeNull()
+    },
+  )
+
+  it('reports a failed chooser download without replacing the page', async () => {
+    const report = vi.spyOn(toast, 'error').mockReturnValue('error')
+    loadChooser.mockRejectedValueOnce(new Error('Chunk unavailable'))
+    await renderHost(<Host />)
+    const trigger = screen.getByRole('button', { name: 'Account' })
+    fireEvent.click(trigger)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Primary Name Profile' }),
+    )
+    await waitFor(() => expect(report).toHaveBeenCalledOnce())
+    expect(trigger).toBeInTheDocument()
+    await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
+  it('leaves the chooser unmounted until requested', async () => {
+    trackChooser.mockClear()
+    await renderHost(<Host />)
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }))
+    await screen.findByRole('button', { name: 'Primary Name Profile' })
+    expect(trackChooser).not.toHaveBeenCalled()
+  })
+
   it.each(['Escape', 'Cancel'] as const)(
     'survives menu dismissal, then restores its account trigger on %s',
     async (closeMethod) => {
@@ -118,7 +204,7 @@ describe.each([
       if (!handoffFrame)
         throw new Error('Host did not schedule the chooser handoff')
       const frame = handoffFrame
-      act(() => frame(performance.now()))
+      await act(async () => frame(performance.now()))
 
       const chooser = await screen.findByRole('dialog', {
         name: 'Choose Primary Name',

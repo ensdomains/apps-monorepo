@@ -15,7 +15,7 @@ import {
   getContentHashParameters,
   getTextParameters,
 } from '@ensdomains/ensjs/utils'
-import { err, fromPromise, fromThrowable, ok, okAsync } from 'neverthrow'
+import { err, fromPromise, fromThrowable, ok } from 'neverthrow'
 import { match } from 'ts-pattern'
 import type { PublicClient } from 'viem'
 import {
@@ -37,8 +37,6 @@ import {
   resolveNameRegistry,
 } from './changeResolver'
 import { decodeCoinResult } from './decodeCoinRecord'
-import { selectProfileRecordKeys } from './profileRecordKeys'
-import { readResolverRecords } from './resolverImport'
 
 class GetProfileRecordsError extends TaggedError('GetProfileRecordsError')<{
   cause: unknown
@@ -87,10 +85,18 @@ const isNameRejection = (returnData: Hex): boolean =>
 // Viewing/editing commonly used fields remains possible while the index
 // is unavailable. Resolver replacement performs a separate warned import.
 const getRecordKeys = (name: string, heldTextKeys: readonly string[]) =>
-  bigname
-    .nameRecords(name, { namespace: 'ens', include: ['inventory'] })
-    .map(({ data }) => selectProfileRecordKeys(data.inventory, heldTextKeys))
-    .orElse(() => okAsync(selectProfileRecordKeys(undefined, heldTextKeys)))
+  fromPromise(
+    Promise.all([
+      import('./profileRecordKeys'),
+      bigname.nameRecords(name, { namespace: 'ens', include: ['inventory'] }),
+    ]),
+    (cause) => new GetProfileRecordsError({ cause }),
+  ).map(([{ selectProfileRecordKeys }, records]) =>
+    selectProfileRecordKeys(
+      records.unwrapOr(null)?.data.inventory,
+      heldTextKeys,
+    ),
+  )
 
 export const getProfileRecords = ResultFn(async function* (
   name: string,
@@ -131,6 +137,10 @@ export const getProfileRecords = ResultFn(async function* (
   if (v2Source.hasV2Entry)
     return ok({ texts: [], coins: [] } satisfies ProfileRecordsResult)
   if (v2Source.resolver) {
+    const { readResolverRecords } = yield* fromPromise(
+      import('./resolverImport'),
+      (cause) => new GetProfileRecordsError({ cause }),
+    )
     const { records, readErrors } = yield* fromPromise(
       readResolverRecords({
         name,

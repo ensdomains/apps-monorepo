@@ -55,7 +55,23 @@ export default defineConfig(({ mode }) => {
       cloudflare({
         viteEnvironment: { name: 'ssr' },
       }),
-      tanstackStart(),
+      tanstackStart({
+        router: {
+          codeSplittingOptions: {
+            splitBehavior: ({ routeId }) => {
+              if (routeId === '/$name/' || routeId === '/register/$name') {
+                return [
+                  ['loader'],
+                  ['component'],
+                  ['pendingComponent'],
+                  ['errorComponent'],
+                  ['notFoundComponent'],
+                ]
+              }
+            },
+          },
+        },
+      }),
       viteReact(),
       lingui(),
       babel({
@@ -75,6 +91,7 @@ export default defineConfig(({ mode }) => {
       ],
     },
     resolve: {
+      dedupe: ['viem'],
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },

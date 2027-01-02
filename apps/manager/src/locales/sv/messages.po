@@ -3389,6 +3389,7 @@ msgid "Something went wrong while turning off browser notifications. Please try 
 msgstr ""
 
 #: src/features/migration/pages/MigrationPage.tsx
+#: src/features/navigation/Header/account/useAccountNameChooser.tsx
 msgid "Something went wrong. Refresh and try again."
 msgstr ""
 

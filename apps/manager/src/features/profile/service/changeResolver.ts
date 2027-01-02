@@ -13,7 +13,7 @@ import {
   zeroAddress,
 } from 'viem'
 import { normalize } from 'viem/ens'
-import { publicClient } from '@/lib/wagmi'
+import { getReadClient } from '@/lib/wagmi'
 
 export class NameRegistryNotFoundError extends Error {
   constructor(name: string) {
@@ -38,7 +38,7 @@ export type NameRegistryLocation = {
  */
 export async function resolveNameRegistry(
   name: string,
-  client: PublicClient = publicClient as PublicClient,
+  client: PublicClient = getReadClient() as PublicClient,
 ): Promise<NameRegistryLocation> {
   const normalized = normalize(name)
   const [label] = normalized.split('.')

@@ -25,6 +25,16 @@ export const publicClient = createPublicClient({
   batch: readBatch,
 })
 
+// Isolate viem's client queues and bypass the HTTP batch shared by URL across Worker requests.
+export const getReadClient = () =>
+  typeof window === 'undefined'
+    ? createPublicClient({
+        chain: sepoliaWithEns,
+        transport: failover(envConfig.rpcUrls, { batch: false }),
+        batch: readBatch,
+      })
+    : publicClient
+
 export const wagmiConfig = createConfig({
   batch: readBatch,
   syncConnectedChain: false,

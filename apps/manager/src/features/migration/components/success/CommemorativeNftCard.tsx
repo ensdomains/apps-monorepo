@@ -1,4 +1,6 @@
-import { SiOpensea, SiTelegram, SiX } from '@icons-pack/react-simple-icons'
+import SiOpensea from '@icons-pack/react-simple-icons/icons/SiOpensea'
+import SiTelegram from '@icons-pack/react-simple-icons/icons/SiTelegram'
+import SiX from '@icons-pack/react-simple-icons/icons/SiX'
 import { Trans } from '@lingui/react/macro'
 import { useReducedMotion } from 'motion/react'
 import { type ReactNode, type Ref, useEffect, useState } from 'react'
