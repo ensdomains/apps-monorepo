@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { ensL1Contracts, supportedL1Chains } from '@ensdomains/ensjs/chain'
 import { expect, test } from '../fixtures.ts'
 import { ADDRESS } from './navigation.ts'
 
@@ -19,7 +20,7 @@ const PAGES = [
   },
   {
     path: `/addr/${ADDRESS}`,
-    title: '0x179A…19285 — ENS Explorer App',
+    title: `${ADDRESS.slice(0, 6)}…${ADDRESS.slice(-5)} — ENS Explorer App`,
     image: `addr/${ADDRESS}`,
     description: `Ethereum address ${ADDRESS}`,
     type: 'profile',
@@ -92,10 +93,11 @@ for (const { path, title, image, description, type } of PAGES) {
   })
 }
 
+const contracts = ensL1Contracts[supportedL1Chains.sepolia]
 for (const image of [
   ...PAGES.map((page) => page.image),
-  'resolver/0x551480F1492C616526BaDad2C84AE3E13524C9f6',
-  'registry/0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e',
+  `resolver/${contracts.ensPublicResolver.address}`,
+  `registry/${contracts.ensLegacyRegistry.address}`,
 ]) {
   test(`Worker renders the ${image} card`, async ({ request }, info) => {
     const response = await request.get(`/og/${image}.png`, { maxRedirects: 0 })

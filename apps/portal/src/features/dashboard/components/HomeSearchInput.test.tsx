@@ -25,6 +25,13 @@ vi.mock('@/hooks/useDebounce', () => ({
   useDebouncedValue: (value: string) => value,
 }))
 
+vi.mock('@/hooks/useSupportsInterfaces', () => ({
+  getSupportsInterfacesQueryOptions: ({ address }: { address: string }) => ({
+    queryKey: ['interfaces', address],
+    queryFn: async () => [address === `0x${'1'.repeat(40)}`],
+  }),
+}))
+
 vi.mock('@/features/profile/components/NameAvatar', () => ({
   NameAvatar: ({ name }: { name: string }) => (
     <div data-testid="name-avatar">{name}</div>
@@ -81,7 +88,7 @@ vi.mock('@/features/profile/hooks/useProfile', () => ({
 vi.mock('@/features/profile/hooks/useNameAvailability', () => ({
   getNameAvailabilityQueryOptions: ({ name }: { name: string }) => ({
     queryKey: ['check-name-availability', { name }],
-    queryFn: async () => ({ isAvailable: false, name }),
+    queryFn: async () => ({ isAvailable: name === 'available.eth', name }),
   }),
 }))
 
@@ -338,6 +345,29 @@ describe('HomeSearchInput', () => {
         expect(screen.queryByText('vitalik.eth')).not.toBeInTheDocument()
       })
     })
+
+    it.each([
+      ['nick.eth', 'View ENS name details'],
+      ['available.eth', 'Available to register'],
+      [`0x${'2'.repeat(40)}`, 'View address details'],
+      [`0x${'1'.repeat(40)}`, 'View resolver details'],
+    ])(
+      'notifies the mobile sidebar on selection of %s',
+      async (value, description) => {
+        vi.mocked(useIsMobile).mockReturnValue(true)
+        const user = userEvent.setup()
+        const onNavigate = vi.fn()
+        render(<HomeSearchInput onNavigate={onNavigate} />, {
+          wrapper: createWrapper(),
+        })
+        const input = await openSearchDialog(user)
+        await user.type(input, value)
+        const result = await screen.findByText(description)
+        expect(onNavigate).not.toHaveBeenCalled()
+        await user.click(result)
+        expect(onNavigate).toHaveBeenCalledTimes(1)
+      },
+    )
 
     it('should clear the input when an item is selected', async () => {
       vi.mocked(useIsMobile).mockReturnValue(false)

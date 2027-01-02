@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test'
+import { getAddress, keccak256, slice, toHex } from 'viem'
 import { expect } from '../fixtures.ts'
 
-export const ADDRESS = '0x179A862703a4adfb29896552DF9e307980D19285'
+// A stable synthetic address for visitor checks that need no owned names.
+export const ADDRESS = getAddress(
+  slice(keccak256(toHex('explorer visitor')), 12),
+)
 
 export async function openTab(
   page: Page,

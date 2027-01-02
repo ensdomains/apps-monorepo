@@ -4,7 +4,7 @@ test('normalizes the name and updates the registration duration before connectio
   page,
 }) => {
   const name = `VerifyMgr${Date.now()}.eth`
-  await page.goto(`/register/${name}`)
+  await page.goto(`/register/${name}`, { waitUntil: 'domcontentloaded' })
   await expect(page).toHaveURL(`/register/${name.toLowerCase()}`)
   await expect(
     page.getByRole('heading', { level: 1, name: name.toLowerCase() }),
@@ -27,7 +27,7 @@ test('normalizes the name and updates the registration duration before connectio
 })
 
 test('registered names redirect to their profile', async ({ page }) => {
-  await page.goto('/register/vitalik.eth')
+  await page.goto('/register/vitalik.eth', { waitUntil: 'domcontentloaded' })
   await expect(page).toHaveURL('/vitalik.eth')
   await expect(
     page.getByRole('button', { name: 'Share profile' }),
@@ -40,7 +40,7 @@ for (const [name, reason, action] of [
   ['a.verifymgr9999999998.eth', /Subnames are not supported/, /Try again/],
 ] as const) {
   test(`explains why ${name} cannot be registered`, async ({ page }) => {
-    await page.goto(`/register/${name}`)
+    await page.goto(`/register/${name}`, { waitUntil: 'domcontentloaded' })
     await expect(page).toHaveURL(
       name === 'ab.eth' ? '/ab.eth' : `/register/${name}`,
     )

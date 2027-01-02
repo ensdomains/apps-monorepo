@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures.ts'
+import { ADDRESS } from './navigation.ts'
 
 test('open the owner badge, navigate to Names and filter the list', async ({
   page,
@@ -48,7 +49,7 @@ test('open the owner badge, navigate to Names and filter the list', async ({
 })
 
 test('an address without names shows the empty state', async ({ page }) => {
-  await page.goto('/addr/0x7a3d5c19e4b8f2a6c0d1e9b3f4a5c6d7e8f9a0b1/names')
+  await page.goto(`/addr/${ADDRESS}/names`)
   await expect(
     page.getByRole('heading', { name: 'No names yet' }),
   ).toBeVisible()

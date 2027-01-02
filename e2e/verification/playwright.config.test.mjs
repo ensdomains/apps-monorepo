@@ -9,9 +9,65 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 
-test('desktop and mobile can reach the same read-only check concurrently', async (t) => {
-  const cwd = mkdtempSync(join(tmpdir(), 'verify-viewports-'))
+async function runChecks(t, server, app, ...args) {
+  const cwd = mkdtempSync(join(tmpdir(), 'verify-checks-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      join(import.meta.dirname, '../node_modules/@playwright/test/cli.js'),
+      'test',
+      '--config',
+      join(import.meta.dirname, 'playwright.config.ts'),
+      ...args,
+    ],
+    {
+      cwd,
+      env: {
+        ...process.env,
+        VERIFY_APP: app,
+        VERIFY_SESSION: 'checks',
+        VERIFY_PORT: String(server.address().port),
+        VERIFY_CHECK_ID: randomUUID(),
+      },
+    },
+  )
+  return stdout
+}
+
+test('registration and renewal check the rendered page while an image is pending', async (t) => {
+  const server = createServer((request, response) => {
+    if (request.url === '/pending.png') {
+      setTimeout(() => response.end(), 2000)
+      return
+    }
+    response.setHeader('content-type', 'text/html')
+    response.end(
+      `<body onload="document.body.replaceChildren()"><img src="/pending.png">${
+        request.url === '/register/foo.com'
+          ? '<p>foo.com uses an unsupported TLD</p><a href="/">Supported TLD documentation</a>'
+          : `<h1>This name can't be renewed here</h1><p>Only .eth names are supported</p><a href="/foo.com">Back to profile</a>`
+      }`,
+    )
+  })
+  const stdout = await runChecks(
+    t,
+    server,
+    'manager',
+    '--project=desktop',
+    '--grep',
+    'foo.com cannot be registered|explains renewal refusal',
+  )
+  assert.match(stdout, /2 passed/)
+})
+
+test('desktop and mobile can reach the same read-only check concurrently', async (t) => {
   const pending = new Map()
   const server = createServer((request, response) => {
     if (request.url === '/') {
@@ -28,34 +84,14 @@ test('desktop and mobile can reach the same read-only check concurrently', async
     for (const page of pending.values()) page.end()
     pending.clear()
   })
-  t.after(() => {
-    server.close()
-    server.closeAllConnections()
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [
-      join(import.meta.dirname, '../node_modules/@playwright/test/cli.js'),
-      'test',
-      '--config',
-      join(import.meta.dirname, 'playwright.config.ts'),
-      '/search\\.spec\\.ts$',
-      '--repeat-each=2',
-      '--reporter=list',
-      '--max-failures=1',
-    ],
-    {
-      cwd,
-      env: {
-        ...process.env,
-        VERIFY_APP: 'explorer',
-        VERIFY_SESSION: 'viewports',
-        VERIFY_PORT: String(server.address().port),
-        VERIFY_CHECK_ID: randomUUID(),
-      },
-    },
+  const stdout = await runChecks(
+    t,
+    server,
+    'explorer',
+    '/search\\.spec\\.ts$',
+    '--repeat-each=2',
+    '--reporter=list',
+    '--max-failures=1',
   )
   assert.match(stdout, /\[desktop\]/)
   assert.match(stdout, /\[mobile\]/)
