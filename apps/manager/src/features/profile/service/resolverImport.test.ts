@@ -39,10 +39,15 @@ const mocks = vi.hoisted(() => ({
   nameRecords: vi.fn(),
   events: vi.fn(),
 }))
-vi.mock('@/lib/wagmi', async () => ({
-  publicClient: { ...mocks, chain: (await import('@/config')).envConfig.chain },
-  sepoliaWithEns: (await import('@/config')).envConfig.chain,
-}))
+vi.mock('@/lib/wagmi', async () => {
+  const { chain } = (await import('@/config')).envConfig
+  const publicClient = { ...mocks, chain }
+  return {
+    publicClient,
+    getReadClient: () => publicClient,
+    sepoliaWithEns: chain,
+  }
+})
 vi.mock('@/lib/bigname', () => ({
   bigname: { nameRecords: mocks.nameRecords, events: mocks.events },
 }))

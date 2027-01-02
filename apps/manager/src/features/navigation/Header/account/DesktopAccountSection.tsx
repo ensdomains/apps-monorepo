@@ -1,4 +1,3 @@
-import { useRef, useState } from 'react'
 import {
   Popover,
   PopoverContent,
@@ -8,27 +7,16 @@ import { cn } from '@/lib/utils'
 import { UnreadDot } from '../notifications/UnreadBadge'
 import { floatingWrapperClassName } from '../shared/FloatingWrapper'
 import { AccountContent } from './AccountContent'
-import { AccountNameChooser } from './AccountNameChooser'
 import { AccountTriggerContent } from './AccountTriggerContent'
+import { useAccountNameChooser } from './useAccountNameChooser'
 
 export const DesktopAccountSection = () => {
-  const [open, setOpen] = useState(false)
-  const [isChooserOpen, setIsChooserOpen] = useState<boolean>()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-
-  const handleClose = () => {
-    setOpen(false)
-  }
-
-  const handleChoosePrimaryName = () => {
-    setOpen(false)
-    // Let the account overlay dismiss before opening another focus scope.
-    requestAnimationFrame(() => setIsChooserOpen(true))
-  }
+  const { triggerRef, open, onOpenChange, onChoosePrimaryName, dialog } =
+    useAccountNameChooser()
 
   return (
     <>
-      <Popover onOpenChange={setOpen} open={open}>
+      <Popover onOpenChange={onOpenChange} open={open}>
         <PopoverTrigger
           className={cn(floatingWrapperClassName, 'group relative')}
           ref={triggerRef}
@@ -43,19 +31,12 @@ export const DesktopAccountSection = () => {
           sideOffset={4}
         >
           <AccountContent
-            onAction={handleClose}
-            onChoosePrimaryName={handleChoosePrimaryName}
+            onAction={() => onOpenChange(false)}
+            onChoosePrimaryName={onChoosePrimaryName}
           />
         </PopoverContent>
       </Popover>
-      <AccountNameChooser
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          triggerRef.current?.focus()
-        }}
-        onOpenChange={setIsChooserOpen}
-        open={isChooserOpen}
-      />
+      {dialog}
     </>
   )
 }
