@@ -7,21 +7,31 @@ import { it } from 'node:test'
 
 const docker = `#!/bin/bash
 case "$*" in
-  "context show") echo fixture ;;
+  "context inspect "*) echo unix:///fixture ;;
   "info --format "*) echo engine ;;
-  "compose version --short") echo 2.24.4 ;;
-  "compose "*"config --images "*)
-    [[ " $* " == *" anvil "* && " $* " == *" bigname-api "* ]] || exit 1
-    [[ $SCENARIO != invalid ]] || exit 1
-    [[ $SCENARIO == unpinned ]] || echo "$BIGNAME_IMAGE"
-    [[ $SCENARIO != malformed ]] || echo "invalid image"
-    printf '%s\\n' alpine:3.20 postgres:16-alpine postgres:16-alpine node:22-alpine ;;
+  "version --format "*)
+    case "$SCENARIO" in
+      old-cli) echo 29.4.9 ;;
+      offline) exit 1 ;;
+      malformed-cli) echo 29.bad.1 ;;
+      shared) echo 29.6.0 ;;
+      *) echo 29.5.0 ;;
+    esac ;;
+  "compose version --short")
+    case "$SCENARIO" in
+      invalid) echo 5.8.0 ;;
+      incomplete) echo 5.8 ;;
+      prerelease) echo 5.8.1-rc.1 ;;
+      cached) echo v5.8.1-desktop.1 ;;
+      shared) echo 5.9.0 ;;
+      *) echo 5.8.1 ;;
+    esac ;;
   "image inspect --format "*)
     [[ $SCENARIO != cold && $SCENARIO != builder ]] || exit 1
-    source ./stack-lib.sh
-    echo "verify-explorer.bigname-commit $VE_BIGNAME_COMMIT" ;;
-  "image inspect node:22-alpine") exit 0 ;;
-  "image inspect "*) [[ $SCENARIO == cached || $SCENARIO == builder ]] ;;
+    [[ $SCENARIO != unpinned ]] || exit 0
+    [[ $SCENARIO != broken-json ]] || { echo 'secretFixtureToken'; exit 0; }
+    [[ $SCENARIO != malformed ]] || { echo '{"verify-explorer.bigname-commit":"wrong"}'; exit 0; }
+    echo '{"verify-explorer.bigname-commit":"1f7eeebc7942637361aa781738bb8f2b5f5bbddd"}' ;;
   *) touch "$VERIFY_EXPLORER_HOME/unexpected"; exit 1 ;;
 esac
 `
@@ -31,70 +41,95 @@ const launch = (test, scenario, ...options) => {
   test.after(() => rmSync(home, { recursive: true }))
   const executable = (name, script) =>
     writeFileSync(join(home, name), script, { mode: 0o700 })
-  executable('docker', docker)
+  executable(
+    'docker',
+    docker.replace('case "$*"', `SCENARIO=${scenario}\ncase "$*"`),
+  )
   executable('git', '#!/bin/sh\necho "$VERIFY_EXPLORER_HOME"\n')
   executable('lsof', '#!/bin/sh\nexit 1\n')
-  executable('node', '#!/bin/sh\nexit 0\n')
-  const result = spawnSync('bash', ['./launch.sh', 'stack', ...options], {
-    cwd: import.meta.dirname,
-    encoding: 'utf8',
-    env: {
-      PATH: `${home}:/usr/bin:/bin`,
-      VERIFY_EXPLORER_HOME: home,
-      VERIFY_EXPLORER_PORTS: '29100-29100',
-      SCENARIO: scenario,
+  const result = spawnSync(
+    process.execPath,
+    ['../../../verify/cli.ts', 'explorer', 'start', '--fork', ...options],
+    {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      env: {
+        PATH: `${home}:/usr/bin:/bin`,
+        VERIFY_EXPLORER_HOME: home,
+        VERIFY_EXPLORER_PORTS: '29100-29100',
+        VERIFY_EXPLORER_STACK_TIMEOUT:
+          scenario === 'timeout' ? 'invalid' : '1200',
+        SCENARIO: scenario,
+      },
     },
-  })
+  )
   assert.equal(result.status, 2, result.stderr)
   assert.equal(existsSync(join(home, 'unexpected')), false)
   for (const name of ['locks', 'slots', 'runs']) {
-    assert.equal(existsSync(join(home, name)), scenario === 'cached', name)
+    assert.equal(
+      existsSync(join(home, name)),
+      ['shared', 'cached'].includes(scenario),
+      name,
+    )
   }
   return result.stderr
 }
 
-it('lists missing shared images once before claiming ports and leaves downloads to the owner', (test) => {
-  const message = launch(test, 'shared')
-  assert.match(message, /Only the engine owner.*pull/)
-  assert.deepEqual(message.match(/docker pull .+/g), [
-    'docker pull alpine:3.20',
-    'docker pull postgres:16-alpine',
-  ])
-  assert.doesNotMatch(message, /build-bigname-image/)
+it('does not inspect or pull shared images before claiming ports', (test) => {
+  assert.match(launch(test, 'shared'), /no 3 free port/)
 })
 
-it('includes the cold build cost alongside missing images without pulling bigname', (test) => {
+it('rejects invalid indexer timeouts before claiming ports', (test) => {
+  assert.match(launch(test, 'timeout'), /VERIFY_EXPLORER_STACK_TIMEOUT/)
+})
+
+it('explains the cold build before claiming ports', (test) => {
   const message = launch(test, 'cold', '--no-app')
-  assert.match(message, /docker pull alpine:3.20/)
-  assert.match(message, /Only the engine owner.*pull/)
   assert.doesNotMatch(message, /docker pull bigname/)
   assert.match(message, /downloads .*Rust.*Ubuntu.*compiles bigname/)
   assert.match(message, /minutes/)
   assert.match(message, /only at the engine owner's explicit request/)
-  assert.match(message, /build-bigname-image.sh/)
+  assert.match(
+    message,
+    /docker compose -f e2e\/infra\/docker-compose.bigname.yml build/,
+  )
 })
 
 it('permits a missing bigname build on explicit request without suggesting any pulls', (test) => {
   const message = launch(test, 'builder')
   assert.doesNotMatch(message, /docker pull|Only the engine owner/)
   assert.match(message, /only at the engine owner's explicit request/)
-  assert.match(message, /build-bigname-image.sh/)
+  assert.match(
+    message,
+    /docker compose -f e2e\/infra\/docker-compose.bigname.yml build/,
+  )
 })
 
 for (const [scenario, reason] of [
-  ['invalid', /Compose could not list/],
-  ['unpinned', /pinned bigname image/],
-  ['malformed', /invalid image name/],
+  ['invalid', /Compose 5\.8\.1/],
+  ['incomplete', /Compose 5\.8\.1/],
+  ['prerelease', /Compose 5\.8\.1/],
+  ['old-cli', /Docker CLI 29\.5\.0/],
+  ['malformed-cli', /Docker CLI 29\.5\.0/],
+  ['offline', /Docker is unavailable/],
+  ['unpinned', /Unexpected bigname build labels/],
+  ['malformed', /Unexpected bigname build labels/],
 ]) {
-  it(`stops before claiming ports for ${scenario} Compose output`, (test) => {
+  it(`stops before claiming ports for ${scenario} stack prerequisites`, (test) => {
     const message = launch(test, scenario)
     assert.match(message, reason)
-    assert.doesNotMatch(message, /docker pull|build-bigname-image/)
+    assert.doesNotMatch(message, /docker pull|docker-compose.bigname.yml build/)
   })
 }
+
+it('redacts malformed image inspection output before reserving ports', (test) => {
+  const message = launch(test, 'broken-json')
+  assert.doesNotMatch(message, /secretFixtureToken/)
+  assert.match(message, /Unexpected bigname build labels/)
+})
 
 it('proceeds to the one-port limit with all images cached', (test) => {
   const message = launch(test, 'cached', '--no-app')
   assert.match(message, /no 3 free port/)
-  assert.doesNotMatch(message, /docker pull|build-bigname-image/)
+  assert.doesNotMatch(message, /docker pull|docker-compose.bigname.yml build/)
 })

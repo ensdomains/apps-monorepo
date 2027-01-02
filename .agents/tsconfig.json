@@ -1,0 +1,4 @@
+{
+  "extends": "../e2e/tsconfig.json",
+  "include": ["verify/**/*.ts", "skills/*/scripts/*.ts"]
+}

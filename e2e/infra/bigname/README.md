@@ -24,10 +24,23 @@ changes. CI does not run bigname; it mocks the manager's reads
 
 ## Build the image
 
-bigname refuses a Sepolia source that does not start at block 0, which would
-mean proxying ~12M blocks through Anvil. The image is built from a branch that
-adds a dev-only flag, `BIGNAME_DEV_ALLOW_SEPOLIA_START=1`, lifting that rule
-(two files in `apps/phase-runner/src`).
+Manager and Explorer verification share a pinned bigname image. The runner sets
+`BIGNAME_DEV_ALLOW_SEPOLIA_START=1` to avoid replaying Sepolia from block zero.
+If the image is missing, build it once from the monorepo root on a local Docker
+engine with BuildKit. The Dockerfile uses `RUN --mount` for Cargo caches.
+
+```sh
+docker compose -f e2e/infra/docker-compose.bigname.yml build
+```
+
+Verification always uses the cached image. To use it for regular E2E too, set
+`BIGNAME_IMAGE=bigname:verify-explorer-1f7eeebc7942` before starting the stack.
+When updating the pin, update the Git context, build argument, label and tag in
+Compose and the expected revision in `runtime/docker.ts`. Check the ENSv2
+deployment against `fork-block` and ENSjs, then verify on a fresh fork.
+
+For regular E2E development from a local bigname checkout, use the separate
+default E2E tag:
 
 ```sh
 cd ../bigname                       # your bigname checkout

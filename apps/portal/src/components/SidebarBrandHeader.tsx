@@ -10,7 +10,7 @@ import { SidebarHeader, SidebarTrigger, useSidebar } from './ui/sidebar'
  * the sidebar is in icon mode. Used by every app sidebar.
  */
 export const SidebarBrandHeader = () => {
-  const { state, isMobile } = useSidebar()
+  const { state, isMobile, setOpenMobile } = useSidebar()
   const isIconMode = state === 'collapsed' && !isMobile
 
   return (
@@ -33,7 +33,7 @@ export const SidebarBrandHeader = () => {
           </div>
           <div className="flex items-center gap-2">
             <div className="flex-1">
-              <HomeSearchInput />
+              <HomeSearchInput onNavigate={() => setOpenMobile(false)} />
             </div>
             {!isMobile && <SidebarTrigger className="shrink-0" />}
           </div>

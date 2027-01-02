@@ -1,8 +1,8 @@
-// Vite config for every launch.sh command (dev, build, preview): the app's own
+// Vite config for dev, build and preview: the app's own
 // config with the run's own cache folder. When the app config adds the
 // Cloudflare plugin (build and preview), it is replaced by one that opens no
 // inspector port and keeps no Worker state on disk. Run from apps/portal so the
-// app config finds its env files. VERIFY_EXPLORER_CACHE_DIR is set by launch.sh.
+// app config finds its env files. VERIFY_EXPLORER_CACHE_DIR is set by the launcher.
 import appConfig from '../../../../apps/portal/vite.config.ts'
 
 const pluginUrl = new URL(

@@ -40,12 +40,14 @@ export const HomeSearchInput = ({
   iconOnly = false,
   isHero = false,
   ariaLabel,
+  onNavigate,
 }: {
   readonly className?: string
   readonly iconOnly?: boolean
   /** Landing-page hero: larger field with the typed-entity hint. */
   readonly isHero?: boolean
   readonly ariaLabel?: string
+  readonly onNavigate?: () => void
 }) => {
   const listboxId = useId()
   const navigate = useNavigate()
@@ -71,9 +73,10 @@ export const HomeSearchInput = ({
         source: 'search',
         result_type: 'address',
       })
+      onNavigate?.()
       navigate({ to: '/addr/$addr', params: { addr: address } })
     },
-    [navigate],
+    [navigate, onNavigate],
   )
   const navigateToName = useCallback(
     (name: string) => {
@@ -82,9 +85,10 @@ export const HomeSearchInput = ({
         result_type: 'name',
         ...getAnalyticsNameProperties(name),
       })
+      onNavigate?.()
       navigate({ to: '/$name', params: { name } })
     },
-    [navigate],
+    [navigate, onNavigate],
   )
   const navigateToResolver = useCallback(
     (address: string) => {
@@ -93,9 +97,10 @@ export const HomeSearchInput = ({
         source: 'search',
         result_type: 'resolver',
       })
+      onNavigate?.()
       navigate({ to: '/resolver/$address', params: { address } })
     },
-    [navigate],
+    [navigate, onNavigate],
   )
 
   const navigateToRegister = useCallback(
@@ -107,9 +112,10 @@ export const HomeSearchInput = ({
         ...getAnalyticsNameProperties(nameWithEth),
         is_available: true,
       })
+      onNavigate?.()
       navigate({ to: '/register', search: { name: nameWithEth } })
     },
-    [navigate],
+    [navigate, onNavigate],
   )
 
   const searchResults = useSearchResults({

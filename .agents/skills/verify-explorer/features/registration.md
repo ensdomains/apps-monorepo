@@ -23,7 +23,7 @@ A connected wallet registers an available `.eth` name. The search result's `Regi
 
 Preconditions:
 
-- A stack run (`launch.sh stack`) whose doctor passed. `evidence/stack/wallet-accounts.txt` lists 10,000 USDC on account 0.
+- A stack run (`pnpm verify explorer start --fork`) whose doctor passed. `evidence/stack/wallet-accounts.txt` lists 10,000 USDC on account 0.
 - Every drive of this recipe passes `--wallet`. Your script uses `connectWallet()`, `approve()`, `wallet`, `Web3RequestKind`, `accounts` (account 0 first) and `stack` (see `SKILL.md`, Drive).
 - A label of the run's own, new on its chain: lower case, at least 8 characters, made from the run's port and the time, such as `` `ve${port}x${Date.now().toString(36)}` ``. Never a name that existed before the copy's starting point: bigname's view of those is missing or incomplete.
 - Write your own script from this recipe for each run, outside the skill folder (`SKILL.md`, Drive); `drive.mjs` copies it into each evidence folder.
@@ -43,19 +43,19 @@ Use `--viewport desktop --wallet` once per label. A second viewport would regist
 - **Owner (`register-owner`).** Go to `/<label>.eth`. The `h1` is `<label>.eth`, and the first `getByRole('main').getByRole('link', { name: 'Wallet Address' })` has `href` `/addr/<accounts[0]>` (compare without case). The overview shows `ENSv2`.
 - **On the chain (`register-onchain`).** After the drive, with the run's tools; each call keeps its output under `evidence/chain/`:
   - The ETH registry's address comes from ensjs in the checkout (`0x8883AD83d864B980E4E59616064435a3E4e13Da0` at `99f65566f`): `node --input-type=module -e 'import { createRequire } from "node:module"; const r = createRequire(process.cwd() + "/e2e/package.json"); const { ensL1Contracts, supportedL1Chains } = await import(r.resolve("@ensdomains/ensjs/chain")); console.log(ensL1Contracts[supportedL1Chains.sepolia].ensRegistry.address)'`, run from the repository root.
-  - `.agents/skills/verify-explorer/scripts/stack.sh "$RUN_DIR" cast keccak <label>` gives the label hash. Check that `stack.sh` succeeds before parsing its output. Line 1 echoes the `cast` command. Read the first field of line 2 for the result. For a numeric `cast call` result such as `123456 [1.234e5]`, use `123456`.
-  - `stack.sh "$RUN_DIR" cast call <registry> 'getTokenId(uint256)(uint256)' <label hash>` gives the token id; `stack.sh "$RUN_DIR" cast call <registry> 'ownerOf(uint256)(address)' <token id>` is `accounts[0]`.
-  - `stack.sh "$RUN_DIR" cast call <registry> 'getExpiry(uint256)(uint64)' <label hash>` is bigname's `registered_at` for the name (from the `api` call below) plus the years (63,158,400 s for two).
-  - `stack.sh "$RUN_DIR" api /v1/names/<label>.eth` answers `HTTP 200` with `owner` and `manager` `accounts[0]` (lower case), `authority` `ens_v2`, `status` `active` and the same `expires_at`.
-  - `stack.sh "$RUN_DIR" cast call <USDC> 'balanceOf(address)(uint256)' <accounts[0]>` dropped by the price.
+  - `pnpm --silent verify cast <session> keccak <label>` gives the label hash. Check that `pnpm --silent verify cast` succeeds before parsing its output. Line 1 echoes the `cast` command. Read the first field of line 2 for the result. For a numeric `cast call` result such as `123456 [1.234e5]`, use `123456`.
+  - `pnpm --silent verify cast <session> call <registry> 'getTokenId(uint256)(uint256)' <label hash>` gives the token id; `pnpm --silent verify cast <session> call <registry> 'ownerOf(uint256)(address)' <token id>` is `accounts[0]`.
+  - `pnpm --silent verify cast <session> call <registry> 'getExpiry(uint256)(uint64)' <label hash>` is bigname's `registered_at` for the name (from the `api` call below) plus the years (63,158,400 s for two).
+  - `pnpm --silent verify api <session> /v1/names/<label>.eth` answers `HTTP 200` with `owner` and `manager` `accounts[0]` (lower case), `authority` `ens_v2`, `status` `active` and the same `expires_at`.
+  - `pnpm --silent verify cast <session> call <USDC> 'balanceOf(address)(uint256)' <accounts[0]>` dropped by the price.
 - **Declined (`register-declined`).** A separate drive with a new label: open `/register?name=<label>.eth` after `connectWallet()`, read the chain's head (`eth_blockNumber` on `stack.rpcUrl`), pay with USDC, start, click `Open wallet`, then `wallet.reject(Web3RequestKind.SendTransaction)` once the request waits. The app logs `user rejected the request`, retries and asks again three times; decline each. Then the dialog shows `Transaction Error` with `Failed to submit transaction`, the step stays `Commit to register <name>`, `Close` closes it, and the chain's head has not moved.
-- **Proof.** The drive folder: `video.webm` and `video.gif`, a screenshot and ARIA snapshot per step (the available result, the payment section, each approval, the success banner, the owner row), `wallet.jsonl` with every approval and `console.jsonl` with the success lines. The `evidence/chain/` files of the checks above. A doctor log written after the drive (`doctor.sh "$RUN_DIR" --quick`).
+- **Proof.** The drive folder: `video.webm`, a screenshot and ARIA snapshot per step (the available result, the payment section, each approval, the success banner, the owner row), `wallet.jsonl` with every approval and `console.jsonl` with the success lines. The `evidence/chain/` files of the checks above. A doctor log written after the drive (`pnpm verify doctor <session> --quick`).
 
 ## Gotchas
 
 - The wallet's keys are Anvil's public test keys. `drive.mjs` refuses `--wallet` on a dev or preview run, which read live Sepolia.
 - One registration per label: a failed drive leaves a resolver, a commitment or a name behind on the run's chain. Retry with a new label.
-- Do not move the chain's clock or rewind it during the flow. A rewind of more than 32 blocks stops bigname's runner while `/v1/status` still says ready; the app then waits for the index forever. `doctor.sh` reports it and names the `docker restart` command that brings it back.
+- Do not move the chain's clock or rewind it during the flow. A rewind of more than 32 blocks stops bigname's runner while `/v1/status` still says ready; the app then waits for the index forever. `pnpm verify doctor` reports it and names the `docker restart` command that brings it back.
 - The analytics banner covers the bottom right at desktop, beside the dialog; it covered no control on 2026-12-15.
 - The app also asks public L2 RPCs (`sepolia-rpc.scroll.io`) from the browser; CORS refuses them and the console logs errors. They do not stop the flow.
 - Driven on 2026-12-15 at `99f65566f` (ensjs 6.0.0).

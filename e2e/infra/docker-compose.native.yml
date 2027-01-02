@@ -1,0 +1,18 @@
+services:
+  upstream-cache:
+    ports:
+      - "127.0.0.1::8548"
+  bigname-rpc:
+    environment:
+      ANVIL_RPC_URL: http://host.docker.internal:${VERIFY_ANVIL_PORT}
+    depends_on: !override
+      upstream-cache:
+        condition: service_started
+  bigname-runner:
+    environment:
+      ANVIL_RPC_URL: http://host.docker.internal:${VERIFY_ANVIL_PORT}
+    depends_on: !override
+      bigname-roles:
+        condition: service_completed_successfully
+      bigname-rpc:
+        condition: service_started

@@ -1,13 +1,11 @@
-import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { authorizeOrFail, canApprove, walletRequestAllowed } from './wallet-guards.mjs'
 
-const controller = join(import.meta.dirname, '../../verify-chain/scripts/verify-chain')
+import { managerFork, portOf } from '../../../verify/manager.ts'
 
 export const localEndpoints = (options, chain) => {
-  const port = 26550 + 5 * Number(options.slot)
+  const port = portOf(Number(options.slot))
   const url = (offset) => `http://127.0.0.1:${port + offset}`
   if (
     /^[0-9]$/.test(options.slot) === false ||
@@ -21,13 +19,16 @@ export const localEndpoints = (options, chain) => {
   return { app: url(0), rpc: url(1), indexer: url(2) }
 }
 
-export const checkStack = (options) => {
+export const checkStack = async (options) => {
   if (options.chain === undefined) {
-    if (options.wallet) throw new Error('--wallet requires launch --stack')
+    if (options.wallet) throw new Error('--wallet requires start --fork')
     return null
   }
-  const check = spawnSync(controller, ['status', options.chain], { stdio: 'ignore', timeout: 45_000 })
-  if (check.status !== 0) throw new Error('Private chain unavailable. Check this instance with doctor.')
+  try {
+    await managerFork('status', options.chain, AbortSignal.timeout(45_000))
+  } catch {
+    throw new Error('Private chain unavailable. Check this instance with doctor.')
+  }
   try {
     const manifest = JSON.parse(readFileSync(join(options.chain, 'chain.json'), 'utf8'))
     return localEndpoints(options, manifest)
@@ -41,27 +42,6 @@ export async function restrictBrowser(context, endpoints) {
   await context.route((url) => allowed.has(url.origin) === false, (route) => route.abort('blockedbyclient'))
   const hmr = endpoints.app.replace('http:', 'ws:')
   await context.routeWebSocket((url) => url.origin !== hmr, (socket) => socket.close())
-}
-
-// Load the Manager fixture with Node's TypeScript loader, without loading e2e/.env.
-async function fixtures() {
-  const root = new URL('../../../../e2e/', import.meta.url)
-  const hooks = registerHooks({
-    resolve(specifier, context, next) {
-      if (context.parentURL?.startsWith(root.href) && specifier.startsWith('.') && specifier.endsWith('.js')) {
-        if (specifier.endsWith('/load-e2e-env.js')) return { url: 'data:text/javascript,export{}', shortCircuit: true }
-        return next(specifier.replace(/\.js$/, '.ts'), context)
-      }
-      return next(specifier, context)
-    },
-  })
-  try {
-    const { createAccounts } = await import(new URL('fixtures/playwright.manager.fixture.ts', root))
-    const auth = await import(new URL('helpers/manager-auth.ts', root))
-    return { users: createAccounts(), auth }
-  } finally {
-    hooks.deregister()
-  }
 }
 
 // Expose only EIP-1193 requests from the Manager's main frame, never backend controls.
@@ -78,18 +58,11 @@ function walletPage(page, app) {
   }
 }
 
-export async function injectWallet({ page, expect, options, endpoints, requireFromE2e, log }) {
-  const { injectHeadlessWeb3Provider, Web3RequestKind } = requireFromE2e('@ensdomains/headless-web3-provider')
-  const { sepolia } = requireFromE2e('viem/chains')
-  const { users, auth } = await fixtures()
-  const privateKeys = users.getAllPrivateKeys().slice(0, 2)
-  const accounts = [users.getAddress('user'), users.getAddress('user2')]
-  const wallet = await injectHeadlessWeb3Provider({
-    page: walletPage(page, endpoints.app),
-    privateKeys,
-    chains: [{ ...sepolia, rpcUrls: { default: { http: [endpoints.rpc] } } }],
-    permitted: [],
-  })
+export async function injectWallet({ page, expect, options, endpoints, log, report }) {
+  const auth = await import('../../../../e2e/helpers/manager-auth.ts')
+  const { injectForkWallet } = await import('../../../verify/wallet.mjs')
+  const { wallet, Web3RequestKind, accounts, selectAccount } =
+    await injectForkWallet(walletPage(page, endpoints.app), endpoints.rpc, 2, report)
   const kind = Web3RequestKind.SendTransaction
   const pendingTransaction = () => wallet.getPendingRequestCount(kind) > 0
   return {
@@ -105,9 +78,8 @@ export async function injectWallet({ page, expect, options, endpoints, requireFr
       log('Connected Manager test wallet')
     },
     async switchAccount(index) {
-      if (index !== 0 && index !== 1) throw new Error('Choose test account 0 or 1')
       if (page.url() === 'about:blank' || wallet.isConnected()) throw new Error('Switch after navigation and before connecting')
-      await wallet.changeAccounts([privateKeys[index], privateKeys[1 - index]])
+      await selectAccount(index)
       log(`Selected test account ${index}`)
     },
     async approve() {
@@ -117,6 +89,7 @@ export async function injectWallet({ page, expect, options, endpoints, requireFr
         throw new Error('Approval requires the connected Manager page and exactly one pending transaction')
       }
       await authorizeOrFail(wallet, kind)
+      report.wallet.approvals++
       log('Approved a transaction on the private chain')
     },
   }

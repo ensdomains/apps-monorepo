@@ -1,11 +1,11 @@
 # Explorer verification map
 
-This directory is the maintained source for verifying the user-facing behaviour of the ENS Explorer (`apps/portal`). Read this index before driving the app, then read the matching feature file. The feature files are the map of the app: routes, stable handles, expected behaviour, known defects and what proof looks like. They hold no scripts: you write the script for the change you check, every time (`SKILL.md`, Drive).
+Read this index and the feature guide for the Explorer change. Use `pnpm verify check <session> --list` for built-in Playwright checks. Write a custom drive script for behaviour they do not cover.
 
 ## Baseline preconditions
 
-- Launch with `.agents/skills/verify-explorer/scripts/launch.sh dev` for page features, `launch.sh preview` for link previews and `launch.sh stack` for wallet features. Keep the printed `RUN_DIR`.
-- Require exit 0 from `.agents/skills/verify-explorer/scripts/doctor.sh "$RUN_DIR"` before driving. Never drive a server this skill did not launch.
+- Launch with `pnpm verify explorer start` for page features, `pnpm verify explorer start --preview` for link previews and `pnpm verify explorer start --fork` for wallet features. Keep the printed session ID and `RUN_DIR`.
+- Require exit 0 from `pnpm verify doctor <session>` before driving. Never drive a server this skill did not launch.
 - In dev and preview the app reads live Sepolia data. No wallet is connected and nothing is written to the chain. In a stack run the app reads the run's own chain and bigname, and the wallet writes there only.
 - Sepolia names in use, each seen rendering on 2026-12-09 at base `2a9a816ee`, before the app moved to the 2026-12-07 Sepolia contracts (ensjs 5.4.3 on main). The ENSv2 name `jooooe.eth` belongs to the earlier ENSv2 set: confirm it first on main and replace it if it no longer renders as ENSv2.
   - `gregskril.eth`: ENSv1, owner `0x179A862703a4adfb29896552DF9e307980D19285` (whose primary name is `gregskril.eth`), 8 records including text `avatar` = `https://gregskril.com/img/profile.jpg` and address `60` = the owner, 1 subname `testing.gregskril.eth`.
@@ -21,7 +21,7 @@ This directory is the maintained source for verifying the user-facing behaviour 
 - Reachable without a wallet and mapped here: the home page, search, the name overview, Records, Subnames and the address pages.
 - Reachable without a wallet but with no feature file yet: the other name tabs in read mode (Address Resolution, Resolver, Ownership, Roles or Fuses, Registry, Token info, History), registry, resolver and TLD pages, and the register page up to its payment step.
 - Not reachable without a wallet: registration past its payment step, `Edit records`, `Create subname`, change resolver, transfer, burn fuses, link a name, `Extend` and `Renew` payment, registry upgrade. A no-wallet run shows `Wallet not connected` or a permission message there.
-- These pages are driven on a stack run (`launch.sh stack`, see `SKILL.md`, Stack mode) with `drive.mjs --wallet`: the run's own copy of the e2e stack (Anvil forking Sepolia, and bigname indexing it) and the headless wallet of the browser tests, pointed at that Anvil. Two recipes cover them: [Registration](./registration.md), which also makes the run's own name, and [Edit records](./edit-records.md), on that name, with a second account refused. The other wallet-gated pages follow the same way: the run's own name, `--wallet`, `switchAccount()` for another account, the dialog driven as in `registration.md`, a check on the chain and in bigname.
+- These pages are driven on a stack run (`pnpm verify explorer start --fork`, see `SKILL.md`, Stack mode) with `pnpm verify drive <session> <script.mjs> --wallet`: the run's own copy of the e2e stack (Anvil forking Sepolia, and bigname indexing it) and the headless wallet of the browser tests, pointed at that Anvil. Two recipes cover them: [Registration](./registration.md), which also makes the run's own name, and [Edit records](./edit-records.md), on that name, with a second account refused. The other wallet-gated pages follow the same way: the run's own name, `--wallet`, `switchAccount()` for another account, the dialog driven as in `registration.md`, a check on the chain and in bigname.
 - On the run's chain, names from before the copy's starting point are missing or incomplete in bigname: a run creates its own names. A rewind of more than 32 blocks stops bigname's runner (`SKILL.md`, Stack mode, Limits).
 - Report a feature that needs a service the run does not start (bundler, paymaster, orchestrator, metadata service, L2 forks) as not verified, with that reason.
 
@@ -44,23 +44,16 @@ This directory is the maintained source for verifying the user-facing behaviour 
 
 ## Proof and skip reporting
 
-- Cite `result.json`, `SUMMARY.md`, `video.webm` and `video.gif` (when one was made) of every drive, and `summary.txt` of every probe. For a wallet feature also `wallet.jsonl` and the `evidence/chain/` files of the checks on the chain and in bigname.
+- Cite `report.json`, `report.md`, `video.webm` of every drive, and `summary.txt` of every probe. For a wallet feature also `wallet.jsonl` and the `evidence/chain/` files of the checks on the chain and in bigname.
 - Capture the user action and the resulting state: one step per action, each with its screenshot and ARIA snapshot.
 - Name the feature, the sub-feature IDs proven, the viewport and the run mode with every artifact.
 - Report a failing step with its error line and its `-failure.png`. Do not report it as verified through another entry point.
 - Report an unreachable path (wallet-gated, missing data) with the attempted step and the unmet precondition.
 - Page features in dev prove the app; the same script in preview also proves the production build under its CSP.
 
-## Feature entry contract
+## Maintaining this map
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behaviour. It then uses exactly four H2 sections in this order.
-
-1. `Sub-features` lists short IDs with one line for each behaviour.
-2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with <harness>` starts with `Preconditions:` and uses labelled bullets that pair each user action with the exact handle and the observable result. It names no script file.
-4. `Gotchas` lists traps that can waste or invalidate a verification run, with the date a live behaviour was seen.
-
-Keep implementation details out of the map. Name only user paths, stable handles, required state, the skill's commands and observable proof.
+Put repeatable read-only checks in [Playwright](../../../../e2e/verification/explorer/). Link to the spec from its guide, document the command and live data assumptions, and keep wallet and exploratory steps here. For built-in checks, report the command, viewport, outcome and any failure artifacts.
 
 ## Features
 

@@ -1,0 +1,311 @@
+import { execFile, spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import { checkDeployment, ENSJS_CONSUMERS } from './deployment.ts'
+import {
+  bignameImage,
+  checkBindings,
+  docker,
+  down,
+  inspectProject,
+  requireBignameImage,
+  requireEmptyProject,
+  runningService,
+  up,
+  validateServices,
+} from './docker.ts'
+import { forkClients, seedFork } from './seed.ts'
+
+const worktree = resolve(import.meta.dirname, '../../..')
+const infra = join(worktree, 'e2e/infra')
+const native = join(infra, 'runtime/native.sh')
+
+export function nativeAnvil(
+  action: 'start' | 'status' | 'stop',
+  path: string,
+  run: Run,
+  binding = '',
+  signal?: AbortSignal,
+) {
+  return promisify(execFile)(
+    '/bin/bash',
+    [
+      native,
+      action,
+      dirname(path),
+      String(run.anvilPort),
+      String(run.forkBlock),
+      binding,
+    ],
+    { signal },
+  )
+}
+
+type Identity = {
+  readonly id: string
+  readonly project: string
+  readonly anvilPort: number
+  readonly apiPort: number
+  readonly chainId: 11155111
+}
+export type Run = Identity & {
+  readonly isNative?: boolean
+  readonly forkBlock: number
+  readonly engineId: string
+  readonly bignameImage: string
+  readonly status: 'starting' | 'ready' | 'stopped'
+}
+export function engine() {
+  return docker(['info', '--format', '{{.ID}}'], 'Docker is unavailable.')
+}
+
+function save(path: string, run: Run, status: 'ready' | 'stopped') {
+  const temporary = `${path}.${process.pid}`
+  writeFileSync(temporary, JSON.stringify({ ...run, status }), {
+    mode: 0o600,
+    flag: 'wx',
+  })
+  renameSync(temporary, path)
+}
+
+async function cleanup(path: string, run: Run) {
+  if (!run.engineId || engine() !== run.engineId)
+    throw new Error('Docker engine changed. Cleanup refused.')
+  const { hasResources } = inspectProject(run, 'lifecycle')
+  if (run.isNative) {
+    await nativeAnvil('stop', path, run)
+    rmSync(join(dirname(path), 'native-foundry'), {
+      recursive: true,
+      force: true,
+    })
+  }
+  if (hasResources) await down(run)
+  if (inspectProject(run, 'lifecycle').hasResources)
+    throw new Error('Private resources remain. Retry down.')
+  save(path, run, 'stopped')
+}
+
+async function waitForHead(run: Run, signal: AbortSignal, seconds: number) {
+  const deadline = Date.now() + seconds * 1000
+  const timeout = AbortSignal.timeout(seconds * 1000)
+  const bounded = AbortSignal.any([signal, timeout])
+  try {
+    while (Date.now() < deadline) {
+      bounded.throwIfAborted()
+      if (await health(run, bounded)) {
+        bounded.throwIfAborted()
+        if (Date.now() < deadline) return
+        break
+      }
+      await delay(2500, undefined, { signal: bounded })
+    }
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!timeout.aborted) throw error
+  }
+  throw new Error('Timed out waiting for bigname to reach the head.')
+}
+
+function checkServices(run: Run) {
+  const { containers } = inspectProject(run, 'status')
+  const { anvil, api, runner } = validateServices(
+    containers,
+    Boolean(run.isNative),
+  )
+  const bindings = [{ id: api, port: 3000, host: run.apiPort }]
+  if (anvil) bindings.push({ id: anvil, port: 8545, host: run.anvilPort })
+  checkBindings(bindings)
+  return runner
+}
+
+async function health(run: Run, signal: AbortSignal) {
+  const runner = checkServices(run)
+  const { publicClient } = forkClients(run.anvilPort, signal)
+  if ((await publicClient.getChainId()) !== run.chainId)
+    throw new Error('Unexpected chain ID.')
+  const head = await publicClient.getBlockNumber({ cacheTime: 0 })
+  const info = await publicClient.request<{
+    Method: 'anvil_nodeInfo'
+    Parameters: never
+    ReturnType: { readonly forkConfig: { readonly forkBlockNumber: number } }
+  }>({ method: 'anvil_nodeInfo' })
+  if (info.forkConfig.forkBlockNumber !== run.forkBlock)
+    throw new Error('Unexpected Anvil fork block.')
+  const [safe, finalized] = await Promise.all([
+    publicClient.getBlock({ blockTag: 'safe' }),
+    publicClient.getBlock({ blockTag: 'finalized' }),
+  ])
+  if (run.status === 'ready')
+    console.log(
+      `Anvil: head ${head}, safe ${safe.number}, finalized ${finalized.number}`,
+    )
+  if (head - finalized.number !== 64n)
+    throw new Error('Unexpected Anvil finality depth.')
+  const logs = docker(
+    ['logs', '--tail', '500', runner],
+    'Cannot inspect bigname runner logs.',
+  )
+  if (logs.includes('chain supervisor stopped after a terminal error'))
+    throw new Error(
+      `The bigname runner stopped. Check for a deep rewind before restarting ${runner}.`,
+    )
+  const view = (await fetch(`http://127.0.0.1:${run.apiPort}/v1/status`, {
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  })
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => {
+      // The API can still be starting; retry until the indexing deadline.
+      return null
+    })) as {
+    readonly data?: {
+      readonly status?: string
+      readonly chains?: Readonly<
+        Record<number, { readonly indexed_block: string }>
+      >
+    }
+  } | null
+  const indexed = BigInt(view?.data?.chains?.[run.chainId]?.indexed_block ?? 0)
+  const status = view?.data?.status
+  if (run.status === 'ready')
+    console.log(
+      `bigname: indexed_block ${indexed}, status ${status ?? 'unreachable'}`,
+    )
+  return (
+    head >= BigInt(run.forkBlock) + 64n &&
+    indexed === head &&
+    // On-demand mining can leave a fully indexed head old enough to be degraded.
+    (status === 'ready' || status === 'degraded')
+  )
+}
+
+type ForkOptions = {
+  readonly path: string
+  readonly identity: Identity
+  readonly accountCount: 2 | 4 | readonly string[]
+  readonly onPrepared?: () => void
+  readonly onSeeded?: (wallet: Awaited<ReturnType<typeof seedFork>>) => void
+  readonly signal: AbortSignal
+  readonly indexerTimeoutSeconds?: number
+}
+
+async function start({
+  path,
+  identity,
+  accountCount,
+  signal,
+  onPrepared,
+  onSeeded,
+  indexerTimeoutSeconds = 900,
+}: ForkOptions) {
+  if (existsSync(path)) throw new Error('This chain instance already exists.')
+  const engineId = engine()
+  if (!engineId) throw new Error('Missing Docker engine ID.')
+  requireBignameImage()
+  const forkBlock = Number(
+    readFileSync(join(infra, 'fork-block'), 'utf8').trim(),
+  )
+  if (!Number.isSafeInteger(forkBlock) || forkBlock <= 0)
+    throw new Error('Invalid fork block.')
+  const deployments = await Promise.all(
+    ENSJS_CONSUMERS.map(async (project) => {
+      const require = createRequire(join(worktree, project, 'package.json'))
+      const { ensL1Contracts, supportedL1Chains } = await import(
+        require.resolve('@ensdomains/ensjs/chain')
+      )
+      return [project, ensL1Contracts[supportedL1Chains.sepolia]]
+    }),
+  )
+  checkDeployment(forkBlock, Object.fromEntries(deployments))
+  const run: Run = {
+    ...identity,
+    isNative: spawnSync('/bin/bash', [native, 'available']).status === 0,
+    forkBlock,
+    bignameImage,
+    engineId,
+    status: 'starting',
+  }
+  requireEmptyProject(run)
+  writeFileSync(path, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
+  try {
+    // Persist the handoff before Compose can create the first resource.
+    onPrepared?.()
+    signal.throwIfAborted()
+    if (run.isNative) {
+      await up(run, signal, 'upstream-cache')
+      const cache = runningService(run, 'upstream-cache')
+      const binding = docker(
+        ['port', cache, '8548'],
+        'Cannot inspect upstream cache.',
+      )
+      await nativeAnvil('start', path, run, binding, signal)
+    } else {
+      await up(run, signal, 'anvil')
+      const anvil = runningService(run, 'anvil')
+      checkBindings([{ id: anvil, port: 8545, host: run.anvilPort }])
+    }
+    const wallet = await seedFork(run, accountCount, signal)
+    onSeeded?.(wallet)
+    console.log('Wallet funded. Waiting for bigname to index the fork…')
+    inspectProject(run, 'lifecycle')
+    await up(run, signal, 'bigname-runner', 'bigname-api')
+    await waitForHead(run, signal, indexerTimeoutSeconds)
+    save(path, run, 'ready')
+  } catch (error) {
+    await cleanup(path, run)
+    throw error
+  }
+}
+
+function readFork(path: string, identity: Identity) {
+  // Sessions started before the flag rename still need native ownership checks and cleanup.
+  const { native: isLegacyNative, ...manifest } = JSON.parse(
+    readFileSync(path, 'utf8'),
+  )
+  const run: Run = {
+    ...manifest,
+    isNative: manifest.isNative ?? isLegacyNative,
+  }
+  if (
+    !Object.entries(identity).every(
+      ([key, value]) => Reflect.get(run, key) === value,
+    ) ||
+    !['starting', 'ready', 'stopped'].includes(run.status)
+  ) {
+    throw new Error('The chain manifest does not match the instance.')
+  }
+  return run
+}
+
+export function readReadyFork(path: string, identity: Identity) {
+  const run = readFork(path, identity)
+  if (run.status !== 'ready' || !run.engineId)
+    throw new Error('The chain is not ready.')
+  return run
+}
+
+export async function manageFork(
+  action: 'up' | 'down' | 'status',
+  options: ForkOptions,
+) {
+  if (action === 'up') return start(options)
+  const { path, identity, signal } = options
+  if (action === 'down') {
+    if (!existsSync(path)) return
+    const run = readFork(path, identity)
+    return run.status === 'stopped' ? undefined : cleanup(path, run)
+  }
+  const run = readReadyFork(path, identity)
+  if (engine() !== run.engineId) throw new Error('The chain is not ready.')
+  if (run.isNative) await nativeAnvil('status', path, run, '', signal)
+  await waitForHead(run, signal, 10)
+}

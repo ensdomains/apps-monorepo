@@ -41,6 +41,7 @@ const ROOTS = [
   'specs',
   'scripts',
   'coverage',
+  'verification',
 ]
 /**
  * This file is the allowlist, so every address in it appears by definition.

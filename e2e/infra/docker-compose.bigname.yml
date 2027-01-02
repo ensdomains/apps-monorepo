@@ -1,0 +1,10 @@
+# Explicit build only. Verification starts the cached image with --no-build --pull never.
+services:
+  bigname:
+    image: bigname:verify-explorer-1f7eeebc7942
+    build:
+      context: https://github.com/ensdomains/bigname.git#1f7eeebc7942637361aa781738bb8f2b5f5bbddd
+      args:
+        BIGNAME_BUILD_SHA: 1f7eeebc7942
+      labels:
+        verify-explorer.bigname-commit: 1f7eeebc7942637361aa781738bb8f2b5f5bbddd

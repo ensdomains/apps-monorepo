@@ -54,10 +54,10 @@ const scratch = (context) => {
   return root
 }
 
-it('reports a failed chain check without echoing malformed JSON', (context) => {
+it('reports a failed chain check without echoing malformed JSON', async (context) => {
   const chain = scratch(context)
   writeFileSync(join(chain, 'chain.json'), 'invalid manifest contents')
-  assert.throws(() => checkStack({ ...options, chain }), { message: /^Private chain unavailable\./ })
+  await assert.rejects(checkStack({ ...options, chain }), { message: /^Private chain unavailable\./ })
 })
 
 function stopFixture(context, { owner = {}, meta = {}, pid } = {}) {
@@ -74,7 +74,7 @@ function stopFixture(context, { owner = {}, meta = {}, pid } = {}) {
     id, worktree, slot: 3, port: 26565, pgid: 'pending', stack: true, ...meta,
   }))
   if (pid) writeFileSync(join(instance, 'pid'), String(pid))
-  const result = spawnSync(join(import.meta.dirname, 'verify-manager'), ['stop', '--instance', id], {
+  const result = spawnSync(process.execPath,[join(worktree,'.agents/verify/cli.ts'),'stop',id], {
     env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, VERIFY_MANAGER_STATE_ROOT: root },
     encoding: 'utf8',
     timeout: 4000,
@@ -98,15 +98,24 @@ for (const changes of [
   })
 }
 
-it('releases an owned pending launch without a child or a manifest', (context) => {
+it('retains a pending fork slot when its manifest disappears', (context) => {
   const { result, slot, instance } = stopFixture(context)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Missing chain manifest/)
+  assert.deepEqual({ slot, instance }, { slot: true, instance: true })
+})
+
+it('releases an owned reservation without a child or a manifest', (context) => {
+  const { result, slot, instance } = stopFixture(context, {
+    meta: { pgid: 'reserving' },
+  })
   assert.equal(result.status, 0)
   assert.deepEqual({ slot, instance }, { slot: false, instance: false })
 })
 
-it('keeps ordinary drives walletless and refuses to sign without a stack', () => {
-  assert.equal(checkStack(options), null)
-  assert.throws(() => checkStack({ ...options, wallet: true }), /--stack/)
+it('keeps ordinary drives walletless and refuses to sign without a stack', async () => {
+  assert.equal(await checkStack(options), null)
+  await assert.rejects(checkStack({ ...options, wallet: true }), /--fork/)
 })
 
 for (const changes of [

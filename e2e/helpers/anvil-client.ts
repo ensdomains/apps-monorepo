@@ -16,9 +16,6 @@ import { sepolia } from 'viem/chains'
 
 const ANVIL_RPC_URL = process.env.ANVIL_RPC_URL ?? 'http://127.0.0.1:8545'
 
-// Cold fork reads during gas estimation can exceed the default HTTP timeout.
-const transport = http(ANVIL_RPC_URL, { timeout: 60_000 })
-
 /**
  * Override Sepolia to use the local Anvil RPC.
  * Chain ID stays 11155111 so contract addresses match the fork.
@@ -30,29 +27,40 @@ const transport = http(ANVIL_RPC_URL, { timeout: 60_000 })
  * `ensUniversalHelper`) throws `ChainDoesNotSupportContract` even though the
  * contract is deployed and reachable on this fork.
  */
-const localSepolia = {
-  ...sepolia,
-  contracts: {
-    ...sepolia.contracts,
-    ...ensL1Contracts[supportedL1Chains.sepolia],
-  },
-  rpcUrls: {
-    default: { http: [ANVIL_RPC_URL] },
-  },
-} as const
+export function createAnvilClients(
+  url: string,
+  // Cold fork reads during gas estimation can exceed the default HTTP timeout.
+  transport = http(url, { timeout: 60_000 }),
+) {
+  const localSepolia = {
+    ...sepolia,
+    contracts: {
+      ...sepolia.contracts,
+      ...ensL1Contracts[supportedL1Chains.sepolia],
+    },
+    rpcUrls: {
+      default: { http: [url] },
+    },
+  } as const
 
-export const publicClient = createPublicClient({
-  chain: localSepolia,
-  transport,
-})
+  const publicClient = createPublicClient({
+    chain: localSepolia,
+    transport,
+  })
 
-export const testClient = createTestClient({
-  chain: localSepolia,
-  transport,
-  mode: 'anvil',
-})
+  const testClient = createTestClient({
+    chain: localSepolia,
+    transport,
+    mode: 'anvil',
+  })
 
-export const walletClient = createWalletClient({
-  chain: localSepolia,
-  transport,
-})
+  const walletClient = createWalletClient({
+    chain: localSepolia,
+    transport,
+  })
+
+  return { publicClient, testClient, walletClient }
+}
+
+export const { publicClient, testClient, walletClient } =
+  createAnvilClients(ANVIL_RPC_URL)
